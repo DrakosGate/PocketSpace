@@ -133,16 +133,28 @@ public sealed partial class PocketSpaceGame
 
     public float RoundMinutes => MathF.Min(RoundTime, Config.Difficulty.RoundSeconds) / 60f;
 
-    /// <summary>Asteroid speed multiplier: speedStartMul at 0:00 ramping linearly to speedEndMul at the round end.</summary>
+    /// <summary>
+    /// Asteroid speed multiplier: speedStartMul at 0:00 ramping linearly to speedEndMul at the round end, times the
+    /// sector profile's speedMul.
+    /// </summary>
     public float SpeedMultiplier
     {
         get
         {
             var d = Config.Difficulty;
             var progress = Math.Clamp(RoundTime / MathF.Max(1f, d.RoundSeconds), 0f, 1f);
-            return d.SpeedStartMul + (d.SpeedEndMul - d.SpeedStartMul) * progress;
+            return (d.SpeedStartMul + (d.SpeedEndMul - d.SpeedStartMul) * progress) * ActiveProfile.SpeedMul;
         }
     }
+
+    private string? _sectorId;
+
+    /// <summary>The wormhole profile of the current (or last) round: set when a wormhole is entered.</summary>
+    public WormholeDef Sector => Config.Difficulty.FindWormhole(_sectorId);
+
+    /// <summary>The profile scaling the field now: <see cref="Sector"/> in a round, neutral in the hub and title.</summary>
+    public WormholeDef ActiveProfile =>
+        Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.RoundEnd ? Sector : WormholeDef.Neutral;
 
     /// <summary>Ore carried this round, indexed like <see cref="ResourcesConfig.Resources"/>.</summary>
     public int[] Cargo { get; private set; }
@@ -399,7 +411,7 @@ public sealed partial class PocketSpaceGame
             Config.Difficulty.BudgetBase
             + Config.Difficulty.BudgetPerMinute * RoundMinutes
             + (Phase == GamePhase.Playing ? Config.Difficulty.BudgetPerLevel * (Level - 1) : 0f)
-        ) * AreaScale;
+        ) * AreaScale * ActiveProfile.BudgetMul;
 
     public float ThreatCurrent
     {
@@ -448,6 +460,9 @@ public sealed partial class PocketSpaceGame
         var progress = RoundMinutes / MathF.Max(0.01f, Config.Difficulty.RoundSeconds / 60f);
         // Cargo Scanner (Workshop) raises the weight of every type richer than Iron, in rounds only
         var rare = type.ResourceIndex > 0 && Phase is GamePhase.Countdown or GamePhase.Playing ? Stats.RareWeight : 1f;
+        // The sector profile (wormhole) scales the same types
+        if (type.ResourceIndex > 0)
+            rare *= ActiveProfile.RareWeightMul;
         return MathF.Max(0f, type.Weight * (1f + shift * progress) * rare);
     }
 

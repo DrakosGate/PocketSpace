@@ -11,28 +11,57 @@ public enum HubTarget
     /// <summary>The base station: opens the Workshop (permanent upgrades).</summary>
     Base,
 
-    /// <summary>The wormhole: warps to a sector, then the round countdown.</summary>
+    /// <summary>A wormhole (<see cref="PocketSpaceGame.NearbyWormhole"/>): warps to a sector with its profile, then the countdown.</summary>
     Wormhole,
 }
 
-// The in-world home base hub (GDD 10.1): the ship flies a single wrapping screen with a base station and a
-// wormhole. A few slow Iron rocks drift about; they are harmless, split when shot and drop a little Iron that
+// The in-world home base hub (GDD 10.1): the ship flies a single wrapping screen with a base station and three
+// wormholes (one per difficulty profile) at seeded random positions, re-rolled after each round. A few slow Iron rocks drift about; they are harmless, split when shot and drop a little Iron that
 // is banked straight into the inventory. No lives, XP or level-ups here.
 public sealed partial class PocketSpaceGame
 {
     public const float BaseRadius = 22f;
-    public const float WormholeRadius = 16f;
 
     private float _departTimer = -1f;
     private float _hubRespawn;
     private int _hubRockTarget;
     private bool _previousInteract;
+    private bool _hubLayoutStale = true; // re-roll on the first hub entry and after every round
+    private int _departWormhole = -1;
+    private (int Seed, int Width, int Height, SafeInsets Safe, DifficultyConfig Config, HubLayout.Result Result)? _layoutCache;
 
-    /// <summary>Base station centre (hub), relative to the canvas so it works at any aspect.</summary>
-    public Vector2 BasePosition => new(MathF.Round(Width * 0.28f), MathF.Round(Height * 0.5f));
+    /// <summary>Seed of the current hub layout: kept while in the hub, re-rolled after each round.</summary>
+    public int HubSeed { get; private set; }
 
-    /// <summary>Wormhole centre (hub).</summary>
-    public Vector2 WormholePosition => new(MathF.Round(Width * 0.72f), MathF.Round(Height * 0.5f));
+    /// <summary>The current hub layout (recomputed only when the seed, canvas, safe area or tuning changes).</summary>
+    public HubLayout.Result Layout
+    {
+        get
+        {
+            var difficulty = Config.Difficulty;
+            if (_layoutCache is { } c && c.Seed == HubSeed && c.Width == Width && c.Height == Height && c.Safe == Safe
+                && ReferenceEquals(c.Config, difficulty) && c.Result.Wormholes.Length == difficulty.Wormholes.Count)
+                return c.Result;
+            var result = HubLayout.Generate(
+                HubSeed, Width, Height, Safe, difficulty.Wormholes.Select(w => w.Size).ToArray(), difficulty.Hub.InteractRange);
+            _layoutCache = (HubSeed, Width, Height, Safe, difficulty, result);
+            return result;
+        }
+    }
+
+    /// <summary>Base station centre (hub).</summary>
+    public Vector2 BasePosition => Layout.Base;
+
+    /// <summary>Wormhole centres (hub), indexed like difficulty.json "wormholes".</summary>
+    public IReadOnlyList<Vector2> WormholePositions => Layout.Wormholes;
+
+    public IReadOnlyList<WormholeDef> Wormholes => Config.Difficulty.Wormholes;
+
+    /// <summary>The wormhole in Interact range (nearest wins), or -1.</summary>
+    public int NearbyWormhole => FindNearby().Wormhole;
+
+    /// <summary>The wormhole the ship is being pulled into (-1 when not departing).</summary>
+    public int DepartingWormhole => Departing ? _departWormhole : -1;
 
     /// <summary>The ship is being pulled into the wormhole (the short warp before a round).</summary>
     public bool Departing => Phase == GamePhase.Home && _departTimer >= 0f;
@@ -41,20 +70,35 @@ public sealed partial class PocketSpaceGame
     public float DepartProgress =>
         Departing ? Math.Clamp(_departTimer / MathF.Max(0.01f, Config.Difficulty.Hub.DepartSeconds), 0f, 1f) : 0f;
 
-    /// <summary>The structure in Interact range of the ship (hub only).</summary>
-    public HubTarget NearbyTarget
+    /// <summary>The structure in Interact range of the ship (hub only); the nearest (edge distance) wins.</summary>
+    public HubTarget NearbyTarget => FindNearby().Target;
+
+    private (HubTarget Target, int Wormhole) FindNearby()
     {
-        get
+        if (Phase != GamePhase.Home || Departing || !Ship.Alive)
+            return (HubTarget.None, -1);
+        var range = Config.Difficulty.Hub.InteractRange;
+        var best = float.MaxValue;
+        var target = HubTarget.None;
+        var wormhole = -1;
+        var baseGap = MathF.Sqrt(WrappedDistanceSq(Ship.Position, BasePosition)) - BaseRadius;
+        if (baseGap <= range)
         {
-            if (Phase != GamePhase.Home || Departing || !Ship.Alive)
-                return HubTarget.None;
-            var range = Config.Difficulty.Hub.InteractRange;
-            if (WrappedDistanceSq(Ship.Position, WormholePosition) <= MathF.Pow(WormholeRadius + range, 2))
-                return HubTarget.Wormhole;
-            if (WrappedDistanceSq(Ship.Position, BasePosition) <= MathF.Pow(BaseRadius + range, 2))
-                return HubTarget.Base;
-            return HubTarget.None;
+            best = baseGap;
+            target = HubTarget.Base;
         }
+        var positions = WormholePositions;
+        for (var i = 0; i < positions.Count; i++)
+        {
+            var gap = MathF.Sqrt(WrappedDistanceSq(Ship.Position, positions[i])) - Wormholes[i].Size;
+            if (gap <= range && gap < best)
+            {
+                best = gap;
+                target = HubTarget.Wormhole;
+                wormhole = i;
+            }
+        }
+        return (target, wormhole);
     }
 
     /// <summary>Touch Interact button (bottom-right), canvas pixels.</summary>
@@ -69,6 +113,11 @@ public sealed partial class PocketSpaceGame
     private void EnterHome()
     {
         Phase = GamePhase.Home;
+        if (_hubLayoutStale)
+        {
+            HubSeed = _rng.Next();
+            _hubLayoutStale = false;
+        }
         Stars.Seed = 0;
         PhaseTime = 0f;
         Panel = HubPanel.None;
@@ -138,7 +187,7 @@ public sealed partial class PocketSpaceGame
             // Pulled into the wormhole: spiral in and shrink, then start the round
             _departTimer += dt;
             var t = DepartProgress;
-            var to = WrappedDelta(Ship.Position, WormholePosition);
+            var to = WrappedDelta(Ship.Position, WormholePositions[Math.Clamp(_departWormhole, 0, WormholePositions.Count - 1)]);
             Ship.Position = Wrap(Ship.Position + to * MathF.Min(1f, dt * (3f + 10f * t)));
             Ship.Angle += dt * (4f + 20f * t);
             Ship.Velocity = Vector2.Zero;
@@ -172,22 +221,28 @@ public sealed partial class PocketSpaceGame
         UpdateHubRocks(dt);
 
         if (interactPressed)
-            Interact(NearbyTarget);
+        {
+            var (target, wormhole) = FindNearby();
+            Interact(target, wormhole);
+        }
     }
 
-    private void Interact(HubTarget target)
+    private void Interact(HubTarget target, int wormhole)
     {
         switch (target)
         {
             case HubTarget.Base:
                 OpenWorkshop();
                 break;
-            case HubTarget.Wormhole:
+            case HubTarget.Wormhole when (uint)wormhole < (uint)Wormholes.Count:
                 Save(); // hub Iron picked up since the last save
+                _departWormhole = wormhole;
+                _sectorId = Wormholes[wormhole].Id; // the round uses this wormhole's difficulty profile
                 _departTimer = 0f;
                 Bullets.Clear();
                 Audio.Play(Sfx.WarpOut);
-                AddEffect(EffectKind.Ring, WormholePosition, WormholePosition, 40f, 0.6f, ShieldColor);
+                var at = WormholePositions[wormhole];
+                AddEffect(EffectKind.Ring, at, at, 40f + Wormholes[wormhole].Size, 0.6f, Wormholes[wormhole].ColorValue);
                 break;
         }
     }
@@ -218,14 +273,17 @@ public sealed partial class PocketSpaceGame
             SpawnAtEdge(type, size);
             return;
         }
-        // Initial field: random spots clear of the ship and both structures
+        // Initial field: random spots clear of the ship and the structures
         var position = Centre;
+        var positions = WormholePositions;
         for (var attempt = 0; attempt < 20; attempt++)
         {
             position = new Vector2(Rand(0, Width), Rand(0, Height));
-            if (WrappedDistanceSq(position, Ship.Position) > 60f * 60f
-                && WrappedDistanceSq(position, BasePosition) > 45f * 45f
-                && WrappedDistanceSq(position, WormholePosition) > 40f * 40f)
+            var clear = WrappedDistanceSq(position, Ship.Position) > 60f * 60f
+                && WrappedDistanceSq(position, BasePosition) > 45f * 45f;
+            for (var i = 0; clear && i < positions.Count; i++)
+                clear = WrappedDistanceSq(position, positions[i]) > MathF.Pow(HubLayout.WormholeExtent(Wormholes[i].Size) + 12f, 2);
+            if (clear)
                 break;
         }
         Asteroids.Add(CreateAsteroid(type, size, position, RandomDirection()));

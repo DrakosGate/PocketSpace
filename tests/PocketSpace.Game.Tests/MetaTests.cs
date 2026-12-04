@@ -246,7 +246,10 @@ public class MetaTests : IDisposable
         l3.StartRound(seed: 3, countdown: false);
         Assert.True(l3.CacheHand);
         Assert.Equal(2, l3.Cards!.Count);
-        Assert.All(l3.Cards, c => Assert.Equal(CardKind.NewWeapon, c.Kind));
+        // Exempt from the level-up owned-upgrade rule: two new level-2 weapons, never an upgrade
+        Assert.All(l3.Cards, c => Assert.True(c.Kind == CardKind.NewWeapon && c.Level == 2));
+        Assert.DoesNotContain(l3.Cards, CardRoller.IsOwnedUpgrade);
+        Assert.Equal(2, l3.Cards.Select(c => c.Id).Distinct().Count());
         Assert.False(l3.CanReroll);
         var pick = l3.Cards[1];
         l3.ChooseCard(1);

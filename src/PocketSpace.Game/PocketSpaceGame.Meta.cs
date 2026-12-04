@@ -460,7 +460,7 @@ public sealed partial class PocketSpaceGame
             RebuildStats();
             return;
         }
-        // Choose one of two: shown like a level-up hand
+        // Choose one of two new weapons: shown like a level-up hand (exempt from the level-up owned-upgrade rule)
         _cards = picks
             .Select(d => new Card(CardKind.NewWeapon, d.Id, d.Name, Math.Min(weaponLevel, d.MaxLevel), d.Desc, [], d.ColorValue, d.Icon))
             .ToList();

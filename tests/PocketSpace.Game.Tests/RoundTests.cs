@@ -206,19 +206,23 @@ public class RoundTests
         return sb.ToString();
     }
 
-    [Fact]
-    public void RoundOneAndRoundFiftyStartIdentically()
+    [Theory]
+    [InlineData("calm")]
+    [InlineData("standard")]
+    [InlineData("hard")]
+    public void RoundOneAndRoundFiftyStartIdentically(string sector)
     {
         var fresh = new PocketSpaceGame(Config(), 1);
-        fresh.StartRound(seed: 77, countdown: false);
+        fresh.StartRound(seed: 77, countdown: false, sector: sector);
         var round1 = Snapshot(fresh);
 
-        // Fifty messy rounds: levels, cards, passives, cargo, swarms, deaths and early returns
+        // Fifty messy rounds on every sector: levels, cards, passives, cargo, swarms, deaths and early returns
         var veteran = new PocketSpaceGame(Config(), 2);
         var pilot = new DemoPilot();
+        var sectors = veteran.Config.Difficulty.Wormholes.Select(w => w.Id).ToArray();
         for (var round = 0; round < 49; round++)
         {
-            veteran.StartRound(countdown: false);
+            veteran.StartRound(countdown: false, sector: sectors[round % sectors.Length]);
             veteran.AddXp(50 + round * 7);
             for (var i = 0; i < 60 * (round % 5 == 0 ? 100 : 4) && veteran.Phase == GamePhase.Playing; i++)
             {
@@ -235,7 +239,7 @@ public class RoundTests
         }
         Assert.True(veteran.Bank.RoundsPlayed == 49 && veteran.Bank.Amounts[0] > 0);
 
-        veteran.StartRound(seed: 77, countdown: false);
+        veteran.StartRound(seed: 77, countdown: false, sector: sector);
         Assert.Equal(round1, Snapshot(veteran));
 
         // Hidden state (spawn timers, swarm index, shield timers) must match too: play both on

@@ -120,34 +120,40 @@ public static class CardRoller
         return pool;
     }
 
+    /// <summary>An upgrade of something the loadout already owns: a weapon level, a passive level or an evolution.</summary>
+    public static bool IsOwnedUpgrade(Card card) =>
+        card.Kind is CardKind.WeaponUpgrade or CardKind.PassiveUpgrade or CardKind.Evolution;
+
     /// <summary>
-    /// Draws up to handSize distinct cards by weight; if the pool runs short, fills with fallback
-    /// cards (Extra Life only while below maxLives).
+    /// Draws up to handSize distinct cards by weight. When the loadout owns anything that can still level (or
+    /// evolve), exactly one card is guaranteed to be such an upgrade (picked by weight among them and dealt at a
+    /// random position); the others are drawn from the rest of the pool as usual and may be upgrades too. If the
+    /// pool runs short, fills with fallback cards (Extra Life only while below maxLives).
     /// </summary>
     public static List<Card> Roll(Loadout loadout, GameConfig config, Random rng, int lives)
     {
         var rules = config.LevelUp;
         var pool = Pool(loadout, config);
         var hand = new List<Card>(rules.HandSize);
-        while (hand.Count < rules.HandSize && pool.Count > 0)
+        Card? guaranteed = null;
+        if (rules.HandSize > 0)
         {
-            var total = 0f;
-            foreach (var (_, w) in pool)
-                total += w;
-            var roll = (float)rng.NextDouble() * total;
-            var index = pool.Count - 1;
-            for (var i = 0; i < pool.Count; i++)
+            var upgrades = pool.FindAll(p => IsOwnedUpgrade(p.Card));
+            if (upgrades.Count > 0)
             {
-                roll -= pool[i].Weight;
-                if (roll < 0f)
-                {
-                    index = i;
-                    break;
-                }
+                guaranteed = upgrades[WeightedIndex(upgrades, rng)].Card;
+                pool.RemoveAll(p => ReferenceEquals(p.Card, guaranteed));
             }
+        }
+        var randomCount = rules.HandSize - (guaranteed != null ? 1 : 0);
+        while (hand.Count < randomCount && pool.Count > 0)
+        {
+            var index = WeightedIndex(pool, rng);
             hand.Add(pool[index].Card);
             pool.RemoveAt(index);
         }
+        if (guaranteed != null)
+            hand.Insert(rng.Next(hand.Count + 1), guaranteed);
         foreach (var f in rules.Fallbacks)
         {
             if (hand.Count >= rules.HandSize)
@@ -157,6 +163,22 @@ public static class CardRoller
             hand.Add(new Card(CardKind.Fallback, f.Id, f.Name, 0, f.Desc, [], f.ColorValue, f.Icon));
         }
         return hand;
+    }
+
+    /// <summary>Index of a weighted random pick (the last entry if float rounding runs past the total).</summary>
+    public static int WeightedIndex(List<(Card Card, float Weight)> pool, Random rng)
+    {
+        var total = 0f;
+        foreach (var (_, w) in pool)
+            total += w;
+        var roll = (float)rng.NextDouble() * total;
+        for (var i = 0; i < pool.Count; i++)
+        {
+            roll -= pool[i].Weight;
+            if (roll < 0f)
+                return i;
+        }
+        return pool.Count - 1;
     }
 
     /// <summary>Applies a picked card to the loadout. Returns lives granted (the caller adds them and fallback ore).</summary>

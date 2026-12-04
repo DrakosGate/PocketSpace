@@ -37,16 +37,20 @@ from the edges after a 1.5 s warning (`swarms` in `difficulty.json`).
 
 ## Rounds and the home base hub
 
-Title -> hub -> wormhole -> 3-2-1 countdown -> 5:00 round -> Round Summary -> hub. Every round starts identically
-(escalation is within a round only). The timer counts down; at 0:00 the ship warps out and banks its cargo +10% plus
+Title -> hub -> wormhole -> 3-2-1 countdown -> 5:00 round -> Round Summary -> hub. Every round on the same wormhole
+starts identically (escalation is within a round only). The timer counts down; at 0:00 the ship warps out and banks its cargo +10% plus
 a small Survivor chest of the richest ore. **Hold Interact (R / gamepad Y / touch button) for 5 s** to warp home
 early with 100% of your cargo: a ring fills around the ship with the seconds left; you can keep flying and shooting,
 and releasing or dying cancels it. Losing your last life keeps 50% of each ore. The pause menu in a round only
 resumes.
 
 The **home base hub** is a single wrapping screen you fly around: a base station (press Interact nearby to open the
-Workshop) and a wormhole (press Interact nearby to warp to a sector and start a
-round). A few slow Iron rocks drift about; they can't hurt you, and the Iron they drop goes straight into your banked
+Workshop) and three wormholes (press Interact nearby to warp to a sector and start a round), each a difficulty profile
+(`wormholes` in `difficulty.json`): **CALM** (small blue: rocks 0.8x speed, 0.7x budget, rare types 0.4x weight,
+0.6x swarms), **STANDARD** (medium yellow: the base tuning) and **HARD** (large red: 1.333x speed, 1.3x budget, 1.6x
+rare weight, 1.3x swarms). The profile scales the normal 5-minute ramp; the summary shows the sector and Stats counts
+rounds per sector. The structures sit at seeded random positions (always on screen, apart, clear of the ship's spawn),
+re-rolled after every round and stable while in the hub. A few slow Iron rocks drift about; they can't hurt you, and the Iron they drop goes straight into your banked
 inventory (shown across the top). No lives, XP or level-ups in the hub. Pause there offers Resume, Stats (rounds, survived, best level, lifetime ore by
 type), Settings (volumes, music, Controls Classic/Directional, CRT on/off, Show FPS, Parallax) and Quit to Title. Hub tuning: `hub` and `fleeHoldSeconds` in `difficulty.json`.
 
@@ -74,7 +78,9 @@ in game, `data/audio.json` and `data/crt.json` decide it, and those files are ne
 ## Level-ups and weapons (Phase 3)
 
 Each level-up pauses the game and offers 3 cards: a new weapon, a weapon level, or a passive ship upgrade
-(4 weapon and 4 passive slots; fallback cards when everything is maxed). Move the highlight left/right with
+(4 weapon and 4 passive slots; fallback cards when everything is maxed). When anything owned can still level or
+evolve, exactly one card per hand (at a random position) is such an upgrade; the others are random by weight.
+Rerolls follow the same rule; the Starting Cache choice (two new weapons) is exempt. Move the highlight left/right with
 the stick, arrows/A-D, D-pad or the touch stick, release fire, then press fire (or tap the right half) to pick.
 Several level-ups queue. Weapons: Pulse Blaster (start), Spread Cannon, Orbit Drones, Seeker Missiles,
 Beam Laser, Mine Layer, Chain Arc, Nova Pulse, plus the Gatling Pulse evolution (max Blaster + Overcharge).
@@ -139,8 +145,8 @@ Options:
 - `POCKETSPACE_DATA=<dir>`: loads tuning from another folder, e.g. `POCKETSPACE_DATA=$PWD/data` to
   edit the repo copy live. Press **F5** in game to reload the JSON without recompiling.
 - `--quit-after <seconds>`: exits automatically (smoke testing), printing the average GPU frame time.
-- `--demo`: an autopilot plays (smoke tests / soak): it flies from the hub to the wormhole, then plays the round; after a
-  round it flies to the base and buys the cheapest affordable upgrade if it can.
+- `--demo`: an autopilot plays (smoke tests / soak): it flies from the hub to a wormhole (cycling Calm, Standard, Hard
+  round by round), then plays the round; after a round it flies to the base and buys the cheapest affordable upgrade if it can.
 - `--save-dir <path>`: keeps `save.json` in that folder instead of the app-data folder; `--reset-save` deletes the save
   and its backup at startup (both for testing).
   `--demo-flee` also holds Interact in rounds to exercise the 5 s warp home.

@@ -6,9 +6,9 @@
   //   parallax = drift opposite to the ship's velocity, as a fraction of it (far slowest; hub Settings > Parallax)
   //   twinkle  = fraction of the layer's stars that briefly peak at twinkleColor, twinkleRate times per second
   "layers": [
-    { "density": 4.0, "color": "#101219", "parallax": 0.02 },
-    { "density": 2.5, "color": "#181b24", "parallax": 0.05 },
-    { "density": 1.2, "color": "#20232e", "twinkleColor": "#252832", "twinkle": 0.15, "parallax": 0.1 }
+    { "density": 4.0, "color": "#12141c", "parallax": 0.02 },
+    { "density": 2.5, "color": "#1a1e28", "parallax": 0.05 },
+    { "density": 1.2, "color": "#222532", "twinkleColor": "#252832", "twinkle": 0.15, "parallax": 0.1 }
   ],
   "twinkleRate": 1.5,
   "sectorSeeds": true   // each round gets its own star layout; false = same sky as the hub

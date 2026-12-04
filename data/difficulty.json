@@ -36,6 +36,14 @@
   ],
   // Hold Interact (R / gamepad Y / touch button) this long in a round to warp home with 100% cargo.
   "fleeHoldSeconds": 5,
+  // Hub wormholes (GDD 7.5): each starts a round with its own difficulty profile, scaling the normal 5-minute
+  // ramp. size = swirl radius px. speedMul scales asteroid speed, budgetMul the threat budget, rareWeightMul the
+  // weight of every type richer than Iron, swarmMul the swarm rock counts. Standard (all 1) is the base tuning.
+  "wormholes": [
+    { "id": "calm",     "label": "CALM",     "color": "#4aa8ff", "size": 11, "speedMul": 0.8,   "budgetMul": 0.7, "rareWeightMul": 0.4, "swarmMul": 0.6 },
+    { "id": "standard", "label": "STANDARD", "color": "#ffd24a", "size": 15, "speedMul": 1.0,   "budgetMul": 1.0, "rareWeightMul": 1.0, "swarmMul": 1.0 },
+    { "id": "hard",     "label": "HARD",     "color": "#ff4a4a", "size": 19, "speedMul": 1.333, "budgetMul": 1.3, "rareWeightMul": 1.6, "swarmMul": 1.3 }
+  ],
   // Home base hub: a few slow, harmless rocks of rockType to shoot; ore goes straight into the bank.
   "hub": {
     "rockType": "iron",

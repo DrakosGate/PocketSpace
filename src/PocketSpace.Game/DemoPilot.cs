@@ -18,6 +18,17 @@ public sealed class DemoPilot
     /// <summary>Steers away from rocks on a collision course (a stand-in for a typical player in the balance sim).</summary>
     public bool Dodge { get; init; }
 
+    /// <summary>Wormhole id to always launch from; null cycles through them (round N uses wormhole N mod count).</summary>
+    public string? Wormhole { get; init; }
+
+    /// <summary>The wormhole the pilot flies to next.</summary>
+    public int TargetWormhole(PocketSpaceGame game)
+    {
+        var count = game.Wormholes.Count;
+        var fixedIndex = Wormhole == null ? -1 : game.Config.Difficulty.Wormholes.FindIndex(w => w.Id == Wormhole);
+        return fixedIndex >= 0 ? fixedIndex : game.Bank.RoundsPlayed % Math.Max(1, count);
+    }
+
     private int _shoppedAfterRound;
     private int _upgradesAtOpen = -1;
     private int _waitTicks;
@@ -80,8 +91,8 @@ public sealed class DemoPilot
         return state;
     }
 
-    // Hub: after a round, shop at the base if something is affordable; then fly to the wormhole (shooting on
-    // the way) and press Interact to launch the next round
+    // Hub: after a round, shop at the base if something is affordable; then fly to the next wormhole in the cycle
+    // (shooting on the way) and press Interact to launch the next round
     private InputState Hub(PocketSpaceGame game)
     {
         if (game.WorkshopOpen)
@@ -92,14 +103,15 @@ public sealed class DemoPilot
             return default;
         var shopping = Shop && game.Bank.RoundsPlayed > _shoppedAfterRound && Cheapest(game) != null;
         var target = shopping ? HubTarget.Base : HubTarget.Wormhole;
-        if (game.NearbyTarget == target)
+        var wormhole = TargetWormhole(game);
+        if (game.NearbyTarget == target && (shopping || game.NearbyWormhole == wormhole))
         {
             // Linger a moment (shows the prompt), then press Interact
             _inRange++;
             return new InputState { Interact = _inRange > 45 && _tick % 20 < 10 };
         }
         _inRange = 0;
-        var to = game.WrappedDelta(game.Ship.Position, shopping ? game.BasePosition : game.WormholePosition);
+        var to = game.WrappedDelta(game.Ship.Position, shopping ? game.BasePosition : game.WormholePositions[wormhole]);
         var heading = MathF.Atan2(to.X, -to.Y);
         var error = MathF.IEEERemainder(heading - game.Ship.Angle, MathF.Tau);
         var thrust = MathF.Abs(error) < 0.4f && game.Ship.Velocity.Length() < 60f ? 1f : 0f;

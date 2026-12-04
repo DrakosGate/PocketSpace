@@ -31,7 +31,7 @@ Multiplayer, story, procedural levels beyond the single arena, microtransactions
                 +------------------------------------------+
                 |       HOME BASE HUB (fly the ship)       |
                 |  [Interact] base -> permanent upgrades   |
-                |  [Interact] wormhole -> LAUNCH           |
+                |  [Interact] wormhole -> LAUNCH (3 tiers) |
                 +--------------------+---------------------+
                                      |
                                      v
@@ -235,7 +235,7 @@ Target pacing: roughly 1 level every 15–25 s in the first 2 minutes slowing to
 
 ### 7.2 Interpretation of "rarer but more dangerous as each round goes on" (decided)
 
-> **Decision:** escalation happens **within a round only**. Every round starts identically; over the 5 minutes asteroids become more numerous, faster and tougher, and richer ore types appear and gain weight. There are no cross-round difficulty tiers. Meta progression is purely the permanent upgrades (section 10).
+> **Decision:** escalation happens **within a round only**. Every round on the same wormhole starts identically; over the 5 minutes asteroids become more numerous, faster and tougher, and richer ore types appear and gain weight. There are no cross-round difficulty tiers: the player instead **chooses** a sector difficulty each round by picking one of the hub's three wormholes (7.5). Meta progression is purely the permanent upgrades (section 10).
 
 
 
@@ -254,7 +254,19 @@ Let `t` = minutes elapsed in the round (0..5).
 
 ### 7.4 No cross-round tiers
 
-- There is no cross-round difficulty progression. Every round starts at the same baseline; meta progression comes only from permanent upgrades (section 10).
+- There is no cross-round difficulty progression. Every round on a given wormhole starts at the same baseline (round 1 and round 50 are identical for the same profile); meta progression comes only from permanent upgrades (section 10).
+
+### 7.5 Wormhole difficulty profiles (implemented)
+
+The hub has three wormholes (10.1), each a difficulty profile in `difficulty.json` `wormholes` (`id`, `label`, `color`, `size` = swirl radius px, and four multipliers). A profile **scales** the 7.3 formulas for the whole round; the within-round ramp, time gates, HP, cargo and death rules are unchanged:
+
+| Wormhole | Swirl | `speedMul` | `budgetMul` | `rareWeightMul` (every type richer than Iron) | `swarmMul` (rounded, min 1) |
+|---|---|---|---|---|---|
+| **CALM** (blue, small) | 11 px | 0.8 | 0.7 | 0.4 | 0.6 |
+| **STANDARD** (yellow, medium) | 15 px | 1.0 | 1.0 | 1.0 | 1.0 |
+| **HARD** (red, large) | 19 px | 1.333 (the pre-cut speed) | 1.3 | 1.6 | 1.3 |
+
+Calm is a chill farming option (mostly Iron, slower, sparser); Hard pays more rare ore for faster, denser fields. Standard is the tuning in 7.3 (balance targets in 14 are measured on it). The profile only applies in the countdown / round / warp-out (the hub and title attract field are unscaled). The round summary shows "SECTOR: HARD" etc., `RoundResult` records it, and lifetime stats count rounds per sector (`stats.roundsBySector` in the save; Stats panel "BY SECTOR").
 
 
 
@@ -268,6 +280,7 @@ Card pool rules:
 - Each card is one of: **New weapon**, **Weapon upgrade** (owned weapons below max level), **Passive** (ship upgrade, stackable up to its max level).
 - Slot limits: 4 weapons, 4 passives (including the starting blaster as weapon slot 1). When full, only upgrades of owned items are offered.
 - Weighted random; no duplicate cards in a hand; if the pool has fewer than 3 valid options, fill with a **fallback card** ("Extra Life +1" (capped) / "Salvage: +ore bundle").
+- **Guaranteed upgrade (implemented):** when anything owned can still improve (a weapon or passive below max level, or an eligible evolution), **exactly one** card of each hand is drawn (by weight) from those upgrades and dealt at a random position; the other two are drawn from the rest of the pool by the normal weights (so they may be upgrades too). With nothing upgradable the hand is fully random / fallbacks as before. Rerolls follow the same rule; the Starting Cache L3 choice is exempt (still two new level-2 weapons).
 - **Reroll** (permanent upgrade): 1 reroll per round, a button-free selection (a 4th "Reroll" tile only appears if the player has charges).
 - Maxed items stop being offered. At max for everything, offer fallback cards.
 - Cards show: icon (16x16 pixel), name, level, 1-line effect, and the delta ("Damage 2 -> 3").
@@ -341,9 +354,10 @@ Rationale: voluntary early return is a real decision (bank vs push your luck) an
 
 The home base is **a place you fly**, not a menu. After the title and after every Round Summary the player flies the ship around a single-screen, wrapping hub area (the canvas size, 14.4) with the calm music layer:
 
-- **Base station** (pixel line art: octagonal hull, solar wings, docking bay, blinking beacons) on the left, about 28% across. Press **Interact** in range to open the **Workshop** (10.2).
-- **Wormhole** (animated four-arm swirl with a pulsing rim) on the right, about 72% across. Press **Interact** in range to travel to "a sector": a short warp (`hub.departSeconds`, 1.2 s) pulls the ship in and fades out, then the normal 3-2-1 countdown and a **fully fresh round**.
-- In range (`hub.interactRange`, 30 px from the structure's edge) a prompt shows the active device's glyph: "[R] UPGRADES" / "[R] LAUNCH" (or the gamepad Y button / touch button icon).
+- **Base station** (pixel line art: octagonal hull, solar wings, docking bay, blinking beacons). Press **Interact** in range to open the **Workshop** (10.2).
+- **Three wormholes**, one per difficulty profile (7.5): **CALM** (small blue swirl), **STANDARD** (medium yellow), **HARD** (large red). Each is an animated swirl in its colour (3/4/5 arms by size, pulsing rim, infalling sparks) with its label underneath. Press **Interact** in range to travel to that sector: a short warp (`hub.departSeconds`, 1.2 s, "WARPING TO HARD SECTOR" in the wormhole's colour) pulls the ship into that wormhole and fades out, then the normal 3-2-1 countdown and a **fully fresh round** with that profile.
+- **Layout (implemented, `HubLayout`):** the base and the three wormholes sit at random positions from a seed that is re-rolled on the first hub entry and after every round, and kept while in the hub (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others, stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre).
+- In range (`hub.interactRange`, 30 px from the structure's edge) a prompt shows the active device's glyph: "[R] UPGRADES" / "[R] LAUNCH CALM" (label in the wormhole's colour; or the gamepad Y button / touch button icon). When several are in range the nearest edge wins.
 - **Practice rocks:** 4-6 slow Iron asteroids (`hub.rockType`, `speedMul` 0.3) drift around. They are harmless (no ship collision, no death, no lives). Shooting splits them as normal; each break drops `hub.orePerBreak` (1) Iron that is **banked straight into the inventory** on pickup. No XP orbs, no level-ups. They respawn one at a time every `hub.respawnSeconds` (5 s) to keep ~4-6 present.
 - The ship flies with the base loadout (starting weapon only); round loadouts never carry over.
 - **HUD:** the banked inventory across the top (all six resources), "+N ORE BANKED" after a round, lifetime stats (rounds, survived, best level) at the bottom. No lives or XP display.
@@ -392,9 +406,9 @@ All rendered into the low-res target using a bitmap pixel font (3x5), so UI scal
 | Screen | Contents | Input |
 |---|---|---|
 | **Title** | Logo, "Press fire", version | Fire |
-| **Home Base (hub)** | Flyable hub: base station, wormhole, practice rocks, banked-ore readout, Interact prompts | Fly + fire; Interact at the base / wormhole |
+| **Home Base (hub)** | Flyable hub: base station, three wormholes, practice rocks, banked-ore readout, Interact prompts | Fly + fire; Interact at the base / a wormhole |
 | **Workshop** | Branch columns, node icons, level pips, cost list, buy | Stick to move, fire to buy; hold fire to buy (guard against accidents) |
-| **Launch** | Interact at the wormhole (no tier selection; every round is identical) | Interact |
+| **Launch** | Interact at a wormhole: Calm / Standard / Hard sector (7.5); every round on the same wormhole starts identically | Interact |
 | **HUD (round)** | Top-left: lives icons (ship pips); top-centre: timer (mm:ss); top-right: ore icons with counts (compact, only collected types); bottom: XP bar with level number; bottom-left: weapon/passive icon row (small) | none |
 | **Level-up** | Dimmed field, 3 cards | Stick left/right to highlight, fire to pick |
 | **Pause** | Round: Resume only (leave by holding Interact 5 s). Hub: Resume, Quit to Title. Settings later | Stick/fire; Esc/Start/pause icon |

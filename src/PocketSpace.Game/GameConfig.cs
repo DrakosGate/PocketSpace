@@ -206,6 +206,55 @@ public sealed class DifficultyConfig
     public float FleeHoldSeconds { get; set; } = 5f;
 
     public HubConfig Hub { get; set; } = new();
+
+    /// <summary>
+    /// The hub's wormholes, one difficulty profile each (GDD 7.5). Each scales the normal in-round ramp; the
+    /// first entry with all multipliers 1 is today's tuning. At least one is required.
+    /// </summary>
+    public List<WormholeDef> Wormholes { get; set; } =
+    [
+        new() { Id = "calm", Label = "CALM", Color = "#4aa8ff", Size = 11, SpeedMul = 0.8f, BudgetMul = 0.7f, RareWeightMul = 0.4f, SwarmMul = 0.6f },
+        new() { Id = "standard", Label = "STANDARD", Color = "#ffd24a", Size = 15 },
+        new() { Id = "hard", Label = "HARD", Color = "#ff4a4a", Size = 19, SpeedMul = 1.333f, BudgetMul = 1.3f, RareWeightMul = 1.6f, SwarmMul = 1.3f },
+    ];
+
+    /// <summary>The wormhole profile with this id, or the first one with every multiplier at 1 (else the first).</summary>
+    public WormholeDef FindWormhole(string? id) =>
+        Wormholes.Find(w => w.Id == id) ?? Wormholes.Find(w => w.IsNeutral) ?? Wormholes[0];
+}
+
+/// <summary>A hub wormhole and the sector difficulty profile it leads to (difficulty.json "wormholes").</summary>
+public sealed class WormholeDef
+{
+    public string Id { get; set; } = "standard";
+
+    /// <summary>Shown under the swirl, in the Interact prompt and on the round summary ("SECTOR: HARD").</summary>
+    public string Label { get; set; } = "STANDARD";
+    public string Color { get; set; } = "#ffd24a";
+
+    /// <summary>Swirl radius in pixels (the tier: small / medium / large).</summary>
+    public float Size { get; set; } = 15f;
+
+    /// <summary>Asteroid speed multiplier on top of the round's speed ramp.</summary>
+    public float SpeedMul { get; set; } = 1f;
+
+    /// <summary>Threat budget multiplier (spawn director).</summary>
+    public float BudgetMul { get; set; } = 1f;
+
+    /// <summary>Weight multiplier for every type richer than Iron.</summary>
+    public float RareWeightMul { get; set; } = 1f;
+
+    /// <summary>Swarm rock count multiplier (rounded, at least 1).</summary>
+    public float SwarmMul { get; set; } = 1f;
+
+    [JsonIgnore]
+    public uint ColorValue { get; internal set; } = 0xffffffff;
+
+    [JsonIgnore]
+    public bool IsNeutral => SpeedMul == 1f && BudgetMul == 1f && RareWeightMul == 1f && SwarmMul == 1f;
+
+    /// <summary>Profile outside rounds (title attract, hub): no scaling.</summary>
+    public static readonly WormholeDef Neutral = new() { Id = "", Label = "" };
 }
 
 /// <summary>The in-world home base hub (GDD 10.1): harmless practice rocks and interaction tuning.</summary>
@@ -424,6 +473,15 @@ public sealed class GameConfig
                 : throw new InvalidDataException($"asteroids.json: type '{t.Id}' has unknown style '{t.Style}'.");
             if (t.Splits < 0 || t.Splits > 6)
                 throw new InvalidDataException($"asteroids.json: type '{t.Id}' splits must be 0..6.");
+        }
+        if (Difficulty.Wormholes.Count == 0)
+            throw new InvalidDataException("difficulty.json: at least one wormhole is required.");
+        foreach (var w in Difficulty.Wormholes)
+        {
+            w.ColorValue = Canvas.ParseHex(w.Color);
+            w.Size = Math.Clamp(w.Size, 4f, 32f);
+            if (w.SpeedMul <= 0f || w.BudgetMul < 0f || w.RareWeightMul < 0f || w.SwarmMul < 0f)
+                throw new InvalidDataException($"difficulty.json: wormhole '{w.Id}' has a negative or zero multiplier.");
         }
         ResolveLoadout();
         ResolveUpgrades();

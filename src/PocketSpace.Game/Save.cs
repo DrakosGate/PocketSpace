@@ -320,6 +320,11 @@ public sealed class SaveSystem(ISaveStorage storage)
             bank.BestLevel = Int("bestLevel");
             bank.BestSeconds = (float)Math.Max(0, Number(stats["bestSeconds"]) ?? 0);
             bank.TotalOre = (long)Math.Max(0, Number(stats["totalOre"]) ?? 0);
+            bank.RoundsBySector.Clear();
+            if (stats["roundsBySector"] is JsonObject bySector)
+                foreach (var (id, value) in bySector)
+                    if (Number(value) is { } n && n > 0)
+                        bank.RoundsBySector[id] = (int)Math.Min(n, int.MaxValue);
             if (stats["oreByType"] is JsonObject byType)
                 for (var i = 0; i < resources.Count && i < bank.LifetimeOre.Length; i++)
                     bank.LifetimeOre[i] = (long)Math.Max(0, Number(byType[resources[i].Id]) ?? 0);
@@ -371,6 +376,10 @@ public sealed class SaveSystem(ISaveStorage storage)
         for (var i = 0; i < resources.Count && i < bank.LifetimeOre.Length; i++)
             byType[resources[i].Id] = bank.LifetimeOre[i];
         stats["oreByType"] = byType;
+        var bySector = new JsonObject();
+        foreach (var (id, rounds) in bank.RoundsBySector.OrderBy(p => p.Key, StringComparer.Ordinal))
+            bySector[id] = rounds;
+        stats["roundsBySector"] = bySector;
         root["stats"] = stats;
 
         var s = root["settings"] as JsonObject ?? new JsonObject();

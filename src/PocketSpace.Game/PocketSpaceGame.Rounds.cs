@@ -173,9 +173,12 @@ public sealed partial class PocketSpaceGame
     /// <summary>
     /// Starts a round from a completely fresh in-round state (GDD 7.4: no cross-round difficulty).
     /// <paramref name="seed"/> reseeds the field and card RNGs (tests); <paramref name="countdown"/> false skips the 3-2-1.
+    /// <paramref name="sector"/> picks the wormhole difficulty profile by id (default: the one last entered).
     /// </summary>
-    public void StartRound(int? seed = null, bool countdown = true)
+    public void StartRound(int? seed = null, bool countdown = true, string? sector = null)
     {
+        if (sector != null)
+            _sectorId = sector;
         if (seed is { } s)
         {
             _rng = new Random(s);
@@ -413,6 +416,8 @@ public sealed partial class PocketSpaceGame
             Seconds = RoundTime,
             AsteroidsBroken = AsteroidsBroken,
             Level = Level,
+            Sector = Sector.Id,
+            SectorLabel = Sector.Label,
             Collected = collected,
             Banked = banked,
             ChestResource = chest,
@@ -420,6 +425,7 @@ public sealed partial class PocketSpaceGame
             DeathKeep = keep,
         };
         Bank.Add(LastResult);
+        _hubLayoutStale = true; // the hub's structures move after every round
         Save(); // autosave the banked cargo before the warp-out (round end, never mid-round)
 
         Phase = GamePhase.RoundEnd;

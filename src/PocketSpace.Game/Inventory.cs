@@ -20,6 +20,10 @@ public sealed class RoundResult
     public int AsteroidsBroken { get; init; }
     public int Level { get; init; }
 
+    /// <summary>Id and label of the wormhole difficulty profile the round was played on.</summary>
+    public string Sector { get; init; } = "";
+    public string SectorLabel { get; init; } = "";
+
     /// <summary>Ore in the hold when the round ended.</summary>
     public required int[] Collected { get; init; }
 
@@ -87,6 +91,9 @@ public sealed class Inventory(int resourceCount)
     public float BestSeconds { get; set; }
     public long TotalOre { get; set; }
 
+    /// <summary>Rounds played per wormhole profile id.</summary>
+    public Dictionary<string, int> RoundsBySector { get; } = new();
+
     /// <summary>Banks ore directly (hub pickups); doesn't count as a round.</summary>
     public void Deposit(int resource, int amount)
     {
@@ -106,6 +113,8 @@ public sealed class Inventory(int resourceCount)
             TotalOre += result.Banked[i];
         }
         RoundsPlayed++;
+        if (result.Sector.Length > 0)
+            RoundsBySector[result.Sector] = RoundsBySector.GetValueOrDefault(result.Sector) + 1;
         switch (result.Outcome)
         {
             case RoundOutcome.Survived:
@@ -130,6 +139,7 @@ public sealed class Inventory(int resourceCount)
         RoundsPlayed = RoundsSurvived = RoundsReturned = RoundsDied = BestLevel = 0;
         BestSeconds = 0f;
         TotalOre = 0;
+        RoundsBySector.Clear();
     }
 
     /// <summary>Keeps amounts by index when resources.json gains or loses entries (hot reload).</summary>

@@ -443,7 +443,7 @@ public static class GameHost
             else if (e == GameEvent.SwarmSpawned)
                 HostLog.Write($"[Swarm] {game.LastSwarmTypes.Count} rocks at {(int)game.RoundTime / 60}:{(int)game.RoundTime % 60:00}");
             else if (e == GameEvent.RoundStarted)
-                HostLog.Write($"[Round] {game.Bank.RoundsPlayed + 1} started");
+                HostLog.Write($"[Round] {game.Bank.RoundsPlayed + 1} started, sector {game.Sector.Label}");
             else if (e == GameEvent.RoundEnded && game.LastResult is { } r)
                 HostLog.Write(
                     $"[Round] {r.Outcome} at {(int)r.Seconds / 60}:{(int)r.Seconds % 60:00}, level {r.Level}, {r.AsteroidsBroken} broken, "

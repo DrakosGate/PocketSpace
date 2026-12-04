@@ -233,7 +233,7 @@ public static class MetaRenderer
         var bank = game.Bank;
         var resources = game.Config.Resources.Resources;
         var w = Math.Min(300, canvas.Width - 16);
-        var rows = 6 + resources.Count;
+        var rows = 7 + resources.Count;
         var h = 40 + rows * 9 + 26;
         var x = (canvas.Width - w) / 2;
         var y = Math.Max(18, (canvas.Height - h) / 2);
@@ -256,6 +256,18 @@ public static class MetaRenderer
         Row("SHIPS LOST", bank.RoundsDied.ToString(), TextColor);
         Row("BEST LEVEL", bank.BestLevel.ToString(), TextColor);
         Row("LONGEST ROUND", $"{best / 60}:{best % 60:00}", TextColor);
+        // Rounds per wormhole sector, each count in its wormhole's colour (right-aligned like the other values)
+        canvas.Text("BY SECTOR", labelX, y, DimColor);
+        var sx = valueX;
+        var sectors = game.Config.Difficulty.Wormholes;
+        for (var i = sectors.Count - 1; i >= 0; i--)
+        {
+            var text = $"{sectors[i].Label[..Math.Min(4, sectors[i].Label.Length)]} {bank.RoundsBySector.GetValueOrDefault(sectors[i].Id)}";
+            sx -= PixelFont.Measure(text);
+            canvas.Text(text, sx, y, sectors[i].ColorValue);
+            sx -= 8;
+        }
+        y += 9;
         y += 4;
         canvas.Text("LIFETIME ORE BANKED", labelX, y, HighlightColor);
         y += 10;

@@ -29,12 +29,13 @@ public class HubTests
         game.Step(default, Dt);
     }
 
-    /// <summary>Parks the ship at the wormhole, presses Interact and waits out the warp transition.</summary>
-    internal static void LaunchFromWormhole(PocketSpaceGame game)
+    /// <summary>Parks the ship at a wormhole (default Standard), presses Interact and waits out the warp transition.</summary>
+    internal static void LaunchFromWormhole(PocketSpaceGame game, int wormhole = 1)
     {
-        game.Ship.Position = game.WormholePosition + new Vector2(0, 20);
+        game.Ship.Position = game.WormholePositions[wormhole];
         game.Ship.Velocity = Vector2.Zero;
         Assert.Equal(HubTarget.Wormhole, game.NearbyTarget);
+        Assert.Equal(wormhole, game.NearbyWormhole);
         Interact(game);
         Assert.True(game.Departing || game.Phase == GamePhase.Countdown);
         for (var i = 0; i < 60 * 5 && game.Phase == GamePhase.Home; i++)
@@ -115,7 +116,7 @@ public class HubTests
         var canvas = new Canvas(w, h);
         GameRenderer.Draw(game, canvas);
         Assert.InRange(game.BasePosition.X, 40, w - 40);
-        Assert.InRange(game.WormholePosition.X, 40, w - 40);
+        Assert.All(game.WormholePositions, p => Assert.InRange(p.X, 20, w - 20));
         game.Pause();
         GameRenderer.Draw(game, canvas);
         for (var i = 0; i < game.PauseMenu.Items.Length; i++)
@@ -208,7 +209,7 @@ public class HubTests
     public void TheLaunchPressDoesNotStartAFleeCharge()
     {
         var game = InHub();
-        game.Ship.Position = game.WormholePosition;
+        game.Ship.Position = game.WormholePositions[0];
         game.Step(new InputState { Interact = true }, Dt);
         Assert.True(game.Departing);
         Run(game, 60 * 7, new InputState { Interact = true }); // keep holding through warp + countdown + 2 s
@@ -280,8 +281,9 @@ public class HubTests
     {
         var game = InHub();
         // Mess up some state in the hub
-        game.Ship.Position = game.WormholePosition + new Vector2(0, 100);
         Run(game, 30, new InputState { Fire = true, Thrust = 1f });
+        game.Ship.Position = new Vector2(240, 135); // the spawn point is clear of every Interact range
+        game.Ship.Velocity = Vector2.Zero;
         Interact(game); // far from anything: nothing happens
         Assert.False(game.Departing);
         Assert.False(game.WorkshopOpen);

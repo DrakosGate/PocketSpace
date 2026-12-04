@@ -416,4 +416,102 @@ public class LevelUpTests
             Assert.True(target.Hp < 1000f, $"{id} L{level} never hit");
         }
     }
+
+    // ---------------------------------------------------------------- guaranteed owned-upgrade card
+
+    private static bool UpgradesOwnedNonMaxed(Card card, Loadout loadout, GameConfig config) =>
+        card.Kind switch
+        {
+            CardKind.WeaponUpgrade => loadout.Weapon(card.Id) is { } w && w.Level < w.Def.MaxLevel && card.Level == w.Level + 1,
+            CardKind.PassiveUpgrade => loadout.PassiveLevel(card.Id) is var l && l > 0 && l < config.FindPassive(card.Id)!.MaxLevel,
+            CardKind.Evolution => loadout.Weapon(card.Id) is { } e && e.Level == e.Def.MaxLevel,
+            _ => false,
+        };
+
+    [Fact]
+    public void EveryHandUpgradesSomethingOwnedWhenPossible()
+    {
+        var config = Config();
+        var rng = new Random(99);
+        var loadout = new Loadout();
+        var positions = new int[config.LevelUp.HandSize];
+        var lives = 3;
+        for (var draw = 0; draw < 5_000; draw++)
+        {
+            if (draw % 30 == 0)
+            {
+                loadout.Reset(config);
+                lives = 3;
+            }
+            var hand = CardRoller.Roll(loadout, config, rng, lives);
+            Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id)).Distinct().Count());
+            var upgradable = CardRoller.Pool(loadout, config).Any(p => CardRoller.IsOwnedUpgrade(p.Card));
+            if (upgradable)
+            {
+                Assert.Contains(hand, c => UpgradesOwnedNonMaxed(c, loadout, config));
+                if (hand.Count(c => CardRoller.IsOwnedUpgrade(c)) == 1)
+                    positions[hand.FindIndex(CardRoller.IsOwnedUpgrade)]++;
+            }
+            else
+                Assert.DoesNotContain(hand, CardRoller.IsOwnedUpgrade);
+            lives += CardRoller.Apply(hand[rng.Next(hand.Count)], loadout, config);
+        }
+        // The guaranteed card's position is shuffled
+        Assert.All(positions, n => Assert.True(n > 100, $"positions {string.Join(",", positions)}"));
+    }
+
+    [Fact]
+    public void GuaranteedUpgradeHoldsEvenWhenUpgradesAreUnlikely()
+    {
+        // Lots of heavily weighted new cards and one owned passive: the hand must still include its upgrade
+        var config = Config();
+        foreach (var w in config.Weapons.Weapons)
+            w.Weight = w.Id == "blaster" ? 0f : 1000f;
+        var loadout = new Loadout();
+        for (var seed = 0; seed < 500; seed++)
+        {
+            loadout.Reset(config);
+            loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5); // maxed, no evolution passive
+            loadout.Passives.Add(new PassiveInstance(config.FindPassive("engine")!));
+            var hand = CardRoller.Roll(loadout, config, new Random(seed), 3);
+            Assert.Equal(config.LevelUp.HandSize, hand.Count);
+            Assert.Contains(hand, c => c.Kind == CardKind.PassiveUpgrade && c.Id == "engine" && c.Level == 2);
+            Assert.DoesNotContain(hand, c => c.Id == "blaster");
+            Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id)).Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void NothingUpgradableFallsBackToRandomCards()
+    {
+        var config = Config();
+        var loadout = new Loadout();
+        for (var seed = 0; seed < 300; seed++)
+        {
+            loadout.Reset(config);
+            loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5); // maxed, no Overcharge
+            Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => CardRoller.IsOwnedUpgrade(p.Card));
+            var hand = CardRoller.Roll(loadout, config, new Random(seed), 3);
+            Assert.Equal(config.LevelUp.HandSize, hand.Count);
+            Assert.All(hand, c => Assert.True(c.Kind is CardKind.NewWeapon or CardKind.NewPassive));
+            Assert.Equal(hand.Count, hand.Select(c => c.Id).Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void RerolledHandsKeepTheGuaranteedUpgrade()
+    {
+        var game = new PocketSpaceGame(Config(), 8);
+        game.Upgrades["levelUpReroll"] = 3;
+        game.StartRound(seed: 5, countdown: false);
+        game.Step(default, 1 / 60f);
+        game.AddXp(game.XpToNext);
+        Assert.True(game.LevelUpOpen);
+        for (var i = 0; game.CanReroll; i++)
+        {
+            Assert.Contains(game.Cards!, c => UpgradesOwnedNonMaxed(c, game.Loadout, game.Config));
+            Assert.True(game.Reroll());
+        }
+        Assert.Contains(game.Cards!, c => UpgradesOwnedNonMaxed(c, game.Loadout, game.Config));
+    }
 }

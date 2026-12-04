@@ -6,8 +6,8 @@
     "small":  { "radius": 6,  "speedMin": 61.5, "speedMax": 101.25, "cost": 1, "ore": 2 }
   },
   "drops": {
-    "oreLifetime": 12,
-    "xpLifetime": 20,
+    "oreLifetime": 24,
+    "xpLifetime": 40,
     "blinkTime": 3,
     "scatterSpeed": 45,
     "damping": 2.5

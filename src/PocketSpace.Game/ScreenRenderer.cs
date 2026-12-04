@@ -58,16 +58,21 @@ public static class ScreenRenderer
 
     // ---------------------------------------------------------------- home base hub (GDD 10.1)
 
-    private static readonly uint WormholeOuter = Canvas.ParseHex("#7a5cff");
-
-    /// <summary>Hub scenery under the world (over the stars): the base station and the wormhole.</summary>
+    /// <summary>Hub scenery under the world (over the stars): the base station and the wormholes with their labels.</summary>
     public static void DrawHubBackdrop(PocketSpaceGame game, Canvas canvas)
     {
         DrawBaseStation(game, canvas, game.BasePosition);
-        DrawWormhole(game, canvas, game.WormholePosition);
         var r = (int)PocketSpaceGame.BaseRadius;
         CenterText(canvas, "BASE", (int)game.BasePosition.X - 30, 60, (int)game.BasePosition.Y + r + 8, DimColor);
-        CenterText(canvas, "WORMHOLE", (int)game.WormholePosition.X - 30, 60, (int)game.WormholePosition.Y + r + 8, DimColor);
+        var positions = game.WormholePositions;
+        for (var i = 0; i < positions.Count && i < game.Wormholes.Count; i++)
+        {
+            var def = game.Wormholes[i];
+            var c = positions[i];
+            DrawWormhole(game, canvas, c, def, i);
+            var labelY = (int)(c.Y + HubLayout.WormholeLabelBottom(def.Size)) - 5;
+            CenterText(canvas, def.Label, (int)c.X - 30, 60, labelY, Scale(def.ColorValue, 0.7f));
+        }
     }
 
     // Pixel line-art station: octagonal hull, core, docking arms, solar wings, blinking beacons
@@ -109,33 +114,42 @@ public static class ScreenRenderer
             canvas.Plot(x - 2 + i * 2, y + 17, (int)(game.Time * 3f) % 3 == i ? HighlightColor : PanelColor);
     }
 
-    // Animated swirl: four spiral arms turning inward around a bright core, inside a pulsing rim
-    private static void DrawWormhole(PocketSpaceGame game, Canvas canvas, Vector2 c)
+    // Animated swirl in the wormhole's colour: spiral arms turning inward around a bright core, inside a pulsing
+    // rim; size (radius) by tier, bigger swirls get more arms and sparks. Stays within HubLayout.WormholeExtent.
+    private static void DrawWormhole(PocketSpaceGame game, Canvas canvas, Vector2 c, WormholeDef def, int index)
     {
-        var t = game.Time;
-        var rim = PocketSpaceGame.WormholeRadius + MathF.Sin(t * 3f) * 1.2f;
-        WrappedCircle(canvas, c, rim, WormholeOuter, 28);
-        WrappedCircle(canvas, c, rim + 3f, Scale(WormholeOuter, 0.45f), 32);
-        for (var arm = 0; arm < 4; arm++)
+        var t = game.Time + index * 1.7f;
+        var size = def.Size;
+        var outer = def.ColorValue;
+        var mid = Lerp(outer, FlashColor, 0.45f);
+        var rim = size + MathF.Sin(t * 3f) * size * 0.075f;
+        var segments = Math.Clamp((int)(size * 1.8f), 20, 40);
+        WrappedCircle(canvas, c, rim, outer, segments);
+        WrappedCircle(canvas, c, rim + 3f, Scale(outer, 0.45f), segments + 4);
+        var arms = size >= 18f ? 5 : size >= 13f ? 4 : 3;
+        var spin = 2.2f * 16f / MathF.Max(8f, size); // small swirls spin a little faster
+        var twist = 0.22f * 16f / MathF.Max(8f, size);
+        for (var arm = 0; arm < arms; arm++)
         {
             var prev = c;
             for (var step = 1; step <= 10; step++)
             {
                 var r = step * rim / 10f;
-                var angle = arm * MathF.Tau / 4f + t * 2.2f - r * 0.22f;
+                var angle = arm * MathF.Tau / arms + t * spin - r * twist;
                 var p = c + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * r;
-                var color = step < 4 ? FlashColor : step < 7 ? PocketSpaceGame.ShieldColor : WormholeOuter;
+                var color = step < 4 ? FlashColor : step < 7 ? mid : outer;
                 canvas.Line(prev.X, prev.Y, p.X, p.Y, color, wrap: true);
                 prev = p;
             }
         }
         // Infalling sparks
-        for (var i = 0; i < 6; i++)
+        var sparks = (int)(size * 0.4f);
+        for (var i = 0; i < sparks; i++)
         {
-            var phase = (t * 0.6f + i / 6f) % 1f;
+            var phase = (t * 0.6f + i / (float)sparks) % 1f;
             var angle = i * 2.1f + t * 1.5f;
-            var p = c + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (rim + 12f) * (1f - phase);
-            canvas.PlotWrapped((int)p.X, (int)p.Y, phase > 0.6f ? FlashColor : DimColor);
+            var p = c + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (rim * 1.45f) * (1f - phase);
+            canvas.PlotWrapped((int)p.X, (int)p.Y, phase > 0.6f ? FlashColor : Scale(outer, 0.6f));
         }
     }
 
@@ -169,9 +183,10 @@ public static class ScreenRenderer
         canvas.Line(cx, cy + d, cx - d, cy, color);
     }
 
-    private static void InteractPrompt(PocketSpaceGame game, Canvas canvas, Vector2 at, string label)
+    private static void InteractPrompt(PocketSpaceGame game, Canvas canvas, Vector2 at, string label, string extra = "", uint extraColor = 0)
     {
-        var textWidth = PixelFont.Measure(label);
+        var labelWidth = PixelFont.Measure(label);
+        var textWidth = PixelFont.Measure(label + extra);
         var total = 11 + 3 + textWidth;
         var x = Math.Clamp((int)at.X - total / 2, 2, canvas.Width - total - 2);
         var y = Math.Max(20, (int)at.Y);
@@ -179,6 +194,8 @@ public static class ScreenRenderer
         canvas.Rect(x - 3, y - 4, total + 6, 13, PanelColor);
         var w = DrawInteractGlyph(game, canvas, x, y);
         canvas.Text(label, x + w + 3, y, TextColor);
+        if (extra.Length > 0)
+            canvas.Text(extra, x + w + 3 + labelWidth + 1, y, extraColor);
     }
 
     /// <summary>Hub HUD: banked inventory across the top, the Interact prompt, stats and the Workshop panel.</summary>
@@ -210,7 +227,10 @@ public static class ScreenRenderer
 
         if (game.Departing)
         {
-            canvas.TextCentered("WARPING TO SECTOR", canvas.Height / 2 - 60, HighlightColor, 2);
+            var departing = game.DepartingWormhole is var d and >= 0 && d < game.Wormholes.Count ? game.Wormholes[d] : null;
+            canvas.TextCentered(
+                departing != null ? $"WARPING TO {departing.Label} SECTOR" : "WARPING TO SECTOR",
+                canvas.Height / 2 - 60, departing?.ColorValue ?? HighlightColor, 2);
             var flash = MathF.Max(0f, game.DepartProgress - 0.75f) * 4f; // fade to black into the sector
             if (flash > 0f)
                 canvas.Dim((uint)(255 * (1f - flash)));
@@ -222,12 +242,16 @@ public static class ScreenRenderer
             case HubTarget.Base:
                 InteractPrompt(game, canvas, game.BasePosition - new Vector2(0, PocketSpaceGame.BaseRadius + 18), "UPGRADES");
                 break;
-            case HubTarget.Wormhole:
-                InteractPrompt(game, canvas, game.WormholePosition - new Vector2(0, PocketSpaceGame.BaseRadius + 18), "LAUNCH");
+            case HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.WormholePositions.Count:
+            {
+                var def = game.Wormholes[i];
+                var at = game.WormholePositions[i] - new Vector2(0, HubLayout.WormholeExtent(def.Size) + 10);
+                InteractPrompt(game, canvas, at, "LAUNCH ", def.Label, def.ColorValue);
                 break;
+            }
             default:
                 if (game.PhaseTime < 6f && !game.Paused)
-                    canvas.TextCentered("FLY TO THE WORMHOLE TO LAUNCH", canvas.Height - 20, DimColor);
+                    canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 20, DimColor);
                 break;
         }
 
@@ -253,6 +277,11 @@ public static class ScreenRenderer
         };
         var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
         var ox = (canvas.Width - PocketSpaceGame.BaseWidth) / 2;
+        if (r.SectorLabel.Length > 0)
+        {
+            var sector = game.Config.Difficulty.Wormholes.Find(w => w.Id == r.Sector);
+            canvas.TextCentered($"SECTOR: {r.SectorLabel}", oy + 6, sector?.ColorValue ?? DimColor);
+        }
         canvas.TextCentered(title, oy + 18, color, 3);
         canvas.TextCentered(note, oy + 42, DimColor);
 

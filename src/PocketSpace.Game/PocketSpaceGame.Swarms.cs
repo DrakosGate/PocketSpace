@@ -28,6 +28,7 @@ public sealed partial class PocketSpaceGame
         if (_swarmMarkers.Count == 0 && RoundTime >= swarm.Time - diff.SwarmWarning)
         {
             var count = _rng.Next(swarm.CountMin, Math.Max(swarm.CountMin, swarm.CountMax) + 1);
+            count = Math.Max(1, (int)MathF.Round(count * ActiveProfile.SwarmMul)); // sector profile
             var start = Rand(0f, MathF.Tau);
             for (var i = 0; i < count; i++)
                 _swarmMarkers.Add(EdgePoint(start + i * MathF.Tau / count));

@@ -92,7 +92,11 @@ public static class GameRenderer
             if (k > 0.05f)
                 foreach (var (a, b) in PocketSpaceGame.ShipSegments())
                     DrawSegment(canvas, ship.Position, ship.Angle, a * k, b * k, ShipColor);
-            WrappedCircle(canvas, game.WormholePosition, 18f + game.DepartProgress * 60f, Scale(PocketSpaceGame.ShieldColor, k), 32);
+            if (game.DepartingWormhole is var i and >= 0 && i < game.WormholePositions.Count)
+            {
+                var def = game.Wormholes[i];
+                WrappedCircle(canvas, game.WormholePositions[i], def.Size + 2f + game.DepartProgress * 60f, Scale(def.ColorValue, k), 32);
+            }
         }
         else if (game.Phase is GamePhase.Playing or GamePhase.Countdown or GamePhase.Home && ship.Alive)
         {
@@ -132,7 +136,7 @@ public static class GameRenderer
         return Canvas.Rgb(r, g, b);
     }
 
-    private static uint Lerp(uint a, uint b, float t)
+    internal static uint Lerp(uint a, uint b, float t)
     {
         t = Math.Clamp(t, 0f, 1f);
         byte C(int shift) => (byte)(((a >> shift) & 0xFF) + ((((b >> shift) & 0xFF) - (float)((a >> shift) & 0xFF)) * t));
