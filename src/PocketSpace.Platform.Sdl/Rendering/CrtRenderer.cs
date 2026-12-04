@@ -6,7 +6,7 @@ using Brutal.Pointers.Extensions;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 
-namespace PocketSpace.Desktop.Rendering;
+namespace PocketSpace.Platform.Rendering;
 
 /// <summary>
 /// CRT post-process: canvas -> bright-pass at half res -> separable gaussian blur (ping-pong) ->
@@ -27,6 +27,11 @@ public sealed unsafe class CrtRenderer : IDisposable
     private readonly Func<VkMemoryPropertyFlags, int, int> _memoryType;
     private readonly int _canvasWidth;
     private readonly int _canvasHeight;
+    /// <summary>Bloom targets are the canvas size divided by this (2 or 4); the bright-pass downsamples by it.</summary>
+    private const int BloomDivisor = 2;
+
+    /// <summary>Largest per-pass blur radius (texels): the outer bilinear taps then sit ~4 texels out, still smooth.</summary>
+    private const float MaxPassRadius = 1.25f;
     private readonly int _bloomWidth;
     private readonly int _bloomHeight;
 
@@ -37,14 +42,14 @@ public sealed unsafe class CrtRenderer : IDisposable
     private readonly VkDescriptorSet _setBright, _setFromA, _setFromB, _setComposite;
     private readonly VkRenderPass _offscreenPass;
     private readonly VkShaderModule _vert, _brightFrag, _blurFrag, _crtFrag;
-    private readonly VkPipeline _bright, _blur;
+    private readonly VkPipeline _bright, _brightNoWaves, _blur;
     private readonly Target _bloomA, _bloomB;
     private readonly VkBuffer _waveBuffer;
     private readonly VkDeviceMemory _waveMemory;
     private readonly float* _waveMapped;
 
     private VkRenderPass _presentPass;
-    private VkPipeline _composite;
+    private VkPipeline _composite, _compositeNoWaves;
     private VkFormat _swapFormat = VkFormat.Undefined;
     private VkImageView[] _swapViews = [];
     private VkFramebuffer[] _swapFramebuffers = [];
@@ -64,8 +69,8 @@ public sealed unsafe class CrtRenderer : IDisposable
         _memoryType = memoryType;
         _canvasWidth = canvasWidth;
         _canvasHeight = canvasHeight;
-        _bloomWidth = Math.Max(1, canvasWidth / 2);
-        _bloomHeight = Math.Max(1, canvasHeight / 2);
+        _bloomWidth = Math.Max(1, canvasWidth / BloomDivisor);
+        _bloomHeight = Math.Max(1, canvasHeight / BloomDivisor);
 
         _sampler = device.CreateSampler(
             new VkSamplerCreateInfo
@@ -152,7 +157,8 @@ public sealed unsafe class CrtRenderer : IDisposable
         _brightFrag = LoadShader("bright.frag.spv");
         _blurFrag = LoadShader("blur.frag.spv");
         _crtFrag = LoadShader("crt.frag.spv");
-        _bright = CreatePipeline(_brightFrag, _offscreenPass);
+        _bright = CreatePipeline(_brightFrag, _offscreenPass, waves: true);
+        _brightNoWaves = CreatePipeline(_brightFrag, _offscreenPass, waves: false);
         _blur = CreatePipeline(_blurFrag, _offscreenPass);
     }
 
@@ -163,11 +169,15 @@ public sealed unsafe class CrtRenderer : IDisposable
         if (format != _swapFormat)
         {
             if (!_composite.IsNull())
+            {
                 _device.DestroyPipeline(_composite, null);
+                _device.DestroyPipeline(_compositeNoWaves, null);
+            }
             if (!_presentPass.IsNull())
                 _device.DestroyRenderPass(_presentPass, null);
             _presentPass = CreateRenderPass(format, offscreen: false);
-            _composite = CreatePipeline(_crtFrag, _presentPass);
+            _composite = CreatePipeline(_crtFrag, _presentPass, waves: true);
+            _compositeNoWaves = CreatePipeline(_crtFrag, _presentPass, waves: false);
             _swapFormat = format;
         }
         _swapViews = new VkImageView[images.Length];
@@ -197,12 +207,14 @@ public sealed unsafe class CrtRenderer : IDisposable
         VkExtent2D extent,
         Letterbox box,
         CrtSettings s,
-        ShockwaveBuffer? waves
+        ShockwaveBuffer? waves,
+        VkQueryPool timestamps = default,
+        int bloomDoneQuery = 0
     )
     {
         Span<float> p = stackalloc float[16];
         _waveOffset = slot * WaveSlice;
-        WriteWaves(new Span<float>(_waveMapped + slot * WaveSlice / sizeof(float), WaveFloats), s.Shockwave, waves);
+        var waveCount = WriteWaves(new Span<float>(_waveMapped + slot * WaveSlice / sizeof(float), WaveFloats), s.Shockwave, waves);
 
         // Bright-pass + downsample into A
         BeginPass(cb, _offscreenPass, _bloomA.Framebuffer, _bloomWidth, _bloomHeight, clear: false);
@@ -210,14 +222,22 @@ public sealed unsafe class CrtRenderer : IDisposable
         p.Clear();
         p[0] = s.BloomThreshold;
         p[1] = MathF.Max(s.BloomKnee, 0.001f);
-        Draw(cb, _bright, _setBright, p);
+        p[2] = BloomDivisor;
+        Draw(cb, waveCount > 0 ? _bright : _brightNoWaves, _setBright, p);
         cb.EndRenderPass();
 
-        // Gaussian blur, ping-pong A -> B -> A
+        // Gaussian blur, ping-pong A -> B -> A. bloomPasses describes the look: pass i blurs with radius r * (1 + i),
+        // so the result is one gaussian with the summed variance. Each pass costs a full render pass (mostly fixed
+        // overhead on mobile tilers), so as few passes as keep the tap spacing smooth produce that same variance.
         var passes = Math.Clamp(s.BloomPasses, 0, 4);
+        var variance = 0f;
         for (var i = 0; i < passes; i++)
+            variance += MathF.Pow(s.BloomRadius * (1f + i), 2f);
+        var total = MathF.Sqrt(variance) * 2f / BloomDivisor; // in half-canvas-resolution texels
+        var actual = passes == 0 ? 0 : Math.Clamp((int)MathF.Ceiling(total / MaxPassRadius), 1, passes);
+        var radius = actual == 0 ? 0f : total / MathF.Sqrt(actual);
+        for (var i = 0; i < actual; i++)
         {
-            var radius = s.BloomRadius * (1f + i); // later passes reach further
             BeginPass(cb, _offscreenPass, _bloomB.Framebuffer, _bloomWidth, _bloomHeight, clear: false);
             Viewport(cb, 0, 0, _bloomWidth, _bloomHeight);
             p.Clear();
@@ -232,6 +252,9 @@ public sealed unsafe class CrtRenderer : IDisposable
             Draw(cb, _blur, _setFromB, p);
             cb.EndRenderPass();
         }
+
+        if (!timestamps.IsNull())
+            cb.WriteTimestamp(VkPipelineStageFlags.ColorAttachmentOutputBit, timestamps, bloomDoneQuery);
 
         // Composite into the letterboxed area of the swapchain image (bars cleared to black)
         BeginPass(cb, _presentPass, _swapFramebuffers[imageIndex], extent.Width, extent.Height, clear: true);
@@ -252,7 +275,7 @@ public sealed unsafe class CrtRenderer : IDisposable
         p[13] = s.MaskScale;
         p[14] = 0f;
         p[15] = 0f;
-        Draw(cb, _composite, _setComposite, p);
+        Draw(cb, waveCount > 0 ? _composite : _compositeNoWaves, _setComposite, p);
         cb.EndRenderPass();
     }
 
@@ -261,14 +284,14 @@ public sealed unsafe class CrtRenderer : IDisposable
     /// them: centres in canvas UV; radius, half-widths and displacement in canvas-height units; lift and rim already
     /// faded by the wave's age. Disabled or none active -> count 0 (no warp, lift or rim).
     /// </summary>
-    private void WriteWaves(Span<float> u, ShockwaveSettings settings, ShockwaveBuffer? waves)
+    private int WriteWaves(Span<float> u, ShockwaveSettings settings, ShockwaveBuffer? waves)
     {
-        u.Clear();
+        u[0] = 0f; // only the header and the active waves are read, so the rest needs no clearing
         u[1] = _canvasWidth / (float)_canvasHeight;
         u[2] = Math.Clamp(settings.Chromatic, 0f, 1f);
         u[3] = settings.WarpScanlines ? MathF.Max(0f, settings.ScanlineBend) : 0f;
         if (waves == null || !settings.Enabled)
-            return;
+            return 0;
         var h = (float)_canvasHeight;
         var n = 0;
         foreach (ref readonly var w in waves.Slots)
@@ -290,9 +313,11 @@ public sealed unsafe class CrtRenderer : IDisposable
             u[o + 8] = (w.Color & 0xFF) / 255f; // canvas colours are 0xAABBGGRR
             u[o + 9] = ((w.Color >> 8) & 0xFF) / 255f;
             u[o + 10] = ((w.Color >> 16) & 0xFF) / 255f;
+            u[o + 11] = 0f;
             n++;
         }
         u[0] = n;
+        return n;
     }
 
     private int _waveOffset;
@@ -507,13 +532,28 @@ public sealed unsafe class CrtRenderer : IDisposable
             );
     }
 
-    private VkPipeline CreatePipeline(VkShaderModule fragment, VkRenderPass pass)
+    private VkPipeline CreatePipeline(VkShaderModule fragment, VkRenderPass pass, bool waves = true)
     {
         var entry = "main"u8;
+        var wavesFlag = waves ? 1 : 0; // constant_id 0 (kWaves in shockwave.glsl), a 32-bit bool
+        var mapEntry = new VkSpecializationMapEntry { ConstantID = 0, Offset = (ByteSize32)0, Size = (ByteSize)sizeof(int) };
+        var specialization = new VkSpecializationInfo
+        {
+            MapEntryCount = 1,
+            MapEntries = &mapEntry,
+            DataSize = (ByteSize)sizeof(int),
+            Data = &wavesFlag,
+        };
         Span<VkPipelineShaderStageCreateInfo> stages =
         [
             new() { Stage = VkShaderStageFlags.VertexBit, Module = _vert, Name = entry.AsPointer() },
-            new() { Stage = VkShaderStageFlags.FragmentBit, Module = fragment, Name = entry.AsPointer() },
+            new()
+            {
+                Stage = VkShaderStageFlags.FragmentBit,
+                Module = fragment,
+                Name = entry.AsPointer(),
+                SpecializationInfo = &specialization,
+            },
         ];
         var vertexInput = new VkPipelineVertexInputStateCreateInfo();
         var inputAssembly = new VkPipelineInputAssemblyStateCreateInfo { Topology = VkPrimitiveTopology.TriangleList };
@@ -575,7 +615,7 @@ public sealed unsafe class CrtRenderer : IDisposable
             _device.DestroyImage(t.Image, null);
             _device.FreeMemory(t.Memory, null);
         }
-        foreach (var p in new[] { _bright, _blur, _composite })
+        foreach (var p in new[] { _bright, _brightNoWaves, _blur, _composite, _compositeNoWaves })
             if (!p.IsNull())
                 _device.DestroyPipeline(p, null);
         foreach (var m in new[] { _vert, _brightFrag, _blurFrag, _crtFrag })

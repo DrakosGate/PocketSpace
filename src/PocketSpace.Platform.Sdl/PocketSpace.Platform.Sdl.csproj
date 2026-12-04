@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Shared SDL + Vulkan platform layer for the desktop and Android heads: the frame loop (GameHost), input,
+    audio output and the Vulkan presenter / CRT renderer with its embedded SPIR-V shaders.
+  -->
+  <PropertyGroup>
+    <RootNamespace>PocketSpace.Platform</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RocketWerkz.Brutal.Sdl" />
+    <PackageReference Include="RocketWerkz.Brutal.Vulkan" />
+    <PackageReference Include="RocketWerkz.Brutal.Vulkan.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../PocketSpace.Game/PocketSpace.Game.csproj" />
+  </ItemGroup>
+  <Import Project="Shaders/Shaders.targets" />
+</Project>

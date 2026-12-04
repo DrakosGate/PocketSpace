@@ -34,6 +34,11 @@ public sealed partial class PocketSpaceGame
     public int Height { get; private set; } = BaseHeight;
     private Vector2 Centre => new(Width / 2f, Height / 2f);
 
+    /// <summary>Background stars of the hub and the rounds (see <see cref="Starfield"/>).</summary>
+    public Starfield Stars { get; } = new();
+
+    private int _sector;
+
     /// <summary>Playfield area relative to 480x270; scales the threat budget and pool caps so density stays the same.</summary>
     public float AreaScale => Math.Clamp(Width * Height / (float)(BaseWidth * BaseHeight), 0.5f, 4f);
 
@@ -195,9 +200,9 @@ public sealed partial class PocketSpaceGame
 
         ship.Invulnerable = MathF.Max(0f, ship.Invulnerable - dt);
         var stats = Stats;
-        ship.Angle += Math.Clamp(input.Turn, -1f, 1f) * stats.TurnSpeed * dt;
-
-        var thrust = Math.Clamp(input.Thrust, 0f, 1f);
+        var (turn, thrust) = ShipSteering.Steer(Controls, input, ship.Angle, stats.TurnSpeed, dt);
+        ship.Angle += turn;
+        ShipThrust = thrust;
         ship.Thrusting = thrust > 0.05f;
         if (ship.Thrusting)
             ship.Velocity += ship.Forward * (stats.Thrust * thrust * dt);
@@ -803,17 +808,14 @@ public sealed partial class PocketSpaceGame
     // ---------------------------------------------------------------- helpers
 
     /// <summary>The ship outline in local space (pointing up), as line segments.</summary>
-    public static IEnumerable<(Vector2 A, Vector2 B)> ShipSegments()
-    {
-        Vector2 nose = new(0, -7),
-            right = new(5, 5),
-            left = new(-5, 5),
-            notchR = new(3, 3),
-            notchL = new(-3, 3);
-        yield return (nose, right);
-        yield return (nose, left);
-        yield return (notchL, notchR);
-    }
+    public static ReadOnlySpan<(Vector2 A, Vector2 B)> ShipSegments() => s_shipSegments;
+
+    private static readonly (Vector2 A, Vector2 B)[] s_shipSegments =
+    [
+        (new(0, -7), new(5, 5)), // nose to right
+        (new(0, -7), new(-5, 5)), // nose to left
+        (new(-3, 3), new(3, 3)), // notch
+    ];
 
     public static Vector2 Rotate(Vector2 v, float angle)
     {

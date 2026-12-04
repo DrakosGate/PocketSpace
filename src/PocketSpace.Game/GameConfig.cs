@@ -356,6 +356,7 @@ public sealed class GameConfig
     public AudioSettings Audio { get; set; } = new();
     public MusicData Music { get; set; } = new();
     public UpgradesConfig Upgrades { get; set; } = new();
+    public StarfieldConfig Starfield { get; set; } = new();
 
     public static GameConfig Default => new GameConfig().Resolve();
 
@@ -382,6 +383,7 @@ public sealed class GameConfig
             Audio = Read("audio.json", json.AudioSettings),
             Music = Read("music.json", json.MusicData),
             Upgrades = Read("upgrades.json", json.UpgradesConfig),
+            Starfield = Read("starfield.json", json.StarfieldConfig),
         }.Resolve();
     }
 
@@ -396,6 +398,10 @@ public sealed class GameConfig
     public GameConfig Resolve()
     {
         Xp.OrbColorValue = Canvas.ParseHex(Xp.OrbColor);
+        if (Starfield.Layers.Count > PocketSpace.Game.Starfield.MaxLayers)
+            throw new InvalidDataException($"starfield.json: at most {PocketSpace.Game.Starfield.MaxLayers} layers.");
+        foreach (var layer in Starfield.Layers)
+            layer.Resolve();
         foreach (var r in Resources.Resources)
             r.ColorValue = Canvas.ParseHex(r.Color);
         if (Asteroids.Types.Count == 0)
@@ -569,4 +575,5 @@ public sealed class GameConfig
 [JsonSerializable(typeof(AudioSettings))]
 [JsonSerializable(typeof(MusicData))]
 [JsonSerializable(typeof(UpgradesConfig))]
+[JsonSerializable(typeof(StarfieldConfig))]
 internal sealed partial class ConfigJsonContext : JsonSerializerContext;

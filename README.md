@@ -11,17 +11,21 @@ blitted nearest-neighbour or run through the CRT shader.
 ## Layout
 
 ```
-data/                    Tuning JSON (ship, asteroids, difficulty, resources, xp, weapons, passives, levelup, upgrades, crt, audio, music), copied next to the exe
-src/PocketSpace.Game       Platform-free game logic: simulation, config loading, Canvas, font, renderer, Letterbox, Audio/ (synth, mixer, music)
-src/PocketSpace.Desktop    SDL window + input (keyboard / gamepad / touch), SDL audio device, Vulkan presenter, fixed-timestep loop
+data/                    Tuning JSON (ship, asteroids, difficulty, resources, xp, weapons, passives, levelup, upgrades, crt, audio, music, starfield), copied next to the exe
+src/PocketSpace.Game       Platform-free game logic: simulation, config loading, Canvas, font, renderer, Letterbox, Audio/ (synth, mixer, music),
+                           touch controls, input-mode switching (InputModes.cs) and ship steering (ShipSteering.cs)
+src/PocketSpace.Platform.Sdl  Shared SDL + Vulkan layer for both heads: GameHost (fixed-timestep loop, lifecycle), SDL input,
+                           SDL audio device, Vulkan presenter + CRT renderer with the embedded SPIR-V shaders
+src/PocketSpace.Desktop    Desktop entry point: command-line options -> GameHost
+src/PocketSpace.Android    Android APK head: SDLActivity running GameHost (not in the .slnx; see "Android")
 tests/PocketSpace.Game.Tests  xunit tests (XP curve, spawns, cargo outcomes, rounds, card rolling, weapons, stat pipeline,
                          Workshop / save / settings, and a 3-round demo-pilot balance sim in BalanceTests)
 ```
 
 ## Gameplay
 
-Asteroids come in seven types: Iron (grey, drifts straight), Copper (orange, round, sine wobble),
-Gold (yellow, spiky, glints, erratic), Silver (pale blue, sparkles, steers toward you), Crystal (cyan faceted gem
+Asteroids come in seven types, all moving in straight lines so paths are predictable: Iron (grey), Copper (orange,
+round), Gold (yellow, spiky, glints, fast), Silver (pale blue, sparkles, faster), Crystal (cyan faceted gem
 from 2:00; splits 3 ways in a burst), Volatile (pulsing magenta from 3:00; explodes, hurting you and nearby rocks)
 and Dense (dark double outline from 1:00; slow, armoured, drops 3x Iron). Rocks take several hits and flash white when hit.
 Every break drops ore chunks (in the resource's colour) and green XP orbs. Fly over them to collect;
@@ -44,7 +48,12 @@ The **home base hub** is a single wrapping screen you fly around: a base station
 Workshop) and a wormhole (press Interact nearby to warp to a sector and start a
 round). A few slow Iron rocks drift about; they can't hurt you, and the Iron they drop goes straight into your banked
 inventory (shown across the top). No lives, XP or level-ups in the hub. Pause there offers Resume, Stats (rounds, survived, best level, lifetime ore by
-type), Settings (volumes, music and CRT on/off) and Quit to Title. Hub tuning: `hub` and `fleeHoldSeconds` in `difficulty.json`.
+type), Settings (volumes, music, Controls Classic/Directional, CRT on/off, Show FPS, Parallax) and Quit to Title. Hub tuning: `hub` and `fleeHoldSeconds` in `difficulty.json`.
+
+The hub and the rounds draw a layered starfield first (`data/starfield.json`: per-layer density, colour, twinkle and
+parallax factor; each round's sector gets its own layout). The screen never scrolls, so the layers drift against the
+ship's velocity (far slowest), in floats and drawn at whole pixels; Settings > Parallax turns it off. Star colours stay
+below the bloom threshold so they never glow.
 
 ## Workshop and save (Phase 5)
 
@@ -87,7 +96,7 @@ and from 2:30 a percussion/arp layer. Default volumes are in `data/audio.json`; 
 
 `--dump-audio <dir>` writes every SFX and 60 s / 90 s music takes to WAV (with peak/RMS) and exits.
 
-`PocketSpace.Game` has no package dependencies, so it can be reused by a later Android head.
+`PocketSpace.Game` has no package dependencies; the desktop and Android heads share it and `PocketSpace.Platform.Sdl`.
 
 ## Requirements
 
@@ -114,11 +123,13 @@ The default output is a CRT post-process: bloom (bright-pass, half-res separable
 scanlines, aperture grille, barrel curvature, vignette, rounded corners and mild chromatic
 aberration. Its parameters are in `data/crt.json` (F5 reloads them). **F2** switches between CRT
 and the plain integer-scaled nearest-neighbour output; `--plain` starts in plain mode.
+The bloom blurs in as few passes as reproduce `bloomPasses`' combined spread (one pass for 2 at radius 0.5), and frames
+without shockwaves use shader variants with no warp code; colour maths runs in mediump.
 Impacts and explosions add space-warp shockwaves (CRT only): a lens-like ripple sized by the event, with
 bent scanlines, a faint black lift and a rim tinted by the source inside the ring; everything outside stays true
 black. Tuning is the `shockwave` object in `crt.json`; the sim side is `ShockwaveBuffer` (16 fixed slots).
 
-The GLSL sources are in `src/PocketSpace.Desktop/Shaders/` and the compiled SPIR-V is checked in under
+The GLSL sources are in `src/PocketSpace.Platform.Sdl/Shaders/` and the compiled SPIR-V is checked in under
 `Shaders/spv/` and embedded in the exe, so nothing compiles shaders at runtime (Android included).
 When `glslc` is found (`VULKAN_SDK`, `/usr/local/bin`, `/opt/homebrew/bin`, `/usr/bin`, or
 `-p:GlslcPath=...`), the build recompiles changed shaders into `Shaders/spv/`. Commit those files.
@@ -143,6 +154,59 @@ Options:
   round to the summary in about 35 s.
 - `--round-seconds <s>`: overrides the round length from `difficulty.json`.
 - `--dump-audio <dir>`: renders all sound effects and the music to WAV files, then exits.
+- `--perf <seconds>`: logs `[Perf]` lines (frame rate, frame ms, CPU work ms, GPU ms, gen0/1/2 GCs and allocated KB per
+  frame, and the CRT GPU split upload / bloom / composite) every few seconds, plus a `[Spike]` line for any frame over
+  25 ms (sim, draw/present CPU, blocked-on-swapchain ms, GC yes/no, phase).
+  The GPU ms normally includes the GPU's wait for the acquired swapchain image (on the RG Rotate ~8 ms of the ~12.5);
+  `POCKETSPACE_GPU_TIMING=1` (Android extra `gputime`) waits for the image on the CPU first, so it shows pure GPU work.
+- `--lockstep <seed>`: seeds the game and runs one simulation step per frame on a virtual clock, so a run and its
+  `--capture` frames repeat exactly (compare shader changes with `--demo --god --lockstep 7 --capture <dir>`).
+
+## Android
+
+`src/PocketSpace.Android` builds the game into an APK (mirroring the PhysicsSandbox template). `MainActivity` derives
+from Brutal.Sdl's `SDLActivity` (Java side from the package's aar) and runs the shared `GameHost` loop on SDL's thread:
+the same SDL window, Vulkan surface (`VK_KHR_android_surface` via SDL), input, audio and CRT renderer as desktop.
+
+- **Data and shaders**: `data/*.json` is embedded in the Android assembly and loaded with `GameConfig.Load`; the SPIR-V
+  is embedded in `PocketSpace.Platform.Sdl`. Nothing is read from the file system.
+- **Save**: `save.json` lives in SDL's pref path, the app's private files folder
+  (`/data/data/com.rocketwerkz.pocketspace/files/...`).
+- **Display**: fullscreen immersive, any orientation (full sensor; the canvas adapts to the aspect), the screen is
+  kept on during a countdown / round and allowed to sleep elsewhere. A 720x720 screen gives a 360x360 canvas at x2.
+- **Lifecycle**: going to the background pauses the game (pause menu on return), autosaves outside a round, pauses
+  the audio device and releases the Vulkan surface; on resume a new surface is created on the new window. SDL delivers
+  the lifecycle events to an event watch (not the queue), which `GameHost` handles. Back opens / closes the pause menu
+  and quits from the title.
+- **Built-in controls** (e.g. Anbernic RG Rotate) appear to SDL as a gamepad (`retrogame_joypad`); the log prints its
+  mapping and every button press (`adb logcat -s PocketSpace`). The touch screen drives the touch controls.
+- **Logging**: everything goes to logcat with tag `PocketSpace`, including `[Perf]` every 5 s (fps, frame ms, CPU work,
+  GPU ms) and `[Lifecycle]` / `[Input]` lines.
+- **Runtime**: Mono (the .NET Android default), fully AOT-compiled in Release (no first-use JIT hitches). `-p:UseMonoRuntime=false` builds with CoreCLR like PhysicsSandbox, but
+  that is experimental in .NET 10 and warns (XA1040).
+
+It is not in `PocketSpace.slnx`, so `dotnet build` / `dotnet test` don't need the Android workload. Building needs
+the .NET Android workload (`dotnet workload install android`), the Android SDK (platform 36, build-tools) and a JDK 21:
+
+```sh
+dotnet build src/PocketSpace.Android -c Release \
+  -p:AndroidSdkDirectory=<sdk> -p:JavaSdkDirectory=<jdk>
+# e.g. <sdk> = /opt/homebrew/share/android-commandlinetools,
+#      <jdk> = /Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
+adb install -r src/PocketSpace.Android/bin/Release/net10.0-android/android-arm64/com.rocketwerkz.pocketspace-Signed.apk
+adb shell am start -n com.rocketwerkz.pocketspace/.MainActivity
+adb logcat -s PocketSpace
+```
+
+`-p:RuntimeIdentifier=android-x64` builds for an x86_64 emulator instead.
+
+Test-only intent extras (`adb shell am start -n com.rocketwerkz.pocketspace/.MainActivity --ez <name> true`):
+`scratch` keeps the save in `files/scratch` instead of the real save, `reset` (with `scratch`) deletes it first,
+`demo` runs the autopilot, `god` makes the ship invulnerable, `gputime` measures pure GPU work (see `--perf`), `plain` starts without the CRT, `events` logs SDL window / app events, and `validation`
+enables the Khronos validation layer if the APK carries it. To pack the layer, download `android-binaries-<ver>.zip`
+from the KhronosGroup/Vulkan-ValidationLayers releases and build with
+`-p:VulkanValidationLayer=<unzipped>/arm64-v8a/libVkLayer_khronos_validation.so` (messages go to logcat as
+`[Vulkan warning]` / `[Vulkan error]`).
 
 ## Controls
 
@@ -163,4 +227,19 @@ Options:
 | Reload tuning | F5 | | |
 | Music on/off (saved) | M | | |
 
-Gamepads are hot-pluggable; the first connected pad is used.
+Gamepads are hot-pluggable; the first connected pad is used. Back / Select also pauses (handheld built-in controls send
+Android's Back key as this button) and quits from the title.
+
+**Controls setting** (hub pause -> Settings, saved): **Classic** (default) is the table above: rotate left/right, thrust
+up. **Directional** turns the stick / D-pad / WASD-arrows (8 directions) / touch stick into a target heading: the ship
+turns toward it at the classic turn rate and thrusts as it lines up (thrust x tilt x max(0, cos(angle off))), never
+backwards; releasing coasts. Fire and Interact are the same in both.
+
+**Input mode:** the last input type wins. Any key or gamepad input switches to controller mode (touch buttons and the
+stick circle hidden, keyboard / gamepad prompts); any touch switches to touch mode (stick circle, pause and Interact
+buttons, touch prompts). The touch that switches modes can steer but never fires, taps or presses Interact; a mouse or
+trackpad never counts as touch. **Show FPS** (Settings, saved, default off) shows e.g. `60 (2ms)` bottom-right: frames
+per second and the frame's work time (CPU work without vsync / fence waits, or the GPU timestamp time if larger),
+averaged over 0.5 s.
+
+HUD and touch buttons stay inside SDL's safe area (cutouts, rounded corners, system gesture edges).

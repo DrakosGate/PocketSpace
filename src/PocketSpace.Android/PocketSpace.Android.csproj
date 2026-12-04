@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Android APK head: SDL's activity running the shared GameHost loop (PocketSpace.Platform.Sdl). Not in
+    PocketSpace.slnx, so desktop builds don't need the Android workload. See README "Android".
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <!-- arm64 for devices; -p:RuntimeIdentifier=android-x64 builds for an emulator -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PocketSpace.AndroidApp</RootNamespace>
+    <ApplicationId>com.rocketwerkz.pocketspace</ApplicationId>
+    <ApplicationTitle>Pocket Space</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.6</ApplicationDisplayVersion>
+    <!--
+      Mono, the .NET Android default. PhysicsSandbox uses CoreCLR (-p:UseMonoRuntime=false also works here), but
+      that is experimental in .NET 10 and warns (XA1040).
+    -->
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!--
+      Full AOT instead of the default profiled AOT: otherwise every method outside the startup profile is JIT-compiled
+      the first time it runs, which showed up as 30-100 ms hitches on the first countdown, level-up, etc.
+    -->
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../PocketSpace.Game/PocketSpace.Game.csproj" />
+    <ProjectReference Include="../PocketSpace.Platform.Sdl/PocketSpace.Platform.Sdl.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Android builds of these packages carry SDL's Java activity (aar) and the arm64 natives -->
+    <PackageReference Include="RocketWerkz.Brutal.Sdl" />
+    <PackageReference Include="RocketWerkz.Brutal.Vulkan" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Tuning ships inside the assembly; MainActivity reads it with GameConfig.Load -->
+    <EmbeddedResource Include="../../data/*.json" LogicalName="data/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!--
+    Optional: -p:VulkanValidationLayer=<path to arm64-v8a/libVkLayer_khronos_validation.so> (from the
+    KhronosGroup/Vulkan-ValidationLayers "android-binaries" release) packs the layer into the APK; launch with
+    the "validation" intent extra to enable it.
+  -->
+  <ItemGroup Condition="'$(VulkanValidationLayer)' != ''">
+    <AndroidNativeLibrary Include="$(VulkanValidationLayer)" Abi="arm64-v8a" />
+  </ItemGroup>
+</Project>

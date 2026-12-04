@@ -18,7 +18,10 @@ public enum SettingsRow
     Music,
     Sfx,
     MusicMuted,
+    Controls,
     Crt,
+    ShowFps,
+    Parallax,
     Back,
 }
 
@@ -123,6 +126,18 @@ public sealed partial class PocketSpaceGame
         Save();
     }
 
+    /// <summary>The FPS counter is on (hub Settings, saved; default off).</summary>
+    public bool ShowFps => Settings.ShowFps ?? false;
+
+    /// <summary>Background stars drift with the ship's velocity (hub Settings, saved; on by default).</summary>
+    public bool Parallax => Settings.Parallax ?? true;
+
+    /// <summary>The steering scheme (hub Settings, saved; Classic by default).</summary>
+    public ControlScheme Controls => Settings.Controls ?? ControlScheme.Classic;
+
+    /// <summary>Smoothed frame rate for the FPS counter; the platform ticks it once per presented frame.</summary>
+    public FpsCounter Fps { get; } = new();
+
     public void ToggleCrt()
     {
         CrtActive = !CrtActive;
@@ -152,6 +167,15 @@ public sealed partial class PocketSpaceGame
             case SettingsRow.Crt:
                 CrtActive = !CrtActive;
                 Settings.Crt = CrtActive;
+                break;
+            case SettingsRow.ShowFps:
+                Settings.ShowFps = !ShowFps;
+                break;
+            case SettingsRow.Parallax:
+                Settings.Parallax = !Parallax;
+                break;
+            case SettingsRow.Controls:
+                Settings.Controls = Controls == ControlScheme.Classic ? ControlScheme.Directional : ControlScheme.Classic;
                 break;
             default:
                 return;
@@ -249,7 +273,8 @@ public sealed partial class PocketSpaceGame
         {
             if (SettingsSelection == SettingsRow.Back)
                 ClosePanel();
-            else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt)
+            else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.ShowFps or SettingsRow.Parallax
+                or SettingsRow.Controls)
                 AdjustSetting(SettingsSelection, 1);
         }
     }

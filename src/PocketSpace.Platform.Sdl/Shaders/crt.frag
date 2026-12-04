@@ -1,11 +1,15 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+precision highp float; // defaults; colour maths opts into mediump below
+precision highp int;
 // CRT composite: barrel curvature, sharp-bilinear canvas sampling with mild chromatic aberration,
 // scanlines, aperture-grille mask, additive bloom, vignette, rounded dark corners and shockwave warp.
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
-layout(set = 0, binding = 0) uniform sampler2D uCanvas;
-layout(set = 0, binding = 1) uniform sampler2D uBloom;
+// Precision: coordinates stay highp (360-texel canvas lookups need it); colour maths is mediump (fp16 on mobile GPUs,
+// ample for 8-bit output) and the samplers return mediump.
+layout(set = 0, binding = 0) uniform mediump sampler2D uCanvas;
+layout(set = 0, binding = 1) uniform mediump sampler2D uBloom;
 
 layout(push_constant) uniform Params
 {
@@ -25,7 +29,7 @@ vec2 barrel(vec2 uv, float k)
 }
 
 // Sharp bilinear: nearest-looking pixels with an antialiased edge one output pixel wide
-vec3 canvasAt(vec2 uv)
+mediump vec3 canvasAt(vec2 uv)
 {
     vec2 size = pc.sizes.zw;
     vec2 px = uv * size - 0.5;
@@ -43,7 +47,7 @@ void main()
     float r = pc.b.y;
     float dist = length(max(q - (1.0 - r), 0.0)) - r;
     float aa = 2.0 / min(pc.sizes.x, pc.sizes.y);
-    float tube = 1.0 - smoothstep(-aa, aa, dist);
+    mediump float tube = 1.0 - smoothstep(-aa, aa, dist);
     if (tube <= 0.0)
     {
         outColor = vec4(0.0, 0.0, 0.0, 1.0);
@@ -56,7 +60,7 @@ void main()
     // The bloom texture was already warped by the bright-pass, so it's sampled unwarped below.
     Warp warp = shockwave(uv);
     float split = uShock.header.z;
-    vec3 col;
+    mediump vec3 col;
     col.r = canvasAt(uv + ca + warp.offset * (1.0 + split)).r;
     col.g = canvasAt(uv + warp.offset).g;
     col.b = canvasAt(uv - ca + warp.offset * (1.0 - split)).b;
@@ -67,12 +71,12 @@ void main()
     // Scanlines: bright at each canvas row's centre, darker between rows (bent by the warp when enabled)
     vec2 screenWarp = warp.offset * uShock.header.w;
     float row = fract((uv.y + screenWarp.y) * pc.sizes.w);
-    float beam = 0.5 + 0.5 * cos(6.2831853 * (row - 0.5));
+    mediump float beam = 0.5 + 0.5 * cos(6.2831853 * (row - 0.5));
     col *= mix(1.0 - pc.a.y, 1.0, beam);
 
     // Aperture grille: vertical RGB stripes in output pixels
     int stripe = int(floor(max(gl_FragCoord.x + screenWarp.x * pc.sizes.x, 0.0) / max(pc.c.y, 1.0))) % 3;
-    vec3 mask = vec3(1.0 - pc.a.z);
+    mediump vec3 mask = vec3(1.0 - pc.a.z);
     mask[stripe] = 1.0;
     col *= mask;
 
@@ -80,7 +84,7 @@ void main()
     col += texture(uBloom, uv).rgb * pc.a.x;
 
     // Vignette
-    vec2 v = uv * (1.0 - uv);
+    mediump vec2 v = uv * (1.0 - uv);
     col *= mix(1.0, clamp(pow(v.x * v.y * 16.0, 0.35), 0.0, 1.0), pc.b.x);
 
     outColor = vec4(col * tube, 1.0);

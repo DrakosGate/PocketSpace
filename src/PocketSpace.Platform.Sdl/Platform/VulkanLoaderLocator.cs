@@ -1,4 +1,4 @@
-namespace PocketSpace.Desktop.Platform;
+namespace PocketSpace.Platform;
 
 /// <summary>
 /// macOS: SDL dlopen()s the Vulkan loader by bare name, but the dotnet host runs with the hardened
@@ -28,7 +28,7 @@ public static class VulkanLoaderLocator
                 Sdl.PInvoke.SetHint(Sdl.Constants.HintVulkanLibrary, path);
                 return;
             }
-        Console.WriteLine(
+        HostLog.Write(
             "[Vulkan] No Vulkan loader found. Install the Vulkan SDK (includes MoltenVK) or set SDL_VULKAN_LIBRARY."
         );
     }

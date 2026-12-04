@@ -1,0 +1,15 @@
+{
+  // Background stars in the hub and the rounds (wormhole sectors), drawn under everything. Layers go far -> near.
+  // Keep every colour's brightest channel below crt.json bloomThreshold (0.2 = #33) so stars never glow and can't
+  // be mistaken for gameplay objects; the space between stars stays true black.
+  //   density  = stars per 100x100 canvas px (scales with the canvas area)
+  //   parallax = drift opposite to the ship's velocity, as a fraction of it (far slowest; hub Settings > Parallax)
+  //   twinkle  = fraction of the layer's stars that briefly peak at twinkleColor, twinkleRate times per second
+  "layers": [
+    { "density": 4.0, "color": "#101219", "parallax": 0.02 },
+    { "density": 2.5, "color": "#181b24", "parallax": 0.05 },
+    { "density": 1.2, "color": "#20232e", "twinkleColor": "#252832", "twinkle": 0.15, "parallax": 0.1 }
+  ],
+  "twinkleRate": 1.5,
+  "sectorSeeds": true   // each round gets its own star layout; false = same sky as the hub
+}

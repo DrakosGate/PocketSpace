@@ -484,9 +484,12 @@ public class RoundTests
     }
 
     [Fact]
-    public void SilverSteersTowardTheShip()
+    public void HomingBehaviourSteersTowardTheShip()
     {
+        // The shipped data moves every type straight; the homing code stays available to the data
         var game = Arena();
+        game.Config.Asteroids.Types.Find(t => t.Id == "silver")!.Behaviour = new BehaviourDef { Kind = "homing", TurnRate = 0.35f };
+        game.Config.Resolve();
         var silver = Rock(game, "silver", AsteroidSize.Medium, game.Ship.Position + new Vector2(-100, 0), 50f);
         silver.BaseVelocity = new Vector2(0, -40); // moving perpendicular to the ship
         game.Asteroids.Add(silver);

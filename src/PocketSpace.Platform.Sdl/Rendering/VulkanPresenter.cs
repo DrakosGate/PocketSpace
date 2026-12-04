@@ -8,7 +8,7 @@ using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 using static Brutal.VulkanApi.Abstractions.VulkanHelpers;
 
-namespace PocketSpace.Desktop.Rendering;
+namespace PocketSpace.Platform.Rendering;
 
 /// <summary>
 /// Presents a CPU pixel canvas with Vulkan. Each frame the pixels go staging buffer -> low-res
@@ -25,6 +25,15 @@ public sealed unsafe class VulkanPresenter : IDisposable
 
     /// <summary>Set to 1 to enable the Khronos validation layer.</summary>
     public const string ValidationVariable = "POCKETSPACE_VK_VALIDATION";
+
+    /// <summary>
+    /// "1" = measure pure GPU work: the CPU waits for each acquired image to be free before submitting, so the
+    /// timestamps no longer include the GPU's wait on the acquire semaphore (which otherwise dominates them).
+    /// </summary>
+    public const string GpuTimingVariable = "POCKETSPACE_GPU_TIMING";
+
+    private readonly VkFence _acquireFence;
+    private VkSurfaceTransformFlagsKHR _loggedTransform;
 
     private static int s_validationMessages;
 
@@ -47,6 +56,9 @@ public sealed unsafe class VulkanPresenter : IDisposable
 
     // GPU timing: two timestamps per frame slot around all of this frame's work
     private readonly VkQueryPool _timestamps;
+    private const int QueriesPerSlot = 4; // start, end, after the canvas upload, after the bloom passes (CRT)
+    private readonly double[] _splitMs = new double[3];
+    private int _splitSamples;
     private readonly float _timestampPeriodNs;
     private readonly bool[] _slotTimed = new bool[FramesInFlight];
     private readonly bool[] _slotCrt = new bool[FramesInFlight];
@@ -89,7 +101,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
                 ValidationEnabled = true;
             }
             else
-                Console.WriteLine("[Vulkan] Validation requested but the layer is not installed.");
+                HostLog.Write("[Vulkan] Validation requested but the layer is not installed.");
         }
 
         _instance = Brutal.VulkanApi.Vulkan.CreateInstance(
@@ -151,12 +163,21 @@ public sealed unsafe class VulkanPresenter : IDisposable
                 null
             );
         }
+        if (Environment.GetEnvironmentVariable(GpuTimingVariable) == "1")
+            _acquireFence = Device.CreateFence(new VkFenceCreateInfo(), null);
         _crt = CreateCanvasResources();
 
-        _timestampPeriodNs = PhysicalDevice.GetProperties().Limits.TimestampPeriod;
-        if (_timestampPeriodNs > 0f)
+        var limits = PhysicalDevice.GetProperties().Limits;
+        _timestampPeriodNs = limits.TimestampPeriod;
+        Span<VkQueueFamilyProperties> families = stackalloc VkQueueFamilyProperties[64];
+        var familyCount = Math.Min(PhysicalDevice.GetQueueFamilyProperties_Count(), families.Length);
+        PhysicalDevice.GetQueueFamilyProperties_Write(families[..familyCount]);
+        // Timestamps need a nonzero period, valid bits on our queue family, and graphics-queue support
+        GpuTimingSupported = _timestampPeriodNs > 0f && QueueFamily < familyCount && families[QueueFamily].TimestampValidBits > 0
+            && (bool)limits.TimestampComputeAndGraphics;
+        if (GpuTimingSupported)
             _timestamps = Device.CreateQueryPool(
-                new VkQueryPoolCreateInfo { QueryType = VkQueryType.Timestamp, QueryCount = FramesInFlight * 2 },
+                new VkQueryPoolCreateInfo { QueryType = VkQueryType.Timestamp, QueryCount = FramesInFlight * QueriesPerSlot },
                 null
             );
 
@@ -237,7 +258,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         Interlocked.Increment(ref s_validationMessages);
         var level =
             (severity & VkDebugUtilsMessageSeverityFlagsEXT.ErrorBitEXT) != 0 ? "error" : "warning";
-        Console.WriteLine($"[Vulkan {level}] {Marshal.PtrToStringUTF8((nint)data->Message)}");
+        HostLog.Write($"[Vulkan {level}] {Marshal.PtrToStringUTF8((nint)data->Message)}");
         return 0;
     }
 
@@ -444,6 +465,12 @@ public sealed unsafe class VulkanPresenter : IDisposable
             (capabilities.SupportedTransforms & VkSurfaceTransformFlagsKHR.IdentityBitKHR) != 0
                 ? VkSurfaceTransformFlagsKHR.IdentityBitKHR
                 : capabilities.CurrentTransform;
+        if (capabilities.CurrentTransform != _loggedTransform)
+        {
+            // Non-identity means the compositor rotates every frame for us (Android, rotated displays)
+            _loggedTransform = capabilities.CurrentTransform;
+            HostLog.Write($"[Vulkan] surface transform {capabilities.CurrentTransform}, swapchain {preTransform}");
+        }
 
         var compositeAlpha = VkCompositeAlphaFlagsKHR.OpaqueBitKHR;
         foreach (
@@ -499,15 +526,30 @@ public sealed unsafe class VulkanPresenter : IDisposable
     public double? AverageGpuMs(bool crt) =>
         _gpuSamples[crt ? 1 : 0] > 0 ? _gpuMsTotal[crt ? 1 : 0] / _gpuSamples[crt ? 1 : 0] : null;
 
+    /// <summary>GPU timestamps work on this device (else <see cref="LastGpuMs"/> stays null).</summary>
+    public bool GpuTimingSupported { get; }
+
+    /// <summary>GPU time of the most recently completed frame (ms), from timestamps; null if unsupported or not yet measured.</summary>
+    public double? LastGpuMs { get; private set; }
+
+    /// <summary>
+    /// Milliseconds the last <see cref="Present"/> spent blocked (fence wait, swapchain acquire, queue present), so
+    /// the host can subtract it and get the frame's real CPU work.
+    /// </summary>
+    public double LastBlockedMs { get; private set; }
+
+    /// <summary>Running GPU totals for the CRT or plain path; the host diffs them for windowed averages.</summary>
+    public (double TotalMs, int Samples) GpuTotals(bool crt) => (_gpuMsTotal[crt ? 1 : 0], _gpuSamples[crt ? 1 : 0]);
+
     private void ReadTimestamps(int slot)
     {
         if (_timestamps.IsNull() || !_slotTimed[slot])
             return;
-        Span<ulong> ticks = stackalloc ulong[2];
+        Span<ulong> ticks = stackalloc ulong[QueriesPerSlot];
         var result = Device.GetQueryPoolResults(
             _timestamps,
-            slot * 2,
-            2,
+            slot * QueriesPerSlot,
+            QueriesPerSlot,
             MemoryMarshal.AsBytes(ticks),
             (ByteSize64)(ulong)sizeof(ulong),
             VkQueryResultFlags._64Bit
@@ -515,8 +557,28 @@ public sealed unsafe class VulkanPresenter : IDisposable
         if (result != VkResult.Success || ticks[1] < ticks[0])
             return;
         var mode = _slotCrt[slot] ? 1 : 0;
-        _gpuMsTotal[mode] += (ticks[1] - ticks[0]) * _timestampPeriodNs / 1e6;
+        var ms = (ticks[1] - ticks[0]) * _timestampPeriodNs / 1e6;
+        LastGpuMs = ms;
+        _gpuMsTotal[mode] += ms;
         _gpuSamples[mode]++;
+        if (_slotCrt[slot] && ticks[2] >= ticks[0] && ticks[3] >= ticks[2] && ticks[1] >= ticks[3])
+        {
+            _splitMs[0] += (ticks[2] - ticks[0]) * _timestampPeriodNs / 1e6;
+            _splitMs[1] += (ticks[3] - ticks[2]) * _timestampPeriodNs / 1e6;
+            _splitMs[2] += (ticks[1] - ticks[3]) * _timestampPeriodNs / 1e6;
+            _splitSamples++;
+        }
+    }
+
+    /// <summary>CRT GPU time split (upload / bloom / composite ms) since the last call; null if none.</summary>
+    public string? TakeCrtSplit()
+    {
+        if (_splitSamples == 0)
+            return null;
+        var text = $"upload {_splitMs[0] / _splitSamples:F2} / bloom {_splitMs[1] / _splitSamples:F2} / composite {_splitMs[2] / _splitSamples:F2}";
+        Array.Clear(_splitMs);
+        _splitSamples = 0;
+        return text;
     }
 
     /// <summary>
@@ -526,6 +588,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
     /// </summary>
     public bool Present(ReadOnlySpan<uint> pixels, CrtSettings? crt = null, ShockwaveBuffer? shockwaves = null)
     {
+        LastBlockedMs = 0;
         if (_surface.IsNull())
             return false;
 
@@ -536,14 +599,21 @@ public sealed unsafe class VulkanPresenter : IDisposable
         {
             if (_swapchainStale && !RecreateSwapchain())
                 return false;
+            var blockedFrom = System.Diagnostics.Stopwatch.GetTimestamp();
             Device.WaitForFences([_inFlight[slot]], true, NoTimeout);
             acquire = Device.AcquireNextImageKHR(
                 _swapchain,
                 AcquireTimeoutNs,
                 _imageAvailable[slot],
-                VkFence.NullHandle,
+                _acquireFence,
                 out imageIndex
             );
+            if (!_acquireFence.IsNull() && acquire is VkResult.Success or VkResult.SuboptimalKHR)
+            {
+                Device.WaitForFences([_acquireFence], true, NoTimeout);
+                Device.ResetFences([_acquireFence]);
+            }
+            LastBlockedMs = System.Diagnostics.Stopwatch.GetElapsedTime(blockedFrom).TotalMilliseconds;
         }
         catch (VkResultError e) when (IsSwapchainGone(e))
         {
@@ -569,8 +639,8 @@ public sealed unsafe class VulkanPresenter : IDisposable
         var useCrt = crt != null;
         if (!_timestamps.IsNull())
         {
-            cb.ResetQueryPool(_timestamps, slot * 2, 2);
-            cb.WriteTimestamp(VkPipelineStageFlags.TopOfPipeBit, _timestamps, slot * 2);
+            cb.ResetQueryPool(_timestamps, slot * QueriesPerSlot, QueriesPerSlot);
+            cb.WriteTimestamp(VkPipelineStageFlags.TopOfPipeBit, _timestamps, slot * QueriesPerSlot);
         }
 
         // Canvas: (previous frame's blit/shader read) -> transfer dst -> copy
@@ -596,10 +666,19 @@ public sealed unsafe class VulkanPresenter : IDisposable
                 VkAccessFlags.TransferWriteBit, VkAccessFlags.ShaderReadBit,
                 VkPipelineStageFlags.TransferBit, VkPipelineStageFlags.FragmentShaderBit);
             var crtBox = Letterbox.Fit(Extent.Width, Extent.Height, _canvasWidth, _canvasHeight);
-            _crt.Record(cb, slot, imageIndex, Extent, crtBox, crt!, shockwaves);
+            if (!_timestamps.IsNull())
+                cb.WriteTimestamp(VkPipelineStageFlags.TransferBit, _timestamps, slot * QueriesPerSlot + 2);
+            _crt.Record(cb, slot, imageIndex, Extent, crtBox, crt!, shockwaves, _timestamps, slot * QueriesPerSlot + 3);
         }
         else
+        {
             RecordBlit(cb, swapImage);
+            if (!_timestamps.IsNull()) // the split queries are CRT-only, but every query of the slot must be written
+            {
+                cb.WriteTimestamp(VkPipelineStageFlags.BottomOfPipeBit, _timestamps, slot * QueriesPerSlot + 2);
+                cb.WriteTimestamp(VkPipelineStageFlags.BottomOfPipeBit, _timestamps, slot * QueriesPerSlot + 3);
+            }
+        }
         var capturePath = _outputCapturePath;
         _outputCapturePath = null;
         if (capturePath != null && OutputCaptureSupported)
@@ -609,12 +688,13 @@ public sealed unsafe class VulkanPresenter : IDisposable
 
         if (!_timestamps.IsNull())
         {
-            cb.WriteTimestamp(VkPipelineStageFlags.BottomOfPipeBit, _timestamps, slot * 2 + 1);
+            cb.WriteTimestamp(VkPipelineStageFlags.BottomOfPipeBit, _timestamps, slot * QueriesPerSlot + 1);
             _slotTimed[slot] = true;
             _slotCrt[slot] = useCrt;
         }
         cb.End();
 
+        var submitFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         GraphicsQueue.Submit(
             [_imageAvailable[slot]],
             [useCrt ? VkPipelineStageFlags.ColorAttachmentOutputBit : VkPipelineStageFlags.TransferBit],
@@ -622,6 +702,10 @@ public sealed unsafe class VulkanPresenter : IDisposable
             [_renderFinished[imageIndex]],
             _inFlight[slot]
         );
+        // MoltenVK defers the real acquire (waiting for the next CAMetalDrawable, i.e. vsync) into the submit that
+        // waits on the acquire semaphore, so there the submit's time is swapchain blocking, not work
+        if (OperatingSystem.IsMacOS())
+            LastBlockedMs += System.Diagnostics.Stopwatch.GetElapsedTime(submitFrom).TotalMilliseconds;
         if (capturePath != null)
             SaveOutputCapture(capturePath);
         return PresentImage(imageIndex);
@@ -711,15 +795,19 @@ public sealed unsafe class VulkanPresenter : IDisposable
         Barrier(cb, _canvasImage, VkImageLayout.TransferDstOptimal, VkImageLayout.TransferSrcOptimal,
             VkAccessFlags.TransferWriteBit, VkAccessFlags.TransferReadBit);
 
-        // Swapchain image: clear to black (letterbox bars), then nearest-neighbour blit the canvas
+        // Swapchain image: clear to black when there are letterbox bars (a full-screen write, so skipped when the
+        // canvas covers the whole image), then nearest-neighbour blit the canvas
         Barrier(cb, swapImage, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal,
             VkAccessFlags.None, VkAccessFlags.TransferWriteBit);
-        var clear = new VkClearColorValue { Float32 = new float4(0f, 0f, 0f, 1f) };
-        cb.ClearColorImage(swapImage, VkImageLayout.TransferDstOptimal, &clear, [ColorRange]);
-        Barrier(cb, swapImage, VkImageLayout.TransferDstOptimal, VkImageLayout.TransferDstOptimal,
-            VkAccessFlags.TransferWriteBit, VkAccessFlags.TransferWriteBit);
-
         var box = Letterbox.Fit(Extent.Width, Extent.Height, _canvasWidth, _canvasHeight);
+        if (box.Width < Extent.Width || box.Height < Extent.Height)
+        {
+            var clear = new VkClearColorValue { Float32 = new float4(0f, 0f, 0f, 1f) };
+            cb.ClearColorImage(swapImage, VkImageLayout.TransferDstOptimal, &clear, [ColorRange]);
+            Barrier(cb, swapImage, VkImageLayout.TransferDstOptimal, VkImageLayout.TransferDstOptimal,
+                VkAccessFlags.TransferWriteBit, VkAccessFlags.TransferWriteBit);
+        }
+
         var blit = new VkImageBlit { SrcSubresource = ColorLayers, DstSubresource = ColorLayers };
         blit.SrcOffsets[0] = new VkOffset3D(0, 0, 0);
         blit.SrcOffsets[1] = new VkOffset3D(_canvasWidth, _canvasHeight, 1);
@@ -751,6 +839,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         var swapchain = _swapchain;
         var presentIndex = imageIndex;
         _frame++;
+        var blockedFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             var present = GraphicsQueue.PresentKHR(
@@ -770,6 +859,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         {
             _swapchainStale = true;
         }
+        LastBlockedMs += System.Diagnostics.Stopwatch.GetElapsedTime(blockedFrom).TotalMilliseconds;
         return true;
     }
 
@@ -840,6 +930,8 @@ public sealed unsafe class VulkanPresenter : IDisposable
         DestroyCanvasResources();
         if (!_timestamps.IsNull())
             Device.DestroyQueryPool(_timestamps, null);
+        if (!_acquireFence.IsNull())
+            Device.DestroyFence(_acquireFence, null);
         for (var i = 0; i < FramesInFlight; i++)
         {
             Device.DestroySemaphore(_imageAvailable[i], null);

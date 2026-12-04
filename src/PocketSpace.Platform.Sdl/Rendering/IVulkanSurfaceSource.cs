@@ -1,6 +1,6 @@
 using Brutal.VulkanApi;
 
-namespace PocketSpace.Desktop.Rendering;
+namespace PocketSpace.Platform.Rendering;
 
 /// <summary>
 /// Where the presenter gets its window: an SDL window on desktop, an ANativeWindow on Android later.

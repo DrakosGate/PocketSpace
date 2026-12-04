@@ -8,7 +8,10 @@ namespace PocketSpace.Game;
 public sealed partial class PocketSpaceGame
 {
     /// <summary>Touch pause button (top-right), canvas pixels.</summary>
-    public UiRect PauseButton => new(Width - 20, 2, 18, 16);
+    public UiRect PauseButton => new(Width - 20 - Safe.Right, 2 + Safe.Top, 18, 16);
+
+    /// <summary>Safe-area insets in canvas pixels (set by the platform); HUD and touch buttons stay inside them.</summary>
+    public SafeInsets Safe { get; set; }
 
     private readonly Menu _titleMenu = new(150, 160);
     private readonly Menu _pauseMenu = new(150, 150, "RESUME");
@@ -66,6 +69,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>The device used most recently (set by the platform); picks the Interact prompt glyph.</summary>
     public InputDevice ActiveDevice { get; set; }
 
+    /// <summary>The thrust (0..1) the ship applied on the last step (engine sound).</summary>
+    public float ShipThrust { get; private set; }
+
     /// <summary>Debug overlay (spawn budget, speed/HP multipliers, type mix).</summary>
     public bool ShowDebug { get; set; }
 
@@ -104,12 +110,16 @@ public sealed partial class PocketSpaceGame
         }
         _previousInteract = input.Interact;
 
+        // Star parallax: the layers drift against the ship's velocity while the world runs (not paused or on cards)
+        if (Parallax && !Paused && _cards == null && Phase is GamePhase.Home or GamePhase.Playing or GamePhase.RoundEnd)
+            Stars.Update(Config.Starfield, Ship.Velocity, dt, Width, Height);
+
         // Music follows the screen; the engine rumble follows the thrust input while flying
         var inRound = Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.RoundEnd;
         Audio.SetMusic(inRound ? MusicMode.Round : MusicMode.Calm, RoundTime / MathF.Max(1f, Config.Difficulty.RoundSeconds));
         var flying = !Paused && Ship.Alive
             && ((Phase == GamePhase.Playing && _cards == null) || (Phase == GamePhase.Home && Panel == HubPanel.None && !Departing));
-        Audio.SetThrust(flying ? Math.Clamp(input.Thrust, 0f, 1f) : 0f);
+        Audio.SetThrust(flying ? ShipThrust : 0f);
     }
 
     /// <summary>Updates a menu and plays its move / confirm sounds.</summary>
@@ -172,6 +182,9 @@ public sealed partial class PocketSpaceGame
             _cardRng = new Random(s * 7919 + 1);
         }
         Phase = countdown && Config.Difficulty.CountdownSeconds > 0f ? GamePhase.Countdown : GamePhase.Playing;
+        // Each wormhole sector has its own sky (the hub keeps seed 0); a counter, so the sim's RNG is untouched
+        _sector++;
+        Stars.Seed = Config.Starfield.SectorSeeds ? _sector : 0;
         PhaseTime = 0f;
         Paused = false;
         Panel = HubPanel.None;
@@ -257,7 +270,7 @@ public sealed partial class PocketSpaceGame
         {
             case GamePhase.Countdown:
                 // Field frozen; the ship may turn to line up
-                Ship.Angle += Math.Clamp(input.Turn, -1f, 1f) * Stats.TurnSpeed * dt;
+                Ship.Angle += ShipSteering.Steer(Controls, input, Ship.Angle, Stats.TurnSpeed, dt).Turn;
                 UpdateParticles(dt);
                 if (!input.Fire)
                     _fireLatched = false;

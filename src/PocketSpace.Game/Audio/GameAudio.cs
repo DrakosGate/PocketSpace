@@ -77,12 +77,17 @@ public sealed class NullGameAudio : IGameAudio
 public interface IAudioOutput : IDisposable
 {
     bool IsOpen { get; }
+
+    /// <summary>Stops / restarts the device (the app went to the background / came back).</summary>
+    void SetPaused(bool paused);
 }
 
 /// <summary>No device: the game carries on silently.</summary>
 public sealed class NullAudioOutput : IAudioOutput
 {
     public bool IsOpen => false;
+
+    public void SetPaused(bool paused) { }
 
     public void Dispose() { }
 }

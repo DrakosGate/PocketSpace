@@ -1,0 +1,522 @@
+using System.Diagnostics;
+using System.Numerics;
+using PocketSpace.Game;
+using PocketSpace.Game.Audio;
+using PocketSpace.Platform.Rendering;
+
+namespace PocketSpace.Platform;
+
+/// <summary>How <see cref="GameHost.Run"/> runs: the desktop fills this from the command line, Android from the activity.</summary>
+public sealed class GameHostOptions
+{
+    /// <summary>Loads data/*.json (from a folder on desktop, embedded resources on Android).</summary>
+    public required Func<GameConfig> LoadConfig { get; init; }
+
+    /// <summary>Where the tuning comes from, for the log.</summary>
+    public string DataLabel { get; init; } = "data";
+
+    /// <summary>
+    /// Android: fullscreen (immersive) in any orientation, the Back button trapped (pause menu, quit on the title),
+    /// pause + autosave + audio off in the background and the Vulkan surface rebuilt on resume.
+    /// </summary>
+    public bool Mobile { get; init; }
+
+    /// <summary>Folder for save.json; null = SDL's pref path (app-private storage on Android).</summary>
+    public string? SaveDir { get; init; }
+
+    public bool ResetSave { get; init; }
+    public bool ForcePlain { get; init; }
+    public bool God { get; init; }
+    public DemoPilot? Demo { get; init; }
+    public double TimeScale { get; init; } = 1.0;
+    public double? QuitAfter { get; init; }
+    public (int W, int H)? WindowPixels { get; init; }
+    public (double At, int W, int H)? ResizeAt { get; init; }
+    public CanvasCapture? Capture { get; init; }
+    public bool ForceTouchUi { get; init; }
+
+    /// <summary>
+    /// Testing: seeds the game and runs exactly one simulation step per rendered frame on a virtual clock, so
+    /// runs (and their --capture frames) repeat exactly, e.g. to compare shader changes.
+    /// </summary>
+    public int? LockstepSeed { get; init; }
+
+    /// <summary>Seconds between [Perf] log lines (frame rate, CPU and GPU ms); 0 = only at exit.</summary>
+    public double PerfLogSeconds { get; init; }
+}
+
+/// <summary>The SDL + Vulkan frame loop shared by the desktop and Android heads.</summary>
+public static class GameHost
+{
+    private const double Step = 1.0 / 60.0; // fixed simulation rate
+
+    public static int Run(GameHostOptions options)
+    {
+        var maxStepsPerFrame = (int)Math.Ceiling(5 * options.TimeScale);
+
+        VulkanLoaderLocator.ConfigureSdlHint();
+        if (options.Mobile)
+        {
+            // Any orientation (the canvas adapts to the aspect); Back comes to us as AC_BACK instead of finishing
+            Sdl.PInvoke.SetHint(Sdl.Constants.HintOrientations, "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown");
+            Sdl.PInvoke.SetHint(Sdl.Constants.HintAndroidTrapBackButton, "1");
+        }
+        Sdl.Init.Initialize(SdlInitFlags.Video | SdlInitFlags.Gamepad);
+        var window = Sdl.Video.CreateWindow(
+            "Pocket Space",
+            options.WindowPixels?.W ?? PocketSpaceGame.BaseWidth * 3,
+            options.WindowPixels?.H ?? PocketSpaceGame.BaseHeight * 3,
+            SdlWindowFlags.Vulkan | SdlWindowFlags.Resizable | SdlWindowFlags.HighPixelDensity
+                | (options.Mobile ? SdlWindowFlags.Fullscreen : 0)
+        );
+        // --window / --resize-at sizes are in pixels; on HiDPI displays the window size is in points
+        void SetWindowPixels(int w, int h)
+        {
+            var density = MathF.Max(1f, Sdl.Video.GetWindowPixelDensity(window));
+            Sdl.Video.SetWindowSize(window, (int)MathF.Round(w / density), (int)MathF.Round(h / density));
+        }
+        if (options.WindowPixels is { } requested)
+            SetWindowPixels(requested.W, requested.H);
+
+        // Internal canvas size from the window's pixel size (GDD 14.4); re-chosen whenever the window resizes
+        Resolution CurrentResolution()
+        {
+            Sdl.Video.GetWindowSizeInPixels(window, out var pw, out var ph);
+            return Resolution.Choose(pw, ph);
+        }
+        var resolution = CurrentResolution();
+        var presenter = new VulkanPresenter(new SdlSurfaceSource(window), resolution.Width, resolution.Height);
+        HostLog.Write(
+            $"[Vulkan] {presenter.DeviceName}, {presenter.ColorFormat}, {presenter.Extent.Width}x{presenter.Extent.Height}"
+                + (presenter.ValidationEnabled ? ", validation on" : "")
+                + (presenter.GpuTimingSupported ? ", GPU timestamps" : ", no GPU timestamps (FPS counter shows CPU work)")
+        );
+
+        var game = new PocketSpaceGame(options.LoadConfig(), options.LockstepSeed ?? 0);
+
+        // save.json in the per-user app-data folder (GDD 13.5); settings in it override the data defaults
+        var saveDir = options.SaveDir ?? PrefPath();
+        var saves = new SaveSystem(new FileSaveStorage(saveDir));
+        if (options.ResetSave)
+        {
+            saves.Reset();
+            HostLog.Write("[Save] reset: deleted save.json and its backup");
+        }
+        game.Saves = saves;
+        game.LoadSave();
+        HostLog.Write(
+            $"[Save] {Path.Combine(saveDir, SaveSystem.FileName)}: "
+                + (saves.LoadedVersion < 0 ? "new game" : $"loaded (file v{saves.LoadedVersion}{(saves.RecoveredFromBackup ? ", from backup" : "")})")
+                + $", inventory [{string.Join(' ', game.Bank.Amounts)}], {game.Upgrades.All.Values.Sum()} upgrade levels"
+        );
+        var savesReported = 0;
+        void ReportSaveWarnings()
+        {
+            for (; savesReported < saves.Warnings.Count; savesReported++)
+                HostLog.Write($"[Save] warning: {saves.Warnings[savesReported]}");
+        }
+        ReportSaveWarnings();
+
+        var audio = new AudioEngine(game.EffectiveAudio, game.Config.Music);
+        var audioOutput = SdlAudioOutput.Open(audio);
+        game.Audio = audio;
+        game.SettingsChanged += () => audio.SetVolumes(game.EffectiveAudio);
+        HostLog.Write($"[Data] {options.DataLabel}" + (options.Mobile ? "" : " (F5 reloads)"));
+        game.CrtActive = !options.ForcePlain && (game.Settings.Crt ?? game.Config.Crt.Enabled);
+        HostLog.Write($"[Display] {(game.CrtActive ? "CRT" : "plain")}" + (options.Mobile ? "" : " (F2 toggles)"));
+        LogGameEvents(game);
+
+        var canvas = new Canvas(resolution.Width, resolution.Height);
+        game.SetPlayfieldSize(canvas.Width, canvas.Height);
+        HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{resolution.Scale})");
+
+        // Android starts in touch mode unless a gamepad (e.g. built-in controls) is attached; desktop in keyboard mode
+        var input = new SdlInput(options.Mobile && !HasGamepad() ? InputDevice.Touch : InputDevice.Keyboard) { LogButtons = options.Mobile };
+        var lastMode = input.ActiveDevice;
+        HostLog.Write($"[Input] start in {(input.TouchMode ? "touch" : "controller")} mode");
+
+        // SDL finger positions are normalised to the window; map them through the letterbox to canvas pixels
+        Vector2 ToCanvas(Vector2 normalised)
+        {
+            var extent = presenter.Extent;
+            var box = Letterbox.Fit(extent.Width, extent.Height, canvas.Width, canvas.Height);
+            return box.ToCanvas(normalised * new Vector2(extent.Width, extent.Height), canvas.Width, canvas.Height);
+        }
+
+        var previous = 0.0;
+        var accumulator = 0.0;
+        var inBackground = false;
+        var perf = new PerfWindow();
+        var lastGen0 = GC.CollectionCount(0);
+        var perfFrames = 0;
+        Stopwatch clock = null!;
+
+        // Background: pause, autosave (hub / title / summary), silence audio and let go of the window's surface.
+        // Foreground: a new surface on the new window, audio back, no catch-up for the time away.
+        void Lifecycle(SdlEventType type)
+        {
+            if (type == SdlEventType.WillEnterBackground && !inBackground)
+            {
+                inBackground = true;
+                game.Pause();
+                game.SaveOnExit(); // a round banks nothing until it ends, so there's nothing new to save mid-round
+                ReportSaveWarnings();
+                audioOutput.SetPaused(true);
+                presenter.ReleaseSurface();
+                HostLog.Write($"[Lifecycle] background ({game.Phase}{(game.Paused ? ", paused" : "")})");
+            }
+            else if (type == SdlEventType.DidEnterForeground && inBackground)
+            {
+                inBackground = false;
+                presenter.RecreateSurface();
+                audioOutput.SetPaused(false);
+                accumulator = 0;
+                previous = clock.Elapsed.TotalSeconds;
+                perf.Reset();
+                HostLog.Write("[Lifecycle] foreground");
+            }
+        }
+        s_lifecycle = Lifecycle;
+        unsafe
+        {
+            Sdl.PInvoke.AddEventWatch(&LifecycleWatch, null);
+        }
+
+        clock = Stopwatch.StartNew();
+        var resizeAt = options.ResizeAt;
+        bool? screenKeptOn = null;
+
+        while (!input.QuitRequested)
+        {
+            var now = options.LockstepSeed != null ? previous + Step / options.TimeScale : clock.Elapsed.TotalSeconds;
+            var frameSeconds = now - previous;
+            accumulator += Math.Min(frameSeconds, 0.25) * options.TimeScale;
+            previous = now;
+            if (options.QuitAfter is { } limit && now >= limit)
+                break;
+            if (resizeAt is { } resize && now >= resize.At)
+            {
+                resizeAt = null;
+                SetWindowPixels(resize.W, resize.H);
+                HostLog.Write($"[Display] resizing window to {resize.W}x{resize.H}");
+            }
+
+            // On Android SDL blocks in here while the activity is paused, so the background / foreground events
+            // arrive around the gap
+            while (Sdl.Events.PollEvent(out var ev))
+            {
+                if (options.Mobile && (uint)ev.type is >= 0x100 and < 0x300 && Environment.GetEnvironmentVariable("POCKETSPACE_LOG_EVENTS") == "1")
+                    HostLog.Write($"[Event] {ev.type}");
+                switch (ev.type)
+                {
+                    case SdlEventType.WindowPixelSizeChanged:
+                        presenter.InvalidateSwapchain();
+                        break;
+                    case SdlEventType.WillEnterBackground:
+                    case SdlEventType.DidEnterForeground:
+                        Lifecycle(ev.type); // in case a build of SDL queues them as well
+                        break;
+                }
+                input.ProcessEvent(ev, ToCanvas, game.InteractButtonVisible ? game.InteractButton : null, canvas.Width);
+            }
+            if (input.ActiveDevice != lastMode)
+            {
+                HostLog.Write($"[Input] {input.ActiveDevice} ({(input.TouchMode ? "touch" : "controller")} mode)");
+                lastMode = input.ActiveDevice;
+            }
+
+            // Window resized or rotated: pick the canvas size again and rebuild the canvas-sized GPU resources
+            var wanted = CurrentResolution();
+            if (wanted.Width > 0 && wanted.Height > 0 && (wanted.Width != canvas.Width || wanted.Height != canvas.Height))
+            {
+                canvas = new Canvas(wanted.Width, wanted.Height);
+                game.SetPlayfieldSize(canvas.Width, canvas.Height);
+                presenter.ResizeCanvas(canvas.Width, canvas.Height);
+                HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{wanted.Scale})");
+            }
+            var safe = SafeArea(window, canvas, presenter);
+            if (safe != game.Safe)
+                HostLog.Write($"[Display] safe area insets (canvas px) L{safe.Left} T{safe.Top} R{safe.Right} B{safe.Bottom}");
+            game.Safe = safe;
+
+            if (input.ReloadRequested)
+            {
+                input.ReloadRequested = false;
+                try
+                {
+                    game.ApplyConfig(options.LoadConfig());
+                    audio.Apply(game.EffectiveAudio, game.Config.Music);
+                    if (game.Settings.Crt == null && !options.ForcePlain)
+                        game.CrtActive = game.Config.Crt.Enabled;
+                    HostLog.Write("[Data] Reloaded");
+                }
+                catch (Exception e)
+                {
+                    HostLog.Write($"[Data] Reload failed, keeping previous tuning: {e.Message}");
+                }
+            }
+
+            if (input.ToggleCrtRequested)
+            {
+                input.ToggleCrtRequested = false;
+                game.ToggleCrt(); // saved as a setting
+                HostLog.Write($"[Display] {(game.CrtActive ? "CRT" : "plain")}");
+            }
+
+            if (input.ToggleMusicRequested)
+            {
+                input.ToggleMusicRequested = false;
+                game.ToggleMusicMute(); // saved as a setting
+                HostLog.Write($"[Audio] music {(audio.MusicMuted ? "muted" : "on")}");
+            }
+
+            if (input.ToggleDebugRequested)
+            {
+                input.ToggleDebugRequested = false;
+                game.ShowDebug = !game.ShowDebug;
+            }
+
+            // Esc / Back pause in a round or the hub (via InputState.Pause); on the title they quit
+            if (input.EscapePressed)
+            {
+                input.EscapePressed = false;
+                if (game.Phase == GamePhase.Title)
+                    break;
+            }
+
+            if (inBackground)
+            {
+                Thread.Sleep(10);
+                continue;
+            }
+
+            game.TouchUi = input.TouchMode || options.ForceTouchUi;
+            game.ActiveDevice = input.ActiveDevice;
+            var state = input.Read();
+            var steps = 0;
+            var simFrom = clock.Elapsed.TotalSeconds;
+            while (accumulator >= Step && steps++ < maxStepsPerFrame)
+            {
+                if (options.Demo != null)
+                    state = options.Demo.Read(game);
+                if (options.God)
+                    game.Ship.Invulnerable = 0.5f;
+                game.Step(state, (float)Step);
+                accumulator -= Step;
+                // Taps and latched presses are one-shot: only the first step of the frame sees them
+                state.Tap = false;
+                input.ConsumeOneShots();
+                state = options.Demo == null ? input.Read() : state;
+            }
+            if (steps > maxStepsPerFrame)
+                accumulator = 0; // fell too far behind; drop the backlog
+
+            // Keep the screen on while a round runs; let it sleep in menus, the hub and the pause menu
+            var keepOn = game.Phase is GamePhase.Countdown or GamePhase.Playing && !game.Paused;
+            if (screenKeptOn != keepOn)
+            {
+                screenKeptOn = keepOn;
+                if (keepOn)
+                    Sdl.Video.DisableScreenSaver();
+                else
+                    Sdl.Video.EnableScreenSaver();
+            }
+
+            var drawFrom = clock.Elapsed.TotalSeconds;
+            GameRenderer.Draw(game, canvas);
+            if (input.TouchMode)
+                input.Touch.DrawOverlay(canvas);
+            GameRenderer.DrawFps(game, canvas);
+            if (options.Capture?.Update(game, canvas, now) is { } shot && game.CrtActive)
+                presenter.RequestOutputCapture(Path.ChangeExtension(shot, null) + "_out.png"); // the CRT frame, as shown
+            ReportSaveWarnings();
+            if (!presenter.Present(canvas.Pixels, game.CrtActive ? game.Config.Crt : null, game.Shockwaves))
+            {
+                Thread.Sleep(10);
+                continue;
+            }
+            // The frame's CPU work (events, sim, draw, upload, recording, submit) without the fence / acquire /
+            // present waits; the FPS counter shows it or the GPU time, whichever bounds the frame
+            var cpuMs = (clock.Elapsed.TotalSeconds - now) * 1000.0 - presenter.LastBlockedMs;
+            game.Fps.Tick(frameSeconds, Math.Max(cpuMs, presenter.LastGpuMs ?? 0));
+            // A long frame: say where its time went (only with perf logging; formatting allocates, but only here)
+            var gen0 = GC.CollectionCount(0);
+            var iterationMs = (clock.Elapsed.TotalSeconds - now) * 1000.0;
+            if (options.PerfLogSeconds > 0 && iterationMs > 25 && perfFrames > 0 && options.LockstepSeed == null)
+                HostLog.Write(
+                    $"[Spike] frame {iterationMs:F1} ms: sim {(drawFrom - simFrom) * 1000:F1} ms ({steps} steps), "
+                        + $"draw+present cpu {cpuMs - (drawFrom - simFrom) * 1000:F1} ms, blocked {presenter.LastBlockedMs:F1} ms, "
+                        + $"gpu {presenter.LastGpuMs ?? 0:F1} ms, gc {(gen0 != lastGen0 ? "yes" : "no")}, {game.Phase}{(game.Paused ? " paused" : "")}"
+                );
+            lastGen0 = gen0;
+            perfFrames++;
+            if (perf.Add(now, frameSeconds, cpuMs, presenter, game.CrtActive, options.PerfLogSeconds) is { } line)
+                HostLog.Write(line);
+        }
+
+        // Out of a round this saves hub Iron and settings; quitting mid-round banks nothing (cargo only banks at round end)
+        game.SaveOnExit();
+        ReportSaveWarnings();
+
+        HostLog.Write(
+            "[Loadout] "
+                + string.Join(", ", game.Loadout.Weapons.Select(w => $"{w.Def.Name} L{w.Level}"))
+                + " | "
+                + string.Join(", ", game.Loadout.Passives.Select(p => $"{p.Def.Name} L{p.Level}"))
+        );
+        foreach (var crt in new[] { true, false })
+            if (presenter.AverageGpuMs(crt) is { } ms)
+                HostLog.Write($"[GPU] {(crt ? "CRT" : "plain")} frame: {ms:F3} ms avg");
+
+        s_lifecycle = null;
+        unsafe
+        {
+            Sdl.PInvoke.RemoveEventWatch(&LifecycleWatch, null);
+        }
+        Sdl.Video.EnableScreenSaver();
+        audioOutput.Dispose();
+        input.Dispose();
+        presenter.Dispose();
+        window.Dispose();
+        Sdl.Init.Quit();
+
+        if (presenter.ValidationEnabled)
+            HostLog.Write($"[Vulkan] validation messages: {VulkanPresenter.ValidationMessageCount}");
+        return 0;
+    }
+
+    // The app lifecycle events reach SDL event watchers (synchronously, on this thread inside PollEvent, before SDL
+    // blocks for the pause) but not the event queue, so they're handled here
+    private static Action<SdlEventType>? s_lifecycle;
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    private static unsafe byte LifecycleWatch(void* userdata, SdlEvent* ev)
+    {
+        try
+        {
+            if (ev->type is SdlEventType.WillEnterBackground or SdlEventType.DidEnterForeground)
+                s_lifecycle?.Invoke(ev->type);
+        }
+        catch (Exception e)
+        {
+            HostLog.Write($"[Lifecycle] error: {e}");
+        }
+        return 1;
+    }
+
+    private static unsafe bool HasGamepad()
+    {
+        var count = 0;
+        var ids = Sdl.PInvoke.GetGamepads(&count);
+        if (ids != null)
+            Sdl.PInvoke.Free(ids);
+        return count > 0;
+    }
+
+    // SDL's safe area (window coordinates) as insets in canvas pixels, through the letterbox
+    private static unsafe SafeInsets SafeArea(SdlWindow window, Canvas canvas, VulkanPresenter presenter)
+    {
+        SdlRect rect;
+        if (!Sdl.Video.GetWindowSafeArea(window, &rect))
+            return SafeInsets.None;
+        Sdl.Video.GetWindowSize(window, out var ww, out var wh);
+        if (ww <= 0 || wh <= 0 || rect.w <= 0 || rect.h <= 0)
+            return SafeInsets.None;
+        var extent = presenter.Extent;
+        var box = Letterbox.Fit(extent.Width, extent.Height, canvas.Width, canvas.Height);
+        var scale = new Vector2(extent.Width / (float)ww, extent.Height / (float)wh);
+        var topLeft = box.ToCanvas(new Vector2(rect.x, rect.y) * scale, canvas.Width, canvas.Height);
+        var bottomRight = box.ToCanvas(new Vector2(rect.x + rect.w, rect.y + rect.h) * scale, canvas.Width, canvas.Height);
+        return new SafeInsets(
+            Math.Max(0, (int)MathF.Ceiling(topLeft.X)),
+            Math.Max(0, (int)MathF.Ceiling(topLeft.Y)),
+            Math.Max(0, (int)MathF.Ceiling(canvas.Width - bottomRight.X)),
+            Math.Max(0, (int)MathF.Ceiling(canvas.Height - bottomRight.Y))
+        );
+    }
+
+    private static void LogGameEvents(PocketSpaceGame game) =>
+        game.Event += (e, _) =>
+        {
+            if (e == GameEvent.CardPicked && game.LastPicked is { } card)
+                HostLog.Write($"[Cards] level {game.Level}: {card.Name} {card.Tag}".TrimEnd());
+            else if (e == GameEvent.SwarmSpawned)
+                HostLog.Write($"[Swarm] {game.LastSwarmTypes.Count} rocks at {(int)game.RoundTime / 60}:{(int)game.RoundTime % 60:00}");
+            else if (e == GameEvent.RoundStarted)
+                HostLog.Write($"[Round] {game.Bank.RoundsPlayed + 1} started");
+            else if (e == GameEvent.RoundEnded && game.LastResult is { } r)
+                HostLog.Write(
+                    $"[Round] {r.Outcome} at {(int)r.Seconds / 60}:{(int)r.Seconds % 60:00}, level {r.Level}, {r.AsteroidsBroken} broken, "
+                        + $"hold [{string.Join(' ', r.Collected)}] banked [{string.Join(' ', r.Banked)}]"
+                );
+            else if (e == GameEvent.HomeEntered)
+                HostLog.Write($"[Home] inventory [{string.Join(' ', game.Bank.Amounts)}]");
+            else if (e == GameEvent.UpgradeBought && game.LastBought is { } bought)
+                HostLog.Write(
+                    $"[Workshop] bought {bought.Name} level {game.Upgrades[bought.Id]}, inventory [{string.Join(' ', game.Bank.Amounts)}]"
+                );
+        };
+
+    // SDL_GetPrefPath: the per-user app-data folder (~/Library/Application Support/PocketSpace/ on macOS,
+    // the app's private files folder on Android)
+    private static unsafe string PrefPath()
+    {
+        var path = Sdl.PInvoke.GetPrefPath("", "PocketSpace");
+        if (path == null)
+            return Path.Combine(AppContext.BaseDirectory, "save");
+        var text = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)path) ?? "";
+        Sdl.PInvoke.Free(path);
+        return text;
+    }
+
+    /// <summary>Frame timing over a log window: frame rate, frame ms (avg / worst), CPU ms and GPU ms.</summary>
+    private sealed class PerfWindow
+    {
+        private double _start = -1;
+        private int _frames;
+        private double _frameTotal;
+        private double _frameWorst;
+        private double _cpuTotal;
+        private (double Ms, int Samples) _gpuStart;
+        private int _gc0, _gc1, _gc2;
+        private long _allocStart;
+
+        public void Reset() => _start = -1;
+
+        public string? Add(double now, double frameSeconds, double cpuMs, VulkanPresenter presenter, bool crt, double interval)
+        {
+            if (interval <= 0)
+                return null;
+            if (_start < 0)
+            {
+                _start = now;
+                _frames = 0;
+                _frameTotal = _frameWorst = _cpuTotal = 0;
+                _gpuStart = presenter.GpuTotals(crt);
+                _gc0 = GC.CollectionCount(0);
+                _gc1 = GC.CollectionCount(1);
+                _gc2 = GC.CollectionCount(2);
+                _allocStart = GC.GetTotalAllocatedBytes();
+                return null;
+            }
+            _frames++;
+            _frameTotal += frameSeconds;
+            _frameWorst = Math.Max(_frameWorst, frameSeconds);
+            _cpuTotal += cpuMs;
+            if (now - _start < interval)
+                return null;
+            var gpu = presenter.GpuTotals(crt);
+            var gpuSamples = gpu.Samples - _gpuStart.Samples;
+            var gpuText = gpuSamples > 0 ? $"{(gpu.TotalMs - _gpuStart.Ms) / gpuSamples:F2}" : "n/a";
+            var line =
+                $"[Perf] {_frames / _frameTotal:F1} fps, frame {_frameTotal * 1000 / _frames:F2} ms avg / {_frameWorst * 1000:F1} worst, "
+                + $"cpu {_cpuTotal / _frames:F2} ms, gpu {gpuText} ms ({(crt ? "CRT" : "plain")}), "
+                + $"gc {GC.CollectionCount(0) - _gc0}/{GC.CollectionCount(1) - _gc1}/{GC.CollectionCount(2) - _gc2}, "
+                + $"alloc {(GC.GetTotalAllocatedBytes() - _allocStart) / 1024.0 / _frames:F1} KB/frame";
+            if (presenter.TakeCrtSplit() is { } split && crt)
+                line += $" [gpu {split}]";
+            _start = -1;
+            return line;
+        }
+    }
+}

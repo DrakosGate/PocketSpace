@@ -4,15 +4,10 @@
     <RootNamespace>PocketSpace.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="RocketWerkz.Brutal.Sdl" />
-    <PackageReference Include="RocketWerkz.Brutal.Vulkan" />
-    <PackageReference Include="RocketWerkz.Brutal.Vulkan.Abstractions" />
-  </ItemGroup>
-  <ItemGroup>
     <Content Include="../../data/*.json" Link="data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../PocketSpace.Game/PocketSpace.Game.csproj" />
+    <ProjectReference Include="../PocketSpace.Platform.Sdl/PocketSpace.Platform.Sdl.csproj" />
   </ItemGroup>
-  <Import Project="Shaders/Shaders.targets" />
 </Project>

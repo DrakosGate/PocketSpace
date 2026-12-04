@@ -1,10 +1,10 @@
-namespace PocketSpace.Desktop.Platform;
+namespace PocketSpace.Platform;
 
 /// <summary>
 /// SDL gamepads with hotplug: the first connected pad drives the ship. Polled once a frame after
 /// the event queue is drained.
 /// </summary>
-public sealed class GamepadInput : IDisposable
+public sealed unsafe class GamepadInput : IDisposable
 {
     private const float StickDeadZone = 0.25f;
     private const float TriggerThreshold = 0.35f;
@@ -21,11 +21,17 @@ public sealed class GamepadInput : IDisposable
         {
             var pad = Sdl.Gamepad.OpenGamepad(id);
             _open.Add((id, pad));
-            Console.WriteLine($"[Gamepad] Connected: {Sdl.Gamepad.GetGamepadName(pad)}");
+            HostLog.Write($"[Gamepad] Connected: {Sdl.Gamepad.GetGamepadName(pad)}");
+            var mapping = Sdl.PInvoke.GetGamepadMapping(pad);
+            if (mapping != null)
+            {
+                HostLog.Write($"[Gamepad] mapping: {System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)mapping)}");
+                Sdl.PInvoke.Free(mapping);
+            }
         }
         catch (SdlException e)
         {
-            Console.WriteLine($"[Gamepad] Couldn't open {id}: {e.Message}");
+            HostLog.Write($"[Gamepad] Couldn't open {id}: {e.Message}");
         }
     }
 
@@ -36,7 +42,7 @@ public sealed class GamepadInput : IDisposable
             return;
         _open[index].Pad.Dispose();
         _open.RemoveAt(index);
-        Console.WriteLine("[Gamepad] Disconnected");
+        HostLog.Write("[Gamepad] Disconnected");
     }
 
     public PocketSpace.Game.InputState Read()
@@ -84,11 +90,25 @@ public sealed class GamepadInput : IDisposable
                 Button(SdlGamepadButton.South)
                 || Axis(SdlGamepadAxis.RightTrigger) > TriggerThreshold,
             Vertical = Math.Clamp(vertical, -1f, 1f),
+            // Directional steering: the stick (already dead-zoned) plus the D-pad's 8 directions
+            Move = PocketSpace.Game.InputState.ClampLength(new System.Numerics.Vector2(Math.Clamp(turn, -1f, 1f), Math.Clamp(vertical, -1f, 1f))),
             Interact = Button(SdlGamepadButton.North), // Y
-            Pause = Button(SdlGamepadButton.Start),
+            // Start, or Back / Select (Android's Back key on built-in controls arrives as this button)
+            Pause = Button(SdlGamepadButton.Start) || Button(SdlGamepadButton.Back),
             Back = Button(SdlGamepadButton.East), // B
         };
     }
+
+    /// <summary>What a button press means, for presses shorter than a frame (see <see cref="PocketSpace.Game.PressLatch"/>).</summary>
+    public static PocketSpace.Game.InputState Pressed(SdlGamepadButton button) =>
+        button switch
+        {
+            SdlGamepadButton.South => new() { Fire = true },
+            SdlGamepadButton.North => new() { Interact = true },
+            SdlGamepadButton.Start or SdlGamepadButton.Back => new() { Pause = true },
+            SdlGamepadButton.East => new() { Back = true },
+            _ => default,
+        };
 
     public void Dispose()
     {

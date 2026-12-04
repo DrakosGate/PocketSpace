@@ -1,9 +1,9 @@
 {
-  // hp / xp arrays are [Large, Medium, Small]. Speeds and radii are for 480x270 (GDD 320x180 x1.5).
+  // Speeds lowered 25% (2026-12-04, user playtest). hp / xp arrays are [Large, Medium, Small]. Speeds and radii are for 480x270 (GDD 320x180 x1.5).
   "sizes": {
-    "large":  { "radius": 21, "speedMin": 22, "speedMax": 45,  "cost": 4, "ore": 1 },
-    "medium": { "radius": 12, "speedMin": 45, "speedMax": 82,  "cost": 2, "ore": 1 },
-    "small":  { "radius": 6,  "speedMin": 82, "speedMax": 135, "cost": 1, "ore": 2 }
+    "large":  { "radius": 21, "speedMin": 16.5, "speedMax": 33.75,  "cost": 4, "ore": 1 },
+    "medium": { "radius": 12, "speedMin": 33.75, "speedMax": 61.5,  "cost": 2, "ore": 1 },
+    "small":  { "radius": 6,  "speedMin": 61.5, "speedMax": 101.25, "cost": 1, "ore": 2 }
   },
   "drops": {
     "oreLifetime": 12,
@@ -23,14 +23,14 @@
     {
       "id": "copper", "resource": "copper",
       "hp": [4, 3, 2], "xp": [1, 2, 3], "weight": 28, "minTimeSec": 0, "threatMul": 1.2,
-      "behaviour": { "kind": "sine", "amp": 9, "freq": 0.8 },
+      "behaviour": { "kind": "straight" },
       "shape": { "verticesMin": 12, "verticesMax": 14, "jitterMin": 0.9, "jitterMax": 1.05 }
     },
     {
       "id": "gold", "resource": "gold",
       "hp": [8, 5, 3], "xp": [1, 2, 3], "weight": 7, "minTimeSec": 0, "threatMul": 1.5, "speedMul": 1.4,
       "glint": true,
-      "behaviour": { "kind": "erratic", "interval": 2, "turnMax": 1.6 },
+      "behaviour": { "kind": "straight" },
       "shape": { "verticesMin": 6, "verticesMax": 8, "jitterMin": 0.45, "jitterMax": 1.25 }
     },
     {
@@ -38,7 +38,7 @@
       "id": "silver", "resource": "silver",
       "hp": [6, 4, 2], "xp": [1, 2, 3], "weight": 14, "minTimeSec": 0, "threatMul": 1.3, "speedMul": 1.25,
       "glint": true,
-      "behaviour": { "kind": "homing", "turnRate": 0.35 },
+      "behaviour": { "kind": "straight" },
       "shape": { "verticesMin": 10, "verticesMax": 12, "jitterMin": 0.88, "jitterMax": 1.02 }
     },
     {
@@ -55,7 +55,7 @@
       "hp": [5, 3, 1], "xp": [2, 3, 4], "weight": 3, "minTimeSec": 180, "threatMul": 1.5,
       "style": "pulse",
       "explosion": { "radius": 40, "damage": 4, "sizeScale": [1.0, 0.75, 0.5] },
-      "behaviour": { "kind": "sine", "amp": 4, "freq": 1.6 },
+      "behaviour": { "kind": "straight" },
       "shape": { "verticesMin": 11, "verticesMax": 13, "jitterMin": 0.85, "jitterMax": 1.0 }
     },
     {

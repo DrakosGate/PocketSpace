@@ -25,6 +25,9 @@ public static class GameRenderer
             ScreenRenderer.DrawSummary(game, canvas);
             return;
         }
+        // Stars first, under everything (hub and wormhole sectors)
+        if (game.Phase is GamePhase.Home or GamePhase.Countdown or GamePhase.Playing or GamePhase.RoundEnd)
+            game.Stars.Draw(canvas, game.Config.Starfield, game.Time);
         if (game.Phase == GamePhase.Home)
             ScreenRenderer.DrawHubBackdrop(game, canvas);
 
@@ -243,9 +246,17 @@ public static class GameRenderer
             canvas.TextCentered("POCKET SPACE", oy + 90, TextColor, 5);
             if ((int)(game.Time * 2f) % 2 == 0)
                 canvas.TextCentered(game.TouchUi ? "TAP TO START" : "PRESS FIRE TO START", oy + 150, TextColor, 2);
-            canvas.TextCentered("ARROWS-WASD TURN-THRUST  SPACE FIRE  R INTERACT", canvas.Height - 34, DimColor);
-            canvas.TextCentered("GAMEPAD: STICK  A-RT FIRE  Y INTERACT  START PAUSE", canvas.Height - 24, DimColor);
-            canvas.TextCentered("ESC-P PAUSE   ESC QUITS", canvas.Height - 14, PanelColor);
+            // Controls for the input in use (last input wins: keyboard, gamepad or touch)
+            var bottom = canvas.Height - game.Safe.Bottom;
+            var (first, second, third) = game.ActiveDevice switch
+            {
+                InputDevice.Gamepad => ("STICK-DPAD TURN-THRUST  A FIRE  Y INTERACT", "START PAUSE   B BACK", "BACK QUITS"),
+                InputDevice.Touch => ("LEFT SIDE: STICK   RIGHT SIDE: HOLD TO FIRE", "ACTION BUTTON INTERACTS   II PAUSES", "BACK QUITS"),
+                _ => ("ARROWS-WASD TURN-THRUST  SPACE FIRE  R INTERACT", "GAMEPAD: STICK  A-RT FIRE  Y INTERACT  START PAUSE", "ESC-P PAUSE   ESC QUITS"),
+            };
+            canvas.TextCentered(first, bottom - 34, DimColor);
+            canvas.TextCentered(second, bottom - 24, DimColor);
+            canvas.TextCentered(third, bottom - 14, PanelColor);
             return;
         }
         if (game.Phase == GamePhase.Home)
@@ -255,17 +266,18 @@ public static class GameRenderer
         }
 
         // Top-left: level, XP bar, lives
-        canvas.Text($"LV {game.Level}", 6, 6, TextColor);
-        const int barX = 6,
-            barY = 13,
-            barW = 90,
+        var safe = game.Safe;
+        canvas.Text($"LV {game.Level}", 6 + safe.Left, 6 + safe.Top, TextColor);
+        const int barW = 90,
             barH = 3;
+        int barX = 6 + safe.Left,
+            barY = 13 + safe.Top;
         canvas.FillRect(barX, barY, barW, barH, PanelColor);
         var fill = (int)(barW * Math.Clamp(game.Xp / (float)game.XpToNext, 0f, 1f));
         canvas.FillRect(barX, barY, fill, barH, game.Config.Xp.OrbColorValue);
         for (var i = 0; i < Math.Min(game.Lives, 10); i++)
         {
-            var pos = new Vector2(12 + i * 12, 27);
+            var pos = new Vector2(12 + safe.Left + i * 12, 27 + safe.Top);
             foreach (var (a, b) in PocketSpaceGame.ShipSegments())
                 DrawSegment(canvas, pos, 0f, a, b, ShipColor);
         }
@@ -276,10 +288,10 @@ public static class GameRenderer
         var clockColor = remaining <= 10f ? ((int)(game.Time * 4f) % 2 == 0 ? WarningColor : TextColor)
             : remaining <= 30f ? HighlightColor
             : DimColor;
-        canvas.TextCentered($"{seconds / 60}:{seconds % 60:00}", 6, clockColor, remaining <= 30f ? 2 : 1);
+        canvas.TextCentered($"{seconds / 60}:{seconds % 60:00}", 6 + safe.Top, clockColor, remaining <= 30f ? 2 : 1);
 
         // Top-right: cargo counts in resource colours (left of the touch pause button)
-        DrawCargo(game, canvas, game.Cargo, canvas.Width - 6 - (game.TouchUi ? 22 : 0), 6, rightAlign: true);
+        DrawCargo(game, canvas, game.Cargo, canvas.Width - 6 - safe.Right - (game.TouchUi ? 22 : 0), 6 + safe.Top, rightAlign: true);
 
         DrawLoadout(game, canvas);
 
@@ -300,6 +312,20 @@ public static class GameRenderer
         }
     }
 
+    private static bool UsedByAnyType(List<AsteroidTypeDef> types, int resource)
+    {
+        foreach (var t in types)
+            if (t.ResourceIndex == resource)
+                return true;
+        return false;
+    }
+
+    private static readonly string?[] s_numbers = new string?[10000];
+
+    /// <summary>int.ToString() cached for 0-9999, so per-frame HUD counters don't allocate.</summary>
+    internal static string NumberText(int value) =>
+        (uint)value < (uint)s_numbers.Length ? s_numbers[value] ??= value.ToString() : value.ToString();
+
     // Lists the resources used by any asteroid type (or anything carried)
     internal static void DrawCargo(
         PocketSpaceGame game, Canvas canvas, int[] amounts, int x, int y, bool rightAlign, bool showNames = false)
@@ -307,9 +333,9 @@ public static class GameRenderer
         var resources = game.Config.Resources.Resources;
         for (var i = 0; i < resources.Count && i < amounts.Length; i++)
         {
-            if (amounts[i] == 0 && !game.Config.Asteroids.Types.Exists(t => t.ResourceIndex == i))
+            if (amounts[i] == 0 && !UsedByAnyType(game.Config.Asteroids.Types, i))
                 continue;
-            var text = showNames ? $"{resources[i].Name} {amounts[i]}" : amounts[i].ToString();
+            var text = showNames ? $"{resources[i].Name} {amounts[i]}" : NumberText(amounts[i]);
             var width = 5 + PixelFont.Measure(text);
             var left = rightAlign ? x - width : x;
             canvas.FillRect(left, y + 1, 3, 3, resources[i].ColorValue);
@@ -436,11 +462,27 @@ public static class GameRenderer
                 canvas.Line(x + seg[0] * k, y + seg[1] * k, x + seg[2] * k, y + seg[3] * k, color);
     }
 
+    /// <summary>
+    /// The FPS counter (hub Settings "SHOW FPS"): bottom-right inside the safe area, above the touch Interact button
+    /// when it's shown. The top-right corner holds the cargo list and the touch pause button.
+    /// </summary>
+    public static void DrawFps(PocketSpaceGame game, Canvas canvas)
+    {
+        if (!game.ShowFps || game.Fps.Fps <= 0f)
+            return;
+        var text = game.Fps.Text;
+        var w = PixelFont.Measure(text);
+        var x = canvas.Width - 3 - game.Safe.Right - w;
+        var y = (game.InteractButtonVisible ? game.InteractButton.Y - 4 : canvas.Height - game.Safe.Bottom) - 8;
+        canvas.FillRect(x - 1, y - 1, w + 2, 7, Background);
+        canvas.Text(text, x, y, game.Fps.Fps < 55f ? WarningColor : DimColor);
+    }
+
     // Bottom-left: owned weapons then passives, small icons with level pips (GDD 11)
     private static void DrawLoadout(PocketSpaceGame game, Canvas canvas)
     {
-        var x = 6;
-        var y = canvas.Height - 16;
+        var x = 6 + game.Safe.Left;
+        var y = canvas.Height - 16 - game.Safe.Bottom;
         void Item(float[][] icon, uint color, int level)
         {
             canvas.Rect(x - 1, y - 1, 12, 12, PanelColor);

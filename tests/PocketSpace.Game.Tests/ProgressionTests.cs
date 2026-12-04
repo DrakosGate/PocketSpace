@@ -54,8 +54,8 @@ public class ProgressionTests
         Assert.Equal(new[] { 3, 2, 1 }, types[0].Hp);
         Assert.Equal(new[] { 4, 3, 2 }, types[1].Hp);
         Assert.Equal(new[] { 8, 5, 3 }, types[2].Hp);
-        Assert.Equal(BehaviourKind.Sine, types[1].Behaviour.ParsedKind);
-        Assert.Equal(BehaviourKind.Erratic, types[2].Behaviour.ParsedKind);
+        // All types move in straight lines so their paths are predictable
+        Assert.All(types, t => Assert.Equal(BehaviourKind.Straight, t.Behaviour.ParsedKind));
         Assert.Equal(types.Count, types.Select(t => t.ColorValue).Distinct().Count());
     }
 

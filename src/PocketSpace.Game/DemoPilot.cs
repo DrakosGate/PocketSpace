@@ -60,19 +60,23 @@ public sealed class DemoPilot
             Thrust = _tick / 120 % 4 == 0 ? 0.5f : 0f,
             Interact = Flee && game.RoundTime > 2f,
         };
+        float? heading = null;
         if (nearest != null)
         {
             var to = game.WrappedDelta(game.Ship.Position, nearest.Position);
             var want = MathF.Atan2(to.X, -to.Y);
+            heading = want;
             state.Turn = Math.Clamp(MathF.IEEERemainder(want - game.Ship.Angle, MathF.Tau) * 3f, -1f, 1f);
         }
         if (Dodge && game.Ship.Alive && Threat(game) is { } escape)
         {
             // Turn toward the escape direction and burn once roughly lined up; keep shooting
-            var error = MathF.IEEERemainder(MathF.Atan2(escape.X, -escape.Y) - game.Ship.Angle, MathF.Tau);
+            heading = MathF.Atan2(escape.X, -escape.Y);
+            var error = MathF.IEEERemainder(heading.Value - game.Ship.Angle, MathF.Tau);
             state.Turn = Math.Clamp(error * 4f, -1f, 1f);
             state.Thrust = MathF.Abs(error) < 0.7f ? 1f : 0f;
         }
+        state.Move = Directional(heading, state.Thrust);
         return state;
     }
 
@@ -96,11 +100,14 @@ public sealed class DemoPilot
         }
         _inRange = 0;
         var to = game.WrappedDelta(game.Ship.Position, shopping ? game.BasePosition : game.WormholePosition);
-        var error = MathF.IEEERemainder(MathF.Atan2(to.X, -to.Y) - game.Ship.Angle, MathF.Tau);
+        var heading = MathF.Atan2(to.X, -to.Y);
+        var error = MathF.IEEERemainder(heading - game.Ship.Angle, MathF.Tau);
+        var thrust = MathF.Abs(error) < 0.4f && game.Ship.Velocity.Length() < 60f ? 1f : 0f;
         return new InputState
         {
             Turn = Math.Clamp(error * 3f, -1f, 1f),
-            Thrust = MathF.Abs(error) < 0.4f && game.Ship.Velocity.Length() < 60f ? 1f : 0f,
+            Thrust = thrust,
+            Move = Directional(heading, thrust),
             Fire = _tick % 30 < 20,
         };
     }
@@ -187,4 +194,9 @@ public sealed class DemoPilot
         }
         return best;
     }
+
+    // The same intent for the Directional scheme: point at the heading; a light push (just past the dead zone)
+    // turns with next to no thrust, a full one burns
+    private static System.Numerics.Vector2 Directional(float? heading, float thrust) =>
+        heading is { } h ? ShipSteering.Direction(h, thrust > 0f ? 1f : ShipSteering.DeadZone + 0.02f) : default;
 }

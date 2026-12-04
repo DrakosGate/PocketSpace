@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using PocketSpace.Game;
 
-namespace PocketSpace.Desktop.Platform;
+namespace PocketSpace.Platform;
 
 /// <summary>
 /// --capture &lt;dir&gt;: saves the CPU canvas (before the CRT pass) as PNG shortly after every phase change and

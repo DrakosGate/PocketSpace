@@ -14,6 +14,12 @@ public struct InputState
     /// <summary>0..1 forward thrust.</summary>
     public float Thrust;
 
+    /// <summary>
+    /// Raw movement direction for the Directional control scheme (x right, y down; length 0..1): the stick, the
+    /// D-pad, WASD / arrows (8 directions) or the touch stick. Classic steering uses Turn / Thrust instead.
+    /// </summary>
+    public Vector2 Move;
+
     public bool Fire;
 
     /// <summary>Menu navigation: -1 = up, +1 = down (arrows/WS, stick Y, D-pad).</summary>
@@ -42,11 +48,19 @@ public struct InputState
     public bool Pointer;
     public Vector2 PointerPosition;
 
+    /// <summary>Limits a direction to length 1 (a diagonal of two digital inputs, or two sources at once).</summary>
+    public static Vector2 ClampLength(Vector2 v)
+    {
+        var length = v.Length();
+        return length > 1f ? v / length : v;
+    }
+
     public static InputState Combine(InputState a, InputState b) =>
         new()
         {
             Turn = Math.Clamp(a.Turn + b.Turn, -1f, 1f),
             Thrust = Math.Max(a.Thrust, b.Thrust),
+            Move = ClampLength(a.Move + b.Move),
             Fire = a.Fire || b.Fire,
             Vertical = Math.Clamp(a.Vertical + b.Vertical, -1f, 1f),
             Confirm = a.Confirm || b.Confirm,

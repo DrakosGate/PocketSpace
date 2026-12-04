@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using PocketSpace.Game.Audio;
 
-namespace PocketSpace.Desktop.Platform;
+namespace PocketSpace.Platform;
 
 /// <summary>
 /// SDL3 audio stream on the default playback device (float32, 48 kHz stereo). SDL calls back on its audio
@@ -25,11 +25,19 @@ public sealed unsafe class SdlAudioOutput : IAudioOutput
 
     public bool IsOpen => true;
 
+    public void SetPaused(bool paused)
+    {
+        if (paused)
+            Sdl.PInvoke.PauseAudioStreamDevice(_stream);
+        else
+            Sdl.PInvoke.ResumeAudioStreamDevice(_stream);
+    }
+
     public static IAudioOutput Open(AudioEngine engine)
     {
         if (!Sdl.Init.InitSubSystem(SdlInitFlags.Audio))
         {
-            Console.WriteLine($"[Audio] unavailable ({Sdl.PInvoke.GetError()}); continuing silently");
+            HostLog.Write($"[Audio] unavailable ({Sdl.PInvoke.GetError()}); continuing silently");
             return new NullAudioOutput();
         }
         var spec = new SdlAudioSpec
@@ -48,7 +56,7 @@ public sealed unsafe class SdlAudioOutput : IAudioOutput
         );
         if (stream.IsNull())
         {
-            Console.WriteLine($"[Audio] no playback device ({Sdl.PInvoke.GetError()}); continuing silently");
+            HostLog.Write($"[Audio] no playback device ({Sdl.PInvoke.GetError()}); continuing silently");
             self.Free();
             Sdl.Init.QuitSubSystem(SdlInitFlags.Audio);
             return new NullAudioOutput();
@@ -56,7 +64,7 @@ public sealed unsafe class SdlAudioOutput : IAudioOutput
         var output = new SdlAudioOutput(engine, stream, self);
         holder.Output = output;
         Sdl.PInvoke.ResumeAudioStreamDevice(stream);
-        Console.WriteLine($"[Audio] {Sdl.PInvoke.GetCurrentAudioDriver()}, {Mixer.SampleRate} Hz stereo float32");
+        HostLog.Write($"[Audio] {Sdl.PInvoke.GetCurrentAudioDriver()}, {Mixer.SampleRate} Hz stereo float32");
         return output;
     }
 
@@ -83,7 +91,7 @@ public sealed unsafe class SdlAudioOutput : IAudioOutput
         }
         catch (Exception e)
         {
-            Console.WriteLine($"[Audio] callback error: {e.Message}");
+            HostLog.Write($"[Audio] callback error: {e.Message}");
         }
     }
 

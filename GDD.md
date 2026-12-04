@@ -66,13 +66,29 @@ In-round state (weapons, levels, passives, XP) is discarded at round end. Only r
 
 All gameplay input maps to an abstract `InputState { Turn; Thrust; Fire; Interact; Pause; ... }` produced by the platform layer. The simulation never reads devices directly.
 
-Movement semantic (all platforms): **Move.X** = rotate (left/right), **Move.Y positive** = thrust. Down / negative Y = nothing in Phase 1 (optional later: brake, see Open Questions). No reverse thrust, matching the original.
+Movement semantic (all platforms) depends on the **Controls** setting (hub pause -> Settings, saved; default **Classic**):
+
+- **Classic:** **Move.X** = rotate (left/right), **Move.Y positive** = thrust. Down = nothing. No reverse thrust, matching the original.
+- **Directional:** the input direction (stick, D-pad, WASD / arrows as 8 directions, or the touch stick) is a target heading.
+  The ship turns toward it the short way round at the classic turn rate and thrusts along its facing, scaled by the
+  tilt (digital = 1) and by max(0, cos(angle to the target)), so it starts moving as it comes round and never thrusts
+  backwards. Inertia, drag and max speed are the same as Classic; releasing coasts. A 0.15 dead zone applies; with no
+  input there is no turn and no thrust. `ShipSteering` in `PocketSpace.Game` does both, for every input device.
+
+**Input mode (Phase 6a):** the last input type used wins. Any key or gamepad input -> controller mode (touch overlay
+hidden, controller prompts); any touch -> touch mode (stick circle, pause and Interact buttons, touch prompts). The
+switch is instant: the touch that switches can steer but never fires, taps or presses Interact, switching to controller
+mode lets go of every finger, and button presses shorter than a frame are latched so none are lost. A mouse, pen or
+trackpad never counts as touch.
 
 | Platform | Rotate | Thrust | Shoot | Interact / flee | Menus / cards |
 |---|---|---|---|---|---|
 | Keyboard | A / D (arrows) | W (up) | Space | R | A/D move selection, W/S for lists, Space/Enter confirm |
-| Gamepad | Left stick X, D-pad | Left stick up, D-pad up | A (South); right trigger is an alternate fire | Y (North) | Stick to select, A confirm |
+| Gamepad (incl. handheld built-in controls) | Left stick X, D-pad | Left stick up, D-pad up | A (South); right trigger is an alternate fire | Y (North) | Stick to select, A confirm; B back; Start or Back/Select pause |
 | Touch | Virtual stick X | Virtual stick up | Tap/hold the right half | Small on-screen button, bottom-right | Tap a card / button |
+
+(Rotate / Thrust columns are the Classic scheme; in Directional the same inputs give the heading.) On Android the
+system Back button / gesture opens and closes the pause menu and quits from the title.
 
 Details:
 
@@ -129,19 +145,23 @@ Type determines resource, HP, tint, and behaviour. Size multiplies the base HP a
 | Type | Drops | Base HP (L / M / S) | Base rarity weight | Visual | Behaviour |
 |---|---|---|---|---|---|
 | Rock (Iron) | Iron | 3 / 2 / 1 | 100 | Grey-brown outline | Drifts straight. The baseline. |
-| Copper | Copper | 4 / 3 / 2 | 28 | Orange outline | Drifts, slight sine wobble in path. |
-| Silver | Silver | 6 / 4 / 2 | 14 | Pale blue-white, sparkle pixels | Faster, slowly homes in on drift direction changes (bounces off screen edge by wrapping normally). |
-| Gold | Gold | 8 / 5 / 3 | 7 | Yellow, glints | Fast, erratic: random heading change every 2 s. |
+| Copper | Copper | 4 / 3 / 2 | 28 | Orange outline | Drifts straight. |
+| Silver | Silver | 6 / 4 / 2 | 14 | Pale blue-white, sparkle pixels | Faster; drifts straight. |
+| Gold | Gold | 8 / 5 / 3 | 7 | Yellow, glints | Fast; drifts straight. |
 | Crystal | Crystal | 10 / 6 / 3 | 3 | Cyan, faceted | Splits into 3 instead of 2; fragments scatter in a burst. |
 | Volatile | Plasma (rare) | 5 / 3 / 1 | 3 (from 3:00) | Magenta, pulsing | Explodes on death (damaging ring, hurts player and chips nearby rocks). |
 | Dense (Hazard) | Iron x3 | 20 / 12 / 6 | 4 (from 1:00) | Dark, thick double outline | Slow, tanky; bullets only chip it. Rewards high DPS builds. |
 
 Rarity weights are the **base** spawn weights; they shift with elapsed round time (section 7). Names and exact count of types are tunable. Phase 2 ships Iron + Copper + Gold as a vertical slice; the rest follow in Phase 3-4.
 
-**Implemented (Phase 4):** all seven types are in `asteroids.json`, each with a distinct colour, outline style and behaviour:
-- **Silver** (`homing`, `turnRate` 0.35 rad/s, `speedMul` 1.25, glints): interpreted as "slowly steers its heading toward the ship" while keeping its speed.
+**Movement (decided, Phase 6a):** every type moves in a straight line (`"behaviour": { "kind": "straight" }` for all of
+them in `asteroids.json`), so paths are predictable. Types differ in speed, HP, drops and on-death effects. The `sine`,
+`erratic` and `homing` behaviour kinds still exist in code (and are tested) but the shipped data doesn't use them.
+
+**Implemented (Phase 4):** all seven types are in `asteroids.json`, each with a distinct colour and outline style:
+- **Silver** (`speedMul` 1.25, glints): faster than Iron.
 - **Crystal** (from 2:00, `style: facets`): near-regular 5-6 sided gem with inner facets; `splits: 3`, `splitBurst: 1.6` = children leave evenly spaced at 1.6x speed.
-- **Volatile** (from 3:00, `style: pulse`, small sine wobble): pulsing magenta with a swelling core. Breaking it queues a blast (`explosion.radius` 40 px scaled by size 1/0.75/0.5, `damage` 4) that chips rocks in range, chains into other Volatiles, and destroys the ship (a Phase Shield charge absorbs it). Drops Plasma.
+- **Volatile** (from 3:00, `style: pulse`): pulsing magenta with a swelling core. Breaking it queues a blast (`explosion.radius` 40 px scaled by size 1/0.75/0.5, `damage` 4) that chips rocks in range, chains into other Volatiles, and destroys the ship (a Phase Shield charge absorbs it). Drops Plasma.
 - **Dense** (from 1:00, `style: double`, colour `#6e6670`, `speedMul` 0.6, `oreBase` 3 = Iron x3): flat `armor` 0.6 per hit with `armorMin` 0.25, so a level-1 blaster bolt deals 0.4 and heavy hitters are rewarded.
 
 ### 5.3 Spawning
@@ -521,7 +541,7 @@ Modifiers use a **stat pipeline**: base (JSON) -> permanent upgrades -> in-round
 
 ### 13.5 Save data (permanent progression)
 
-**Implemented (Phase 5):** `SaveSystem` + `ISaveStorage` in the platform-free game project (`FileSaveStorage` takes a directory, so an Android head can pass its app-data folder). Desktop uses `SDL_GetPrefPath("", "PocketSpace")` (e.g. `~/Library/Application Support/PocketSpace/`), `--save-dir <path>` overrides it and `--reset-save` deletes the save and backup first. Layout v1: `resources` and `upgrades` keyed by id, `stats` (rounds played / survived / returned / died, best level, best seconds, total ore, `oreByType`), `settings` (master, music, sfx, musicMuted, crt). Settings are **overrides only**: a key exists once the player changes it in game, otherwise `data/audio.json` / `crt.json` apply, so the tuned data defaults are never written back. Autosaves: entering the hub, the round end (with the bank, before the warp-out), each purchase, closing Settings, M / F2, pausing in the hub, launching from the wormhole, quitting to the title and closing the app outside a round. In-round cargo only reaches the bank at the round end, so quitting mid-round banks nothing. A save that won't parse is copied to `save.json.corrupt` and the `.bak` is loaded; the next save doesn't back up the corrupt file over the good `.bak`. v0 (an index-ordered `inventory` array with flat stats, the Phase 4 in-memory layout) migrates to v1 (fixture `tests/.../Fixtures/save_v0.json`).
+**Implemented (Phase 5):** `SaveSystem` + `ISaveStorage` in the platform-free game project (`FileSaveStorage` takes a directory, so an Android head can pass its app-data folder). Desktop uses `SDL_GetPrefPath("", "PocketSpace")` (e.g. `~/Library/Application Support/PocketSpace/`), `--save-dir <path>` overrides it and `--reset-save` deletes the save and backup first. Layout v1: `resources` and `upgrades` keyed by id, `stats` (rounds played / survived / returned / died, best level, best seconds, total ore, `oreByType`), `settings` (master, music, sfx, musicMuted, crt, and from Phase 6a `controls` ("classic" / "directional") and `showFps`). Settings are **overrides only**: a key exists once the player changes it in game, otherwise `data/audio.json` / `crt.json` apply, so the tuned data defaults are never written back. Autosaves: entering the hub, the round end (with the bank, before the warp-out), each purchase, closing Settings, M / F2, pausing in the hub, launching from the wormhole, quitting to the title and closing the app outside a round. In-round cargo only reaches the bank at the round end, so quitting mid-round banks nothing. A save that won't parse is copied to `save.json.corrupt` and the `.bak` is loaded; the next save doesn't back up the corrupt file over the good `.bak`. v0 (an index-ordered `inventory` array with flat stats, the Phase 4 in-memory layout) migrates to v1 (fixture `tests/.../Fixtures/save_v0.json`).
 
 - `save.json` (versioned: `"version": 1`) in the platform's per-user data directory (`SDL_GetPrefPath` equivalent). Content: resources banked, permanent upgrade levels, stats, settings.
 - Write **atomically** (write temp -> flush -> rename) and keep one `.bak`. Save at: round end/return, any purchase, settings change, and on Android `OnPause`.

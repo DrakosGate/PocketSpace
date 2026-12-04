@@ -58,7 +58,7 @@ public sealed partial class PocketSpaceGame
     }
 
     /// <summary>Touch Interact button (bottom-right), canvas pixels.</summary>
-    public UiRect InteractButton => new(Width - 30, Height - 30, 26, 26);
+    public UiRect InteractButton => new(Width - 30 - Safe.Right, Height - 30 - Safe.Bottom, 26, 26);
 
     /// <summary>The touch Interact button is on screen (hub flight and rounds).</summary>
     public bool InteractButtonVisible =>
@@ -69,6 +69,7 @@ public sealed partial class PocketSpaceGame
     private void EnterHome()
     {
         Phase = GamePhase.Home;
+        Stars.Seed = 0;
         PhaseTime = 0f;
         Panel = HubPanel.None;
         Paused = false;

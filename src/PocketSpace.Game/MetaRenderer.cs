@@ -15,7 +15,7 @@ public static class MetaRenderer
     {
         var l = game.WorkshopLayout;
         var tree = game.Config.Upgrades;
-        canvas.FillRect(0, 16, canvas.Width, canvas.Height - 16, Background); // the inventory strip stays visible above
+        canvas.FillRect(0, 16 + game.Safe.Top, canvas.Width, canvas.Height - 16 - game.Safe.Top, Background); // the inventory strip stays visible above
 
         canvas.Text("WORKSHOP", l.Left + 1, l.TitleY, HighlightColor, 2);
         var subtitle = "PERMANENT UPGRADES";
@@ -292,6 +292,9 @@ public static class MetaRenderer
                 SettingsRow.Sfx => ("EFFECTS VOLUME", audio.Sfx),
                 SettingsRow.MusicMuted => ("MUSIC", null),
                 SettingsRow.Crt => ("CRT FILTER", null),
+                SettingsRow.ShowFps => ("SHOW FPS", null),
+                SettingsRow.Parallax => ("PARALLAX", null),
+                SettingsRow.Controls => ("CONTROLS", null),
                 _ => ("BACK", null),
             };
             if (row == SettingsRow.Back)
@@ -313,9 +316,20 @@ public static class MetaRenderer
                 canvas.FillRect(barX, r.Y + 7, barW, 3, PanelColor);
                 canvas.FillRect(barX, r.Y + 7, (int)(barW * v), 3, selected ? HighlightColor : DimColor);
             }
+            else if (row == SettingsRow.Controls)
+            {
+                var text = game.Controls == ControlScheme.Directional ? "DIRECTIONAL" : "CLASSIC";
+                canvas.Text(text, r.X + r.W - 6 - PixelFont.Measure(text), r.Y + 6, HighlightColor);
+            }
             else
             {
-                var on = row == SettingsRow.MusicMuted ? !audio.MusicMuted : game.CrtActive;
+                var on = row switch
+                {
+                    SettingsRow.MusicMuted => !audio.MusicMuted,
+                    SettingsRow.ShowFps => game.ShowFps,
+                    SettingsRow.Parallax => game.Parallax,
+                    _ => game.CrtActive,
+                };
                 var text = on ? "ON" : "OFF";
                 canvas.Text(text, r.X + r.W - 6 - PixelFont.Measure(text), r.Y + 6, on ? GoColor : WarningColor);
             }

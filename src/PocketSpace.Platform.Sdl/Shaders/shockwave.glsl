@@ -10,6 +10,10 @@ layout(set = 0, binding = 2) uniform Shockwaves
                     //         [3i+2] rgb rim tint
 } uShock;
 
+// Specialization constant 0: false builds the pipeline variant used on frames without active waves, so the
+// composite and bright-pass carry no shockwave code at all (fewer registers, nothing to evaluate).
+layout(constant_id = 0) const bool kWaves = true;
+
 struct Warp
 {
     vec2 offset; // canvas-UV offset to add when sampling the canvas
@@ -23,6 +27,8 @@ Warp shockwave(vec2 uv)
 {
     Warp r = Warp(vec2(0.0), 0.0, vec3(0.0));
     int count = int(uShock.header.x);
+    if (!kWaves || count == 0)
+        return r;
     float aspect = uShock.header.y;
     for (int i = 0; i < count; i++)
     {

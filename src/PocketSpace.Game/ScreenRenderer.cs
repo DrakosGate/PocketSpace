@@ -36,6 +36,7 @@ public static class ScreenRenderer
             canvas.TextCentered(game.TouchUi ? $"TAP TO {text}" : $"PRESS FIRE TO {text}", y, TextColor, 2);
     }
 
+    // The round summary's sky (the hub and the rounds use the layered Starfield component instead)
     private static void Starfield(PocketSpaceGame game, Canvas canvas)
     {
         // Fixed hashed star positions; a few twinkle
@@ -59,10 +60,9 @@ public static class ScreenRenderer
 
     private static readonly uint WormholeOuter = Canvas.ParseHex("#7a5cff");
 
-    /// <summary>Hub scenery under the world: stars, the base station and the wormhole.</summary>
+    /// <summary>Hub scenery under the world (over the stars): the base station and the wormhole.</summary>
     public static void DrawHubBackdrop(PocketSpaceGame game, Canvas canvas)
     {
-        Starfield(game, canvas);
         DrawBaseStation(game, canvas, game.BasePosition);
         DrawWormhole(game, canvas, game.WormholePosition);
         var r = (int)PocketSpaceGame.BaseRadius;
@@ -186,28 +186,27 @@ public static class ScreenRenderer
     {
         var resources = game.Config.Resources.Resources;
         var amounts = game.Bank.Amounts;
-        var slot = canvas.Width / Math.Max(1, resources.Count);
-        var right = game.TouchUi ? 22 : 0;
-        if (game.TouchUi)
-            slot = (canvas.Width - right) / Math.Max(1, resources.Count);
-        canvas.FillRect(0, 0, canvas.Width, 15, Panel);
-        canvas.FillRect(0, 15, canvas.Width, 1, PanelColor);
+        var safe = game.Safe;
+        var right = (game.TouchUi ? 22 : 0) + safe.Right;
+        var slot = (canvas.Width - right - safe.Left) / Math.Max(1, resources.Count);
+        canvas.FillRect(0, safe.Top, canvas.Width, 15, Panel);
+        canvas.FillRect(0, 15 + safe.Top, canvas.Width, 1, PanelColor);
         for (var i = 0; i < resources.Count && i < amounts.Length; i++)
         {
             var text = slot >= 5 + PixelFont.Measure($"{resources[i].Name} {amounts[i]}") + 4
                 ? $"{resources[i].Name} {amounts[i]}"
                 : amounts[i].ToString();
-            var x = i * slot + (slot - 5 - PixelFont.Measure(text)) / 2;
-            canvas.FillRect(x, 6, 3, 3, resources[i].ColorValue);
-            canvas.Text(text, x + 5, 5, resources[i].ColorValue);
+            var x = safe.Left + i * slot + (slot - 5 - PixelFont.Measure(text)) / 2;
+            canvas.FillRect(x, 6 + safe.Top, 3, 3, resources[i].ColorValue);
+            canvas.Text(text, x + 5, 5 + safe.Top, resources[i].ColorValue);
         }
 
-        canvas.TextCentered("HOME BASE", 20, DimColor);
+        canvas.TextCentered("HOME BASE", 20 + safe.Top, DimColor);
         if (game.LastResult is { } last && game.PhaseTime < 4f && last.Banked.Sum() > 0)
-            canvas.TextCentered($"+{last.Banked.Sum()} ORE BANKED", 30, HighlightColor);
+            canvas.TextCentered($"+{last.Banked.Sum()} ORE BANKED", 30 + safe.Top, HighlightColor);
 
         var bank = game.Bank;
-        canvas.TextCentered($"ROUNDS {bank.RoundsPlayed}  SURVIVED {bank.RoundsSurvived}  BEST LV {bank.BestLevel}", canvas.Height - 9, DimColor);
+        canvas.TextCentered($"ROUNDS {bank.RoundsPlayed}  SURVIVED {bank.RoundsSurvived}  BEST LV {bank.BestLevel}", canvas.Height - 9 - safe.Bottom, DimColor);
 
         if (game.Departing)
         {
@@ -395,7 +394,10 @@ public static class ScreenRenderer
         DrawMenu(canvas, menu);
         canvas.TextCentered(note, bottom + 8, HighlightColor);
         canvas.TextCentered(
-            game.TouchUi ? "TAP TO CHOOSE" : game.Phase == GamePhase.Home ? "UP-DOWN CHOOSE   FIRE-ENTER SELECT   ESC-P-START RESUME" : "FIRE-ENTER-ESC-P-START RESUME",
+            game.TouchUi ? "TAP TO CHOOSE"
+            : game.ActiveDevice == InputDevice.Gamepad
+                ? game.Phase == GamePhase.Home ? "UP-DOWN CHOOSE   A SELECT   START-B RESUME" : "A-START RESUME"
+            : game.Phase == GamePhase.Home ? "UP-DOWN CHOOSE   FIRE-ENTER SELECT   ESC-P-START RESUME" : "FIRE-ENTER-ESC-P-START RESUME",
             Math.Min(canvas.Height - 10, bottom + 22),
             DimColor
         );

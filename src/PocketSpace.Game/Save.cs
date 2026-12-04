@@ -77,6 +77,15 @@ public sealed class GameSettings
     public bool? MusicMuted { get; set; }
     public bool? Crt { get; set; }
 
+    /// <summary>The FPS counter (hub Settings); off unless set.</summary>
+    public bool? ShowFps { get; set; }
+
+    /// <summary>Star parallax from the ship's velocity (hub Settings); on unless set.</summary>
+    public bool? Parallax { get; set; }
+
+    /// <summary>Steering scheme (hub Settings); Classic unless set.</summary>
+    public ControlScheme? Controls { get; set; }
+
     /// <summary>The data defaults with these overrides applied (per-sound trims always come from the data).</summary>
     public AudioSettings Resolve(AudioSettings defaults) =>
         new()
@@ -91,7 +100,8 @@ public sealed class GameSettings
     public void Clear()
     {
         Master = Music = Sfx = null;
-        MusicMuted = Crt = null;
+        MusicMuted = Crt = ShowFps = Parallax = null;
+        Controls = null;
     }
 }
 
@@ -323,6 +333,12 @@ public sealed class SaveSystem(ISaveStorage storage)
             settings.Sfx = Volume("sfx");
             settings.MusicMuted = Flag("musicMuted");
             settings.Crt = Flag("crt");
+            settings.ShowFps = Flag("showFps");
+            settings.Parallax = Flag("parallax");
+            settings.Controls = s["controls"] is JsonValue c && c.TryGetValue<string>(out var scheme)
+                && Enum.TryParse<ControlScheme>(scheme, ignoreCase: true, out var parsed)
+                    ? parsed
+                    : null;
         }
     }
 
@@ -370,6 +386,9 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("sfx", settings.Sfx is { } sfx ? Math.Round((double)sfx, 3) : null);
         Set("musicMuted", settings.MusicMuted is { } muted ? muted : null);
         Set("crt", settings.Crt is { } crt ? crt : null);
+        Set("showFps", settings.ShowFps is { } fps ? fps : null);
+        Set("parallax", settings.Parallax is { } parallax ? parallax : null);
+        Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);
         root["settings"] = s;
 
         using var buffer = new MemoryStream();

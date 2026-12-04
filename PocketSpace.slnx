@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/PocketSpace.Game/PocketSpace.Game.csproj" />
+    <Project Path="src/PocketSpace.Platform.Sdl/PocketSpace.Platform.Sdl.csproj" />
     <Project Path="src/PocketSpace.Desktop/PocketSpace.Desktop.csproj" />
   </Folder>
   <Folder Name="/tests/">
