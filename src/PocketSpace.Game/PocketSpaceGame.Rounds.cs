@@ -89,6 +89,8 @@ public sealed partial class PocketSpaceGame
         Time += dt;
         var pausePressed = input.Pause && !_previousPause;
         _previousPause = input.Pause;
+        if (!Paused)
+            UpdateJuice(dt);
         switch (Phase)
         {
             case GamePhase.Title:
@@ -111,14 +113,14 @@ public sealed partial class PocketSpaceGame
         _previousInteract = input.Interact;
 
         // Star parallax: the layers drift against the ship's velocity while the world runs (not paused or on cards)
-        if (Parallax && !Paused && _cards == null && Phase is GamePhase.Home or GamePhase.Playing or GamePhase.RoundEnd)
-            Stars.Update(Config.Starfield, Ship.Velocity, dt, Width, Height);
+        if (Parallax && !Paused && SimTimeScale > 0f && HitStopRemaining <= 0f && Phase is GamePhase.Home or GamePhase.Playing or GamePhase.RoundEnd)
+            Stars.Update(Config.Starfield, Ship.Velocity, dt * (Phase == GamePhase.Playing ? SimTimeScale : 1f), Width, Height);
 
         // Music follows the screen; the engine rumble follows the thrust input while flying
         var inRound = Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.RoundEnd;
         Audio.SetMusic(inRound ? MusicMode.Round : MusicMode.Calm, RoundTime / MathF.Max(1f, Config.Difficulty.RoundSeconds));
         var flying = !Paused && Ship.Alive
-            && ((Phase == GamePhase.Playing && _cards == null) || (Phase == GamePhase.Home && Panel == HubPanel.None && !Departing));
+            && ((Phase == GamePhase.Playing && SimTimeScale > 0f) || (Phase == GamePhase.Home && Panel == HubPanel.None && !Departing));
         Audio.SetThrust(flying ? ShipThrust : 0f);
     }
 
@@ -226,6 +228,7 @@ public sealed partial class PocketSpaceGame
         Array.Clear(Cargo);
         Effects.Clear();
         Shockwaves.Clear();
+        ResetTransitions();
         Bullets.Clear();
         Particles.Clear();
         Pickups.Clear();
@@ -233,6 +236,7 @@ public sealed partial class PocketSpaceGame
         _fireLatched = true;
         SpawnShip();
         RunDirector(seed: true);
+        BeginArrival(Ship.Position, Sector.ColorValue); // out of the wormhole: the white clears, a ripple leaves the ship
         if (Phase == GamePhase.Playing)
         {
             Event?.Invoke(GameEvent.RoundStarted, Ship.Position);
@@ -275,6 +279,7 @@ public sealed partial class PocketSpaceGame
                 // Field frozen; the ship may turn to line up
                 Ship.Angle += ShipSteering.Steer(Controls, input, Ship.Angle, Stats.TurnSpeed, dt).Turn;
                 UpdateParticles(dt);
+                UpdateEffects(dt);
                 if (!input.Fire)
                     _fireLatched = false;
                 if (PhaseTime >= Config.Difficulty.CountdownSeconds)
@@ -287,6 +292,11 @@ public sealed partial class PocketSpaceGame
                 }
                 return;
             case GamePhase.RoundEnd:
+                if (_hitStop > 0f)
+                {
+                    _hitStop -= dt; // the death beat starts with the hit-stop
+                    return;
+                }
                 UpdateEffects(dt);
                 UpdateAsteroids(dt);
                 UpdatePickups(dt);
@@ -297,20 +307,35 @@ public sealed partial class PocketSpaceGame
                 return;
         }
 
+        // Hit-stop: the whole round holds for a beat (big breaks, ship death); the level-up transition waits too
+        if (_hitStop > 0f)
+        {
+            _hitStop = MathF.Max(0f, _hitStop - dt);
+            _previousFire = input.Fire;
+            return;
+        }
+
+        UpdateLevelUpTransition(dt);
         if (_cards != null)
         {
-            // Level-up cards pause the simulation (a held flee charge is frozen, not lost)
+            // Level-up cards: input only once they're fully in; the sim is stopped (a held flee charge is frozen,
+            // not lost) except while it eases down (intro)
             _previousFire = input.Fire;
-            if (input.Interact && !_previousInteract && CanReroll)
+            if (input.Interact && !_previousInteract && CanReroll && CardsReady)
                 Reroll();
             else
                 UpdateCards(input, dt);
-            return;
+            if (SimTimeScale <= 0f)
+                return;
         }
         _previousFire = input.Fire;
         if (!input.Fire)
             _fireLatched = false;
 
+        // Slow motion while the level-up eases the sim down or back up; full speed otherwise
+        dt *= SimTimeScale;
+        if (dt <= 0f)
+            return;
         _roundClock += dt;
         UpdateShip(input, dt);
         UpdateWeapons(input.Fire && !_fireLatched && Ship.Alive, dt);
@@ -367,6 +392,7 @@ public sealed partial class PocketSpaceGame
             AddEffect(EffectKind.Ring, position, position, radius * 0.6f, 0.25f, color);
             Burst(position, Vector2.Zero, 10);
             RaiseShockwave(position, ShockwaveSize.Large, ShockwaveColors.Blast, radius);
+            AddShake(Config.Juice.Shake.Volatile);
             Event?.Invoke(GameEvent.Explosion, position);
 
             _blastTargets.Clear();
@@ -432,6 +458,9 @@ public sealed partial class PocketSpaceGame
         PhaseTime = 0f;
         Paused = false;
         _fleeTimer = 0f;
+        var hitStop = _hitStop; // a fatal hit still lands with its beat
+        ResetTransitions();
+        _hitStop = hitStop;
         _cards = null;
         CacheHand = false;
         PendingLevelUps = 0;
@@ -456,5 +485,7 @@ public sealed partial class PocketSpaceGame
         Effects.Clear();
         Shockwaves.Clear();
         _summaryMenu.Open();
+        if (LastResult?.Outcome != RoundOutcome.Died)
+            _arriveTime = 0f; // out of the warp: the white-out clears over the summary
     }
 }

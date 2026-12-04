@@ -6,7 +6,8 @@ namespace PocketSpace.Platform;
 
 /// <summary>
 /// --capture &lt;dir&gt;: saves the CPU canvas (before the CRT pass) as PNG shortly after every phase change and
-/// every few seconds, plus "warp" shots while a big shockwave is expanding, for smoke-test inspection. Capped so
+/// every few seconds, plus "warp" shots while a big shockwave is expanding and a burst of shots through each
+/// transition (level-up stages, warps into / out of a sector, arrivals; tagged with the stage), for smoke-test inspection. Capped so
 /// soak runs don't fill the disk. <see cref="Update"/> returns the shot's path so the caller can also save the
 /// presented (post-CRT) frame next to it.
 /// </summary>
@@ -18,6 +19,7 @@ public sealed class CanvasCapture(string directory, int maxFrames = 80, double i
     private double _lastShot = double.NegativeInfinity;
     private int _count;
     private double _lastWarpShot = double.NegativeInfinity;
+    private double _lastTransitionShot = double.NegativeInfinity;
 
     public string? Update(PocketSpaceGame game, Canvas canvas, double now)
     {
@@ -31,10 +33,16 @@ public sealed class CanvasCapture(string directory, int maxFrames = 80, double i
         }
         var wave = now - _lastWarpShot >= 0.5 ? BigWaveExpanding(game) : null;
         var warp = wave != null;
+        var stage = now - _lastTransitionShot >= 0.1 ? Transition(game) : null;
         var due = (!_phaseShot && now - _phaseStart >= 0.6) || now - _lastShot >= interval;
-        if (!due && !warp)
+        if (!due && !warp && stage == null)
             return null;
-        if (warp)
+        if (stage != null)
+        {
+            _lastTransitionShot = now;
+            wave = null;
+        }
+        else if (warp)
             _lastWarpShot = now;
         else
         {
@@ -42,7 +50,7 @@ public sealed class CanvasCapture(string directory, int maxFrames = 80, double i
             _lastShot = now;
         }
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, $"{_count++:000}_{game.Phase}{(game.Panel != HubPanel.None ? "_" + game.Panel : "")}{(wave is { } c ? $"_warp{c.X:0}x{c.Y:0}" : "")}_{canvas.Width}x{canvas.Height}.png");
+        var path = Path.Combine(directory, $"{_count++:000}_{game.Phase}{(game.Panel != HubPanel.None ? "_" + game.Panel : "")}{(wave is { } c ? $"_warp{c.X:0}x{c.Y:0}" : "")}{(stage != null ? "_" + stage : "")}_{canvas.Width}x{canvas.Height}.png");
         File.WriteAllBytes(path, EncodePng(canvas));
         // Active rings (canvas px: x y radius half-width), so a checker can test that everything outside is black
         var rings = new System.Text.StringBuilder();
@@ -54,6 +62,22 @@ public sealed class CanvasCapture(string directory, int maxFrames = 80, double i
             }
         File.WriteAllText(Path.ChangeExtension(path, ".waves.txt"), rings.ToString());
         return path;
+    }
+
+    // The transition in progress, for the file name: e.g. "lvlIntro50" (stage and percent), "depart80", "arrive30"
+    private static string? Transition(PocketSpaceGame game)
+    {
+        if (game.Paused)
+            return null;
+        if (game.LevelUpStage is LevelUpStage.Intro or LevelUpStage.Reveal or LevelUpStage.Outro && game.Phase == GamePhase.Playing)
+            return $"lvl{game.LevelUpStage}{(int)(game.LevelUpStageProgress * 100)}";
+        if (game.Departing)
+            return $"depart{(int)(game.DepartProgress * 100)}";
+        if (game.Phase == GamePhase.RoundEnd && game.WhiteOut + game.FieldFade > 0f)
+            return $"warphome{(int)(game.FieldFade * 100)}";
+        if (game.ArriveProgress >= 0f)
+            return $"arrive{(int)(game.ArriveProgress * 100)}";
+        return null;
     }
 
     // A medium-or-larger wave a quarter to half way through its life: the ring is wide and still strong

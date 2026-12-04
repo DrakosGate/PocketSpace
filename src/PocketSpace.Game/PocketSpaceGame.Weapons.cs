@@ -445,9 +445,9 @@ public sealed partial class PocketSpaceGame
         Shockwaves.Add(Wrap(position), p.Strength, MathF.Max(p.Radius, minRadius), duration, color);
     }
 
+    // Shockwaves age in real time in UpdateJuice (they keep rippling through hit-stop and the level-up freeze)
     private void UpdateEffects(float dt)
     {
-        Shockwaves.Update(dt);
         for (var i = Effects.Count - 1; i >= 0; i--)
         {
             var e = Effects[i];

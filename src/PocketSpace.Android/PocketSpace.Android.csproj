@@ -10,7 +10,7 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
     <OutputType>Exe</OutputType>
     <RootNamespace>PocketSpace.AndroidApp</RootNamespace>
-    <ApplicationId>com.rocketwerkz.pocketspace</ApplicationId>
+    <ApplicationId>com.pocketspace.game</ApplicationId>
     <ApplicationTitle>Pocket Space</ApplicationTitle>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>0.6</ApplicationDisplayVersion>

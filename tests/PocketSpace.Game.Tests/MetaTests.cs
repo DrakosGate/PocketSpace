@@ -210,8 +210,13 @@ public class MetaTests : IDisposable
         game.AddXp(game.XpToNext);
         Assert.True(game.LevelUpOpen);
         Assert.True(game.CanReroll);
-        // Interact on the cards rerolls (once)
-        game.Step(default, Dt);
+        // Interact while the cards are still coming in is ignored
+        game.Step(new InputState { Interact = true }, Dt);
+        Assert.Equal(1, game.RerollsLeft);
+        // Interact on the cards rerolls (once), once they're in
+        for (var i = 0; i < 60 && !game.CardsReady; i++)
+            game.Step(default, Dt);
+        Assert.True(game.CardsReady);
         game.Step(new InputState { Interact = true }, Dt);
         Assert.Equal(0, game.RerollsLeft);
         Assert.True(game.LevelUpOpen);

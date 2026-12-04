@@ -83,6 +83,9 @@ public sealed class GameSettings
     /// <summary>Star parallax from the ship's velocity (hub Settings); on unless set.</summary>
     public bool? Parallax { get; set; }
 
+    /// <summary>Screen shake on big events (hub Settings); on unless set.</summary>
+    public bool? ScreenShake { get; set; }
+
     /// <summary>Steering scheme (hub Settings); Classic unless set.</summary>
     public ControlScheme? Controls { get; set; }
 
@@ -100,7 +103,7 @@ public sealed class GameSettings
     public void Clear()
     {
         Master = Music = Sfx = null;
-        MusicMuted = Crt = ShowFps = Parallax = null;
+        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = null;
         Controls = null;
     }
 }
@@ -340,6 +343,7 @@ public sealed class SaveSystem(ISaveStorage storage)
             settings.Crt = Flag("crt");
             settings.ShowFps = Flag("showFps");
             settings.Parallax = Flag("parallax");
+            settings.ScreenShake = Flag("screenShake");
             settings.Controls = s["controls"] is JsonValue c && c.TryGetValue<string>(out var scheme)
                 && Enum.TryParse<ControlScheme>(scheme, ignoreCase: true, out var parsed)
                     ? parsed
@@ -397,6 +401,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("crt", settings.Crt is { } crt ? crt : null);
         Set("showFps", settings.ShowFps is { } fps ? fps : null);
         Set("parallax", settings.Parallax is { } parallax ? parallax : null);
+        Set("screenShake", settings.ScreenShake is { } shake ? shake : null);
         Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);
         root["settings"] = s;
 

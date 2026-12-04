@@ -22,6 +22,7 @@ public enum SettingsRow
     Crt,
     ShowFps,
     Parallax,
+    ScreenShake,
     Back,
 }
 
@@ -174,6 +175,9 @@ public sealed partial class PocketSpaceGame
             case SettingsRow.Parallax:
                 Settings.Parallax = !Parallax;
                 break;
+            case SettingsRow.ScreenShake:
+                Settings.ScreenShake = !ScreenShake;
+                break;
             case SettingsRow.Controls:
                 Settings.Controls = Controls == ControlScheme.Classic ? ControlScheme.Directional : ControlScheme.Classic;
                 break;
@@ -274,7 +278,7 @@ public sealed partial class PocketSpaceGame
             if (SettingsSelection == SettingsRow.Back)
                 ClosePanel();
             else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.ShowFps or SettingsRow.Parallax
-                or SettingsRow.Controls)
+                or SettingsRow.ScreenShake or SettingsRow.Controls)
                 AdjustSetting(SettingsSelection, 1);
         }
     }
@@ -466,6 +470,7 @@ public sealed partial class PocketSpaceGame
             .ToList();
         CacheHand = true;
         PendingLevelUps++;
+        BeginReveal(chain: false); // the round has only just started: the cache slides in without the intro
         CardSelection = 0;
         _cardGuard = Config.LevelUp.InputGuard;
         _cardArmed = false;

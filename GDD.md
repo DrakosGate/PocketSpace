@@ -262,11 +262,11 @@ The hub has three wormholes (10.1), each a difficulty profile in `difficulty.jso
 
 | Wormhole | Swirl | `speedMul` | `budgetMul` | `rareWeightMul` (every type richer than Iron) | `swarmMul` (rounded, min 1) |
 |---|---|---|---|---|---|
-| **CALM** (blue, small) | 11 px | 0.8 | 0.7 | 0.4 | 0.6 |
-| **STANDARD** (yellow, medium) | 15 px | 1.0 | 1.0 | 1.0 | 1.0 |
-| **HARD** (red, large) | 19 px | 1.333 (the pre-cut speed) | 1.3 | 1.6 | 1.3 |
+| **LOW RISK** (id `calm`; blue, small) | 11 px | 0.8 | 0.7 | 0.4 | 0.6 |
+| **MID RISK** (id `standard`; yellow, medium) | 15 px | 1.0 | 1.0 | 1.0 | 1.0 |
+| **HIGH RISK** (id `hard`; red, large) | 19 px | 1.333 (the pre-cut speed) | 1.3 | 1.6 | 1.3 |
 
-Calm is a chill farming option (mostly Iron, slower, sparser); Hard pays more rare ore for faster, denser fields. Standard is the tuning in 7.3 (balance targets in 14 are measured on it). The profile only applies in the countdown / round / warp-out (the hub and title attract field are unscaled). The round summary shows "SECTOR: HARD" etc., `RoundResult` records it, and lifetime stats count rounds per sector (`stats.roundsBySector` in the save; Stats panel "BY SECTOR").
+Low Risk is a chill farming option (mostly Iron, slower, sparser); High Risk pays more rare ore for faster, denser fields. Mid Risk is the tuning in 7.3 (balance targets in 14 are measured on it). The profile only applies in the countdown / round / warp-out (the hub and title attract field are unscaled). The round summary shows "SECTOR: HIGH RISK" etc., `RoundResult` records it, and lifetime stats count rounds per sector (`stats.roundsBySector` in the save; Stats panel "BY SECTOR").
 
 
 
@@ -355,9 +355,9 @@ Rationale: voluntary early return is a real decision (bank vs push your luck) an
 The home base is **a place you fly**, not a menu. After the title and after every Round Summary the player flies the ship around a single-screen, wrapping hub area (the canvas size, 14.4) with the calm music layer:
 
 - **Base station** (pixel line art: octagonal hull, solar wings, docking bay, blinking beacons). Press **Interact** in range to open the **Workshop** (10.2).
-- **Three wormholes**, one per difficulty profile (7.5): **CALM** (small blue swirl), **STANDARD** (medium yellow), **HARD** (large red). Each is an animated swirl in its colour (3/4/5 arms by size, pulsing rim, infalling sparks) with its label underneath. Press **Interact** in range to travel to that sector: a short warp (`hub.departSeconds`, 1.2 s, "WARPING TO HARD SECTOR" in the wormhole's colour) pulls the ship into that wormhole and fades out, then the normal 3-2-1 countdown and a **fully fresh round** with that profile.
+- **Three wormholes**, one per difficulty profile (7.5): **LOW RISK** (small blue swirl), **MID RISK** (medium yellow), **HIGH RISK** (large red). Each is an animated swirl in its colour (3/4/5 arms by size, pulsing rim, infalling sparks) with its label underneath. Press **Interact** in range to travel to that sector: a short warp (`hub.departSeconds`, 1.2 s, "WARPING TO HIGH RISK SECTOR" in the wormhole's colour) pulls the ship into that wormhole while streaks rush toward it and the screen whites out (Phase 6b), then the normal 3-2-1 countdown and a **fully fresh round** with that profile.
 - **Layout (implemented, `HubLayout`):** the base and the three wormholes sit at random positions from a seed that is re-rolled on the first hub entry and after every round, and kept while in the hub (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others, stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre).
-- In range (`hub.interactRange`, 30 px from the structure's edge) a prompt shows the active device's glyph: "[R] UPGRADES" / "[R] LAUNCH CALM" (label in the wormhole's colour; or the gamepad Y button / touch button icon). When several are in range the nearest edge wins.
+- In range (`hub.interactRange`, 30 px from the structure's edge) a prompt shows the active device's glyph: "[R] UPGRADES" / "[R] LAUNCH LOW RISK" (label in the wormhole's colour; or the gamepad Y button / touch button icon). When several are in range the nearest edge wins.
 - **Practice rocks:** 4-6 slow Iron asteroids (`hub.rockType`, `speedMul` 0.3) drift around. They are harmless (no ship collision, no death, no lives). Shooting splits them as normal; each break drops `hub.orePerBreak` (1) Iron that is **banked straight into the inventory** on pickup. No XP orbs, no level-ups. They respawn one at a time every `hub.respawnSeconds` (5 s) to keep ~4-6 present.
 - The ship flies with the base loadout (starting weapon only); round loadouts never carry over.
 - **HUD:** the banked inventory across the top (all six resources), "+N ORE BANKED" after a round, lifetime stats (rounds, survived, best level) at the bottom. No lives or XP display.
@@ -408,7 +408,7 @@ All rendered into the low-res target using a bitmap pixel font (3x5), so UI scal
 | **Title** | Logo, "Press fire", version | Fire |
 | **Home Base (hub)** | Flyable hub: base station, three wormholes, practice rocks, banked-ore readout, Interact prompts | Fly + fire; Interact at the base / a wormhole |
 | **Workshop** | Branch columns, node icons, level pips, cost list, buy | Stick to move, fire to buy; hold fire to buy (guard against accidents) |
-| **Launch** | Interact at a wormhole: Calm / Standard / Hard sector (7.5); every round on the same wormhole starts identically | Interact |
+| **Launch** | Interact at a wormhole: Low / Mid / High Risk sector (7.5); every round on the same wormhole starts identically | Interact |
 | **HUD (round)** | Top-left: lives icons (ship pips); top-centre: timer (mm:ss); top-right: ore icons with counts (compact, only collected types); bottom: XP bar with level number; bottom-left: weapon/passive icon row (small) | none |
 | **Level-up** | Dimmed field, 3 cards | Stick left/right to highlight, fire to pick |
 | **Pause** | Round: Resume only (leave by holding Interact 5 s). Hub: Resume, Quit to Title. Settings later | Stick/fire; Esc/Start/pause icon |
@@ -771,7 +771,7 @@ Tasks:
 1. Android head project: SDL activity, Vulkan surface, touch input finalised (floating stick circle, tap-to-fire, multi-touch), lifecycle (pause/resume/surface loss), safe areas, landscape lock, back button, haptics.
 2. Aspect-ratio handling per 13.6 on the real device matrix (16:9, 19.5:9, 21:9, 4:3 tablets).
 3. Audio integration (`IAudio` backend), all SFX in 12.3 and music layers; volume settings.
-4. Juice: screen shake, hit-stop on big breaks, pickup combo pitch, level-up fanfare, warp transitions.
+4. Juice (6b, done; tuning in `data/juice.json`): screen shake (trauma per event: large break, Volatile blast, ship death, swarm arrival, level-up; offsets the presented image sub-pixel inside the fixed CRT tube, capped at `shake.maxOffset`; Settings > Screen Shake, saved, default on; never touches the sim), hit-stop (45 ms on large breaks, 80 ms on ship death, capped at 90 ms total; small/medium hits never stop), pickup combo pitch (rapid pickups climb a major-pentatonic run; a same-instant burst shares one step), level-up transition (the sim eases to 0 over 0.35 s while an XP-green pulse + shockwave leaves the ship and a new major brass fanfare plays, the cards slide/pop in over 0.3 s with input ignored until they're in, the sim eases back up over 0.2 s after the pick; queued level-ups slide the next hand in over 0.18 s with the short arpeggio, no second intro), warp transitions (streaks rush into the wormhole and the screen whites out; home at the round end a radial zoom out of the ship and white-out; arrivals in the sector, summary and hub clear the white with outward streaks and a shockwave). Startup pre-warm (a throwaway game runs every screen, plus black frames through each GPU pipeline variant) removes the first-hub / first-level-up hitches.
 5. Tutorial hints (first launch), accessibility options, final font/icon passes.
 6. Performance pass (allocations, GC, battery 30 fps option), packaging (Windows zip/installer, macOS app bundle, Linux AppImage/tarball, Android APK/AAB).
 7. Balance pass #2 using telemetry; remaining evolutions if time.

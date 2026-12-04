@@ -7,8 +7,6 @@ namespace PocketSpace.Game.Audio;
 /// </summary>
 public sealed class AudioEngine : IGameAudio
 {
-    private const float PickupWindow = 0.25f; // seconds between pickups that still count as a streak
-
     private readonly SfxSound[] _sounds = SfxBank.Build();
     private readonly float[] _soundGain;
     private readonly Random _rng = new();
@@ -23,6 +21,9 @@ public sealed class AudioEngine : IGameAudio
     }
 
     public Mixer Mixer { get; } = new();
+
+    /// <summary>Rapid-pickup pitch climb (juice.json pickupCombo): the streak window and its semitone steps.</summary>
+    public PickupComboConfig PickupCombo { get; set; } = new();
 
     public bool MusicMuted
     {
@@ -81,11 +82,19 @@ public sealed class AudioEngine : IGameAudio
         var rate = 1f + (float)(_rng.NextDouble() * 2 - 1) * pitchJitter;
         if (sfx is Sfx.OrePickup or Sfx.XpPickup)
         {
-            // Rapid pickups climb a semitone each (up to an octave)
+            // Rapid pickups climb a major-pentatonic run (juice.json pickupCombo.steps), holding at the top
+            var combo = PickupCombo;
+            var steps = combo.Steps;
             var now = Mixer.Frames;
-            _pickupStreak = now - _lastPickup < PickupWindow * Mixer.SampleRate ? Math.Min(_pickupStreak + 1, 12) : 0;
-            _lastPickup = now;
-            rate *= MathF.Pow(2f, _pickupStreak / 12f);
+            var gap = now - _lastPickup;
+            if (gap >= combo.Window * Mixer.SampleRate)
+                _pickupStreak = 0;
+            else if (gap >= combo.MinSpacing * Mixer.SampleRate)
+                _pickupStreak = Math.Min(_pickupStreak + 1, 64); // a burst in one instant is one step, not a jump
+            if (gap >= combo.MinSpacing * Mixer.SampleRate)
+                _lastPickup = now;
+            if (steps.Length > 0)
+                rate *= MathF.Pow(2f, steps[Math.Min(_pickupStreak, steps.Length - 1)] / 12f);
         }
         Mixer.Play((int)sfx, sound.Samples, _soundGain[(int)sfx], pan * 0.7f, rate, sound.MaxInstances);
     }

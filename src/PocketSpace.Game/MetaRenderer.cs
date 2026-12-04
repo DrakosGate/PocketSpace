@@ -306,6 +306,7 @@ public static class MetaRenderer
                 SettingsRow.Crt => ("CRT FILTER", null),
                 SettingsRow.ShowFps => ("SHOW FPS", null),
                 SettingsRow.Parallax => ("PARALLAX", null),
+                SettingsRow.ScreenShake => ("SCREEN SHAKE", null),
                 SettingsRow.Controls => ("CONTROLS", null),
                 _ => ("BACK", null),
             };
@@ -340,6 +341,7 @@ public static class MetaRenderer
                     SettingsRow.MusicMuted => !audio.MusicMuted,
                     SettingsRow.ShowFps => game.ShowFps,
                     SettingsRow.Parallax => game.Parallax,
+                    SettingsRow.ScreenShake => game.ScreenShake,
                     _ => game.CrtActive,
                 };
                 var text = on ? "ON" : "OFF";

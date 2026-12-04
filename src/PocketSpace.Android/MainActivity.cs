@@ -11,13 +11,13 @@ namespace PocketSpace.AndroidApp;
 /// the thread SDL starts for <see cref="Main"/>. Returning from Main finishes the activity.
 /// </summary>
 /// <remarks>
-/// Test-only intent extras (adb shell am start -n com.rocketwerkz.pocketspace/.MainActivity ...):
+/// Test-only intent extras (adb shell am start -n com.pocketspace.game/.MainActivity ...):
 /// <c>--ez scratch true</c> keeps save.json in files/scratch instead of the real save, <c>--ez reset true</c>
 /// deletes that save first, <c>--ez demo true</c> runs the autopilot (<c>god</c> makes the ship invulnerable), <c>--ez validation true</c> enables the
 /// Vulkan validation layer (when the APK carries it), <c>--ez plain true</c> starts without the CRT filter.
 /// </remarks>
 [Activity(
-    Name = "com.rocketwerkz.pocketspace.MainActivity",
+    Name = "com.pocketspace.game.MainActivity",
     Label = "Pocket Space",
     MainLauncher = true,
     Exported = true,

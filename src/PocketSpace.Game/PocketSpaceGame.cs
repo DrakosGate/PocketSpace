@@ -347,6 +347,14 @@ public sealed partial class PocketSpaceGame
         if (Phase == GamePhase.Playing)
             AsteroidsBroken++;
         Event?.Invoke(GameEvent.AsteroidDestroyed, asteroid.Position);
+        if (asteroid.Size == AsteroidSize.Large)
+        {
+            AddShake(Config.Juice.Shake.LargeBreak);
+            if (Phase == GamePhase.Playing)
+                HitStop(Config.Juice.HitStop.LargeBreak); // big breaks land with a beat; small hits never stop
+        }
+        else if (asteroid.Size == AsteroidSize.Medium)
+            AddShake(Config.Juice.Shake.MediumBreak);
         var boom = asteroid.Size switch
         {
             AsteroidSize.Large => Sfx.ExplodeLarge,
@@ -597,18 +605,24 @@ public sealed partial class PocketSpaceGame
     public void AddXp(int amount)
     {
         Xp += amount;
+        var gained = false;
         while (Xp >= XpToNext)
         {
             Xp -= XpToNext;
             Level++;
             XpToNext = Config.Xp.ToNext(Level);
             Event?.Invoke(GameEvent.LevelUp, Ship.Position);
-            Audio.Play(Sfx.LevelUp);
             if (Phase == GamePhase.Playing)
+            {
                 PendingLevelUps++;
+                gained = true;
+            }
         }
         if (PendingLevelUps > 0 && _cards == null)
             OpenCards();
+        // The hand is rolled at once (hidden); the sim eases to a stop before it slides in (juice.json levelUp)
+        if (gained && _cards != null && LevelUpStage is LevelUpStage.None or LevelUpStage.Outro)
+            BeginLevelUpIntro();
     }
 
     // ---------------------------------------------------------------- level-up cards (GDD 8)
@@ -630,12 +644,21 @@ public sealed partial class PocketSpaceGame
     }
 
     // Stick/arrows left-right move the highlight (with hold-to-repeat); fire picks. Fire must be
-    // released after the cards appear, so a held fire button can't pick by accident.
+    // released after the cards are fully in, so a held fire button can't pick by accident.
     private void UpdateCards(in InputState input, float dt)
     {
         var count = _cards!.Count;
         _cardGuard -= dt;
         var direction = input.Turn > 0.5f ? 1 : input.Turn < -0.5f ? -1 : 0;
+        if (!CardsReady)
+        {
+            // Still easing down or sliding in: no navigation or picks yet (a direction held from flying counts
+            // as held, so it only repeats after the initial delay once the cards are in)
+            _cardArmed = false;
+            _navDirection = direction;
+            _navRepeat = 0.4f;
+            return;
+        }
         if (direction != 0)
         {
             _navRepeat -= dt;
@@ -681,6 +704,16 @@ public sealed partial class PocketSpaceGame
         PendingLevelUps = Math.Max(0, PendingLevelUps - 1);
         if (PendingLevelUps > 0)
             OpenCards();
+        if (_cards != null)
+        {
+            // Queued level-ups: the next hand slides straight in (no second intro), with the short arpeggio
+            BeginReveal(chain: true);
+            Audio.Play(Sfx.LevelUp);
+        }
+        else if (Phase == GamePhase.Playing)
+            BeginOutro(); // ease the sim back up
+        else
+            ResetTransitions();
     }
 
     // ---------------------------------------------------------------- collisions, death
@@ -734,6 +767,8 @@ public sealed partial class PocketSpaceGame
         Lives--;
         _respawnTimer = Config.Ship.RespawnDelay;
         Event?.Invoke(GameEvent.ShipDestroyed, ship.Position);
+        AddShake(Config.Juice.Shake.ShipDeath);
+        HitStop(Config.Juice.HitStop.ShipDeath);
         Audio.Play(Sfx.ShipExplode, Pan(ship.Position));
         Audio.Play(Sfx.LifeLost);
         RaiseShockwave(ship.Position, ShockwaveSize.Large, ShockwaveColors.Blast);

@@ -55,7 +55,7 @@ for (var i = 0; i < args.Length - 1; i++)
                 resizeAt = (seconds, size.Item1, size.Item2);
             break;
         case "--capture":
-            capture = new CanvasCapture(args[i + 1]);
+            capture = new CanvasCapture(args[i + 1], maxFrames: 240);
             break;
         case "--perf":
             perfSeconds = double.Parse(args[i + 1], CultureInfo.InvariantCulture);

@@ -121,6 +121,25 @@ public static class SfxBank
         }
         Set(Sfx.LevelUp, 0.5f, 1, [.. arpTones]);
 
+        // Level-up fanfare: a "ba-da-DAAH" pickup into a bright E major brass chord (a Picardy lift over the
+        // E-Phrygian music), a sub thump on the downbeat, a rising sparkle run and a cymbal-like shimmer
+        var fanfare = new List<Tone>
+        {
+            new() { Wave = Wave.Square, Freq = 493.9f, Duty = 0.3f, Attack = 0.003f, Sustain = 0.04f, Decay = 0.05f, LowPass = 3000, Volume = 0.45f },
+            new() { Wave = Wave.Square, Delay = 0.085f, Freq = 493.9f, Duty = 0.3f, Attack = 0.003f, Sustain = 0.04f, Decay = 0.05f, LowPass = 3200, Volume = 0.45f },
+            new() { Wave = Wave.Sine, Delay = 0.17f, Freq = 110f, FreqEnd = 45f, Attack = 0.002f, Sustain = 0.05f, Decay = 0.35f, Punch = 0.4f, Volume = 0.6f },
+            new() { Wave = Wave.Noise, Delay = 0.17f, Freq = 9000f, Attack = 0.01f, Sustain = 0.1f, Decay = 0.7f, HighPass = 4000, Volume = 0.16f },
+        };
+        foreach (var (freq, vol) in new[] { (329.6f, 0.4f), (659.3f, 0.5f), (830.6f, 0.4f), (987.8f, 0.4f) })
+        {
+            // Brass: saws whose filter opens on the attack, with a slow vibrato on the sustain
+            fanfare.Add(new Tone { Wave = Wave.Saw, Delay = 0.17f, Freq = freq, Vibrato = 0.006f, VibratoRate = 5.5f, Attack = 0.02f, Sustain = 0.38f, Decay = 0.45f, LowPass = 900, LowPassEnd = 4200, Resonance = 0.35f, Volume = vol });
+        }
+        float[] sparkle = [1318.5f, 1661.2f, 1975.5f, 2637f];
+        for (var i = 0; i < sparkle.Length; i++)
+            fanfare.Add(new Tone { Wave = Wave.Sine, Delay = 0.24f + i * 0.055f, Freq = sparkle[i], Attack = 0.002f, Sustain = 0.03f, Decay = 0.4f, Volume = 0.28f });
+        Set(Sfx.LevelUpFanfare, 0.55f, 1, [.. fanfare]);
+
         // Cards and menus: crisp UI ticks and two-note confirms
         Set(Sfx.CardMove, 0.3f, 2, new Tone { Wave = Wave.Triangle, Freq = 1100, Attack = 0.001f, Sustain = 0.012f, Decay = 0.03f });
         Set(

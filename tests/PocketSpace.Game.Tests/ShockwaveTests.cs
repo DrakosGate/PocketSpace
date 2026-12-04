@@ -238,6 +238,7 @@ public class ShockwaveTests
     public void GameKeepsAtMostCapacityWavesUnderHeavyFire()
     {
         var game = Started();
+        var before = game.Shockwaves.Emitted; // the arrival ripple out of the wormhole
         for (var i = 0; i < 30; i++)
         {
             var at = new Vector2(20 + i * 12, 40);
@@ -245,7 +246,7 @@ public class ShockwaveTests
             Shoot(game, at);
         }
         game.Step(default, Dt);
-        Assert.Equal(30, game.Shockwaves.Emitted);
+        Assert.Equal(30, game.Shockwaves.Emitted - before);
         Assert.Equal(ShockwaveBuffer.Capacity, game.Shockwaves.ActiveCount);
     }
 
@@ -302,6 +303,8 @@ public class ShockwaveTests
         var game = Started();
         game.Shockwaves.Add(new Vector2(1, 1), 1f, 10f, 10f);
         game.StartRound(countdown: false);
-        Assert.Equal(0, game.Shockwaves.ActiveCount);
+        // Only the new round's arrival ripple, centred on the ship
+        Assert.Equal(1, game.Shockwaves.ActiveCount);
+        Assert.Equal(game.Ship.Position, game.Shockwaves.Slots.ToArray().Single(w => w.Active).Position);
     }
 }

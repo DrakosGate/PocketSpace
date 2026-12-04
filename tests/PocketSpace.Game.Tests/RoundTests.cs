@@ -173,7 +173,8 @@ public class RoundTests
                 game.ChooseCard(0);
         }
         Assert.Equal(RoundOutcome.Died, game.LastResult!.Outcome);
-        Run(game, (int)(game.Config.Difficulty.DeathBeatSeconds * 60) + 2, default, god: false);
+        // The death beat, after the fatal hit's hit-stop
+        Run(game, (int)((game.Config.Difficulty.DeathBeatSeconds + game.Config.Juice.HitStop.Max) * 60) + 3, default, god: false);
         Assert.Equal(GamePhase.Summary, game.Phase);
         // Tap anywhere continues
         Run(game, 20, default, god: false);

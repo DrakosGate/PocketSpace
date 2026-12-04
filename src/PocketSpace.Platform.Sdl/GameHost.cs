@@ -117,7 +117,7 @@ public static class GameHost
         }
         ReportSaveWarnings();
 
-        var audio = new AudioEngine(game.EffectiveAudio, game.Config.Music);
+        var audio = new AudioEngine(game.EffectiveAudio, game.Config.Music) { PickupCombo = game.Config.Juice.PickupCombo };
         var audioOutput = SdlAudioOutput.Open(audio);
         game.Audio = audio;
         game.SettingsChanged += () => audio.SetVolumes(game.EffectiveAudio);
@@ -129,6 +129,7 @@ public static class GameHost
         var canvas = new Canvas(resolution.Width, resolution.Height);
         game.SetPlayfieldSize(canvas.Width, canvas.Height);
         HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{resolution.Scale})");
+        Prewarm(game, canvas, presenter);
 
         // Android starts in touch mode unless a gamepad (e.g. built-in controls) is attached; desktop in keyboard mode
         var input = new SdlInput(options.Mobile && !HasGamepad() ? InputDevice.Touch : InputDevice.Keyboard) { LogButtons = options.Mobile };
@@ -246,6 +247,7 @@ public static class GameHost
                 {
                     game.ApplyConfig(options.LoadConfig());
                     audio.Apply(game.EffectiveAudio, game.Config.Music);
+                    audio.PickupCombo = game.Config.Juice.PickupCombo;
                     if (game.Settings.Crt == null && !options.ForcePlain)
                         game.CrtActive = game.Config.Crt.Enabled;
                     HostLog.Write("[Data] Reloaded");
@@ -330,7 +332,7 @@ public static class GameHost
             if (options.Capture?.Update(game, canvas, now) is { } shot && game.CrtActive)
                 presenter.RequestOutputCapture(Path.ChangeExtension(shot, null) + "_out.png"); // the CRT frame, as shown
             ReportSaveWarnings();
-            if (!presenter.Present(canvas.Pixels, game.CrtActive ? game.Config.Crt : null, game.Shockwaves))
+            if (!presenter.Present(canvas.Pixels, game.CrtActive ? game.Config.Crt : null, game.Shockwaves, game.ShakeOffset))
             {
                 Thread.Sleep(10);
                 continue;
@@ -383,6 +385,25 @@ public static class GameHost
         if (presenter.ValidationEnabled)
             HostLog.Write($"[Vulkan] validation messages: {VulkanPresenter.ValidationMessageCount}");
         return 0;
+    }
+
+    // First-use costs (save serializer, card rolls, hub / card / summary drawing, the shockwave pipeline variant) are
+    // paid here at startup instead of as hitches on the first hub entry and the first level-up
+    private static void Prewarm(PocketSpaceGame game, Canvas canvas, VulkanPresenter presenter)
+    {
+        var clock = Stopwatch.StartNew();
+        var frames = PocketSpaceGame.Prewarm(game.Config, canvas.Width, canvas.Height);
+        var simMs = clock.Elapsed.TotalMilliseconds;
+        // GPU: black frames through both CRT variants (with and without waves, shaken) and the plain blit. The one
+        // wave is 1 px wide in the corner (under the rounded tube edge), so nothing shows.
+        var waves = new ShockwaveBuffer();
+        waves.Add(Vector2.Zero, 0.01f, 1f, 1000f);
+        waves.Update(500f);
+        Array.Clear(canvas.Pixels);
+        presenter.Present(canvas.Pixels, game.Config.Crt, waves, new Vector2(0.5f, 0.5f));
+        presenter.Present(canvas.Pixels, game.Config.Crt, null);
+        presenter.Present(canvas.Pixels, null, null, new Vector2(1f, 1f));
+        HostLog.Write($"[Perf] pre-warm: {frames} frames drawn in {simMs:F0} ms, GPU variants {clock.Elapsed.TotalMilliseconds - simMs:F0} ms");
     }
 
     // The app lifecycle events reach SDL event watchers (synchronously, on this thread inside PollEvent, before SDL

@@ -25,6 +25,27 @@ public sealed class Canvas(int width, int height)
 
     public void Clear(uint color) => Array.Fill(Pixels, color);
 
+    /// <summary>Blends the whole buffer toward <paramref name="color"/> by <paramref name="amount"/> (0..1; warp white-outs).</summary>
+    public void FadeTo(uint color, float amount)
+    {
+        var a = (uint)(Math.Clamp(amount, 0f, 1f) * 256f);
+        if (a == 0)
+            return;
+        uint cr = color & 0xFF,
+            cg = (color >> 8) & 0xFF,
+            cb = (color >> 16) & 0xFF;
+        var keep = 256 - a;
+        var pixels = Pixels;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var p = pixels[i];
+            var r = ((p & 0xFF) * keep + cr * a) >> 8;
+            var g = (((p >> 8) & 0xFF) * keep + cg * a) >> 8;
+            var b = (((p >> 16) & 0xFF) * keep + cb * a) >> 8;
+            pixels[i] = 0xFF000000u | (b << 16) | (g << 8) | r;
+        }
+    }
+
     /// <summary>Darkens the whole buffer (overlay backdrop); factor is 0..256 (256 = unchanged).</summary>
     public void Dim(uint factor)
     {

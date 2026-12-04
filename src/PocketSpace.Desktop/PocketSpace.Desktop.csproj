@@ -1,7 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Windows builds: no console window behind the game -->
+    <OutputType Condition="$(RuntimeIdentifier.StartsWith('win'))">WinExe</OutputType>
     <RootNamespace>PocketSpace.Desktop</RootNamespace>
+    <!-- PocketSpace.exe / PocketSpace (the shipped executable name) -->
+    <AssemblyName>PocketSpace</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="../../data/*.json" Link="data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

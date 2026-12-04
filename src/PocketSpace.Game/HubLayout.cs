@@ -79,7 +79,7 @@ public static class HubLayout
             {
                 var size = sizes[i];
                 var extent = WormholeExtent(size);
-                var halfLabel = 20f; // "STANDARD" is 32 px wide
+                var halfLabel = 20f; // "HIGH RISK" is 36 px wide
                 var halfWidth = MathF.Max(extent, halfLabel);
                 var shipClear = MathF.Max(extent + Gap, size + interactRange + 6f);
                 if (!TryPlace(rng, left + halfWidth, right - halfWidth, top + extent, bottom - WormholeLabelBottom(size),

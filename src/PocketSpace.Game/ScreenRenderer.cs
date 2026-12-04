@@ -231,10 +231,7 @@ public static class ScreenRenderer
             canvas.TextCentered(
                 departing != null ? $"WARPING TO {departing.Label} SECTOR" : "WARPING TO SECTOR",
                 canvas.Height / 2 - 60, departing?.ColorValue ?? HighlightColor, 2);
-            var flash = MathF.Max(0f, game.DepartProgress - 0.75f) * 4f; // fade to black into the sector
-            if (flash > 0f)
-                canvas.Dim((uint)(255 * (1f - flash)));
-            return;
+            return; // streaks and the white-out into the sector: JuiceRenderer.DrawWarp
         }
 
         switch (game.NearbyTarget)

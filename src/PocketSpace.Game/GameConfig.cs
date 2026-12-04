@@ -213,9 +213,9 @@ public sealed class DifficultyConfig
     /// </summary>
     public List<WormholeDef> Wormholes { get; set; } =
     [
-        new() { Id = "calm", Label = "CALM", Color = "#4aa8ff", Size = 11, SpeedMul = 0.8f, BudgetMul = 0.7f, RareWeightMul = 0.4f, SwarmMul = 0.6f },
-        new() { Id = "standard", Label = "STANDARD", Color = "#ffd24a", Size = 15 },
-        new() { Id = "hard", Label = "HARD", Color = "#ff4a4a", Size = 19, SpeedMul = 1.333f, BudgetMul = 1.3f, RareWeightMul = 1.6f, SwarmMul = 1.3f },
+        new() { Id = "calm", Label = "LOW RISK", Color = "#4aa8ff", Size = 11, SpeedMul = 0.8f, BudgetMul = 0.7f, RareWeightMul = 0.4f, SwarmMul = 0.6f },
+        new() { Id = "standard", Label = "MID RISK", Color = "#ffd24a", Size = 15 },
+        new() { Id = "hard", Label = "HIGH RISK", Color = "#ff4a4a", Size = 19, SpeedMul = 1.333f, BudgetMul = 1.3f, RareWeightMul = 1.6f, SwarmMul = 1.3f },
     ];
 
     /// <summary>The wormhole profile with this id, or the first one with every multiplier at 1 (else the first).</summary>
@@ -228,8 +228,8 @@ public sealed class WormholeDef
 {
     public string Id { get; set; } = "standard";
 
-    /// <summary>Shown under the swirl, in the Interact prompt and on the round summary ("SECTOR: HARD").</summary>
-    public string Label { get; set; } = "STANDARD";
+    /// <summary>Shown under the swirl, in the Interact prompt and on the round summary ("SECTOR: HIGH RISK").</summary>
+    public string Label { get; set; } = "MID RISK";
     public string Color { get; set; } = "#ffd24a";
 
     /// <summary>Swirl radius in pixels (the tier: small / medium / large).</summary>
@@ -406,6 +406,7 @@ public sealed class GameConfig
     public MusicData Music { get; set; } = new();
     public UpgradesConfig Upgrades { get; set; } = new();
     public StarfieldConfig Starfield { get; set; } = new();
+    public JuiceConfig Juice { get; set; } = new();
 
     public static GameConfig Default => new GameConfig().Resolve();
 
@@ -433,6 +434,7 @@ public sealed class GameConfig
             Music = Read("music.json", json.MusicData),
             Upgrades = Read("upgrades.json", json.UpgradesConfig),
             Starfield = Read("starfield.json", json.StarfieldConfig),
+            Juice = Read("juice.json", json.JuiceConfig),
         }.Resolve();
     }
 
@@ -634,4 +636,5 @@ public sealed class GameConfig
 [JsonSerializable(typeof(MusicData))]
 [JsonSerializable(typeof(UpgradesConfig))]
 [JsonSerializable(typeof(StarfieldConfig))]
+[JsonSerializable(typeof(JuiceConfig))]
 internal sealed partial class ConfigJsonContext : JsonSerializerContext;

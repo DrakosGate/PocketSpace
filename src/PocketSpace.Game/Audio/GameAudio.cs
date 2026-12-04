@@ -33,6 +33,9 @@ public enum Sfx
 
     /// <summary>Workshop: can't buy (locked, maxed or not enough ore).</summary>
     Denied,
+
+    /// <summary>The level-up transition: a bright major brass stab with a rising sparkle (the arpeggio is for chained hands).</summary>
+    LevelUpFanfare,
 }
 
 public enum MusicMode

@@ -23,6 +23,7 @@ public static class GameRenderer
         if (game.Phase == GamePhase.Summary)
         {
             ScreenRenderer.DrawSummary(game, canvas);
+            JuiceRenderer.DrawWhite(game, canvas); // out of the warp home
             return;
         }
         // Stars first, under everything (hub and wormhole sectors)
@@ -120,9 +121,16 @@ public static class GameRenderer
             }
         }
 
+        JuiceRenderer.DrawLevelUpPulse(game, canvas);
         DrawHud(game, canvas);
-        if (game.Phase == GamePhase.Playing && !game.Paused && game.Cards is { } cards)
-            DrawCards(game, cards, canvas);
+        JuiceRenderer.DrawWarp(game, canvas);
+        if (game.Phase == GamePhase.Playing && !game.Paused)
+        {
+            if (game.Cards is { } cards)
+                DrawCards(game, cards, canvas);
+            else if (game.LevelUpStage == LevelUpStage.Outro)
+                canvas.Dim(JuiceRenderer.CardBackdrop(game)); // the backdrop lifts as the sim eases back up
+        }
         ScreenRenderer.DrawRoundOverlays(game, canvas);
     }
 
@@ -512,7 +520,9 @@ public static class GameRenderer
 
     private static void DrawCards(PocketSpaceGame game, IReadOnlyList<Card> cards, Canvas canvas)
     {
-        canvas.Dim(90);
+        canvas.Dim(JuiceRenderer.CardBackdrop(game));
+        if (game.LevelUpStage == LevelUpStage.Intro)
+            return; // the hand is rolled but stays hidden while the sim eases down
         var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
         if (game.CacheHand)
         {
@@ -535,7 +545,7 @@ public static class GameRenderer
             var card = cards[i];
             var selected = i == game.CardSelection;
             var x = left + i * (cardW + CardGap);
-            var y = oy + CardY - (selected ? 4 : 0);
+            var y = oy + CardY - (selected ? 4 : 0) + JuiceRenderer.CardSlide(game, i, cards.Count, canvas.Height - oy - CardY + 4);
             canvas.FillRect(x, y, cardW, CardH, Background);
             canvas.Rect(x, y, cardW, CardH, selected ? HighlightColor : PanelColor);
             if (selected)

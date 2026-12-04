@@ -584,9 +584,10 @@ public sealed unsafe class VulkanPresenter : IDisposable
     /// <summary>
     /// Uploads and presents one frame, through the CRT post-process when <paramref name="crt"/> is
     /// given (with <paramref name="shockwaves"/> warping it), else the plain nearest-neighbour blit (no warp). Returns false when nothing was presented
-    /// (minimised, no surface, swapchain being rebuilt) so the caller can idle.
+    /// (minimised, no surface, swapchain being rebuilt) so the caller can idle. <paramref name="shake"/> offsets the
+    /// whole image in canvas pixels (screen shake): sub-pixel inside the fixed CRT tube, whole output pixels in plain mode.
     /// </summary>
-    public bool Present(ReadOnlySpan<uint> pixels, CrtSettings? crt = null, ShockwaveBuffer? shockwaves = null)
+    public bool Present(ReadOnlySpan<uint> pixels, CrtSettings? crt = null, ShockwaveBuffer? shockwaves = null, System.Numerics.Vector2 shake = default)
     {
         LastBlockedMs = 0;
         if (_surface.IsNull())
@@ -668,11 +669,11 @@ public sealed unsafe class VulkanPresenter : IDisposable
             var crtBox = Letterbox.Fit(Extent.Width, Extent.Height, _canvasWidth, _canvasHeight);
             if (!_timestamps.IsNull())
                 cb.WriteTimestamp(VkPipelineStageFlags.TransferBit, _timestamps, slot * QueriesPerSlot + 2);
-            _crt.Record(cb, slot, imageIndex, Extent, crtBox, crt!, shockwaves, _timestamps, slot * QueriesPerSlot + 3);
+            _crt.Record(cb, slot, imageIndex, Extent, crtBox, crt!, shockwaves, shake, _timestamps, slot * QueriesPerSlot + 3);
         }
         else
         {
-            RecordBlit(cb, swapImage);
+            RecordBlit(cb, swapImage, shake);
             if (!_timestamps.IsNull()) // the split queries are CRT-only, but every query of the slot must be written
             {
                 cb.WriteTimestamp(VkPipelineStageFlags.BottomOfPipeBit, _timestamps, slot * QueriesPerSlot + 2);
@@ -790,7 +791,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
     }
 
     // Plain path: clear the swapchain image to black, then integer-scaled nearest-neighbour blit
-    private void RecordBlit(CommandBuffer cb, VkImage swapImage)
+    private void RecordBlit(CommandBuffer cb, VkImage swapImage, System.Numerics.Vector2 shake)
     {
         Barrier(cb, _canvasImage, VkImageLayout.TransferDstOptimal, VkImageLayout.TransferSrcOptimal,
             VkAccessFlags.TransferWriteBit, VkAccessFlags.TransferReadBit);
@@ -800,7 +801,11 @@ public sealed unsafe class VulkanPresenter : IDisposable
         Barrier(cb, swapImage, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal,
             VkAccessFlags.None, VkAccessFlags.TransferWriteBit);
         var box = Letterbox.Fit(Extent.Width, Extent.Height, _canvasWidth, _canvasHeight);
-        if (box.Width < Extent.Width || box.Height < Extent.Height)
+        // Screen shake: shift the blit by whole output pixels, cropping whole canvas pixels that would leave the image
+        var scale = Math.Max(1, box.Width / Math.Max(1, _canvasWidth));
+        var (srcX0, srcX1, dstX0, dstX1) = ShakeSpan(box.X, _canvasWidth, scale, (int)MathF.Round(shake.X * scale), Extent.Width);
+        var (srcY0, srcY1, dstY0, dstY1) = ShakeSpan(box.Y, _canvasHeight, scale, (int)MathF.Round(shake.Y * scale), Extent.Height);
+        if (box.Width < Extent.Width || box.Height < Extent.Height || dstX0 != box.X || dstY0 != box.Y || srcX0 != 0 || srcY0 != 0)
         {
             var clear = new VkClearColorValue { Float32 = new float4(0f, 0f, 0f, 1f) };
             cb.ClearColorImage(swapImage, VkImageLayout.TransferDstOptimal, &clear, [ColorRange]);
@@ -809,10 +814,10 @@ public sealed unsafe class VulkanPresenter : IDisposable
         }
 
         var blit = new VkImageBlit { SrcSubresource = ColorLayers, DstSubresource = ColorLayers };
-        blit.SrcOffsets[0] = new VkOffset3D(0, 0, 0);
-        blit.SrcOffsets[1] = new VkOffset3D(_canvasWidth, _canvasHeight, 1);
-        blit.DstOffsets[0] = new VkOffset3D(box.X, box.Y, 0);
-        blit.DstOffsets[1] = new VkOffset3D(box.X + box.Width, box.Y + box.Height, 1);
+        blit.SrcOffsets[0] = new VkOffset3D(srcX0, srcY0, 0);
+        blit.SrcOffsets[1] = new VkOffset3D(srcX1, srcY1, 1);
+        blit.DstOffsets[0] = new VkOffset3D(dstX0, dstY0, 0);
+        blit.DstOffsets[1] = new VkOffset3D(dstX1, dstY1, 1);
         cb.BlitImage(
             _canvasImage,
             VkImageLayout.TransferSrcOptimal,
@@ -831,6 +836,29 @@ public sealed unsafe class VulkanPresenter : IDisposable
             [ImageBarrier(swapImage, VkImageLayout.TransferDstOptimal, VkImageLayout.PresentSrcKHR,
                 VkAccessFlags.TransferWriteBit, VkAccessFlags.None)]
         );
+    }
+
+    // One axis of the shaken blit: the canvas span [0, size) placed at start + offset at `scale` output px per canvas px,
+    // cropped (in whole canvas pixels) to the image [0, limit)
+    private static (int Src0, int Src1, int Dst0, int Dst1) ShakeSpan(int start, int size, int scale, int offset, int limit)
+    {
+        var dst0 = start + offset;
+        var dst1 = dst0 + size * scale;
+        var src0 = 0;
+        var src1 = size;
+        if (dst0 < 0)
+        {
+            var crop = (-dst0 + scale - 1) / scale;
+            src0 += crop;
+            dst0 += crop * scale;
+        }
+        if (dst1 > limit)
+        {
+            var crop = (dst1 - limit + scale - 1) / scale;
+            src1 -= crop;
+            dst1 -= crop * scale;
+        }
+        return (src0, Math.Max(src0 + 1, src1), dst0, Math.Max(dst0 + scale, dst1));
     }
 
     private bool PresentImage(int imageIndex)

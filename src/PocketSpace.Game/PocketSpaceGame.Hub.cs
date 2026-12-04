@@ -112,6 +112,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Enters the hub (from the title or the summary) with the ship at the centre and a fresh rock field.</summary>
     private void EnterHome()
     {
+        var fromSummary = Phase == GamePhase.Summary;
         Phase = GamePhase.Home;
         if (_hubLayoutStale)
         {
@@ -141,8 +142,11 @@ public sealed partial class PocketSpaceGame
         Particles.Clear();
         Effects.Clear();
         Shockwaves.Clear();
+        ResetTransitions();
         SpawnShip();
         Ship.Invulnerable = 0f;
+        if (fromSummary)
+            BeginArrival(Ship.Position, ShockwaveColors.Neutral); // warped home: the white clears around the ship
         _fireLatched = true;
         var hub = Config.Difficulty.Hub;
         _hubRockTarget = _rng.Next(hub.RocksMin, Math.Max(hub.RocksMin, hub.RocksMax) + 1);
@@ -304,6 +308,9 @@ public sealed partial class PocketSpaceGame
         Particles.Clear();
         Effects.Clear();
         Shockwaves.Clear();
+        ResetTransitions();
+        _trauma = 0f;
+        _arriveTime = -1f;
         _titleMenu.Open();
         RunDirector(seed: true);
     }

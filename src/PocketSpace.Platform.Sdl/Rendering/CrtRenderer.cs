@@ -208,6 +208,7 @@ public sealed unsafe class CrtRenderer : IDisposable
         Letterbox box,
         CrtSettings s,
         ShockwaveBuffer? waves,
+        System.Numerics.Vector2 shake = default,
         VkQueryPool timestamps = default,
         int bloomDoneQuery = 0
     )
@@ -273,8 +274,8 @@ public sealed unsafe class CrtRenderer : IDisposable
         p[11] = s.Brightness;
         p[12] = MathF.Max(1f, box.Width / (float)_canvasWidth);
         p[13] = s.MaskScale;
-        p[14] = 0f;
-        p[15] = 0f;
+        p[14] = shake.X / _canvasWidth; // screen shake in canvas UV: the image moves inside the fixed tube
+        p[15] = shake.Y / _canvasHeight;
         Draw(cb, waveCount > 0 ? _composite : _compositeNoWaves, _setComposite, p);
         cb.EndRenderPass();
     }

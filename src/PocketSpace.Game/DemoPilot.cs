@@ -44,7 +44,7 @@ public sealed class DemoPilot
             return new InputState { Fire = _tick % 20 < 10 };
 
         // Level-up cards: nudge the highlight a pseudo-random number of steps, release, then press fire
-        if (game.LevelUpOpen)
+        if (game.LevelUpOpen && game.LevelUpStage != LevelUpStage.Intro)
         {
             var t = _tick % 48;
             return new InputState

@@ -16,7 +16,7 @@ layout(push_constant) uniform Params
     vec4 sizes;  // xy output (viewport) size in px, zw canvas size
     vec4 a;      // x bloom strength, y scanline intensity, z mask intensity, w curvature
     vec4 b;      // x vignette, y corner radius, z chromatic aberration (canvas px), w brightness
-    vec4 c;      // x sharpness (output px per canvas px), y mask scale (px per triad stripe)
+    vec4 c;      // x sharpness (output px per canvas px), y mask scale (px per triad stripe), zw screen shake (canvas UV)
 } pc;
 
 #include "shockwave.glsl"
@@ -54,8 +54,15 @@ void main()
         return;
     }
 
+    // Screen shake: the picture moves inside the fixed tube (curvature, mask, vignette and corners stay put);
+    // what slides in from outside the canvas is black
+    vec2 tubeUv = uv;
+    uv -= pc.c.zw;
+    vec2 edge = step(vec2(0.0), uv) * step(uv, vec2(1.0));
+    mediump float inside = edge.x * edge.y;
+
     // Chromatic aberration grows toward the edges
-    vec2 ca = (uv - 0.5) * 2.0 * (pc.b.z / pc.sizes.zw);
+    vec2 ca = (tubeUv - 0.5) * 2.0 * (pc.b.z / pc.sizes.zw);
     // Shockwave warp in canvas UV (after curvature); a faint red/blue split on the ring edges.
     // The bloom texture was already warped by the bright-pass, so it's sampled unwarped below.
     Warp warp = shockwave(uv);
@@ -82,9 +89,10 @@ void main()
 
     col *= pc.b.w;
     col += texture(uBloom, uv).rgb * pc.a.x;
+    col *= inside;
 
     // Vignette
-    mediump vec2 v = uv * (1.0 - uv);
+    mediump vec2 v = tubeUv * (1.0 - tubeUv);
     col *= mix(1.0, clamp(pow(v.x * v.y * 16.0, 0.35), 0.0, 1.0), pc.b.x);
 
     outColor = vec4(col * tube, 1.0);

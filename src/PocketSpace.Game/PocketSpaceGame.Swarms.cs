@@ -62,6 +62,7 @@ public sealed partial class PocketSpaceGame
         }
         SwarmsSpawned++;
         Event?.Invoke(GameEvent.SwarmSpawned, target);
+        AddShake(Config.Juice.Shake.Swarm);
     }
 
     /// <summary>Where a ray from the centre at this angle leaves the playfield.</summary>

@@ -11,7 +11,7 @@ blitted nearest-neighbour or run through the CRT shader.
 ## Layout
 
 ```
-data/                    Tuning JSON (ship, asteroids, difficulty, resources, xp, weapons, passives, levelup, upgrades, crt, audio, music, starfield), copied next to the exe
+data/                    Tuning JSON (ship, asteroids, difficulty, resources, xp, weapons, passives, levelup, upgrades, crt, audio, music, starfield, juice), copied next to the exe
 src/PocketSpace.Game       Platform-free game logic: simulation, config loading, Canvas, font, renderer, Letterbox, Audio/ (synth, mixer, music),
                            touch controls, input-mode switching (InputModes.cs) and ship steering (ShipSteering.cs)
 src/PocketSpace.Platform.Sdl  Shared SDL + Vulkan layer for both heads: GameHost (fixed-timestep loop, lifecycle), SDL input,
@@ -46,13 +46,13 @@ resumes.
 
 The **home base hub** is a single wrapping screen you fly around: a base station (press Interact nearby to open the
 Workshop) and three wormholes (press Interact nearby to warp to a sector and start a round), each a difficulty profile
-(`wormholes` in `difficulty.json`): **CALM** (small blue: rocks 0.8x speed, 0.7x budget, rare types 0.4x weight,
-0.6x swarms), **STANDARD** (medium yellow: the base tuning) and **HARD** (large red: 1.333x speed, 1.3x budget, 1.6x
+(`wormholes` in `difficulty.json`): **LOW RISK** (small blue: rocks 0.8x speed, 0.7x budget, rare types 0.4x weight,
+0.6x swarms), **MID RISK** (medium yellow: the base tuning) and **HIGH RISK** (large red: 1.333x speed, 1.3x budget, 1.6x
 rare weight, 1.3x swarms). The profile scales the normal 5-minute ramp; the summary shows the sector and Stats counts
 rounds per sector. The structures sit at seeded random positions (always on screen, apart, clear of the ship's spawn),
 re-rolled after every round and stable while in the hub. A few slow Iron rocks drift about; they can't hurt you, and the Iron they drop goes straight into your banked
 inventory (shown across the top). No lives, XP or level-ups in the hub. Pause there offers Resume, Stats (rounds, survived, best level, lifetime ore by
-type), Settings (volumes, music, Controls Classic/Directional, CRT on/off, Show FPS, Parallax) and Quit to Title. Hub tuning: `hub` and `fleeHoldSeconds` in `difficulty.json`.
+type), Settings (volumes, music, Controls Classic/Directional, CRT on/off, Show FPS, Parallax, Screen Shake) and Quit to Title. Hub tuning: `hub` and `fleeHoldSeconds` in `difficulty.json`.
 
 The hub and the rounds draw a layered starfield first (`data/starfield.json`: per-layer density, colour, twinkle and
 parallax factor; each round's sector gets its own layout). The screen never scrolls, so the layers drift against the
@@ -77,7 +77,7 @@ in game, `data/audio.json` and `data/crt.json` decide it, and those files are ne
 
 ## Level-ups and weapons (Phase 3)
 
-Each level-up pauses the game and offers 3 cards: a new weapon, a weapon level, or a passive ship upgrade
+Each level-up eases the game to a stop (a pulse leaves the ship, a fanfare plays; the cards slide in and ignore input until they're in), offers 3 cards, and eases back up after the pick: a new weapon, a weapon level, or a passive ship upgrade
 (4 weapon and 4 passive slots; fallback cards when everything is maxed). When anything owned can still level or
 evolve, exactly one card per hand (at a random position) is such an upgrade; the others are random by weight.
 Rerolls follow the same rule; the Starting Cache choice (two new weapons) is exempt. Move the highlight left/right with
@@ -86,6 +86,16 @@ Several level-ups queue. Weapons: Pulse Blaster (start), Spread Cannon, Orbit Dr
 Beam Laser, Mine Layer, Chain Arc, Nova Pulse, plus the Gatling Pulse evolution (max Blaster + Overcharge).
 **Hold fire** to shoot: every weapon fires as soon as it's off cooldown while fire is held; nothing fires
 when it's released. Definitions are data: `weapons.json`, `passives.json`, `levelup.json`.
+
+## Juice
+
+`data/juice.json` (F5 reloads) tunes the game feel: screen shake per event (large breaks, Volatile blasts, ship death,
+swarm arrival, level-up; the presenter offsets the whole image, sub-pixel inside the fixed CRT tube; Settings > Screen
+Shake turns it off), hit-stop (a 45-80 ms freeze on large breaks and ship death, capped), the level-up transition
+(ease-down, reveal, ease-up; queued level-ups chain without the intro), warp streaks / white-outs into a wormhole, home
+at the round end and on each arrival, and the pickup combo's pitch steps. Shake is presentation only; hit-stop and the
+level-up time-scale change the sim's timing deterministically. At startup a throwaway game runs every screen once (and
+one black frame goes through each GPU pipeline variant) so first-use costs don't hitch the first hub entry or level-up.
 
 ## Audio
 
@@ -110,7 +120,7 @@ and from 2:30 a percussion/arp layer. Default volumes are in `data/audio.json`; 
 - Access to the RocketWerkz GitHub Packages feed. `nuget.config` names the source
   `github-rocketwerkz-nuget`. Put credentials for that key in your user-level NuGet.Config, never in this repo.
 - **macOS:** the [Vulkan SDK](https://vulkan.lunarg.com/) (provides `libvulkan` + MoltenVK). The game
-  points SDL at `$VULKAN_SDK/lib`, `/usr/local/lib` or `/opt/homebrew/lib`. To use a different
+  points SDL at the loader bundled in `PocketSpace.app` (see "Packaging"), else `$VULKAN_SDK/lib`, `/usr/local/lib` or `/opt/homebrew/lib`. To use a different
   loader, set `SDL_VULKAN_LIBRARY=/path/to/libvulkan.1.dylib`.
 - Windows/Linux: a Vulkan-capable GPU driver.
 
@@ -145,7 +155,7 @@ Options:
 - `POCKETSPACE_DATA=<dir>`: loads tuning from another folder, e.g. `POCKETSPACE_DATA=$PWD/data` to
   edit the repo copy live. Press **F5** in game to reload the JSON without recompiling.
 - `--quit-after <seconds>`: exits automatically (smoke testing), printing the average GPU frame time.
-- `--demo`: an autopilot plays (smoke tests / soak): it flies from the hub to a wormhole (cycling Calm, Standard, Hard
+- `--demo`: an autopilot plays (smoke tests / soak): it flies from the hub to a wormhole (cycling Low, Mid, High Risk
   round by round), then plays the round; after a round it flies to the base and buys the cheapest affordable upgrade if it can.
 - `--save-dir <path>`: keeps `save.json` in that folder instead of the app-data folder; `--reset-save` deletes the save
   and its backup at startup (both for testing).
@@ -177,7 +187,7 @@ the same SDL window, Vulkan surface (`VK_KHR_android_surface` via SDL), input, a
 - **Data and shaders**: `data/*.json` is embedded in the Android assembly and loaded with `GameConfig.Load`; the SPIR-V
   is embedded in `PocketSpace.Platform.Sdl`. Nothing is read from the file system.
 - **Save**: `save.json` lives in SDL's pref path, the app's private files folder
-  (`/data/data/com.rocketwerkz.pocketspace/files/...`).
+  (`/data/data/com.pocketspace.game/files/...`).
 - **Display**: fullscreen immersive, any orientation (full sensor; the canvas adapts to the aspect), the screen is
   kept on during a countdown / round and allowed to sleep elsewhere. A 720x720 screen gives a 360x360 canvas at x2.
 - **Lifecycle**: going to the background pauses the game (pause menu on return), autosaves outside a round, pauses
@@ -199,20 +209,44 @@ dotnet build src/PocketSpace.Android -c Release \
   -p:AndroidSdkDirectory=<sdk> -p:JavaSdkDirectory=<jdk>
 # e.g. <sdk> = /opt/homebrew/share/android-commandlinetools,
 #      <jdk> = /Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
-adb install -r src/PocketSpace.Android/bin/Release/net10.0-android/android-arm64/com.rocketwerkz.pocketspace-Signed.apk
-adb shell am start -n com.rocketwerkz.pocketspace/.MainActivity
+adb install -r src/PocketSpace.Android/bin/Release/net10.0-android/android-arm64/com.pocketspace.game-Signed.apk
+adb shell am start -n com.pocketspace.game/.MainActivity
 adb logcat -s PocketSpace
 ```
 
 `-p:RuntimeIdentifier=android-x64` builds for an x86_64 emulator instead.
 
-Test-only intent extras (`adb shell am start -n com.rocketwerkz.pocketspace/.MainActivity --ez <name> true`):
+Test-only intent extras (`adb shell am start -n com.pocketspace.game/.MainActivity --ez <name> true`):
 `scratch` keeps the save in `files/scratch` instead of the real save, `reset` (with `scratch`) deletes it first,
 `demo` runs the autopilot, `god` makes the ship invulnerable, `gputime` measures pure GPU work (see `--perf`), `plain` starts without the CRT, `events` logs SDL window / app events, and `validation`
 enables the Khronos validation layer if the APK carries it. To pack the layer, download `android-binaries-<ver>.zip`
 from the KhronosGroup/Vulkan-ValidationLayers releases and build with
 `-p:VulkanValidationLayer=<unzipped>/arm64-v8a/libVkLayer_khronos_validation.so` (messages go to logcat as
 `[Vulkan warning]` / `[Vulkan error]`).
+
+## Packaging
+
+`tools/package.sh [out-dir] [--skip-android]` (macOS) builds every shippable build into one folder, by default
+`~/Desktop/PocketSpace/` (version from `ApplicationDisplayVersion` in the Android csproj), with a `README.txt` for players
+(source: `tools/package-readme.txt`):
+
+- `Windows/PocketSpace/`: self-contained win-x64 publish (`PocketSpace.exe`, a GUI-subsystem exe, + `SDL3.dll` + `data/`).
+  Vulkan comes from the GPU driver's `vulkan-1.dll`.
+- `macOS/PocketSpace.app`: self-contained osx-arm64, ad-hoc signed. It bundles the Vulkan loader and MoltenVK from the
+  installed Vulkan SDK (`$VULKAN_SDK`, newest `~/VulkanSDK/*/macOS/lib`, `/usr/local/lib`) in `Contents/Frameworks`, with
+  `Contents/Resources/vulkan/icd.d/MoltenVK_icd.json`; `VulkanLoaderLocator` prefers those over an installed SDK and sets
+  `VK_DRIVER_FILES` to the bundled ICD (unless `VK_DRIVER_FILES` / `VK_ICD_FILENAMES` / `SDL_VULKAN_LIBRARY` are set). The
+  icon is drawn from the ship sprite by `tools/make_icon.py` (Pillow). Licences (Apache 2.0 texts of the loader and
+  MoltenVK in `tools/licenses/`, Brutal and SDL notices) go in `Contents/Resources/licenses`.
+- `Linux/PocketSpace/` + `PocketSpace-<ver>-linux-x64.tar.gz`: self-contained linux-x64 with `pocketspace.sh`; needs the
+  system `libvulkan.so.1` and a Vulkan driver.
+- `Android/`: Release APK (arm64) and `.aab`, signed with the release key. The keystore lives outside the repo:
+  `~/.pocketspace/release.keystore` (alias `pocketspace`) with its password in `~/.pocketspace/keystore.txt` (override the
+  folder with `POCKETSPACE_KEYSTORE_DIR`). Back both up: updates to installed copies must be signed with the same key.
+  `ANDROID_SDK` / `JAVA_SDK` override the SDK and JDK paths.
+
+The desktop executable is `PocketSpace` (`AssemblyName`). The BRUTAL licence asks shipped products to include `NOTICE.txt`
+(the script copies it next to each build), show the copyright in a credits screen and show the Brutal logo before gameplay.
 
 ## Controls
 

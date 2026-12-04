@@ -269,12 +269,19 @@ public class LevelUpTests
         Assert.Equal(5, game.Level);
         Assert.Equal(4, game.PendingLevelUps);
         Assert.True(game.LevelUpOpen);
+        Assert.Equal(LevelUpStage.Intro, game.LevelUpStage);
 
+        // The sim eases to a stop first (fire held throughout must not pick)
+        for (var i = 0; i < 60 && game.SimTimeScale > 0f; i++)
+            game.Step(new InputState { Thrust = 1f, Fire = true }, 1 / 60f);
+        Assert.Equal(0f, game.SimTimeScale);
         var roundTime = game.RoundTime;
         var shipPos = game.Ship.Position;
+        game.Bullets.Clear();
         // Fire held through the level-up (and past the input guard) must not pick
         for (var i = 0; i < 60; i++)
             game.Step(new InputState { Thrust = 1f, Fire = true }, 1 / 60f);
+        Assert.Equal(LevelUpStage.Open, game.LevelUpStage);
         Assert.Equal(roundTime, game.RoundTime); // paused
         Assert.Equal(shipPos, game.Ship.Position);
         Assert.Empty(game.Bullets);
@@ -285,6 +292,13 @@ public class LevelUpTests
         game.Step(new InputState { Fire = true }, 1 / 60f);
         Assert.Equal(3, game.PendingLevelUps);
         Assert.True(game.LevelUpOpen);
+
+        // The next queued hand slides straight in (no second intro); input waits until it's in
+        Assert.Equal(LevelUpStage.Reveal, game.LevelUpStage);
+        Assert.True(game.ChainedReveal);
+        Assert.Equal(0f, game.SimTimeScale);
+        for (var i = 0; i < 60 && !game.CardsReady; i++)
+            game.Step(default, 1 / 60f);
 
         // Directional selection wraps
         var sel = game.CardSelection;

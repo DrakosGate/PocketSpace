@@ -235,10 +235,12 @@ public class WormholeTests : IDisposable
         for (var i = 0; i < 60 * 10 && game.Phase == GamePhase.RoundEnd; i++)
             game.Step(default, Dt);
         Assert.Equal(GamePhase.Summary, game.Phase);
-        Assert.Equal("HARD", game.LastResult!.SectorLabel);
+        Assert.Equal("HIGH RISK", game.LastResult!.SectorLabel);
+        for (var i = 0; i < 60; i++)
+            game.Step(default, Dt); // let the warp's white-out clear
         var canvas = new Canvas(w, h);
         GameRenderer.Draw(game, canvas);
-        // "SECTOR: HARD" is drawn in the Hard wormhole's colour
+        // "SECTOR: HIGH RISK" is drawn in the Hard wormhole's colour
         var red = game.Config.Difficulty.FindWormhole("hard").ColorValue;
         Assert.Contains(red, canvas.Pixels);
         MetaRenderer.DrawStats(game, canvas);

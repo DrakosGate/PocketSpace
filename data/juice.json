@@ -1,0 +1,55 @@
+{
+  // Game feel (GDD 15 Phase 6b). Purely presentational except hitStop / levelUp, which change sim timing
+  // deterministically (no randomness). F5 reloads.
+
+  // Screen shake: each event adds "trauma" (0..1, capped at 1); the offset is maxOffset * trauma^2 canvas px,
+  // a smooth wobble at `frequency` Hz, and trauma decays by `decay` per second. Settings > Screen Shake turns it off.
+  "shake": {
+    "maxOffset": 2.5,
+    "decay": 2.2,
+    "frequency": 24,
+    "largeBreak": 0.4,
+    "mediumBreak": 0.0,
+    "volatile": 0.55,
+    "shipDeath": 0.85,
+    "swarm": 0.45,
+    "levelUp": 0.25
+  },
+
+  // Hit-stop: the round freezes this many seconds. Requests add up but never past `max`; small hits never stop.
+  "hitStop": {
+    "largeBreak": 0.045,
+    "shipDeath": 0.08,
+    "max": 0.09
+  },
+
+  // Level-up transition: the sim eases to a stop (introSeconds) while a pulse leaves the ship and the fanfare
+  // plays, the cards slide in (revealSeconds; input is ignored until they're in), and after the pick the sim eases
+  // back up (outroSeconds). Queued level-ups slide the next hand in (chainSeconds) without the intro.
+  "levelUp": {
+    "introSeconds": 0.35,
+    "revealSeconds": 0.3,
+    "chainSeconds": 0.18,
+    "outroSeconds": 0.2,
+    "pulseSeconds": 0.55,
+    "pulseRadius": 110
+  },
+
+  // Warp transitions: streaks rush toward the wormhole (or the ship, warping home) and the screen whites out over
+  // the last whiteOutSeconds; on arrival (sector, summary, hub) the white clears over arriveSeconds while streaks
+  // fly outward from the ship.
+  "warp": {
+    "streaks": 28,
+    "whiteOutSeconds": 0.4,
+    "whiteOut": 0.9,
+    "arriveSeconds": 0.7
+  },
+
+  // Rapid pickups climb these semitone steps (one step per pickup within `window` seconds; holds at the last).
+  // Pickups less than minSpacing apart share a step, so a burst collected in one instant doesn't leap up the scale.
+  "pickupCombo": {
+    "window": 0.25,
+    "minSpacing": 0.035,
+    "steps": [0, 2, 4, 7, 9, 12, 14, 16]
+  }
+}
