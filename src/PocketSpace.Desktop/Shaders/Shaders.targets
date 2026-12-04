@@ -1,0 +1,41 @@
+<Project>
+  <!--
+    GLSL -> SPIR-V. The compiled .spv files are checked in under Shaders/spv and embedded into the
+    assembly, so no shader compiler is needed at runtime (Android) or to build without the Vulkan SDK.
+    When glslc is available (VULKAN_SDK, PATH locations below, or -p:GlslcPath=...) changed shaders are
+    recompiled into Shaders/spv during the build; commit the updated .spv files.
+  -->
+  <PropertyGroup>
+    <GlslcPath Condition="'$(GlslcPath)' == '' and '$(VULKAN_SDK)' != '' and $([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)\Bin\glslc.exe</GlslcPath>
+    <GlslcPath Condition="'$(GlslcPath)' == '' and '$(VULKAN_SDK)' != '' and Exists('$(VULKAN_SDK)/bin/glslc')">$(VULKAN_SDK)/bin/glslc</GlslcPath>
+    <GlslcPath Condition="'$(GlslcPath)' == '' and Exists('/usr/local/bin/glslc')">/usr/local/bin/glslc</GlslcPath>
+    <GlslcPath Condition="'$(GlslcPath)' == '' and Exists('/opt/homebrew/bin/glslc')">/opt/homebrew/bin/glslc</GlslcPath>
+    <GlslcPath Condition="'$(GlslcPath)' == '' and Exists('/usr/bin/glslc')">/usr/bin/glslc</GlslcPath>
+    <ShaderSpvDir>$(MSBuildThisFileDirectory)spv/</ShaderSpvDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ShaderSource Include="$(MSBuildThisFileDirectory)*.vert;$(MSBuildThisFileDirectory)*.frag" />
+    <!-- Shared #include files: not compiled on their own, but editing one recompiles every shader -->
+    <ShaderInclude Include="$(MSBuildThisFileDirectory)*.glsl" />
+    <None Remove="@(ShaderSource);@(ShaderInclude)" />
+  </ItemGroup>
+  <Target
+    Name="CompileShaders"
+    Condition="'$(GlslcPath)' != '' and Exists('$(GlslcPath)')"
+    Inputs="@(ShaderSource);@(ShaderInclude)"
+    Outputs="@(ShaderSource->'$(ShaderSpvDir)%(Filename)%(Extension).spv')"
+  >
+    <MakeDir Directories="$(ShaderSpvDir)" />
+    <Exec Command="&quot;$(GlslcPath)&quot; -O --target-env=vulkan1.1 &quot;%(ShaderSource.FullPath)&quot; -o &quot;$(ShaderSpvDir)%(ShaderSource.Filename)%(ShaderSource.Extension).spv&quot;" />
+  </Target>
+  <!-- Globbed in a target so .spv files produced by this same build are embedded too -->
+  <Target Name="EmbedShaders" BeforeTargets="AssignTargetPaths" DependsOnTargets="CompileShaders">
+    <ItemGroup>
+      <_ShaderSpv Include="$(ShaderSpvDir)*.spv" />
+      <EmbeddedResource Include="@(_ShaderSpv)" LogicalName="%(_ShaderSpv.Filename)%(_ShaderSpv.Extension)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="ReportShaderCompiler" BeforeTargets="BeforeBuild" Condition="'$(GlslcPath)' == '' or !Exists('$(GlslcPath)')">
+    <Message Importance="high" Text="glslc not found: using the checked-in SPIR-V in Shaders/spv (shader edits won't be compiled)." />
+  </Target>
+</Project>

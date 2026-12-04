@@ -1,0 +1,107 @@
+{
+  // Permanent Workshop upgrades (GDD 10.2), bought at the base station in the hub with banked ore.
+  // Level n costs round(cost * costGrowth^(n-1) * costScale) of each listed resource.
+  // A node unlocks once its "prereq" node is at "prereqLevel" (default 1).
+  // Effects use the stat pipeline ({stat, op: add|pct|mul, value}); "effects" apply once per level,
+  // "firstLevel" once when owned. Permanent stats: extraLives, invulnerability, deathKeep, rerolls,
+  // weaponSlots, rareWeight, startingCache, plus every passives.json stat.
+  "costGrowth": 1.5,
+  "costScale": 1.0,
+  "holdSeconds": 0.6,     // hold fire / the touch Buy button this long to buy
+  "maxDeathKeep": 0.8,    // Emergency Beacon cap (GDD 9.1)
+  "branches": [
+    { "id": "survival", "name": "SURVIVAL", "color": "#ff5a5a" },
+    { "id": "engines",  "name": "ENGINES",  "color": "#e07a3a" },
+    { "id": "weapons",  "name": "WEAPONS",  "color": "#ffd24a" },
+    { "id": "mining",   "name": "MINING",   "color": "#4fe3e0" }
+  ],
+  "upgrades": [
+    {
+      "id": "spareParts", "branch": "survival", "name": "SPARE PARTS", "maxLevel": 3,
+      "desc": "+1 STARTING LIFE", "cost": { "iron": 35 },
+      "effects": [ { "stat": "extraLives", "op": "add", "value": 1 } ]
+    },
+    {
+      "id": "respawnShielding", "branch": "survival", "name": "RESPAWN SHIELDING", "short": "RESPAWN", "maxLevel": 3,
+      "desc": "+0.5 S RESPAWN INVULNERABILITY", "cost": { "iron": 60, "copper": 20 }, "prereq": "spareParts",
+      "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.5 } ]
+    },
+    {
+      "id": "phaseShieldCore", "branch": "survival", "name": "PHASE SHIELD CORE", "short": "SHIELD CORE", "maxLevel": 3,
+      "desc": "START WITH A 1-HIT SHIELD. EACH LEVEL RECHARGES IT FASTER", "cost": { "silver": 40, "copper": 30 },
+      "prereq": "respawnShielding",
+      "firstLevel": [ { "stat": "shield", "op": "add", "value": 1 } ],
+      "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.15 } ]
+    },
+    {
+      "id": "emergencyBeacon", "branch": "survival", "name": "EMERGENCY BEACON", "short": "BEACON", "maxLevel": 3,
+      "desc": "+10% CARGO KEPT WHEN THE SHIP IS LOST", "cost": { "gold": 30, "copper": 50 },
+      "prereq": "spareParts", "prereqLevel": 2,
+      "effects": [ { "stat": "deathKeep", "op": "add", "value": 0.1 } ]
+    },
+    {
+      "id": "ionThrusters", "branch": "engines", "name": "ION THRUSTERS", "short": "ION THRUST", "maxLevel": 5,
+      "desc": "+5% THRUST AND MAX SPEED", "cost": { "iron": 25 },
+      "effects": [ { "stat": "thrust", "op": "pct", "value": 0.05 }, { "stat": "maxSpeed", "op": "pct", "value": 0.05 } ]
+    },
+    {
+      "id": "gyroStabilisers", "branch": "engines", "name": "GYRO STABILISERS", "short": "GYRO", "maxLevel": 5,
+      "desc": "+5% ROTATION SPEED", "cost": { "iron": 25 },
+      "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.05 } ]
+    },
+    {
+      "id": "inertialDampers", "branch": "engines", "name": "INERTIAL DAMPERS", "short": "DAMPERS", "maxLevel": 3,
+      "desc": "+15% BRAKING DRAG OFF THRUST", "cost": { "copper": 40 }, "prereq": "ionThrusters", "prereqLevel": 2,
+      "effects": [ { "stat": "brakeDrag", "op": "pct", "value": 0.15 } ]
+    },
+    {
+      "id": "calibratedOptics", "branch": "weapons", "name": "CALIBRATED OPTICS", "short": "OPTICS", "maxLevel": 5,
+      "desc": "+5% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 8 },
+      "effects": [ { "stat": "damage", "op": "pct", "value": 0.05 } ]
+    },
+    {
+      "id": "fastLoader", "branch": "weapons", "name": "FAST LOADER", "maxLevel": 5,
+      "desc": "-5% WEAPON COOLDOWNS", "cost": { "iron": 30, "copper": 8 },
+      "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.05 } ]
+    },
+    {
+      "id": "armourySlot", "branch": "weapons", "name": "ARMOURY SLOT", "short": "ARMOURY", "maxLevel": 1,
+      "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 40, "crystal": 20 },
+      "prereq": "calibratedOptics", "prereqLevel": 3,
+      "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ]
+    },
+    {
+      "id": "startingCache", "branch": "weapons", "name": "STARTING CACHE", "short": "CACHE", "maxLevel": 3,
+      "desc": "START WITH A RANDOM WEAPON. LV2: AT LEVEL 2. LV3: CHOOSE 1 OF 2",
+      "cost": { "silver": 30, "crystal": 30 }, "prereq": "fastLoader", "prereqLevel": 2,
+      "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ]
+    },
+    {
+      "id": "magnetCoil", "branch": "mining", "name": "MAGNET COIL MK2", "short": "MAGNET MK2", "maxLevel": 5,
+      "desc": "+10% PICKUP RADIUS", "cost": { "iron": 20 },
+      "effects": [ { "stat": "magnet", "op": "pct", "value": 0.10 } ]
+    },
+    {
+      "id": "oreRefinery", "branch": "mining", "name": "ORE REFINERY", "short": "REFINERY", "maxLevel": 5,
+      "desc": "+5% CHANCE OF EXTRA ORE", "cost": { "iron": 50, "copper": 15 }, "prereq": "magnetCoil",
+      "effects": [ { "stat": "oreYield", "op": "add", "value": 0.05 } ]
+    },
+    {
+      "id": "prospectorLens", "branch": "mining", "name": "PROSPECTOR LENS", "short": "LENS", "maxLevel": 5,
+      "desc": "+5% XP GAIN", "cost": { "iron": 35 },
+      "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.05 } ]
+    },
+    {
+      "id": "levelUpReroll", "branch": "mining", "name": "LEVEL-UP REROLL", "short": "REROLL", "maxLevel": 3,
+      "desc": "+1 LEVEL-UP REROLL PER ROUND (PRESS INTERACT ON THE CARDS)", "cost": { "silver": 30, "gold": 10 },
+      "prereq": "prospectorLens", "prereqLevel": 2,
+      "effects": [ { "stat": "rerolls", "op": "add", "value": 1 } ]
+    },
+    {
+      "id": "cargoScanner", "branch": "mining", "name": "CARGO SCANNER", "short": "SCANNER", "maxLevel": 3,
+      "desc": "+8% WEIGHT FOR ROCKS RICHER THAN IRON", "cost": { "gold": 50, "crystal": 30 },
+      "prereq": "oreRefinery", "prereqLevel": 2,
+      "effects": [ { "stat": "rareWeight", "op": "pct", "value": 0.08 } ]
+    }
+  ]
+}

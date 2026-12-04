@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PocketSpace.Game/PocketSpace.Game.csproj" />
+    <Project Path="src/PocketSpace.Desktop/PocketSpace.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PocketSpace.Game.Tests/PocketSpace.Game.Tests.csproj" />
+  </Folder>
+</Solution>

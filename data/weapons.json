@@ -1,0 +1,123 @@
+{
+  // Weapons (GDD 8.1). Each level lists only what changes from the previous level.
+  // Firing rule: while fire is held, every owned weapon fires as soon as it is off cooldown, then
+  // goes back on cooldown. Nothing fires while fire is released. Cooldowns tick down regardless.
+  // Damage is relative to the basic bullet (1). Lengths in px, speeds in px/s, times in seconds.
+  //   blaster: count = parallel shots, maxActive = bullet cap, burst/burstGap = shots per trigger
+  //   spread:  count pellets over `spread` degrees, life = range, pierce = extra rocks per pellet
+  //   drones:  count drones orbiting at `radius`, speed = rad/s, cooldown = contact damage tick
+  //   seeker:  count missiles, homing at turnRate rad/s, explode for damage in `radius`
+  //   beam:    on for `duration`, damage every `tick` to rocks within width/2 of a `length` line
+  //   mine:    drops `count` mines (max `maxActive`), arms after `arm`, explodes in `radius`
+  //   chain:   strikes the nearest rock within `radius`, then jumps `count` times within `length`
+  //   nova:    shockwave hitting everything within `radius`, pushing rocks out at `push` px/s
+  // evolution: { requiresPassive, result } - at max level with that passive owned, a card evolves
+  // the weapon into `result` (a weapon with evolutionOnly: true).
+  "weapons": [
+    {
+      "id": "blaster", "name": "PULSE BLASTER", "kind": "blaster", "color": "#fff6a8", "weight": 1,
+      "desc": "FIRES FORWARD WHILE FIRE IS HELD",
+      "evolution": { "requiresPassive": "overcharge", "result": "gatling" },
+      "icon": [[8,1,8,11],[6,4,8,1],[10,4,8,1],[5,14,11,14],[8,11,8,14]],
+      "levels": [
+        { "cooldown": 0.16, "damage": 1, "count": 1, "speed": 330, "life": 0.85, "maxActive": 5 },
+        { "cooldown": 0.144, "desc": "FASTER FIRE" },
+        { "cooldown": 0.13, "damage": 2, "maxActive": 6 },
+        { "cooldown": 0.117, "maxActive": 7 },
+        { "cooldown": 0.105, "count": 2, "maxActive": 12, "desc": "TWIN SHOT" }
+      ]
+    },
+    {
+      "id": "gatling", "name": "GATLING PULSE", "kind": "blaster", "color": "#ffd24a", "evolutionOnly": true,
+      "desc": "TWIN BURSTS OF 3",
+      "icon": [[5,1,5,11],[8,1,8,11],[11,1,11,11],[3,14,13,14]],
+      "levels": [
+        { "cooldown": 0.2, "damage": 2, "count": 2, "speed": 360, "life": 0.85, "maxActive": 24, "burst": 3, "burstGap": 0.05 }
+      ]
+    },
+    {
+      "id": "spread", "name": "SPREAD CANNON", "kind": "spread", "color": "#e07a3a", "weight": 1,
+      "desc": "SHORT RANGE CONE OF PELLETS",
+      "icon": [[2,14,8,9],[8,9,3,3],[8,9,8,1],[8,9,13,3]],
+      "levels": [
+        { "cooldown": 1.1, "damage": 1, "count": 3, "speed": 260, "life": 0.3, "spread": 40, "pierce": 0 },
+        { "count": 4 },
+        { "life": 0.38 },
+        { "pierce": 1, "desc": "PELLETS PIERCE 1" },
+        { "count": 6, "life": 0.45 }
+      ]
+    },
+    {
+      "id": "drones", "name": "ORBIT DRONES", "kind": "drones", "color": "#4fe3e0", "weight": 1,
+      "desc": "DRONES CIRCLE THE SHIP. CONTACT DAMAGE",
+      "icon": [[7,7,9,7],[7,9,9,9],[2,2,4,2],[2,2,2,4],[12,12,14,12],[14,12,14,14],[12,3,14,3],[3,13,3,11]],
+      "levels": [
+        { "cooldown": 0.3, "damage": 1, "count": 1, "radius": 22, "speed": 3.0 },
+        { "count": 2 },
+        { "radius": 28, "speed": 3.6 },
+        { "count": 3 },
+        { "count": 4, "speed": 4.2 }
+      ]
+    },
+    {
+      "id": "seeker", "name": "SEEKER MISSILES", "kind": "seeker", "color": "#d94fc8", "weight": 1,
+      "desc": "HOMING MISSILES WITH A SMALL BLAST",
+      "icon": [[3,13,11,5],[11,5,13,3],[11,5,9,4],[11,5,12,7],[3,13,2,11],[3,13,5,14]],
+      "levels": [
+        { "cooldown": 2.0, "damage": 2, "count": 1, "speed": 150, "life": 2.5, "radius": 14, "turnRate": 3.5 },
+        { "count": 2 },
+        { "radius": 18, "turnRate": 4.5 },
+        { "count": 3 },
+        { "count": 4, "radius": 22 }
+      ]
+    },
+    {
+      "id": "beam", "name": "BEAM LASER", "kind": "beam", "color": "#ff5a5a", "weight": 1,
+      "desc": "PIERCING BEAM FROM THE NOSE",
+      "icon": [[8,15,8,1],[7,15,7,4],[9,15,9,4],[5,12,11,12]],
+      "levels": [
+        { "cooldown": 1.2, "duration": 0.4, "tick": 0.15, "damage": 1, "width": 3, "length": 140 },
+        { "duration": 0.55 },
+        { "width": 6 },
+        { "damage": 2 },
+        { "duration": 0.8, "length": 170 }
+      ]
+    },
+    {
+      "id": "mines", "name": "MINE LAYER", "kind": "mine", "color": "#f2c94c", "weight": 1,
+      "desc": "DROPS MINES THAT ARM AND EXPLODE",
+      "icon": [[8,4,12,8],[12,8,8,12],[8,12,4,8],[4,8,8,4],[8,1,8,4],[8,12,8,15],[1,8,4,8],[12,8,15,8]],
+      "levels": [
+        { "cooldown": 3.0, "damage": 3, "count": 1, "radius": 20, "arm": 1.0, "life": 12, "maxActive": 3 },
+        { "cooldown": 2.5 },
+        { "radius": 26 },
+        { "count": 2, "maxActive": 5 },
+        { "cooldown": 1.8, "radius": 32 }
+      ]
+    },
+    {
+      "id": "chain", "name": "CHAIN ARC", "kind": "chain", "color": "#b9d4ee", "weight": 1,
+      "desc": "LIGHTNING JUMPS BETWEEN ROCKS",
+      "icon": [[9,1,5,8],[5,8,10,8],[10,8,6,15]],
+      "levels": [
+        { "cooldown": 1.5, "damage": 2, "count": 1, "radius": 120, "length": 70 },
+        { "count": 2 },
+        { "length": 90 },
+        { "damage": 3 },
+        { "count": 4 }
+      ]
+    },
+    {
+      "id": "nova", "name": "NOVA PULSE", "kind": "nova", "color": "#6cf06a", "weight": 1,
+      "desc": "RADIAL SHOCKWAVE AROUND THE SHIP",
+      "icon": [[8,2,12,4],[12,4,14,8],[14,8,12,12],[12,12,8,14],[8,14,4,12],[4,12,2,8],[2,8,4,4],[4,4,8,2],[7,8,9,8],[8,7,8,9]],
+      "levels": [
+        { "cooldown": 4.0, "damage": 2, "radius": 50, "push": 0 },
+        { "radius": 60, "push": 30 },
+        { "damage": 3 },
+        { "cooldown": 3.2, "push": 50 },
+        { "radius": 75 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  // t = minutes elapsed in the round (escalation is within a round only; GDD 7.2/7.3).
+  "roundSeconds": 300,
+  "budgetBase": 8,
+  "budgetPerMinute": 3,
+  "budgetPerLevel": 0.5,
+  // Asteroid speeds in asteroids.json are the END-of-round speeds: rocks start at speedStartMul of them
+  // and ramp linearly to speedEndMul at roundSeconds.
+  "speedStartMul": 0.5,
+  "speedEndMul": 1.0,
+  "hpPerMinute": 0.08,
+  // Time gates are per type (minTimeSec in asteroids.json): Dense 1:00, Crystal 2:00, Volatile 3:00.
+  "rarityShift": { "iron": 0, "copper": 0.6, "silver": 1.0, "gold": 1.6, "crystal": 2.2, "volatile": 2.0 },
+  "spawnInterval": 0.35,
+  "safeApproachSeconds": 2,
+  "maxAsteroids": 150,
+  "maxPickups": 300,
+  "maxParticles": 400,
+  // Cargo outcomes (GDD 9.1): death keeps deathCargoKeep of each ore (rounded down); returning early banks 100%;
+  // surviving the full round banks 100% + surviveBonus (rounded) plus a "Survivor" chest of survivorChest units
+  // of the richest ore unlocked by the round end.
+  "deathCargoKeep": 0.5,
+  "surviveBonus": 0.1,
+  "survivorChest": 3,
+  "countdownSeconds": 3,
+  "warpOutSeconds": 1.5,
+  "deathBeatSeconds": 2,
+  // Swarm events (GDD 7.3): at each time, a ring of countMin..countMax small/medium rocks converges from
+  // the edges toward the ship, after a swarmWarning-second marker. "rare" = guaranteed rock, using the
+  // first listed type that exists. Swarm rocks follow the same speed ramp as everything else.
+  "swarmWarning": 1.5,
+  "swarms": [
+    { "time": 90,  "countMin": 8, "countMax": 12, "mediumChance": 0.35 },
+    { "time": 180, "countMin": 8, "countMax": 12, "mediumChance": 0.35 },
+    { "time": 270, "countMin": 8, "countMax": 12, "mediumChance": 0.35, "rare": ["crystal", "gold"] }
+  ],
+  // Hold Interact (R / gamepad Y / touch button) this long in a round to warp home with 100% cargo.
+  "fleeHoldSeconds": 5,
+  // Home base hub: a few slow, harmless rocks of rockType to shoot; ore goes straight into the bank.
+  "hub": {
+    "rockType": "iron",
+    "rocksMin": 4,
+    "rocksMax": 6,
+    "respawnSeconds": 5,
+    "speedMul": 0.3,
+    "orePerBreak": 1,
+    "interactRange": 30,
+    "departSeconds": 1.2
+  }
+}

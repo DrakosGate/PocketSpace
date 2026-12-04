@@ -1,0 +1,22 @@
+{
+  // Level-up cards (GDD 8). The sim pauses while cards are shown; multiple level-ups queue.
+  "handSize": 3,
+  "maxWeapons": 4,           // including the starting weapon
+  "maxPassives": 4,          // passives with usesSlot: false don't count
+  "startingWeapon": "blaster",
+  "newWeaponBoost": 2,       // new-weapon weight x this ...
+  "newWeaponBoostUntil": 2,  // ... until this many weapons are owned
+  "evolutionWeight": 4,
+  "maxLives": 9,             // the Extra Life fallback stops at this many lives
+  "inputGuard": 0.35,        // seconds before fire can pick a card
+  "fallbacks": [
+    {
+      "id": "extraLife", "name": "EXTRA LIFE", "desc": "+1 LIFE", "color": "#e8ecf4", "lives": 1,
+      "icon": [[8,2,13,13],[13,13,3,13],[3,13,8,2]]
+    },
+    {
+      "id": "salvage", "name": "SALVAGE", "desc": "+ORE BUNDLE", "color": "#e07a3a", "ore": { "iron": 6, "copper": 3, "gold": 1 },
+      "icon": [[2,6,14,6],[14,6,12,14],[12,14,4,14],[4,14,2,6],[5,6,8,2],[8,2,11,6]]
+    }
+  ]
+}

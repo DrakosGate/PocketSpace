@@ -1,0 +1,38 @@
+{
+  // CRT / bloom post-process. F2 toggles CRT vs plain nearest-neighbour output at runtime.
+  "enabled": true,
+  "bloomThreshold": 0.2,
+  "bloomKnee": 0.3,
+  "bloomStrength": 0.5,
+  "bloomRadius": 0.5,
+  "bloomPasses": 2,
+  "scanlineIntensity": 0.35,
+  "maskIntensity": 0.12,
+  "maskScale": 1,
+  "curvature": 0.02,
+  "vignette": 0.35,
+  "cornerRadius": 0.06,
+  "chromaticAberration": 0.35,
+  "brightness": 1.3,
+  // Space-warp ripples from impacts and explosions (CRT only; F2 plain output has none). Presets: strength =
+  // peak displacement in canvas px, radius = max ring radius in canvas px (area weapons use at least their
+  // blast radius), duration in s. tiny = bullet/beam/drone/arc hits, small/medium/large = rock breaks by size;
+  // missile, mine and nova blasts use medium; Volatile blasts and ship death use large.
+  "shockwave": {
+    "enabled": true,
+    "amplitude": 1.0,        // global multiplier on every preset's strength
+    "thickness": 0.35,       // ring half-width as a fraction of the wave's max radius
+    "speedMul": 1.0,         // >1 expands faster (shorter life, same reach)
+    "durationMul": 1.0,      // >1 lingers longer
+    "chromatic": 0.1,        // red/blue split on the ring, fraction of the displacement
+    "warpScanlines": true,   // scanlines and aperture grille bend with the warp
+    "scanlineBend": 1.6,     // how far they bend, relative to the image displacement
+    "ringBlackLift": 0.07,   // faint base luminance inside rings only, so bent scanlines show; outside stays true black
+    "rimIntensity": 0.35,    // tinted wavefront glow (rock colour, red-white for big blasts); ~bloomThreshold = gentle
+    "rimWidth": 2,           // rim half-width in canvas px
+    "tiny":   { "strength": 0.7, "radius": 8,  "duration": 0.25 },
+    "small":  { "strength": 1.4, "radius": 18, "duration": 0.4 },
+    "medium": { "strength": 2.1, "radius": 32, "duration": 0.55 },
+    "large":  { "strength": 3.0, "radius": 60, "duration": 0.8 }
+  }
+}

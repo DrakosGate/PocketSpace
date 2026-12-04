@@ -1,0 +1,65 @@
+{
+  // In-round passive ship upgrades (GDD 8.2). Stat pipeline: (base + sum(add)) * (1 + sum(pct)) * product(mul).
+  // "effects" apply once per level owned; "firstLevel" applies once when owned at all.
+  // Stats: thrust, maxSpeed, turnSpeed, brakeDrag (drag multiplier while not thrusting), cooldown,
+  // damage, magnet (ore + xp pull radius), oreMagnet (ore only), xpGain, oreYield (extra-ore chance),
+  // shield (charges), shieldRecharge (seconds), lives (instant, granted on pick).
+  "passives": [
+    {
+      "id": "engine", "name": "ENGINE TUNING", "desc": "+8% THRUST AND MAX SPEED", "color": "#e07a3a",
+      "effects": [ { "stat": "thrust", "op": "pct", "value": 0.08 }, { "stat": "maxSpeed", "op": "pct", "value": 0.08 } ],
+      "icon": [[8,1,13,11],[13,11,3,11],[3,11,8,1],[6,13,8,15],[10,13,8,15]]
+    },
+    {
+      "id": "servos", "name": "TURN SERVOS", "desc": "+8% ROTATION SPEED", "color": "#b9d4ee",
+      "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.08 } ],
+      "icon": [[8,2,13,5],[13,5,14,10],[14,10,11,14],[11,14,5,14],[8,2,6,1],[8,2,7,4]]
+    },
+    {
+      "id": "overcharge", "name": "OVERCHARGE", "desc": "-8% WEAPON COOLDOWNS", "color": "#ffd24a",
+      "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.08 } ],
+      "icon": [[10,1,4,9],[4,9,12,7],[12,7,6,15]]
+    },
+    {
+      "id": "heavy", "name": "HEAVY ROUNDS", "desc": "+10% DAMAGE", "color": "#ff5a5a",
+      "effects": [ { "stat": "damage", "op": "pct", "value": 0.10 } ],
+      "icon": [[5,3,11,3],[11,3,11,13],[11,13,5,13],[5,13,5,3],[5,6,11,6]]
+    },
+    {
+      "id": "magnet", "name": "MAGNET COIL", "desc": "+20% PICKUP RADIUS", "color": "#4fe3e0",
+      "effects": [ { "stat": "magnet", "op": "pct", "value": 0.20 } ],
+      "icon": [[3,2,3,10],[3,10,8,14],[8,14,13,10],[13,10,13,2],[6,2,6,9],[10,2,10,9],[6,9,10,9]]
+    },
+    {
+      "id": "prospector", "name": "PROSPECTOR", "desc": "+10% XP GAIN", "color": "#6cf06a",
+      "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.10 } ],
+      "icon": [[8,2,14,8],[14,8,8,14],[8,14,2,8],[2,8,8,2],[8,6,8,10]]
+    },
+    {
+      "id": "yield", "name": "ORE YIELD", "desc": "+10% CHANCE OF EXTRA ORE", "color": "#9a8f86",
+      "effects": [ { "stat": "oreYield", "op": "add", "value": 0.10 } ],
+      "icon": [[2,10,6,6],[6,6,10,8],[10,8,14,5],[14,5,14,12],[14,12,2,12],[2,12,2,10]]
+    },
+    {
+      "id": "spare", "name": "SPARE PART", "desc": "+1 LIFE", "color": "#e8ecf4", "maxLevel": 2, "usesSlot": false, "weight": 0.6,
+      "effects": [ { "stat": "lives", "op": "add", "value": 1 } ],
+      "icon": [[8,2,13,13],[13,13,3,13],[3,13,8,2],[8,6,8,11],[6,9,10,9]]
+    },
+    {
+      "id": "damper", "name": "DAMPER FIELD", "desc": "+10% BRAKING DRAG OFF THRUST", "color": "#8a93b8",
+      "effects": [ { "stat": "brakeDrag", "op": "pct", "value": 0.10 } ],
+      "icon": [[2,4,14,4],[2,8,10,8],[2,12,6,12]]
+    },
+    {
+      "id": "shield", "name": "PHASE SHIELD", "desc": "ABSORBS 1 HIT. RECHARGES", "color": "#4fa3ff",
+      "firstLevel": [ { "stat": "shield", "op": "add", "value": 1 } ],
+      "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.10 } ],
+      "icon": [[8,1,14,4],[14,4,13,10],[13,10,8,15],[8,15,3,10],[3,10,2,4],[2,4,8,1]]
+    },
+    {
+      "id": "hooks", "name": "CARGO HOOKS", "desc": "ORE MAGNET RANGE X2", "color": "#f2c94c", "maxLevel": 1,
+      "effects": [ { "stat": "oreMagnet", "op": "mul", "value": 2 } ],
+      "icon": [[8,1,8,9],[8,9,5,13],[5,13,8,15],[8,15,11,13],[4,4,12,4]]
+    }
+  ]
+}

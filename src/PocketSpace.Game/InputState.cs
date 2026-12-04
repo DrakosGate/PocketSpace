@@ -1,0 +1,69 @@
+using System.Numerics;
+
+namespace PocketSpace.Game;
+
+/// <summary>
+/// Platform-neutral player intent for one simulation tick. Keyboard, gamepad and touch sources
+/// each produce one of these and they are merged with <see cref="Combine"/>.
+/// </summary>
+public struct InputState
+{
+    /// <summary>-1 = rotate counter-clockwise (left), +1 = clockwise (right).</summary>
+    public float Turn;
+
+    /// <summary>0..1 forward thrust.</summary>
+    public float Thrust;
+
+    public bool Fire;
+
+    /// <summary>Menu navigation: -1 = up, +1 = down (arrows/WS, stick Y, D-pad).</summary>
+    public float Vertical;
+
+    /// <summary>Menu confirm besides fire (Enter).</summary>
+    public bool Confirm;
+
+    /// <summary>
+    /// Held Interact button (keyboard R, gamepad Y, touch interact button). Hub: press near the base or wormhole.
+    /// Round: hold for fleeHoldSeconds to warp home.
+    /// </summary>
+    public bool Interact;
+
+    /// <summary>Held pause button (Esc/P, gamepad Start); the game reacts to the press edge.</summary>
+    public bool Pause;
+
+    /// <summary>Held back / cancel button (gamepad B, Backspace): closes the Workshop and hub panels.</summary>
+    public bool Back;
+
+    /// <summary>A touch tap landed this tick at <see cref="TapPosition"/> (canvas pixels). One-shot.</summary>
+    public bool Tap;
+    public Vector2 TapPosition;
+
+    /// <summary>A finger is held on the screen (not on the Interact button) at <see cref="PointerPosition"/> (canvas pixels).</summary>
+    public bool Pointer;
+    public Vector2 PointerPosition;
+
+    public static InputState Combine(InputState a, InputState b) =>
+        new()
+        {
+            Turn = Math.Clamp(a.Turn + b.Turn, -1f, 1f),
+            Thrust = Math.Max(a.Thrust, b.Thrust),
+            Fire = a.Fire || b.Fire,
+            Vertical = Math.Clamp(a.Vertical + b.Vertical, -1f, 1f),
+            Confirm = a.Confirm || b.Confirm,
+            Interact = a.Interact || b.Interact,
+            Pause = a.Pause || b.Pause,
+            Back = a.Back || b.Back,
+            Tap = a.Tap || b.Tap,
+            TapPosition = a.Tap ? a.TapPosition : b.TapPosition,
+            Pointer = a.Pointer || b.Pointer,
+            PointerPosition = a.Pointer ? a.PointerPosition : b.PointerPosition,
+        };
+}
+
+/// <summary>The input device used most recently; picks the button glyphs in prompts.</summary>
+public enum InputDevice
+{
+    Keyboard,
+    Gamepad,
+    Touch,
+}

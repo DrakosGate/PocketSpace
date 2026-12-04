@@ -1,0 +1,190 @@
+namespace PocketSpace.Game;
+
+/// <summary>
+/// A simple autopilot (aim at the nearest rock, fire in bursts, occasional thrust). Used for
+/// smoke tests and soak runs; a candidate for an attract mode later.
+/// </summary>
+public sealed class DemoPilot
+{
+    private int _tick;
+    private int _inRange;
+
+    /// <summary>Holds Interact from 2 s into each round, so the 5 s flee warp ends it (smoke tests).</summary>
+    public bool Flee { get; init; }
+
+    /// <summary>After each round, flies to the base and buys the cheapest affordable Workshop upgrade (smoke tests).</summary>
+    public bool Shop { get; init; }
+
+    /// <summary>Steers away from rocks on a collision course (a stand-in for a typical player in the balance sim).</summary>
+    public bool Dodge { get; init; }
+
+    private int _shoppedAfterRound;
+    private int _upgradesAtOpen = -1;
+    private int _waitTicks;
+    private int _closeTick;
+
+    public InputState Read(PocketSpaceGame game)
+    {
+        _tick++;
+        if (game.Phase == GamePhase.Home)
+            return Hub(game);
+        // Start (or restart) the game: fire must be pressed, not held
+        if (game.Phase != GamePhase.Playing)
+            return new InputState { Fire = _tick % 20 < 10 };
+
+        // Level-up cards: nudge the highlight a pseudo-random number of steps, release, then press fire
+        if (game.LevelUpOpen)
+        {
+            var t = _tick % 48;
+            return new InputState
+            {
+                Turn = t < 24 && (t / 6 + _tick / 48) % 3 == 0 ? 1f : 0f,
+                Fire = t >= 36,
+            };
+        }
+
+        Asteroid? nearest = null;
+        var best = float.MaxValue;
+        foreach (var a in game.Asteroids)
+        {
+            var d = game.WrappedDistanceSq(game.Ship.Position, a.Position);
+            if (d < best)
+            {
+                best = d;
+                nearest = a;
+            }
+        }
+        var state = new InputState
+        {
+            Fire = _tick % 150 < 135, // mostly held (weapons fire while held), with short releases
+            Thrust = _tick / 120 % 4 == 0 ? 0.5f : 0f,
+            Interact = Flee && game.RoundTime > 2f,
+        };
+        if (nearest != null)
+        {
+            var to = game.WrappedDelta(game.Ship.Position, nearest.Position);
+            var want = MathF.Atan2(to.X, -to.Y);
+            state.Turn = Math.Clamp(MathF.IEEERemainder(want - game.Ship.Angle, MathF.Tau) * 3f, -1f, 1f);
+        }
+        if (Dodge && game.Ship.Alive && Threat(game) is { } escape)
+        {
+            // Turn toward the escape direction and burn once roughly lined up; keep shooting
+            var error = MathF.IEEERemainder(MathF.Atan2(escape.X, -escape.Y) - game.Ship.Angle, MathF.Tau);
+            state.Turn = Math.Clamp(error * 4f, -1f, 1f);
+            state.Thrust = MathF.Abs(error) < 0.7f ? 1f : 0f;
+        }
+        return state;
+    }
+
+    // Hub: after a round, shop at the base if something is affordable; then fly to the wormhole (shooting on
+    // the way) and press Interact to launch the next round
+    private InputState Hub(PocketSpaceGame game)
+    {
+        if (game.WorkshopOpen)
+            return Workshop(game);
+        if (game.Paused)
+            return new InputState { Fire = _tick % 20 < 10 };
+        if (game.Departing)
+            return default;
+        var shopping = Shop && game.Bank.RoundsPlayed > _shoppedAfterRound && Cheapest(game) != null;
+        var target = shopping ? HubTarget.Base : HubTarget.Wormhole;
+        if (game.NearbyTarget == target)
+        {
+            // Linger a moment (shows the prompt), then press Interact
+            _inRange++;
+            return new InputState { Interact = _inRange > 45 && _tick % 20 < 10 };
+        }
+        _inRange = 0;
+        var to = game.WrappedDelta(game.Ship.Position, shopping ? game.BasePosition : game.WormholePosition);
+        var error = MathF.IEEERemainder(MathF.Atan2(to.X, -to.Y) - game.Ship.Angle, MathF.Tau);
+        return new InputState
+        {
+            Turn = Math.Clamp(error * 3f, -1f, 1f),
+            Thrust = MathF.Abs(error) < 0.4f && game.Ship.Velocity.Length() < 60f ? 1f : 0f,
+            Fire = _tick % 30 < 20,
+        };
+    }
+
+    // Workshop: walk the highlight to the cheapest affordable node, hold fire until it's bought, then close
+    private InputState Workshop(PocketSpaceGame game)
+    {
+        var owned = game.Upgrades.All.Values.Sum();
+        if (_upgradesAtOpen < 0)
+        {
+            _upgradesAtOpen = owned;
+            _waitTicks = 0;
+        }
+        var target = Cheapest(game);
+        if (++_waitTicks < 60)
+            return default; // look at the Workshop for a second first
+        if (owned > _upgradesAtOpen || target == null || _waitTicks > 60 * 20)
+        {
+            // Bought (or nothing to buy): linger on the result, then close with Interact
+            _shoppedAfterRound = game.Bank.RoundsPlayed;
+            if (_closeTick == 0)
+                _closeTick = _tick + 60;
+            var close = _tick > _closeTick && _tick % 40 < 20;
+            if (close)
+            {
+                _upgradesAtOpen = -1;
+                _closeTick = 0;
+            }
+            return new InputState { Interact = close };
+        }
+        var selected = game.WorkshopSelected!;
+        if (selected != target)
+        {
+            // One step per press: alternate pressed / released ticks
+            var press = _tick % 6 < 3;
+            if (selected.BranchIndex != target.BranchIndex)
+                return new InputState { Turn = press ? MathF.Sign(target.BranchIndex - selected.BranchIndex) : 0f };
+            return new InputState { Vertical = press ? MathF.Sign(target.Row - selected.Row) : 0f };
+        }
+        // Release once, then hold fire through the hold-to-buy charge
+        return new InputState { Fire = _waitTicks % 120 > 10 };
+    }
+
+    /// <summary>Direction to flee the rock that will hit the ship soonest (within 0.9 s), or null.</summary>
+    private static System.Numerics.Vector2? Threat(PocketSpaceGame game)
+    {
+        var ship = game.Ship;
+        var soonest = 0.9f;
+        System.Numerics.Vector2? escape = null;
+        foreach (var a in game.Asteroids)
+        {
+            var d = game.WrappedDelta(ship.Position, a.Position);
+            var v = a.Velocity - ship.Velocity;
+            var speedSq = v.LengthSquared();
+            var t = speedSq > 1e-3f ? Math.Clamp(-System.Numerics.Vector2.Dot(d, v) / speedSq, 0f, 1f) : 0f;
+            var closest = d + v * t;
+            var reach = a.Radius + game.Config.Ship.Radius + 9f;
+            if (closest.LengthSquared() > reach * reach || t >= soonest)
+                continue;
+            soonest = t;
+            // Away from where the rock will be; if it's dead centre, sideways to its path
+            escape = closest.LengthSquared() > 1f
+                ? System.Numerics.Vector2.Normalize(-closest)
+                : System.Numerics.Vector2.Normalize(new System.Numerics.Vector2(-v.Y, v.X) + new System.Numerics.Vector2(0.01f, 0f));
+        }
+        return escape;
+    }
+
+    /// <summary>The cheapest node the bank can buy now (by total ore), or null.</summary>
+    private static UpgradeDef? Cheapest(PocketSpaceGame game)
+    {
+        UpgradeDef? best = null;
+        var bestCost = int.MaxValue;
+        foreach (var def in game.Config.Upgrades.Upgrades)
+        {
+            if (game.WorkshopStatus(def) != PurchaseStatus.Ok)
+                continue;
+            var cost = UpgradeRules.NextCost(game.Config.Upgrades, def, game.Upgrades).Sum();
+            if (cost < bestCost)
+            {
+                best = def;
+                bestCost = cost;
+            }
+        }
+        return best;
+    }
+}

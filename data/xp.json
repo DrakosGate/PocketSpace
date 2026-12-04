@@ -1,0 +1,7 @@
+{
+  // XPToNext(level) = round(base + linear*level + quadratic*level^2)
+  "base": 5,
+  "linear": 4,
+  "quadratic": 0.6,
+  "orbColor": "#6cf06a"
+}

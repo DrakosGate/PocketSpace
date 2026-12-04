@@ -1,0 +1,419 @@
+using System.Numerics;
+using PocketSpace.Game;
+
+namespace PocketSpace.Game.Tests;
+
+public class LevelUpTests
+{
+    private static string DataDir => Path.Combine(AppContext.BaseDirectory, "data");
+
+    private static GameConfig Config() => GameConfig.LoadDirectory(DataDir);
+
+    private static PocketSpaceGame StartedGame(int seed = 11)
+    {
+        var game = new PocketSpaceGame(Config(), seed);
+        game.StartRound(countdown: false);
+        game.Step(default, 1 / 60f); // release the start latch
+        return game;
+    }
+
+    [Fact]
+    public void TenThousandSeededDrawsAreAlwaysValid()
+    {
+        var config = Config();
+        var rules = config.LevelUp;
+        var rng = new Random(1234);
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        var lives = 3;
+        for (var draw = 0; draw < 10_000; draw++)
+        {
+            if (draw % 40 == 0)
+            {
+                loadout.Reset(config);
+                lives = 3;
+            }
+            var hand = CardRoller.Roll(loadout, config, rng, lives);
+            var real = hand.Where(c => c.Kind != CardKind.Fallback).ToList();
+            var pool = CardRoller.Pool(loadout, config);
+
+            // Exactly handSize cards whenever the pool + fallbacks allow it; real cards first
+            Assert.Equal(Math.Min(rules.HandSize, pool.Count + rules.Fallbacks.Count(f => f.Lives == 0 || lives < rules.MaxLives)), hand.Count);
+            Assert.Equal(Math.Min(rules.HandSize, pool.Count), real.Count);
+            Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id)).Distinct().Count());
+            Assert.Equal(real.Count, real.Select(c => c.Id).Distinct().Count());
+
+            foreach (var card in real)
+            {
+                switch (card.Kind)
+                {
+                    case CardKind.NewWeapon:
+                        Assert.Null(loadout.Weapon(card.Id));
+                        Assert.True(loadout.Weapons.Count < rules.MaxWeapons);
+                        Assert.False(config.FindWeapon(card.Id)!.EvolutionOnly);
+                        break;
+                    case CardKind.WeaponUpgrade:
+                        Assert.Equal(loadout.Weapon(card.Id)!.Level + 1, card.Level);
+                        Assert.True(card.Level <= config.FindWeapon(card.Id)!.MaxLevel);
+                        break;
+                    case CardKind.Evolution:
+                        var w = loadout.Weapon(card.Id)!;
+                        Assert.Equal(w.Def.MaxLevel, w.Level);
+                        Assert.True(loadout.PassiveLevel(w.Def.Evolution!.RequiresPassive) > 0);
+                        break;
+                    case CardKind.NewPassive:
+                        var def = config.FindPassive(card.Id)!;
+                        Assert.Null(loadout.Passive(card.Id));
+                        Assert.True(!def.UsesSlot || loadout.PassiveSlotsUsed < rules.MaxPassives);
+                        break;
+                    case CardKind.PassiveUpgrade:
+                        Assert.Equal(loadout.PassiveLevel(card.Id) + 1, card.Level);
+                        Assert.True(card.Level <= config.FindPassive(card.Id)!.MaxLevel);
+                        break;
+                }
+            }
+
+            if (hand.Count == 0)
+                continue;
+            var pick = hand[rng.Next(hand.Count)];
+            lives += CardRoller.Apply(pick, loadout, config);
+            Assert.True(loadout.Weapons.Count <= rules.MaxWeapons);
+            Assert.True(loadout.PassiveSlotsUsed <= rules.MaxPassives);
+            Assert.All(loadout.Weapons, w => Assert.InRange(w.Level, 1, w.Def.MaxLevel));
+            Assert.All(loadout.Passives, p => Assert.InRange(p.Level, 1, p.Def.MaxLevel));
+        }
+    }
+
+    [Fact]
+    public void EverythingMaxedOffersOnlyFallbacksAndExtraLifeIsCapped()
+    {
+        var config = Config();
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        var rng = new Random(5);
+        // Keep taking real cards until the pool is empty
+        for (var i = 0; i < 500 && CardRoller.Pool(loadout, config).Count > 0; i++)
+            CardRoller.Apply(CardRoller.Pool(loadout, config)[0].Card, loadout, config);
+        Assert.Empty(CardRoller.Pool(loadout, config));
+
+        var hand = CardRoller.Roll(loadout, config, rng, lives: 3);
+        Assert.Equal(new[] { "extraLife", "salvage" }, hand.Select(c => c.Id));
+        Assert.All(hand, c => Assert.Equal(CardKind.Fallback, c.Kind));
+
+        var capped = CardRoller.Roll(loadout, config, rng, lives: config.LevelUp.MaxLives);
+        Assert.Equal(new[] { "salvage" }, capped.Select(c => c.Id));
+    }
+
+    [Fact]
+    public void FullSlotsOnlyOfferUpgradesOfOwnedItems()
+    {
+        var config = Config();
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        foreach (var id in new[] { "spread", "drones", "seeker" })
+            loadout.Weapons.Add(new WeaponInstance(config.FindWeapon(id)!));
+        foreach (var id in new[] { "engine", "servos", "heavy", "magnet" })
+            loadout.Passives.Add(new PassiveInstance(config.FindPassive(id)!));
+        var pool = CardRoller.Pool(loadout, config);
+        Assert.DoesNotContain(pool, p => p.Card.Kind == CardKind.NewWeapon);
+        // Only slot-free passives (Spare Part) may still be new
+        Assert.All(
+            pool.Where(p => p.Card.Kind == CardKind.NewPassive),
+            p => Assert.False(config.FindPassive(p.Card.Id)!.UsesSlot)
+        );
+    }
+
+    [Fact]
+    public void WeaponLevelsInheritAndMatchJson()
+    {
+        var config = Config();
+        Assert.True(config.Weapons.Weapons.Count(w => !w.EvolutionOnly) >= 6);
+        foreach (var weapon in config.Weapons.Weapons)
+        {
+            for (var level = 0; level < weapon.Levels.Count; level++)
+                foreach (var prop in typeof(WeaponLevelDef).GetProperties().Where(p => p.PropertyType == typeof(float?)))
+                {
+                    var written = (float?)prop.GetValue(weapon.Levels[level]);
+                    var resolved = (float)typeof(WeaponStats).GetProperty(prop.Name)!.GetValue(weapon.Stats[level])!;
+                    if (written is { } value)
+                        Assert.Equal(value, resolved);
+                    else if (level > 0)
+                        Assert.Equal((float)typeof(WeaponStats).GetProperty(prop.Name)!.GetValue(weapon.Stats[level - 1])!, resolved);
+                }
+            if (!weapon.EvolutionOnly)
+                Assert.Equal(5, weapon.MaxLevel);
+        }
+
+        // GDD 8.1 blaster: -10% cadence per level, L3 +1 damage, L5 twin shot
+        var blaster = config.FindWeapon("blaster")!;
+        Assert.Equal(1f, blaster.Stats[1].Damage);
+        Assert.Equal(2f, blaster.Stats[2].Damage);
+        Assert.Equal(2f, blaster.Stats[4].Count);
+        Assert.True(blaster.Stats[4].Cooldown < blaster.Stats[0].Cooldown);
+    }
+
+    [Fact]
+    public void UpgradeCardRaisesLevelAndShowsDelta()
+    {
+        var config = Config();
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 2);
+        var card = CardRoller.Pool(loadout, config).Single(p => p.Card.Id == "blaster").Card;
+        Assert.Equal(CardKind.WeaponUpgrade, card.Kind);
+        Assert.Equal(3, card.Level);
+        Assert.Contains("DAMAGE 1>2", card.Delta);
+        CardRoller.Apply(card, loadout, config);
+        Assert.Equal(3, loadout.Weapon("blaster")!.Level);
+        Assert.Equal(2f, loadout.Weapon("blaster")!.Stats.Damage);
+    }
+
+    [Fact]
+    public void EvolutionNeedsMaxLevelAndPassive()
+    {
+        var config = Config();
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5);
+        Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution);
+        loadout.Passives.Add(new PassiveInstance(config.FindPassive("overcharge")!));
+        var evo = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution).Card;
+        CardRoller.Apply(evo, loadout, config);
+        Assert.Equal("gatling", loadout.Weapons[0].Def.Id);
+        Assert.Equal(3f, loadout.Weapons[0].Stats.Burst);
+    }
+
+    [Fact]
+    public void PassivesChangeStatsThroughThePipeline()
+    {
+        var config = Config();
+        var ship = config.Ship;
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        var baseline = loadout.BuildStats(ship);
+        Assert.Equal(ship.ThrustAccel, baseline.Thrust);
+        Assert.Equal(1f, baseline.Cooldown);
+        Assert.Equal(1f, baseline.BrakeDrag); // ship handling unchanged without passives
+        Assert.Equal(0, baseline.Shield);
+
+        void Own(string id, int level) => loadout.Passives.Add(new PassiveInstance(config.FindPassive(id)!, level));
+        Own("engine", 2);
+        Own("overcharge", 5);
+        Own("heavy", 3);
+        Own("magnet", 1);
+        Own("hooks", 1);
+        Own("shield", 2);
+        Own("prospector", 4);
+        Own("yield", 2);
+        var s = loadout.BuildStats(ship);
+        Assert.Equal(ship.ThrustAccel * 1.16f, s.Thrust, 3);
+        Assert.Equal(ship.MaxSpeed * 1.16f, s.MaxSpeed, 3);
+        Assert.Equal(0.6f, s.Cooldown, 4);
+        Assert.Equal(1.3f, s.Damage, 4);
+        Assert.Equal(1.2f, s.Magnet, 4);
+        Assert.Equal(2f, s.OreMagnet, 4);
+        Assert.Equal(1, s.Shield);
+        Assert.Equal(ship.ShieldRecharge * 0.8f, s.ShieldRecharge, 3);
+        Assert.Equal(1.4f, s.XpGain, 4);
+        Assert.Equal(0.2f, s.OreYield, 4);
+    }
+
+    [Fact]
+    public void SparePartGrantsALifeAndShieldAbsorbsAHit()
+    {
+        var config = Config();
+        foreach (var w in config.Weapons.Weapons)
+            w.Weight = 0f;
+        foreach (var p in config.Passives.Passives)
+            p.Weight = p.Id is "spare" or "shield" ? 1f : 0f;
+        var game = new PocketSpaceGame(config, 4);
+        game.StartRound(countdown: false);
+        var lives = game.Lives;
+
+        game.AddXp(game.XpToNext);
+        Assert.True(game.LevelUpOpen);
+        game.ChooseCard(game.Cards!.ToList().FindIndex(c => c.Id == "spare"));
+        Assert.Equal(lives + 1, game.Lives);
+
+        game.AddXp(game.XpToNext);
+        game.ChooseCard(game.Cards!.ToList().FindIndex(c => c.Id == "shield"));
+        Assert.Equal(1, game.ShieldCharges);
+
+        // Ram a rock: the shield breaks instead of the ship
+        game.Ship.Invulnerable = 0f;
+        var rock = new Asteroid
+        {
+            Type = config.Asteroids.Types[0],
+            Size = AsteroidSize.Small,
+            Position = game.Ship.Position,
+            Radius = 5f,
+            Hp = 1f,
+            Shape = [new Vector2(5, 0), new Vector2(0, 5), new Vector2(-5, 0)],
+        };
+        game.Asteroids.Clear();
+        game.Asteroids.Add(rock);
+        game.Step(default, 1 / 60f);
+        Assert.True(game.Ship.Alive);
+        Assert.Equal(0, game.ShieldCharges);
+        Assert.Equal(lives + 1, game.Lives);
+    }
+
+    [Fact]
+    public void SimultaneousLevelUpsQueueAndPauseTheSim()
+    {
+        var game = StartedGame();
+        var xp = 0;
+        for (var l = 1; l <= 4; l++)
+            xp += game.Config.Xp.ToNext(l);
+        game.AddXp(xp); // four levels at once
+        Assert.Equal(5, game.Level);
+        Assert.Equal(4, game.PendingLevelUps);
+        Assert.True(game.LevelUpOpen);
+
+        var roundTime = game.RoundTime;
+        var shipPos = game.Ship.Position;
+        // Fire held through the level-up (and past the input guard) must not pick
+        for (var i = 0; i < 60; i++)
+            game.Step(new InputState { Thrust = 1f, Fire = true }, 1 / 60f);
+        Assert.Equal(roundTime, game.RoundTime); // paused
+        Assert.Equal(shipPos, game.Ship.Position);
+        Assert.Empty(game.Bullets);
+        Assert.Equal(4, game.PendingLevelUps);
+
+        // Release, then press, picks
+        game.Step(default, 1 / 60f);
+        game.Step(new InputState { Fire = true }, 1 / 60f);
+        Assert.Equal(3, game.PendingLevelUps);
+        Assert.True(game.LevelUpOpen);
+
+        // Directional selection wraps
+        var sel = game.CardSelection;
+        game.Step(new InputState { Turn = 1f }, 1 / 60f);
+        Assert.Equal((sel + 1) % game.Cards!.Count, game.CardSelection);
+
+        for (var i = 0; i < 3; i++)
+            game.ChooseCard(0);
+        Assert.False(game.LevelUpOpen);
+        Assert.Equal(0, game.PendingLevelUps);
+    }
+
+    [Fact]
+    public void BotPickingCardsNeverCrashesOrDeadlocks()
+    {
+        for (var seed = 1; seed <= 4; seed++)
+        {
+            var game = new PocketSpaceGame(Config(), seed);
+            var pilot = new DemoPilot();
+            var rng = new Random(seed);
+            var openTicks = 0;
+            var picks = 0;
+            game.Event += (e, _) =>
+            {
+                if (e == GameEvent.CardPicked)
+                    picks++;
+            };
+            for (var tick = 0; tick < 60 * 240; tick++)
+            {
+                if (game.Phase == GamePhase.Playing && tick % 600 == 0)
+                    game.AddXp(rng.Next(1, 400)); // bursts of simultaneous level-ups
+                var input = pilot.Read(game);
+                if (game.LevelUpOpen && rng.Next(4) == 0)
+                    input.Turn = rng.Next(3) - 1;
+                var before = picks;
+                game.Step(input, 1 / 60f);
+                openTicks = game.LevelUpOpen && picks == before ? openTicks + 1 : 0;
+                Assert.True(openTicks < 60 * 5, "level-up hand stuck open");
+                Assert.True(game.Loadout.Weapons.Count <= game.Config.LevelUp.MaxWeapons);
+            }
+            Assert.True(picks > 10);
+        }
+    }
+
+    [Fact]
+    public void AsteroidSpeedRampsFromHalfToFullOverTheRound()
+    {
+        var game = StartedGame();
+        Assert.Equal(0.5f, game.SpeedMultiplier, 3);
+        foreach (var a in game.Asteroids)
+        {
+            var size = game.Config.Asteroids.Sizes.Get(a.Size);
+            Assert.True(a.BaseVelocity.Length() <= size.SpeedMax * a.Type.SpeedMul * 0.5f + 0.01f);
+        }
+
+        var config = Config();
+        var late = new PocketSpaceGame(config, 3);
+        late.StartRound(countdown: false);
+        late.Ship.Invulnerable = 1e6f;
+        for (var i = 0; i < 60 * 150 && late.Phase == GamePhase.Playing; i++)
+        {
+            late.Step(default, 1 / 60f);
+            if (late.LevelUpOpen)
+                late.ChooseCard(0);
+        }
+        Assert.Equal(0.75f, late.SpeedMultiplier, 2);
+        late = new PocketSpaceGame(config, 3);
+        late.StartRound(countdown: false);
+        late.Ship.Invulnerable = 1e6f;
+        for (var i = 0; i < 60 * 320; i++)
+        {
+            late.Step(default, 1 / 60f);
+            if (late.LevelUpOpen)
+                late.ChooseCard(0);
+        }
+        Assert.Equal(1f, late.SpeedMultiplier, 3); // clamped at the round end
+    }
+
+    [Theory]
+    [InlineData("blaster")]
+    [InlineData("gatling")]
+    [InlineData("spread")]
+    [InlineData("drones")]
+    [InlineData("seeker")]
+    [InlineData("beam")]
+    [InlineData("mines")]
+    [InlineData("chain")]
+    [InlineData("nova")]
+    public void EachWeaponDamagesOnlyWhileFireIsHeld(string id)
+    {
+        foreach (var level in new[] { 1, 5 })
+        {
+            var game = StartedGame();
+            var def = game.Config.FindWeapon(id)!;
+            if (level > def.MaxLevel)
+                continue;
+            game.Loadout.Weapons.Clear();
+            game.Loadout.Weapons.Add(new WeaponInstance(def, level));
+            game.Ship.Invulnerable = 1e6f;
+            game.Ship.Angle = 0f;
+            var forward = game.Ship.Forward;
+            // Mines drop behind the ship; everything else reaches forward
+            var offset = def.ParsedKind == WeaponKind.Mine ? -20f : 30f;
+            var target = new Asteroid
+            {
+                Type = game.Config.Asteroids.Types[0],
+                Size = AsteroidSize.Large,
+                Position = game.Ship.Position + forward * offset,
+                Radius = 10f,
+                Hp = 1000f,
+                Shape = [new Vector2(10, 0), new Vector2(0, 10), new Vector2(-10, 0)],
+            };
+            game.Asteroids.Clear();
+            game.Asteroids.Add(target);
+
+            for (var i = 0; i < 120; i++)
+                game.Step(default, 1 / 60f); // fire released: nothing may fire
+            Assert.Equal(1000f, target.Hp);
+            Assert.Empty(game.Bullets);
+
+            for (var i = 0; i < 240; i++)
+            {
+                target.Position = game.Ship.Position + forward * offset;
+                target.Velocity = target.BaseVelocity = Vector2.Zero;
+                game.Step(new InputState { Fire = true }, 1 / 60f);
+                if (game.LevelUpOpen)
+                    game.ChooseCard(0);
+            }
+            Assert.True(target.Hp < 1000f, $"{id} L{level} never hit");
+        }
+    }
+}

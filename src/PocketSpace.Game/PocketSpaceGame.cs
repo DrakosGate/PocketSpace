@@ -1,0 +1,862 @@
+using System.Numerics;
+using PocketSpace.Game.Audio;
+
+namespace PocketSpace.Game;
+
+/// <summary>Screen flow (GDD 15 Phase 4): Title -> Home -> Countdown -> Playing -> RoundEnd -> Summary -> Home.</summary>
+public enum GamePhase
+{
+    Title,
+    Home,
+
+    /// <summary>3-2-1 before the round: field seeded and frozen, ship at centre.</summary>
+    Countdown,
+    Playing,
+
+    /// <summary>Warp-out (survived / returned early) or the death beat; cargo is already banked.</summary>
+    RoundEnd,
+    Summary,
+}
+
+/// <summary>
+/// The whole simulation. Advance with <see cref="Step"/> at a fixed rate; draw with
+/// <see cref="GameRenderer"/>. Units are canvas pixels and seconds; the playfield wraps.
+/// All tuning comes from <see cref="GameConfig"/> (data/*.json).
+/// </summary>
+public sealed partial class PocketSpaceGame
+{
+    /// <summary>Reference playfield (GDD 14.4): spawn budgets and pool caps are tuned for this area.</summary>
+    public const int BaseWidth = 480;
+    public const int BaseHeight = 270;
+
+    /// <summary>Playfield / wrap bounds in canvas pixels; equals the canvas size (see <see cref="Resolution"/>).</summary>
+    public int Width { get; private set; } = BaseWidth;
+    public int Height { get; private set; } = BaseHeight;
+    private Vector2 Centre => new(Width / 2f, Height / 2f);
+
+    /// <summary>Playfield area relative to 480x270; scales the threat budget and pool caps so density stays the same.</summary>
+    public float AreaScale => Math.Clamp(Width * Height / (float)(BaseWidth * BaseHeight), 0.5f, 4f);
+
+    public int MaxAsteroids => Math.Max(1, (int)MathF.Round(Config.Difficulty.MaxAsteroids * AreaScale));
+    public int MaxPickups => Math.Max(1, (int)MathF.Round(Config.Difficulty.MaxPickups * AreaScale));
+    public int MaxParticles => Math.Max(1, (int)MathF.Round(Config.Difficulty.MaxParticles * AreaScale));
+
+    /// <summary>
+    /// Resizes the playfield to the canvas (startup and window resize). Entities keep their positions and are
+    /// wrapped into the new bounds on their next update; menus are re-laid out.
+    /// </summary>
+    public void SetPlayfieldSize(int width, int height)
+    {
+        width = Math.Max(64, width);
+        height = Math.Max(64, height);
+        if (width == Width && height == Height)
+            return;
+        Width = width;
+        Height = height;
+        LayoutMenus();
+        if (Phase == GamePhase.Home)
+            ClampHubToField();
+    }
+
+    private Random _rng;
+    private Random _cardRng; // separate stream so card draws don't shift the field RNG
+    private bool _fireLatched; // fire must be released after starting a game
+    private bool _previousFire;
+    private float _respawnTimer;
+    private float _spawnCooldown;
+    private float _xpRemainder; // fractional XP from the xpGain multiplier
+    private float _shieldTimer;
+    private List<Card>? _cards;
+    private float _cardGuard;
+    private bool _cardArmed;
+    private int _navDirection;
+    private float _navRepeat;
+
+    public PocketSpaceGame(GameConfig? config = null, int seed = 0)
+    {
+        _rng = seed == 0 ? new Random() : new Random(seed);
+        _cardRng = seed == 0 ? new Random() : new Random(seed * 7919 + 1);
+        Config = config ?? GameConfig.Default;
+        Loadout.Reset(Config);
+        Stats = Loadout.BuildStats(Config.Ship);
+        Cargo = new int[Config.Resources.Resources.Count];
+        Bank = new Inventory(Cargo.Length);
+        XpToNext = Config.Xp.ToNext(1);
+        LayoutMenus();
+        _titleMenu.Open();
+        RunDirector(seed: true);
+    }
+
+    public GameConfig Config { get; private set; }
+
+    /// <summary>Sound output. Silent by default (tests); the platform attaches an <see cref="AudioEngine"/>.</summary>
+    public IGameAudio Audio { get; set; } = NullGameAudio.Instance;
+    public GamePhase Phase { get; private set; } = GamePhase.Title;
+    public Ship Ship { get; } = new();
+    public List<Asteroid> Asteroids { get; } = new();
+    public List<Bullet> Bullets { get; } = new();
+    public List<Effect> Effects { get; } = new();
+
+    /// <summary>Space-warp ripples from impacts and explosions (drawn by the CRT shaders only).</summary>
+    public ShockwaveBuffer Shockwaves { get; } = new();
+
+    /// <summary>In-round weapons and passives.</summary>
+    public Loadout Loadout { get; } = new();
+
+    /// <summary>Ship stats after passives; rebuilt when the loadout or config changes.</summary>
+    public ShipStats Stats { get; private set; }
+
+    /// <summary>Phase Shield charges ready to absorb a hit.</summary>
+    public int ShieldCharges { get; private set; }
+
+    /// <summary>The level-up hand on screen (the sim is paused while non-null).</summary>
+    public IReadOnlyList<Card>? Cards => _cards;
+    public bool LevelUpOpen => _cards != null;
+    public int CardSelection { get; private set; }
+
+    /// <summary>Level-ups still to pick, including the hand on screen.</summary>
+    public int PendingLevelUps { get; private set; }
+    public Card? LastPicked { get; private set; }
+    public List<Pickup> Pickups { get; } = new();
+    public List<Particle> Particles { get; } = new();
+    public int Lives { get; private set; }
+    public float Time { get; private set; }
+
+    /// <summary>Seconds of play in the current round (drives escalation). Kept in double so 5:00 is exact.</summary>
+    public float RoundTime => (float)_roundClock;
+    private double _roundClock;
+
+    public float RoundMinutes => MathF.Min(RoundTime, Config.Difficulty.RoundSeconds) / 60f;
+
+    /// <summary>Asteroid speed multiplier: speedStartMul at 0:00 ramping linearly to speedEndMul at the round end.</summary>
+    public float SpeedMultiplier
+    {
+        get
+        {
+            var d = Config.Difficulty;
+            var progress = Math.Clamp(RoundTime / MathF.Max(1f, d.RoundSeconds), 0f, 1f);
+            return d.SpeedStartMul + (d.SpeedEndMul - d.SpeedStartMul) * progress;
+        }
+    }
+
+    /// <summary>Ore carried this round, indexed like <see cref="ResourcesConfig.Resources"/>.</summary>
+    public int[] Cargo { get; private set; }
+
+    /// <summary>Resources banked across rounds (in memory; disk save is Phase 5).</summary>
+    public Inventory Bank { get; }
+
+    public int Level { get; private set; } = 1;
+    public int Xp { get; private set; }
+    public int XpToNext { get; private set; }
+
+    public event Action<GameEvent, Vector2>? Event;
+
+    /// <summary>Swaps tuning at runtime (desktop hot-reload). Affects new spawns and stats from now on.</summary>
+    public void ApplyConfig(GameConfig config)
+    {
+        Config = config;
+        if (Cargo.Length != config.Resources.Resources.Count)
+        {
+            var cargo = Cargo;
+            Cargo = new int[config.Resources.Resources.Count];
+            Array.Copy(cargo, Cargo, Math.Min(cargo.Length, Cargo.Length));
+            Bank.Resize(Cargo.Length);
+        }
+        // Existing asteroids keep their old type objects; re-link them by id where possible
+        foreach (var a in Asteroids)
+            a.Type = config.Asteroids.Types.Find(t => t.Id == a.Type.Id) ?? config.Asteroids.Types[0];
+        XpToNext = config.Xp.ToNext(Level);
+        Loadout.Relink(config);
+        ApplyPermanent();
+        _workshopLayout = null;
+        RebuildStats();
+        if (_cards != null && !CacheHand)
+            OpenCards(); // re-roll against the new definitions
+    }
+
+    private void SpawnShip()
+    {
+        Ship.Position = Centre;
+        Ship.Velocity = Vector2.Zero;
+        Ship.Angle = 0f;
+        Ship.Alive = true;
+        Ship.Thrusting = false;
+        Ship.Invulnerable = Stats.Invulnerability;
+    }
+
+    // ---------------------------------------------------------------- ship & weapons
+
+    private void UpdateShip(in InputState input, float dt)
+    {
+        var ship = Ship;
+        var cfg = Config.Ship;
+        if (!ship.Alive)
+            return;
+
+        ship.Invulnerable = MathF.Max(0f, ship.Invulnerable - dt);
+        var stats = Stats;
+        ship.Angle += Math.Clamp(input.Turn, -1f, 1f) * stats.TurnSpeed * dt;
+
+        var thrust = Math.Clamp(input.Thrust, 0f, 1f);
+        ship.Thrusting = thrust > 0.05f;
+        if (ship.Thrusting)
+            ship.Velocity += ship.Forward * (stats.Thrust * thrust * dt);
+        var drag = ship.Thrusting ? cfg.Drag : cfg.Drag * stats.BrakeDrag;
+        ship.Velocity *= MathF.Exp(-drag * dt);
+        var speed = ship.Velocity.Length();
+        if (speed > stats.MaxSpeed)
+            ship.Velocity *= stats.MaxSpeed / speed;
+        ship.Position = Wrap(ship.Position + ship.Velocity * dt);
+    }
+
+    private void RebuildStats()
+    {
+        var oldShield = Stats?.Shield ?? 0;
+        Stats = Loadout.BuildStats(Config.Ship);
+        // A newly gained shield charge is ready at once
+        if (Stats.Shield > oldShield)
+            ShieldCharges += Stats.Shield - oldShield;
+        ShieldCharges = Math.Min(ShieldCharges, Stats.Shield);
+    }
+
+    private void UpdateShield(float dt)
+    {
+        if (ShieldCharges >= Stats.Shield)
+        {
+            _shieldTimer = 0f;
+            return;
+        }
+        _shieldTimer += dt;
+        if (_shieldTimer >= Stats.ShieldRecharge)
+        {
+            _shieldTimer = 0f;
+            ShieldCharges++;
+        }
+    }
+
+    // ---------------------------------------------------------------- asteroids
+
+    private void UpdateAsteroids(float dt)
+    {
+        foreach (var a in Asteroids)
+        {
+            a.Flash = MathF.Max(0f, a.Flash - dt);
+            var behaviour = a.Type.Behaviour;
+            switch (behaviour.ParsedKind)
+            {
+                case BehaviourKind.Sine:
+                {
+                    // Lateral offset amp*sin(phase); its derivative is added to the base drift
+                    var omega = MathF.Tau * behaviour.Freq;
+                    a.BehaviourPhase += omega * dt;
+                    var speed = a.BaseVelocity.Length();
+                    var perp = speed > 0f ? new Vector2(-a.BaseVelocity.Y, a.BaseVelocity.X) / speed : Vector2.Zero;
+                    a.Velocity = a.BaseVelocity + perp * (behaviour.Amp * omega * MathF.Cos(a.BehaviourPhase));
+                    break;
+                }
+                case BehaviourKind.Homing:
+                    if (Phase == GamePhase.Playing && Ship.Alive && a.BaseVelocity.LengthSquared() > 0f)
+                    {
+                        var want = WrappedDelta(a.Position, Ship.Position);
+                        var turn = MathF.IEEERemainder(
+                            MathF.Atan2(want.Y, want.X) - MathF.Atan2(a.BaseVelocity.Y, a.BaseVelocity.X),
+                            MathF.Tau
+                        );
+                        var max = behaviour.TurnRate * dt;
+                        a.BaseVelocity = Rotate(a.BaseVelocity, Math.Clamp(turn, -max, max));
+                    }
+                    a.Velocity = a.BaseVelocity;
+                    break;
+                case BehaviourKind.Erratic:
+                    a.BehaviourTimer -= dt;
+                    if (a.BehaviourTimer <= 0f)
+                    {
+                        a.BehaviourTimer = behaviour.Interval;
+                        a.BaseVelocity = Rotate(a.BaseVelocity, Rand(-behaviour.TurnMax, behaviour.TurnMax));
+                    }
+                    a.Velocity = a.BaseVelocity;
+                    break;
+                default:
+                    a.Velocity = a.BaseVelocity;
+                    break;
+            }
+            a.Position = Wrap(a.Position + a.Velocity * dt);
+            a.Angle += a.Spin * dt;
+        }
+    }
+
+    private Asteroid CreateAsteroid(AsteroidTypeDef type, AsteroidSize size, Vector2 position, Vector2 direction)
+    {
+        var sizeDef = Config.Asteroids.Sizes.Get(size);
+        var diff = Config.Difficulty;
+        var minutes = RoundMinutes;
+        var speed =
+            Rand(sizeDef.SpeedMin, sizeDef.SpeedMax) * type.SpeedMul * SpeedMultiplier
+            * (Phase == GamePhase.Home ? Config.Difficulty.Hub.SpeedMul : 1f);
+        var hp = MathF.Ceiling(type.Hp[AsteroidTypeDef.SizeIndex(size)] * (1f + diff.HpPerMinute * minutes));
+
+        var shapeDef = type.Shape;
+        var vertexCount = _rng.Next(shapeDef.VerticesMin, Math.Max(shapeDef.VerticesMin, shapeDef.VerticesMax) + 1);
+        var shape = new Vector2[vertexCount];
+        for (var i = 0; i < vertexCount; i++)
+        {
+            var angle = (i + Rand(-0.3f, 0.3f)) * MathF.Tau / vertexCount;
+            var r = sizeDef.Radius * Rand(shapeDef.JitterMin, shapeDef.JitterMax);
+            shape[i] = new Vector2(MathF.Cos(angle) * r, MathF.Sin(angle) * r);
+        }
+        var velocity = direction * speed;
+        return new Asteroid
+        {
+            Type = type,
+            Size = size,
+            Position = position,
+            BaseVelocity = velocity,
+            Velocity = velocity,
+            Angle = Rand(0f, MathF.Tau),
+            Spin = Rand(-1.2f, 1.2f),
+            Radius = sizeDef.Radius * 0.92f,
+            Hp = Math.Max(1f, hp),
+            BehaviourPhase = Rand(0f, MathF.Tau),
+            BehaviourTimer = Rand(0f, type.Behaviour.Interval),
+            Shape = shape,
+        };
+    }
+
+    private void DestroyAsteroid(int index, Vector2 impactVelocity)
+    {
+        var asteroid = Asteroids[index];
+        Asteroids.RemoveAt(index);
+        asteroid.Hp = 0f;
+        if (Phase == GamePhase.Playing)
+            AsteroidsBroken++;
+        Event?.Invoke(GameEvent.AsteroidDestroyed, asteroid.Position);
+        var boom = asteroid.Size switch
+        {
+            AsteroidSize.Large => Sfx.ExplodeLarge,
+            AsteroidSize.Medium => Sfx.ExplodeMedium,
+            _ => Sfx.ExplodeSmall,
+        };
+        Audio.Play(boom, Pan(asteroid.Position), 0.08f);
+        if (asteroid.Type.Explosion == null || Phase != GamePhase.Playing) // Volatile: its blast raises the wave
+            RaiseShockwave(
+                asteroid.Position,
+                asteroid.Size switch
+                {
+                    AsteroidSize.Large => ShockwaveSize.Large,
+                    AsteroidSize.Medium => ShockwaveSize.Medium,
+                    _ => ShockwaveSize.Small,
+                },
+                asteroid.Type.ColorValue
+            );
+        Burst(asteroid.Position, asteroid.Velocity, (int)asteroid.Radius + 4);
+
+        // Every break drops ore proportional to size, plus one XP orb (GDD 6.2)
+        var type = asteroid.Type;
+        var ore = Phase == GamePhase.Home
+            ? Config.Difficulty.Hub.OrePerBreak // hub practice rocks: a little ore, banked on pickup
+            : Config.Asteroids.Sizes.Get(asteroid.Size).Ore * type.OreBase;
+        for (var i = 0; i < ore; i++)
+        {
+            AddPickup(PickupKind.Ore, type.ResourceIndex, 1, asteroid.Position);
+            if (Phase == GamePhase.Playing && Stats.OreYield > 0f && _rng.NextDouble() < Stats.OreYield)
+                AddPickup(PickupKind.Ore, type.ResourceIndex, 1, asteroid.Position);
+        }
+        // Volatile: queue a blast (resolved after this tick's hits, so chains can't recurse)
+        if (type.Explosion is { } blast && Phase == GamePhase.Playing)
+            _pendingBlasts.Add((asteroid.Position, blast.Radius * blast.SizeScale[Math.Min(blast.SizeScale.Length - 1, AsteroidTypeDef.SizeIndex(asteroid.Size))], blast.Damage, type.ColorValue));
+
+        var xp = type.Xp[AsteroidTypeDef.SizeIndex(asteroid.Size)];
+        if (xp > 0 && Phase != GamePhase.Home) // no XP or level-ups in the hub
+            AddPickup(PickupKind.Xp, -1, xp, asteroid.Position);
+
+        if (asteroid.Size == AsteroidSize.Small)
+            return;
+        // Splitting: random directions, or an even burst at splitBurst x speed (Crystal)
+        var burst = type.SplitBurst > 1f;
+        var start = Rand(0f, MathF.Tau);
+        for (var i = 0; i < type.Splits && Asteroids.Count < MaxAsteroids; i++)
+        {
+            var angle = start + i * MathF.Tau / type.Splits;
+            var direction = burst ? new Vector2(MathF.Cos(angle), MathF.Sin(angle)) : RandomDirection();
+            var child = CreateAsteroid(type, asteroid.Size - 1, asteroid.Position, direction);
+            if (burst)
+                child.BaseVelocity *= type.SplitBurst;
+            child.BaseVelocity += asteroid.BaseVelocity * 0.5f + impactVelocity * 0.03f;
+            child.Velocity = child.BaseVelocity;
+            Asteroids.Add(child);
+        }
+    }
+
+    // ---------------------------------------------------------------- spawn director (GDD 5.3 / 7.3)
+
+    public float ThreatTarget =>
+        (
+            Config.Difficulty.BudgetBase
+            + Config.Difficulty.BudgetPerMinute * RoundMinutes
+            + (Phase == GamePhase.Playing ? Config.Difficulty.BudgetPerLevel * (Level - 1) : 0f)
+        ) * AreaScale;
+
+    public float ThreatCurrent
+    {
+        get
+        {
+            var sum = 0f;
+            foreach (var a in Asteroids)
+                sum += Config.Asteroids.Sizes.Get(a.Size).Cost * a.Type.ThreatMul;
+            return sum;
+        }
+    }
+
+    /// <param name="seed">Fill the whole budget at once (round start) instead of one rock per interval.</param>
+    private void RunDirector(bool seed)
+    {
+        if (!seed && _spawnCooldown > 0f)
+            return;
+        var diff = Config.Difficulty;
+        var sizes = Config.Asteroids.Sizes;
+        var target = ThreatTarget;
+        var current = ThreatCurrent;
+        while (current < target && Asteroids.Count < MaxAsteroids)
+        {
+            var type = PickType();
+            var deficit = target - current;
+            // Largest size whose cost fits the remaining budget; always at least Small
+            var size = AsteroidSize.Small;
+            if (sizes.Large.Cost * type.ThreatMul <= deficit)
+                size = AsteroidSize.Large;
+            else if (sizes.Medium.Cost * type.ThreatMul <= deficit)
+                size = AsteroidSize.Medium;
+            SpawnAtEdge(type, size);
+            current += sizes.Get(size).Cost * type.ThreatMul;
+            _spawnCooldown = diff.SpawnInterval;
+            if (!seed)
+                break;
+        }
+    }
+
+    /// <summary>Rarity weight of a type now: base * (1 + shift * t/RoundMinutes), gated by minTimeSec.</summary>
+    public float TypeWeight(AsteroidTypeDef type)
+    {
+        if (RoundTime < type.MinTimeSec)
+            return 0f;
+        var shift = Config.Difficulty.RarityShift.GetValueOrDefault(type.Id);
+        var progress = RoundMinutes / MathF.Max(0.01f, Config.Difficulty.RoundSeconds / 60f);
+        // Cargo Scanner (Workshop) raises the weight of every type richer than Iron, in rounds only
+        var rare = type.ResourceIndex > 0 && Phase is GamePhase.Countdown or GamePhase.Playing ? Stats.RareWeight : 1f;
+        return MathF.Max(0f, type.Weight * (1f + shift * progress) * rare);
+    }
+
+    private AsteroidTypeDef PickType()
+    {
+        var types = Config.Asteroids.Types;
+        var total = 0f;
+        foreach (var t in types)
+            total += TypeWeight(t);
+        if (total <= 0f)
+            return types[0];
+        var roll = Rand(0f, total);
+        foreach (var t in types)
+        {
+            roll -= TypeWeight(t);
+            if (roll <= 0f)
+                return t;
+        }
+        return types[^1];
+    }
+
+    private void SpawnAtEdge(AsteroidTypeDef type, AsteroidSize size)
+    {
+        // On an edge of the wrapped field, heading inward with a random offset
+        var position = _rng.Next(4) switch
+        {
+            0 => new Vector2(Rand(0, Width), 0),
+            1 => new Vector2(Rand(0, Width), Height - 0.01f),
+            2 => new Vector2(0, Rand(0, Height)),
+            _ => new Vector2(Width - 0.01f, Rand(0, Height)),
+        };
+        var heading = MathF.Atan2(Centre.Y - position.Y, Centre.X - position.X) + Rand(-0.7f, 0.7f);
+        var asteroid = CreateAsteroid(type, size, position, new Vector2(MathF.Cos(heading), MathF.Sin(heading)));
+
+        // Never aimed straight at the ship within the safe approach window
+        if (Phase == GamePhase.Playing && Ship.Alive)
+        {
+            var toShip = WrappedDelta(position, Ship.Position);
+            var distance = toShip.Length();
+            var speed = asteroid.BaseVelocity.Length();
+            if (distance > 0f && speed > 0f && distance / speed < Config.Difficulty.SafeApproachSeconds)
+            {
+                var cos = Vector2.Dot(toShip / distance, asteroid.BaseVelocity / speed);
+                if (cos > MathF.Cos(0.35f))
+                    asteroid.BaseVelocity = Rotate(asteroid.BaseVelocity, _rng.Next(2) == 0 ? 0.8f : -0.8f);
+            }
+        }
+        asteroid.Velocity = asteroid.BaseVelocity;
+        Asteroids.Add(asteroid);
+    }
+
+    // ---------------------------------------------------------------- pickups, XP, cargo
+
+    private void AddPickup(PickupKind kind, int resource, int value, Vector2 position)
+    {
+        var drops = Config.Asteroids.Drops;
+        if (Pickups.Count >= MaxPickups)
+            Pickups.RemoveAt(0); // cull the oldest
+        Pickups.Add(
+            new Pickup
+            {
+                Kind = kind,
+                Resource = resource,
+                Value = value,
+                Position = position,
+                Velocity = RandomDirection() * Rand(0.3f, 1f) * drops.ScatterSpeed,
+                Life = kind == PickupKind.Xp ? drops.XpLifetime : drops.OreLifetime,
+            }
+        );
+    }
+
+    private void UpdatePickups(float dt)
+    {
+        var cfg = Config.Ship;
+        var damping = MathF.Exp(-Config.Asteroids.Drops.Damping * dt);
+        var collecting = (Phase == GamePhase.Playing || (Phase == GamePhase.Home && !Departing)) && Ship.Alive;
+        var collectRadius = cfg.Radius + cfg.PickupRadius;
+        for (var i = Pickups.Count - 1; i >= 0; i--)
+        {
+            var p = Pickups[i];
+            p.Life -= dt;
+            if (p.Life <= 0f)
+            {
+                Pickups.RemoveAt(i);
+                continue;
+            }
+            p.Velocity *= damping;
+            if (collecting)
+            {
+                var delta = WrappedDelta(p.Position, Ship.Position);
+                var distance = delta.Length();
+                if (distance <= collectRadius)
+                {
+                    Pickups.RemoveAt(i);
+                    Collect(p);
+                    continue;
+                }
+                var magnet = p.Kind == PickupKind.Xp
+                    ? cfg.XpMagnetRadius * Stats.Magnet
+                    : cfg.MagnetRadius * Stats.Magnet * Stats.OreMagnet;
+                if (distance < magnet)
+                    p.Velocity += delta / distance * (cfg.MagnetPull * dt);
+            }
+            p.Position = Wrap(p.Position + p.Velocity * dt);
+            Pickups[i] = p;
+        }
+    }
+
+    private void Collect(in Pickup p)
+    {
+        if (p.Kind == PickupKind.Ore)
+        {
+            if (Phase == GamePhase.Home)
+                Bank.Deposit(p.Resource, p.Value); // hub: straight into the inventory
+            else if ((uint)p.Resource < (uint)Cargo.Length)
+                Cargo[p.Resource] += p.Value;
+            Event?.Invoke(GameEvent.OrePickup, p.Position);
+            Audio.Play(Sfx.OrePickup, Pan(p.Position));
+        }
+        else
+        {
+            Event?.Invoke(GameEvent.XpPickup, p.Position);
+            Audio.Play(Sfx.XpPickup, Pan(p.Position));
+            _xpRemainder += p.Value * Stats.XpGain;
+            var whole = (int)MathF.Floor(_xpRemainder + 0.0001f);
+            _xpRemainder -= whole;
+            AddXp(whole);
+        }
+    }
+
+    /// <summary>Adds XP and levels up as many times as the curve allows; each level queues a card pick.</summary>
+    public void AddXp(int amount)
+    {
+        Xp += amount;
+        while (Xp >= XpToNext)
+        {
+            Xp -= XpToNext;
+            Level++;
+            XpToNext = Config.Xp.ToNext(Level);
+            Event?.Invoke(GameEvent.LevelUp, Ship.Position);
+            Audio.Play(Sfx.LevelUp);
+            if (Phase == GamePhase.Playing)
+                PendingLevelUps++;
+        }
+        if (PendingLevelUps > 0 && _cards == null)
+            OpenCards();
+    }
+
+    // ---------------------------------------------------------------- level-up cards (GDD 8)
+
+    private void OpenCards()
+    {
+        CacheHand = false;
+        _cards = CardRoller.Roll(Loadout, Config, _cardRng, Lives);
+        if (_cards.Count == 0)
+        {
+            _cards = null;
+            PendingLevelUps = 0;
+            return;
+        }
+        CardSelection = (_cards.Count - 1) / 2;
+        _cardGuard = Config.LevelUp.InputGuard;
+        _cardArmed = false;
+        _navDirection = 0;
+    }
+
+    // Stick/arrows left-right move the highlight (with hold-to-repeat); fire picks. Fire must be
+    // released after the cards appear, so a held fire button can't pick by accident.
+    private void UpdateCards(in InputState input, float dt)
+    {
+        var count = _cards!.Count;
+        _cardGuard -= dt;
+        var direction = input.Turn > 0.5f ? 1 : input.Turn < -0.5f ? -1 : 0;
+        if (direction != 0)
+        {
+            _navRepeat -= dt;
+            if (direction != _navDirection || _navRepeat <= 0f)
+            {
+                CardSelection = (CardSelection + direction + count) % count;
+                Audio.Play(Sfx.CardMove, 0f, 0.03f);
+                _navRepeat = direction != _navDirection ? 0.4f : 0.18f;
+            }
+        }
+        _navDirection = direction;
+        if (!input.Fire)
+        {
+            if (_cardGuard <= 0f)
+                _cardArmed = true;
+        }
+        else if (_cardArmed)
+            ChooseCard(CardSelection);
+    }
+
+    /// <summary>Picks a card from the open hand (also used by tests and bots).</summary>
+    public void ChooseCard(int index)
+    {
+        if (_cards == null || (uint)index >= (uint)_cards.Count)
+            return;
+        var card = _cards[index];
+        var lives = CardRoller.Apply(card, Loadout, Config);
+        if (lives > 0)
+            Lives = Math.Min(Lives + lives, Math.Max(Lives, Config.LevelUp.MaxLives));
+        if (card.Kind == CardKind.Fallback && Config.LevelUp.Fallbacks.Find(f => f.Id == card.Id) is { } fallback)
+            foreach (var (id, amount) in fallback.Ore)
+            {
+                var resource = Config.Resources.Resources.FindIndex(r => r.Id == id);
+                if ((uint)resource < (uint)Cargo.Length)
+                    Cargo[resource] += amount;
+            }
+        RebuildStats();
+        LastPicked = card;
+        Event?.Invoke(GameEvent.CardPicked, Ship.Position);
+        Audio.Play(Sfx.CardSelect);
+        _cards = null;
+        CacheHand = false;
+        PendingLevelUps = Math.Max(0, PendingLevelUps - 1);
+        if (PendingLevelUps > 0)
+            OpenCards();
+    }
+
+    // ---------------------------------------------------------------- collisions, death
+
+    private void Collide()
+    {
+        CollideProjectiles();
+
+        var ship = Ship;
+        if (!ship.Alive || ship.Invulnerable > 0f)
+            return;
+        for (var ai = Asteroids.Count - 1; ai >= 0; ai--)
+        {
+            var asteroid = Asteroids[ai];
+            var reach = asteroid.Radius + Config.Ship.Radius;
+            if (WrappedDistanceSq(ship.Position, asteroid.Position) > reach * reach)
+                continue;
+            // Any contact is fatal (GDD 9) unless a Phase Shield charge absorbs it; the rock breaks
+            DestroyAsteroid(ai, ship.Velocity);
+            HitShip();
+            break;
+        }
+    }
+
+    /// <summary>A lethal hit (rock contact or blast): a shield charge absorbs it, otherwise a life is lost.</summary>
+    private void HitShip()
+    {
+        var ship = Ship;
+        if (!ship.Alive || ship.Invulnerable > 0f)
+            return;
+        if (ShieldCharges > 0)
+        {
+            ShieldCharges--;
+            _shieldTimer = 0f;
+            ship.Invulnerable = Config.Ship.ShieldInvulnerability;
+            AddEffect(EffectKind.Ring, ship.Position, ship.Position, 14f, 0.4f, ShieldColor);
+            Event?.Invoke(GameEvent.ShieldHit, ship.Position);
+            Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
+        }
+        else
+            KillShip();
+    }
+
+    private void KillShip()
+    {
+        var ship = Ship;
+        ship.Alive = false;
+        ship.Thrusting = false;
+        _fleeTimer = 0f; // dying cancels a flee charge; Interact must be released and held again
+        _fleeLatched = true;
+        Lives--;
+        _respawnTimer = Config.Ship.RespawnDelay;
+        Event?.Invoke(GameEvent.ShipDestroyed, ship.Position);
+        Audio.Play(Sfx.ShipExplode, Pan(ship.Position));
+        Audio.Play(Sfx.LifeLost);
+        RaiseShockwave(ship.Position, ShockwaveSize.Large, ShockwaveColors.Blast);
+
+        // Wreck: the hull's line segments tumble apart
+        foreach (var (a, b) in ShipSegments())
+        {
+            var mid = (a + b) * 0.5f;
+            var dir = mid.LengthSquared() > 0 ? Vector2.Normalize(mid) : RandomDirection();
+            AddParticle(
+                new Particle
+                {
+                    Position = ship.Position + Rotate(mid, ship.Angle),
+                    Velocity = ship.Velocity * 0.4f + Rotate(dir, ship.Angle) * Rand(15f, 40f),
+                    Angle = ship.Angle + MathF.Atan2(b.Y - a.Y, b.X - a.X),
+                    Spin = Rand(-4f, 4f),
+                    Length = Vector2.Distance(a, b),
+                    Life = Rand(1.2f, 2f),
+                }
+            );
+        }
+        Burst(ship.Position, ship.Velocity, 14);
+
+        if (Lives <= 0)
+            EndRound(RoundOutcome.Died); // out of lives: keeps deathCargoKeep of each ore (GDD 9.1)
+    }
+
+    private void UpdateRespawn(float dt)
+    {
+        if (Ship.Alive || Lives <= 0)
+            return;
+        _respawnTimer -= dt;
+        if (_respawnTimer > 0f)
+            return;
+        // Wait for a clear centre, but not longer than the configured maximum
+        var cfg = Config.Ship;
+        var clear = true;
+        foreach (var a in Asteroids)
+            if (WrappedDistanceSq(a.Position, Centre) < MathF.Pow(cfg.RespawnClearRadius + a.Radius, 2))
+                clear = false;
+        if (clear || _respawnTimer < -cfg.RespawnMaxWait)
+        {
+            SpawnShip();
+            Audio.Play(Sfx.Respawn);
+        }
+    }
+
+    // ---------------------------------------------------------------- particles
+
+    private void UpdateParticles(float dt)
+    {
+        for (var i = Particles.Count - 1; i >= 0; i--)
+        {
+            var p = Particles[i];
+            p.Life -= dt;
+            if (p.Life <= 0f)
+            {
+                Particles.RemoveAt(i);
+                continue;
+            }
+            p.Position = Wrap(p.Position + p.Velocity * dt);
+            p.Velocity *= MathF.Exp(-0.8f * dt);
+            p.Angle += p.Spin * dt;
+            Particles[i] = p;
+        }
+    }
+
+    private void AddParticle(in Particle particle)
+    {
+        if (Particles.Count < MaxParticles)
+            Particles.Add(particle);
+    }
+
+    private void Burst(Vector2 position, Vector2 velocity, int count)
+    {
+        for (var i = 0; i < count; i++)
+            AddParticle(
+                new Particle
+                {
+                    Position = position,
+                    Velocity = velocity * 0.5f + RandomDirection() * Rand(20f, 90f),
+                    Life = Rand(0.3f, 0.9f),
+                }
+            );
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /// <summary>The ship outline in local space (pointing up), as line segments.</summary>
+    public static IEnumerable<(Vector2 A, Vector2 B)> ShipSegments()
+    {
+        Vector2 nose = new(0, -7),
+            right = new(5, 5),
+            left = new(-5, 5),
+            notchR = new(3, 3),
+            notchL = new(-3, 3);
+        yield return (nose, right);
+        yield return (nose, left);
+        yield return (notchL, notchR);
+    }
+
+    public static Vector2 Rotate(Vector2 v, float angle)
+    {
+        var (s, c) = MathF.SinCos(angle);
+        return new Vector2(v.X * c - v.Y * s, v.X * s + v.Y * c);
+    }
+
+    public Vector2 Wrap(Vector2 p)
+    {
+        p.X %= Width;
+        if (p.X < 0)
+            p.X += Width;
+        p.Y %= Height;
+        if (p.Y < 0)
+            p.Y += Height;
+        return p;
+    }
+
+    /// <summary>Shortest vector from a to b on the torus.</summary>
+    public Vector2 WrappedDelta(Vector2 a, Vector2 b)
+    {
+        var d = b - a;
+        if (d.X > Width / 2f)
+            d.X -= Width;
+        else if (d.X < -Width / 2f)
+            d.X += Width;
+        if (d.Y > Height / 2f)
+            d.Y -= Height;
+        else if (d.Y < -Height / 2f)
+            d.Y += Height;
+        return d;
+    }
+
+    public float WrappedDistanceSq(Vector2 a, Vector2 b) => WrappedDelta(a, b).LengthSquared();
+
+    private float Rand(float min, float max) => min + (float)_rng.NextDouble() * (max - min);
+
+    /// <summary>Stereo pan for a playfield position (-1 left .. 1 right).</summary>
+    private float Pan(Vector2 position) => Math.Clamp(position.X / Width * 2f - 1f, -1f, 1f);
+
+    private Vector2 RandomDirection()
+    {
+        var a = Rand(0f, MathF.Tau);
+        return new Vector2(MathF.Cos(a), MathF.Sin(a));
+    }
+}

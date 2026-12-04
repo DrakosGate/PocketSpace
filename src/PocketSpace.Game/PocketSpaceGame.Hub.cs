@@ -1,0 +1,258 @@
+using System.Numerics;
+using PocketSpace.Game.Audio;
+
+namespace PocketSpace.Game;
+
+/// <summary>What the Interact button would do in the hub right now.</summary>
+public enum HubTarget
+{
+    None,
+
+    /// <summary>The base station: opens the Workshop (permanent upgrades).</summary>
+    Base,
+
+    /// <summary>The wormhole: warps to a sector, then the round countdown.</summary>
+    Wormhole,
+}
+
+// The in-world home base hub (GDD 10.1): the ship flies a single wrapping screen with a base station and a
+// wormhole. A few slow Iron rocks drift about; they are harmless, split when shot and drop a little Iron that
+// is banked straight into the inventory. No lives, XP or level-ups here.
+public sealed partial class PocketSpaceGame
+{
+    public const float BaseRadius = 22f;
+    public const float WormholeRadius = 16f;
+
+    private float _departTimer = -1f;
+    private float _hubRespawn;
+    private int _hubRockTarget;
+    private bool _previousInteract;
+
+    /// <summary>Base station centre (hub), relative to the canvas so it works at any aspect.</summary>
+    public Vector2 BasePosition => new(MathF.Round(Width * 0.28f), MathF.Round(Height * 0.5f));
+
+    /// <summary>Wormhole centre (hub).</summary>
+    public Vector2 WormholePosition => new(MathF.Round(Width * 0.72f), MathF.Round(Height * 0.5f));
+
+    /// <summary>The ship is being pulled into the wormhole (the short warp before a round).</summary>
+    public bool Departing => Phase == GamePhase.Home && _departTimer >= 0f;
+
+    /// <summary>0..1 through the wormhole warp transition.</summary>
+    public float DepartProgress =>
+        Departing ? Math.Clamp(_departTimer / MathF.Max(0.01f, Config.Difficulty.Hub.DepartSeconds), 0f, 1f) : 0f;
+
+    /// <summary>The structure in Interact range of the ship (hub only).</summary>
+    public HubTarget NearbyTarget
+    {
+        get
+        {
+            if (Phase != GamePhase.Home || Departing || !Ship.Alive)
+                return HubTarget.None;
+            var range = Config.Difficulty.Hub.InteractRange;
+            if (WrappedDistanceSq(Ship.Position, WormholePosition) <= MathF.Pow(WormholeRadius + range, 2))
+                return HubTarget.Wormhole;
+            if (WrappedDistanceSq(Ship.Position, BasePosition) <= MathF.Pow(BaseRadius + range, 2))
+                return HubTarget.Base;
+            return HubTarget.None;
+        }
+    }
+
+    /// <summary>Touch Interact button (bottom-right), canvas pixels.</summary>
+    public UiRect InteractButton => new(Width - 30, Height - 30, 26, 26);
+
+    /// <summary>The touch Interact button is on screen (hub flight and rounds).</summary>
+    public bool InteractButtonVisible =>
+        TouchUi && !Paused && Panel == HubPanel.None && !Departing
+        && (Phase == GamePhase.Home || (Phase == GamePhase.Playing && (_cards == null || CanReroll)));
+
+    /// <summary>Enters the hub (from the title or the summary) with the ship at the centre and a fresh rock field.</summary>
+    private void EnterHome()
+    {
+        Phase = GamePhase.Home;
+        PhaseTime = 0f;
+        Panel = HubPanel.None;
+        Paused = false;
+        _departTimer = -1f;
+        _fleeTimer = 0f;
+        _roundClock = 0;
+        _cards = null;
+        CacheHand = false;
+        PendingLevelUps = 0;
+        _swarmMarkers.Clear();
+        _pendingBlasts.Clear();
+        // The hub flies with the base ship (plus Workshop upgrades) and starting weapon; round loadouts don't carry over
+        Loadout.Reset(Config);
+        ApplyPermanent();
+        Stats = Loadout.BuildStats(Config.Ship);
+        ShieldCharges = 0;
+        Asteroids.Clear();
+        Bullets.Clear();
+        Pickups.Clear();
+        Particles.Clear();
+        Effects.Clear();
+        Shockwaves.Clear();
+        SpawnShip();
+        Ship.Invulnerable = 0f;
+        _fireLatched = true;
+        var hub = Config.Difficulty.Hub;
+        _hubRockTarget = _rng.Next(hub.RocksMin, Math.Max(hub.RocksMin, hub.RocksMax) + 1);
+        for (var i = 0; i < _hubRockTarget; i++)
+            SpawnHubRock(anywhere: true);
+        _hubRespawn = hub.RespawnSeconds;
+        Event?.Invoke(GameEvent.HomeEntered, Centre);
+        Save(); // autosave: back at base
+    }
+
+    private void StepHome(in InputState input, float dt, bool pausePressed)
+    {
+        var interactPressed = input.Interact && !_previousInteract;
+        if (Paused)
+        {
+            if (Panel != HubPanel.None)
+            {
+                StepPausePanel(input, dt, pausePressed, interactPressed);
+                return;
+            }
+            var choice = UpdateMenu(_hubPauseMenu, input, dt);
+            if (pausePressed || choice == 0 || (input.Back && !_previousBack))
+                Resume();
+            else if (choice == 1)
+                OpenPanel(HubPanel.Stats);
+            else if (choice == 2)
+                OpenPanel(HubPanel.Settings);
+            else if (choice == 3)
+                EnterTitle();
+            _previousBack = input.Back;
+            return;
+        }
+        if (WorkshopOpen)
+        {
+            StepWorkshop(input, dt, pausePressed, interactPressed);
+            return;
+        }
+
+        PhaseTime += dt;
+        if (Departing)
+        {
+            // Pulled into the wormhole: spiral in and shrink, then start the round
+            _departTimer += dt;
+            var t = DepartProgress;
+            var to = WrappedDelta(Ship.Position, WormholePosition);
+            Ship.Position = Wrap(Ship.Position + to * MathF.Min(1f, dt * (3f + 10f * t)));
+            Ship.Angle += dt * (4f + 20f * t);
+            Ship.Velocity = Vector2.Zero;
+            Ship.Thrusting = false;
+            UpdateAsteroids(dt);
+            UpdatePickups(dt);
+            UpdateParticles(dt);
+            UpdateEffects(dt);
+            if (_departTimer >= Config.Difficulty.Hub.DepartSeconds)
+                StartRound();
+            return;
+        }
+
+        if (pausePressed || (input.Tap && PauseButton.Contains(input.TapPosition)))
+        {
+            Pause();
+            return;
+        }
+
+        if (!input.Fire)
+            _fireLatched = false;
+        UpdateShip(input, dt);
+        UpdateWeapons(input.Fire && !_fireLatched && Ship.Alive, dt);
+        UpdateBullets(dt);
+        UpdateEffects(dt);
+        UpdateAsteroids(dt);
+        UpdatePickups(dt);
+        UpdateParticles(dt);
+        CollideProjectiles(); // rocks never touch the ship here: no ship collision, no death
+        _pendingBlasts.Clear();
+        UpdateHubRocks(dt);
+
+        if (interactPressed)
+            Interact(NearbyTarget);
+    }
+
+    private void Interact(HubTarget target)
+    {
+        switch (target)
+        {
+            case HubTarget.Base:
+                OpenWorkshop();
+                break;
+            case HubTarget.Wormhole:
+                Save(); // hub Iron picked up since the last save
+                _departTimer = 0f;
+                Bullets.Clear();
+                Audio.Play(Sfx.WarpOut);
+                AddEffect(EffectKind.Ring, WormholePosition, WormholePosition, 40f, 0.6f, ShieldColor);
+                break;
+        }
+    }
+
+    // Keeps ~rocksMin..rocksMax rocks drifting: one more every respawnSeconds while below the target
+    private void UpdateHubRocks(float dt)
+    {
+        var hub = Config.Difficulty.Hub;
+        if (Asteroids.Count >= _hubRockTarget)
+        {
+            _hubRespawn = hub.RespawnSeconds;
+            return;
+        }
+        _hubRespawn -= dt * (Asteroids.Count < hub.RocksMin ? 1.5f : 1f);
+        if (_hubRespawn > 0f)
+            return;
+        _hubRespawn = hub.RespawnSeconds;
+        _hubRockTarget = _rng.Next(hub.RocksMin, Math.Max(hub.RocksMin, hub.RocksMax) + 1);
+        SpawnHubRock(anywhere: false);
+    }
+
+    private void SpawnHubRock(bool anywhere)
+    {
+        var type = Config.Asteroids.Types.Find(t => t.Id == Config.Difficulty.Hub.RockType) ?? Config.Asteroids.Types[0];
+        var size = _rng.NextDouble() < 0.4 ? AsteroidSize.Large : AsteroidSize.Medium;
+        if (!anywhere)
+        {
+            SpawnAtEdge(type, size);
+            return;
+        }
+        // Initial field: random spots clear of the ship and both structures
+        var position = Centre;
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            position = new Vector2(Rand(0, Width), Rand(0, Height));
+            if (WrappedDistanceSq(position, Ship.Position) > 60f * 60f
+                && WrappedDistanceSq(position, BasePosition) > 45f * 45f
+                && WrappedDistanceSq(position, WormholePosition) > 40f * 40f)
+                break;
+        }
+        Asteroids.Add(CreateAsteroid(type, size, position, RandomDirection()));
+    }
+
+    private void EnterTitle()
+    {
+        Save();
+        Phase = GamePhase.Title;
+        Paused = false;
+        Panel = HubPanel.None;
+        _departTimer = -1f;
+        Ship.Alive = false;
+        _roundClock = 0;
+        Asteroids.Clear();
+        Bullets.Clear();
+        Pickups.Clear();
+        Particles.Clear();
+        Effects.Clear();
+        Shockwaves.Clear();
+        _titleMenu.Open();
+        RunDirector(seed: true);
+    }
+
+    private void ClampHubToField()
+    {
+        Ship.Position = Wrap(Ship.Position);
+        foreach (var a in Asteroids)
+            a.Position = Wrap(a.Position);
+    }
+}

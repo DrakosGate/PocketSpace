@@ -1,0 +1,190 @@
+using System.Text.Json.Serialization;
+
+namespace PocketSpace.Game;
+
+/// <summary>A permanent Workshop node (GDD 10.2, upgrades.json).</summary>
+public sealed class UpgradeDef : IEffectSource
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+
+    /// <summary>Shorter name for narrow canvases (falls back to <see cref="Name"/>).</summary>
+    public string Short { get; set; } = "";
+    public string Branch { get; set; } = "";
+    public string Desc { get; set; } = "";
+    public int MaxLevel { get; set; } = 1;
+
+    /// <summary>Level-1 cost by resource id; level n costs base * costGrowth^(n-1) * costScale, rounded.</summary>
+    public Dictionary<string, int> Cost { get; set; } = new();
+
+    /// <summary>Node that must be owned first (empty = none), at <see cref="PrereqLevel"/> or higher.</summary>
+    public string Prereq { get; set; } = "";
+    public int PrereqLevel { get; set; } = 1;
+
+    public List<EffectDef> Effects { get; set; } = [];
+    public List<EffectDef> FirstLevel { get; set; } = [];
+
+    [JsonIgnore]
+    public int BranchIndex { get; internal set; }
+
+    /// <summary>Position in its branch column (Workshop row).</summary>
+    [JsonIgnore]
+    public int Row { get; internal set; }
+
+    /// <summary>Level-1 cost indexed like resources.json.</summary>
+    [JsonIgnore]
+    public int[] BaseCost { get; internal set; } = [];
+}
+
+public sealed class BranchDef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Color { get; set; } = "#e8ecf4";
+
+    [JsonIgnore]
+    public uint ColorValue { get; internal set; }
+
+    [JsonIgnore]
+    public List<UpgradeDef> Nodes { get; } = new();
+}
+
+/// <summary>upgrades.json: the permanent upgrade tree (GDD 10.2).</summary>
+public sealed class UpgradesConfig
+{
+    /// <summary>Each level costs this much more than the last (GDD: base * 1.5^(level-1)).</summary>
+    public float CostGrowth { get; set; } = 1.5f;
+
+    /// <summary>Global cost multiplier for balance passes.</summary>
+    public float CostScale { get; set; } = 1f;
+
+    /// <summary>Seconds fire (or the touch Buy button) must be held to buy.</summary>
+    public float HoldSeconds { get; set; } = 0.6f;
+
+    /// <summary>Cap on cargo kept at death after Emergency Beacon (GDD 9.1: up to 80%).</summary>
+    public float MaxDeathKeep { get; set; } = 0.8f;
+    public List<BranchDef> Branches { get; set; } = [];
+    public List<UpgradeDef> Upgrades { get; set; } = [];
+
+    public UpgradeDef? Find(string id) => Upgrades.Find(u => u.Id == id);
+}
+
+/// <summary>Why a node can or can't be bought right now.</summary>
+public enum PurchaseStatus
+{
+    Ok,
+    Maxed,
+    Locked,
+    TooExpensive,
+}
+
+/// <summary>Owned Workshop levels by node id. Unknown ids (e.g. from a newer save) are kept as-is.</summary>
+public sealed class UpgradeLevels
+{
+    private readonly Dictionary<string, int> _levels = new();
+
+    public IReadOnlyDictionary<string, int> All => _levels;
+
+    public int this[string id]
+    {
+        get => _levels.GetValueOrDefault(id);
+        set
+        {
+            if (value <= 0)
+                _levels.Remove(id);
+            else
+                _levels[id] = value;
+        }
+    }
+
+    public void Clear() => _levels.Clear();
+
+    /// <summary>Owned upgrades with their defs (for the stat pipeline), clamped to each node's max level.</summary>
+    public IEnumerable<(UpgradeDef Def, int Level)> Owned(UpgradesConfig config)
+    {
+        foreach (var def in config.Upgrades)
+            if (this[def.Id] is > 0 and var level)
+                yield return (def, Math.Min(level, def.MaxLevel));
+    }
+}
+
+/// <summary>Costs, prerequisites and the purchase transaction (GDD 10.2).</summary>
+public static class UpgradeRules
+{
+    /// <summary>Cost of reaching <paramref name="level"/> (1-based), indexed like resources.json.</summary>
+    public static int[] Cost(UpgradesConfig config, UpgradeDef def, int level)
+    {
+        var scale = config.CostScale * Math.Pow(config.CostGrowth, Math.Max(0, level - 1));
+        var cost = new int[def.BaseCost.Length];
+        for (var i = 0; i < cost.Length; i++)
+            cost[i] = def.BaseCost[i] <= 0 ? 0 : Math.Max(1, (int)Math.Round(def.BaseCost[i] * scale, MidpointRounding.AwayFromZero));
+        return cost;
+    }
+
+    /// <summary>Cost of the next level (the level after the one owned).</summary>
+    public static int[] NextCost(UpgradesConfig config, UpgradeDef def, UpgradeLevels levels) =>
+        Cost(config, def, levels[def.Id] + 1);
+
+    public static bool PrereqMet(UpgradesConfig config, UpgradeDef def, UpgradeLevels levels) =>
+        string.IsNullOrEmpty(def.Prereq) || levels[def.Prereq] >= def.PrereqLevel;
+
+    public static PurchaseStatus Status(UpgradesConfig config, UpgradeDef def, UpgradeLevels levels, int[] bank)
+    {
+        if (levels[def.Id] >= def.MaxLevel)
+            return PurchaseStatus.Maxed;
+        if (!PrereqMet(config, def, levels))
+            return PurchaseStatus.Locked;
+        var cost = NextCost(config, def, levels);
+        for (var i = 0; i < cost.Length; i++)
+            if (cost[i] > (i < bank.Length ? bank[i] : 0))
+                return PurchaseStatus.TooExpensive;
+        return PurchaseStatus.Ok;
+    }
+
+    /// <summary>Deducts the exact cost and raises the level by one, or changes nothing if it can't be bought.</summary>
+    public static PurchaseStatus TryBuy(UpgradesConfig config, UpgradeDef def, UpgradeLevels levels, Inventory bank)
+    {
+        var status = Status(config, def, levels, bank.Amounts);
+        if (status != PurchaseStatus.Ok)
+            return status;
+        var cost = NextCost(config, def, levels);
+        for (var i = 0; i < cost.Length; i++)
+            bank.Amounts[i] -= cost[i];
+        levels[def.Id] = levels[def.Id] + 1;
+        return PurchaseStatus.Ok;
+    }
+
+    /// <summary>
+    /// How many first-level nodes the bank can buy, cheapest first and respecting prerequisites
+    /// (balance check, GDD 15 Phase 5: about 5 after three rounds).
+    /// </summary>
+    public static (int Count, List<string> Bought) AffordableFirstLevels(UpgradesConfig config, int[] bank)
+    {
+        var left = (int[])bank.Clone();
+        var levels = new UpgradeLevels();
+        var bought = new List<string>();
+        while (true)
+        {
+            UpgradeDef? best = null;
+            var bestTotal = int.MaxValue;
+            foreach (var def in config.Upgrades)
+            {
+                if (levels[def.Id] > 0 || Status(config, def, levels, left) != PurchaseStatus.Ok)
+                    continue;
+                var total = Cost(config, def, 1).Sum();
+                if (total < bestTotal)
+                {
+                    best = def;
+                    bestTotal = total;
+                }
+            }
+            if (best == null)
+                return (bought.Count, bought);
+            var cost = Cost(config, best, 1);
+            for (var i = 0; i < cost.Length; i++)
+                left[i] -= cost[i];
+            levels[best.Id] = 1;
+            bought.Add(best.Id);
+        }
+    }
+}

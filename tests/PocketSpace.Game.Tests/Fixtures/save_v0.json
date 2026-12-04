@@ -1,0 +1,9 @@
+{
+  "inventory": [120, 14, 6, 3, 1, 0],
+  "roundsPlayed": 4,
+  "roundsSurvived": 1,
+  "bestSeconds": 300,
+  "totalOre": 412,
+  "musicMuted": true,
+  "futureFeature": { "note": "unknown keys must survive the migration" }
+}

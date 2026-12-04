@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure game logic and CPU pixel rendering: no platform or GPU dependencies, so it can be reused on Android. -->
+  <PropertyGroup>
+    <RootNamespace>PocketSpace.Game</RootNamespace>
+  </PropertyGroup>
+</Project>

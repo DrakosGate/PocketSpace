@@ -1,0 +1,441 @@
+using System.Numerics;
+using PocketSpace.Game.Audio;
+
+namespace PocketSpace.Game;
+
+// Round flow (GDD 7.1, 9, 10.1, 15 Phase 4): title, the in-world home base hub, countdown, the 5:00 round,
+// hold-Interact flee (the only early exit), pause (Resume only), warp-out / death beat, round summary. Every round starts fresh.
+public sealed partial class PocketSpaceGame
+{
+    /// <summary>Touch pause button (top-right), canvas pixels.</summary>
+    public UiRect PauseButton => new(Width - 20, 2, 18, 16);
+
+    private readonly Menu _titleMenu = new(150, 160);
+    private readonly Menu _pauseMenu = new(150, 150, "RESUME");
+    private readonly Menu _hubPauseMenu = new(150, 150, "RESUME", "STATS", "SETTINGS", "QUIT TO TITLE");
+    private readonly Menu _summaryMenu = new(0, 0);
+    private readonly List<(Vector2 Position, float Radius, float Damage, uint Color)> _pendingBlasts = new();
+    private readonly List<Asteroid> _blastTargets = new();
+    private bool _previousPause;
+    private float _endTimer;
+    private float _fleeTimer;
+    private bool _fleeLatched; // Interact must be released (after a death, the launch press, a pause) before charging
+
+    public Menu TitleMenu => _titleMenu;
+
+    /// <summary>
+    /// The pause menu on screen: just Resume in a round (the only ways out are the Interact warp, losing every
+    /// life, or surviving to the end), Resume / Quit to Title in the hub.
+    /// </summary>
+    public Menu PauseMenu => Phase == GamePhase.Home ? _hubPauseMenu : _pauseMenu;
+    public Menu SummaryMenu => _summaryMenu;
+
+    /// <summary>The game is paused (pause menu on screen). Only during Countdown / Playing / the hub.</summary>
+    public bool Paused { get; private set; }
+
+    /// <summary>Seconds since the current phase began (countdown, warp-out, summary count-up).</summary>
+    public float PhaseTime { get; private set; }
+
+    public float CountdownRemaining => MathF.Max(0f, Config.Difficulty.CountdownSeconds - PhaseTime);
+
+    public float RoundRemaining => MathF.Max(0f, Config.Difficulty.RoundSeconds - RoundTime);
+
+    /// <summary>0..1 of the hold-Interact flee charge (0 when not charging).</summary>
+    public float FleeProgress => Math.Clamp(_fleeTimer / MathF.Max(0.01f, Config.Difficulty.FleeHoldSeconds), 0f, 1f);
+
+    /// <summary>Seconds of holding left until the flee warp triggers.</summary>
+    public float FleeRemaining => MathF.Max(0f, Config.Difficulty.FleeHoldSeconds - _fleeTimer);
+
+    public bool FleeCharging => _fleeTimer > 0f;
+
+    /// <summary>0..1 fade of the field during the warp-out (0 otherwise).</summary>
+    public float FieldFade =>
+        Phase == GamePhase.RoundEnd && LastResult?.Outcome != RoundOutcome.Died
+            ? Math.Clamp(PhaseTime / MathF.Max(0.01f, Config.Difficulty.WarpOutSeconds), 0f, 1f)
+            : 0f;
+
+    /// <summary>Asteroids broken this round.</summary>
+    public int AsteroidsBroken { get; private set; }
+
+    /// <summary>The most recent round's outcome and banked ore (null before the first round).</summary>
+    public RoundResult? LastResult { get; private set; }
+
+    /// <summary>Set by the platform once touch is used: draws the pause / interact buttons and touch hints.</summary>
+    public bool TouchUi { get; set; }
+
+    /// <summary>The device used most recently (set by the platform); picks the Interact prompt glyph.</summary>
+    public InputDevice ActiveDevice { get; set; }
+
+    /// <summary>Debug overlay (spawn budget, speed/HP multipliers, type mix).</summary>
+    public bool ShowDebug { get; set; }
+
+    private void LayoutMenus()
+    {
+        foreach (var menu in new[] { _titleMenu, _pauseMenu, _hubPauseMenu, _summaryMenu })
+        {
+            menu.ScreenWidth = Width;
+            menu.CentreY = Height / 2 + 15;
+        }
+    }
+
+    public void Step(in InputState input, float dt)
+    {
+        Time += dt;
+        var pausePressed = input.Pause && !_previousPause;
+        _previousPause = input.Pause;
+        switch (Phase)
+        {
+            case GamePhase.Title:
+                StepAttract(dt);
+                if (UpdateMenu(_titleMenu, input, dt) >= 0)
+                    EnterHome();
+                break;
+            case GamePhase.Home:
+                StepHome(input, dt, pausePressed);
+                break;
+            case GamePhase.Summary:
+                PhaseTime += dt;
+                if (UpdateMenu(_summaryMenu, input, dt) >= 0)
+                    EnterHome();
+                break;
+            default:
+                StepRound(input, dt, pausePressed);
+                break;
+        }
+        _previousInteract = input.Interact;
+
+        // Music follows the screen; the engine rumble follows the thrust input while flying
+        var inRound = Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.RoundEnd;
+        Audio.SetMusic(inRound ? MusicMode.Round : MusicMode.Calm, RoundTime / MathF.Max(1f, Config.Difficulty.RoundSeconds));
+        var flying = !Paused && Ship.Alive
+            && ((Phase == GamePhase.Playing && _cards == null) || (Phase == GamePhase.Home && Panel == HubPanel.None && !Departing));
+        Audio.SetThrust(flying ? Math.Clamp(input.Thrust, 0f, 1f) : 0f);
+    }
+
+    /// <summary>Updates a menu and plays its move / confirm sounds.</summary>
+    private int UpdateMenu(Menu menu, in InputState input, float dt)
+    {
+        var selection = menu.Selection;
+        var chosen = menu.Update(input, dt);
+        if (chosen >= 0)
+            Audio.Play(Sfx.MenuConfirm);
+        else if (menu.Selection != selection)
+            Audio.Play(Sfx.MenuMove);
+        return chosen;
+    }
+
+    /// <summary>
+    /// Pauses the round or hub (pause menu). Safe to call any time, e.g. when the app is backgrounded on Android;
+    /// does nothing on the title, summary or during a warp.
+    /// </summary>
+    public void Pause()
+    {
+        if (Paused || Phase is not (GamePhase.Countdown or GamePhase.Playing or GamePhase.Home) || Departing)
+            return;
+        Paused = true;
+        Panel = HubPanel.None;
+        _fleeTimer = 0f;
+        _fleeLatched = true;
+        PauseMenu.Open();
+        if (Phase == GamePhase.Home)
+            Save(); // hub Iron (and Android backgrounding)
+        Event?.Invoke(GameEvent.Paused, Ship.Position);
+    }
+
+    public void Resume()
+    {
+        if (!Paused)
+            return;
+        Paused = false;
+        // The button that resumed must not also fire or pick a card
+        _fireLatched = true;
+        _cardArmed = false;
+        _cardGuard = Config.LevelUp.InputGuard;
+    }
+
+    /// <summary>Warp home banking 100% of the cargo, no completion bonus (GDD 9.1). Normally via the 5 s Interact hold.</summary>
+    public void ReturnEarly()
+    {
+        if (Phase is GamePhase.Countdown or GamePhase.Playing)
+            EndRound(RoundOutcome.ReturnedEarly);
+    }
+
+    /// <summary>
+    /// Starts a round from a completely fresh in-round state (GDD 7.4: no cross-round difficulty).
+    /// <paramref name="seed"/> reseeds the field and card RNGs (tests); <paramref name="countdown"/> false skips the 3-2-1.
+    /// </summary>
+    public void StartRound(int? seed = null, bool countdown = true)
+    {
+        if (seed is { } s)
+        {
+            _rng = new Random(s);
+            _cardRng = new Random(s * 7919 + 1);
+        }
+        Phase = countdown && Config.Difficulty.CountdownSeconds > 0f ? GamePhase.Countdown : GamePhase.Playing;
+        PhaseTime = 0f;
+        Paused = false;
+        Panel = HubPanel.None;
+        _departTimer = -1f;
+        _fleeTimer = 0f;
+        _fleeLatched = true;
+        _roundClock = 0;
+        Level = 1;
+        Xp = 0;
+        XpToNext = Config.Xp.ToNext(1);
+        _xpRemainder = 0f;
+        PendingLevelUps = 0;
+        _cards = null;
+        CacheHand = false;
+        _cardArmed = false;
+        _cardGuard = 0f;
+        CardSelection = 0;
+        LastPicked = null;
+        // Permanent Workshop upgrades go through the same stat pipeline (GDD 13.4); in-round state starts fresh
+        Loadout.Reset(Config);
+        ApplyPermanent();
+        Stats = Loadout.BuildStats(Config.Ship);
+        Lives = Config.Ship.Lives + Stats.ExtraLives;
+        RerollsLeft = Stats.Rerolls;
+        ShieldCharges = Stats.Shield;
+        _shieldTimer = 0f;
+        _respawnTimer = 0f;
+        _spawnCooldown = 0f;
+        _endTimer = 0f;
+        _nextSwarm = 0;
+        _swarmMarkers.Clear();
+        SwarmsSpawned = 0;
+        LastSwarmTypes.Clear();
+        _pendingBlasts.Clear();
+        AsteroidsBroken = 0;
+        Array.Clear(Cargo);
+        Effects.Clear();
+        Shockwaves.Clear();
+        Bullets.Clear();
+        Particles.Clear();
+        Pickups.Clear();
+        Asteroids.Clear();
+        _fireLatched = true;
+        SpawnShip();
+        RunDirector(seed: true);
+        if (Phase == GamePhase.Playing)
+        {
+            Event?.Invoke(GameEvent.RoundStarted, Ship.Position);
+            GrantStartingCache();
+        }
+    }
+
+    private void StepAttract(float dt)
+    {
+        UpdateAsteroids(dt);
+        UpdateParticles(dt);
+        _spawnCooldown -= dt;
+        RunDirector(seed: false);
+    }
+
+    private void StepRound(in InputState input, float dt, bool pausePressed)
+    {
+        if (Paused)
+        {
+            if (UpdateMenu(_pauseMenu, input, dt) == 0 || pausePressed)
+                Resume();
+            return;
+        }
+        if (Phase is GamePhase.Countdown or GamePhase.Playing
+            && (pausePressed || (input.Tap && PauseButton.Contains(input.TapPosition))))
+        {
+            Pause();
+            return;
+        }
+
+        PhaseTime += dt;
+        if (!input.Interact)
+        {
+            _fleeLatched = false;
+            _fleeTimer = 0f; // releasing cancels the flee charge
+        }
+        switch (Phase)
+        {
+            case GamePhase.Countdown:
+                // Field frozen; the ship may turn to line up
+                Ship.Angle += Math.Clamp(input.Turn, -1f, 1f) * Stats.TurnSpeed * dt;
+                UpdateParticles(dt);
+                if (!input.Fire)
+                    _fireLatched = false;
+                if (PhaseTime >= Config.Difficulty.CountdownSeconds)
+                {
+                    Phase = GamePhase.Playing;
+                    PhaseTime = 0f;
+                    Ship.Invulnerable = Stats.Invulnerability;
+                    Event?.Invoke(GameEvent.RoundStarted, Ship.Position);
+                    GrantStartingCache();
+                }
+                return;
+            case GamePhase.RoundEnd:
+                UpdateEffects(dt);
+                UpdateAsteroids(dt);
+                UpdatePickups(dt);
+                UpdateParticles(dt);
+                _endTimer -= dt;
+                if (_endTimer <= 0f)
+                    EnterSummary();
+                return;
+        }
+
+        if (_cards != null)
+        {
+            // Level-up cards pause the simulation (a held flee charge is frozen, not lost)
+            _previousFire = input.Fire;
+            if (input.Interact && !_previousInteract && CanReroll)
+                Reroll();
+            else
+                UpdateCards(input, dt);
+            return;
+        }
+        _previousFire = input.Fire;
+        if (!input.Fire)
+            _fireLatched = false;
+
+        _roundClock += dt;
+        UpdateShip(input, dt);
+        UpdateWeapons(input.Fire && !_fireLatched && Ship.Alive, dt);
+        UpdateShield(dt);
+        UpdateSwarms();
+
+        UpdateBullets(dt);
+        UpdateEffects(dt);
+        UpdateAsteroids(dt);
+        UpdatePickups(dt);
+        UpdateParticles(dt);
+
+        Collide();
+        if (Phase != GamePhase.Playing)
+            return; // out of lives
+        ResolveBlasts();
+        if (Phase != GamePhase.Playing)
+            return;
+        UpdateRespawn(dt);
+
+        // Exactly 5:00 (roundSeconds): auto-return with the completion bonus
+        if (_roundClock >= Config.Difficulty.RoundSeconds - 1e-6)
+        {
+            _roundClock = Config.Difficulty.RoundSeconds;
+            EndRound(RoundOutcome.Survived);
+            return;
+        }
+
+        // Hold Interact to flee: the ship flies and fights normally while the charge builds; dying cancels it
+        if (input.Interact && !_fleeLatched && Ship.Alive)
+        {
+            _fleeTimer += dt;
+            if (_fleeTimer >= Config.Difficulty.FleeHoldSeconds - 1e-4f)
+            {
+                EndRound(RoundOutcome.ReturnedEarly);
+                return;
+            }
+        }
+        else
+            _fleeTimer = 0f;
+
+        _spawnCooldown -= dt;
+        RunDirector(seed: false);
+    }
+
+    /// <summary>Volatile blasts queued this tick: ring, chip rocks in range (may chain), lethal to the ship.</summary>
+    private void ResolveBlasts()
+    {
+        for (var guard = 0; _pendingBlasts.Count > 0 && guard < 128; guard++)
+        {
+            var (position, radius, damage, color) = _pendingBlasts[^1];
+            _pendingBlasts.RemoveAt(_pendingBlasts.Count - 1);
+            AddEffect(EffectKind.Ring, position, position, radius, 0.35f, GameRendererColors.Danger);
+            AddEffect(EffectKind.Ring, position, position, radius * 0.6f, 0.25f, color);
+            Burst(position, Vector2.Zero, 10);
+            RaiseShockwave(position, ShockwaveSize.Large, ShockwaveColors.Blast, radius);
+            Event?.Invoke(GameEvent.Explosion, position);
+
+            _blastTargets.Clear();
+            foreach (var a in Asteroids)
+            {
+                var reach = radius + a.Radius;
+                if (WrappedDistanceSq(position, a.Position) <= reach * reach)
+                    _blastTargets.Add(a);
+            }
+            foreach (var a in _blastTargets)
+                DamageAsteroid(a, damage, WrappedDelta(position, a.Position), a.Position);
+
+            var shipReach = radius + Config.Ship.Radius;
+            if (Ship.Alive && WrappedDistanceSq(position, Ship.Position) <= shipReach * shipReach)
+                HitShip();
+            if (Phase != GamePhase.Playing)
+                break;
+        }
+        _pendingBlasts.Clear();
+    }
+
+    /// <summary>Banks the cargo for the outcome (GDD 9.1) at once, then plays the warp-out or death beat.</summary>
+    private void EndRound(RoundOutcome outcome)
+    {
+        if (Phase is not (GamePhase.Countdown or GamePhase.Playing))
+            return;
+        var diff = Config.Difficulty;
+        var collected = (int[])Cargo.Clone();
+        var keep = DeathKeep;
+        var banked = CargoRules.Bank(collected, outcome, diff, keep);
+        var chest = -1;
+        var chestAmount = 0;
+        if (outcome == RoundOutcome.Survived && diff.SurvivorChest > 0)
+        {
+            chest = CargoRules.RichestUnlocked(Config);
+            if ((uint)chest < (uint)banked.Length)
+            {
+                chestAmount = diff.SurvivorChest;
+                banked[chest] += chestAmount;
+            }
+            else
+                chest = -1;
+        }
+        LastResult = new RoundResult
+        {
+            Outcome = outcome,
+            Seconds = RoundTime,
+            AsteroidsBroken = AsteroidsBroken,
+            Level = Level,
+            Collected = collected,
+            Banked = banked,
+            ChestResource = chest,
+            ChestAmount = chestAmount,
+            DeathKeep = keep,
+        };
+        Bank.Add(LastResult);
+        Save(); // autosave the banked cargo before the warp-out (round end, never mid-round)
+
+        Phase = GamePhase.RoundEnd;
+        PhaseTime = 0f;
+        Paused = false;
+        _fleeTimer = 0f;
+        _cards = null;
+        CacheHand = false;
+        PendingLevelUps = 0;
+        _swarmMarkers.Clear();
+        _pendingBlasts.Clear();
+        Bullets.Clear();
+        _endTimer = outcome == RoundOutcome.Died ? diff.DeathBeatSeconds : diff.WarpOutSeconds;
+        if (outcome != RoundOutcome.Died)
+            Audio.Play(Sfx.WarpOut);
+        Event?.Invoke(GameEvent.RoundEnded, Ship.Position);
+    }
+
+    private void EnterSummary()
+    {
+        Phase = GamePhase.Summary;
+        PhaseTime = 0f;
+        Ship.Alive = false;
+        Asteroids.Clear();
+        Bullets.Clear();
+        Pickups.Clear();
+        Particles.Clear();
+        Effects.Clear();
+        Shockwaves.Clear();
+        _summaryMenu.Open();
+    }
+}

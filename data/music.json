@@ -1,0 +1,140 @@
+// Music: a tiny step sequencer (F5 reloads). One step = an 8th note; a pattern = 16 steps (2 bars).
+// Notes "E2", "F#3", "Bb4"; "!" = accent; "-" = hold / nothing new; "." = release (one-shots ring out); "|" is ignored.
+// A channel missing from a pattern just holds. Layers: "calm" plays everywhere (title/home), "round" joins in a round,
+// "intense" joins once the round passes intenseAt (0.5 = 2:30). E Phrygian with a harmonic-minor V (B major).
+// Instruments: drone, choir, voice, bell, taiko, perc, arp. Original composition.
+{
+  "bpm": 70,
+  "stepsPerBeat": 2,
+  "stepsPerPattern": 16,
+  "intenseAt": 0.5,
+  "volume": 1.7,
+  "echo": { "delayMs": 214, "feedback": 0.45, "mix": 0.35, "damping": 0.45 },
+  "crush": { "sampleRate": 32000, "bits": 12, "lowPassHz": 7000 },
+  "channels": [
+    { "name": "drone", "instrument": "drone", "volume": 0.38, "pan": 0, "layer": "calm" },
+    { "name": "pad1", "instrument": "choir", "volume": 0.24, "pan": -0.45, "layer": "calm" },
+    { "name": "pad2", "instrument": "choir", "volume": 0.22, "pan": 0.45, "layer": "calm" },
+    { "name": "bell", "instrument": "bell", "volume": 0.12, "pan": 0.3, "layer": "calm" },
+    { "name": "lead", "instrument": "voice", "volume": 0.3, "pan": 0, "layer": "round" },
+    { "name": "taiko", "instrument": "taiko", "volume": 0.55, "pan": 0, "layer": "round" },
+    { "name": "perc", "instrument": "perc", "volume": 0.14, "pan": 0.25, "layer": "intense" },
+    { "name": "arp", "instrument": "arp", "volume": 0.11, "pan": -0.3, "layer": "intense" }
+  ],
+  "song": ["intro1", "intro2", "a1", "a2", "b1", "b2", "a3", "a4", "c1", "c2", "d1", "d2"],
+  "patterns": {
+    "intro1": {
+      "drone": "E2 - - - - - - - | - - - - - - - -",
+      "pad1": "G3 - - - - - - - | - - - - - - - -",
+      "pad2": "B3 - - - - - - - | - - - - - - - -",
+      "lead": ". - - - - - - - | - - - - - - - -",
+      "bell": "B5 . . . . . . . | E5 . . . G5 . . .",
+      "taiko": "C2! . . . . . . . | . . . . . . . .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "E4 G4 B4 G4 E5 B4 G4 B4 | E4 G4 B4 G4 E5 B4 G4 B4"
+    },
+    "intro2": {
+      "pad1": "A3 - - - - - - - | G3 - - - - - - -",
+      "pad2": "C4 - - - - - - - | B3 - - - - - - -",
+      "bell": "C6 . . . . . . . | B5 . . . . . . .",
+      "taiko": "C2! . . . . . . . | C2 . . . . . . .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "F4 A4 C5 A4 F5 C5 A4 C5 | E4 G4 B4 G4 E5 B4 G4 B4"
+    },
+    "a1": {
+      "pad1": "G3 - - - - - - - | A3 - - - - - - -",
+      "pad2": "B3 - - - - - - - | C4 - - - - - - -",
+      "lead": "B3 - - - - - E4 - | F4 - - - G4 - F4 -",
+      "bell": "E6 . . . . . . . | . . . . C6 . . .",
+      "taiko": "C2! . . . . . . . | . . . . C2 . G1 .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "E4 G4 B4 G4 E5 B4 G4 B4 | F4 A4 C5 A4 F5 C5 A4 C5"
+    },
+    "a2": {
+      "pad1": "G3 - - - - - - - | - - - - - - - -",
+      "pad2": "B3 - - - - - - - | C4 - - - - - - -",
+      "lead": "E4 - - - - - - - | G4 - - - - - E4 -",
+      "bell": ". . . . . . . . | . . . . . . . .",
+      "taiko": "C2! . . . . . . . | . . . . C2 . G1 .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "E4 G4 B4 G4 E5 B4 G4 B4 | C4 E4 G4 E4 C5 G4 E4 G4"
+    },
+    "b1": {
+      "pad1": "A3 - - - - - - - | - - - - - - - -",
+      "pad2": "E4 - - - - - - - | C4 - - - - - - -",
+      "lead": "A4 - - - - - B4 - | C5 - - - - - A4 -",
+      "bell": ". . . . . . . . | . . . . . . . .",
+      "taiko": "C2! . . . . . . . | . . . . C2 . G1 .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "A3 C4 E4 C4 A4 E4 C4 E4 | F4 A4 C5 A4 F5 C5 A4 C5"
+    },
+    "b2": {
+      "drone": "- - - - - - - - | B1 - - - - - - -",
+      "pad1": "G3 - - - - - - - | F#3 - - - - - - -",
+      "pad2": "D4 - - - - - - - | D#4 - - - - - - -",
+      "lead": "B4 - - - D5 - - - | D#5 - - - - - B4 -",
+      "bell": ". . . . . . . . | . . . . . . . .",
+      "taiko": "C2! . . . . . . . | . . . . C2 . G1 .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "G3 B3 D4 B3 G4 D4 B3 D4 | B3 D#4 F#4 D#4 B4 F#4 D#4 F#4"
+    },
+    "a3": {
+      "drone": "E2 - - - - - - - | - - - - - - - -",
+      "pad1": "G3 - - - - - - - | A3 - - - - - - -",
+      "pad2": "B3 - - - - - - - | C4 - - - - - - -",
+      "lead": "E5 - - - - - B4 - | C5 - - - - - A4 -",
+      "bell": "G5 . . . . . . . | . . . . A5 . . .",
+      "taiko": "C2! . . . . . . . | . . . . C2 . G1 .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "E4 G4 B4 G4 E5 B4 G4 B4 | F4 A4 C5 A4 F5 C5 A4 C5"
+    },
+    "a4": {
+      "pad1": "G3 - - - - - - - | F3 - - - - - - -",
+      "pad2": "B3 - - - - - - - | A3 - - - - - - -",
+      "lead": "G4 - - - B4 - - - | A4 - - - - - F4 -",
+      "bell": ". . . . . . . . | . . . . . . . .",
+      "taiko": "C2! . . . . . . . | . . . . C2 . G1 .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "E4 G4 B4 G4 E5 B4 G4 B4 | D4 F4 A4 F4 D5 A4 F4 A4"
+    },
+    "c1": {
+      "pad1": "G3 - - - - - - - | A3 - - - - - - -",
+      "pad2": "C4 - - - - - - - | E4 - - - - - - -",
+      "lead": "G4 - - - C5 - - - | E5 - - - - - D5 -",
+      "bell": "E6 . . . . . G5 . | . . . . E6 . . .",
+      "taiko": "C2! . . . . . C2 . | . . . . C2 . G1! .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "C4 E4 G4 E4 C5 G4 E4 G4 | A3 C4 E4 C4 A4 E4 C4 E4"
+    },
+    "c2": {
+      "drone": "- - - - - - - - | B1 - - - - - - -",
+      "pad1": "A3 - - - - - - - | F#3 - - - - - - -",
+      "pad2": "C4 - - - - - - - | D#4 - - - - - - -",
+      "lead": "C5 - - - - - A4 - | B4 - - - - - D#5 -",
+      "bell": "A5 . . . . . . . | D#6 . . . . . . .",
+      "taiko": "C2! . . . . . C2 . | . . . . C2 . G1! .",
+      "perc": ". . C4 . . . C4 . | . . C4 . . C4 C4 .",
+      "arp": "F4 A4 C5 A4 F5 C5 A4 C5 | B3 D#4 F#4 D#4 B4 F#4 D#4 F#4"
+    },
+    "d1": {
+      "drone": "E2 - - - - - - - | - - - - - - - -",
+      "pad1": "G3 - - - - - - - | A3 - - - - - - -",
+      "pad2": "B3 - - - - - - - | C4 - - - - - - -",
+      "lead": "E5! - - - G5 - - - | F5 - - - - - E5 -",
+      "bell": "B5 . . . E6 . . . | C6 . . . F5 . . .",
+      "taiko": "C2! . . C2 . . C2 . | C2! . . . C2 . C2! C2",
+      "perc": ". C4 C4 . . C4 C4 . | . C4 C4 . C4 C4 C4 C4",
+      "arp": "E4 G4 B4 G4 E5 B4 G4 B4 | F4 A4 C5 A4 F5 C5 A4 C5"
+    },
+    "d2": {
+      "drone": "- - - - - - - - | B1 - - - - - - -",
+      "pad1": "A3 - - - - - - - | F#3 - - - - - - -",
+      "pad2": "E4 - - - - - - - | D#4 - - - - - - -",
+      "lead": "C5 - - - - - A4 - | B4 - - - - - - .",
+      "bell": "A5 . . . E6 . . . | D#6 . . . B5 . . .",
+      "taiko": "C2! . . C2 . . C2 . | C2! . . . G1! . C2! C2",
+      "perc": ". C4 C4 . . C4 C4 . | . C4 C4 . C4 C4 C4 C4",
+      "arp": "A3 C4 E4 C4 A4 E4 C4 E4 | B3 D#4 F#4 D#4 B4 F#4 D#4 F#4"
+    }
+  }
+}

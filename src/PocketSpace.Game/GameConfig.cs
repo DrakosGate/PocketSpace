@@ -1,0 +1,572 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using PocketSpace.Game.Audio;
+
+namespace PocketSpace.Game;
+
+// All tuning lives in data/*.json (GDD 13.4). The defaults below only cover missing keys or files.
+// Lengths/speeds are for the 480x270 playfield (GDD's 320x180 numbers x1.5).
+
+/// <summary>ship.json: handling, pickup magnet, lives/respawn, shield base. Weapons are in weapons.json.</summary>
+public sealed class ShipConfig
+{
+    public float TurnSpeed { get; set; } = 4.8f; // rad/s
+    public float ThrustAccel { get; set; } = 230f; // px/s^2
+    public float Drag { get; set; } = 0.55f; // exponential, per second
+    public float MaxSpeed { get; set; } = 260f;
+    public float Radius { get; set; } = 5f;
+    public float MagnetRadius { get; set; } = 36f;
+    public float XpMagnetRadius { get; set; } = 54f;
+    public float MagnetPull { get; set; } = 320f; // px/s^2 toward the ship
+    public float PickupRadius { get; set; } = 4f; // added to ship radius
+    public int Lives { get; set; } = 3;
+    public float RespawnDelay { get; set; } = 1.5f;
+    public float Invulnerability { get; set; } = 2f;
+    public float RespawnClearRadius { get; set; } = 60f;
+    public float RespawnMaxWait { get; set; } = 3f;
+
+    /// <summary>Phase Shield base recharge, seconds (the passive scales it).</summary>
+    public float ShieldRecharge { get; set; } = 30f;
+
+    /// <summary>Invulnerability after the shield absorbs a hit.</summary>
+    public float ShieldInvulnerability { get; set; } = 0.75f;
+}
+
+public sealed class SizeDef
+{
+    public float Radius { get; set; }
+    public float SpeedMin { get; set; }
+    public float SpeedMax { get; set; }
+    public int Cost { get; set; } // threat budget cost
+    public int Ore { get; set; } // ore units dropped (x type ore base)
+}
+
+public sealed class SizesConfig
+{
+    public SizeDef Large { get; set; } = new() { Radius = 21, SpeedMin = 22, SpeedMax = 45, Cost = 4, Ore = 1 };
+    public SizeDef Medium { get; set; } = new() { Radius = 12, SpeedMin = 45, SpeedMax = 82, Cost = 2, Ore = 1 };
+    public SizeDef Small { get; set; } = new() { Radius = 6, SpeedMin = 82, SpeedMax = 135, Cost = 1, Ore = 2 };
+
+    public SizeDef Get(AsteroidSize size) =>
+        size switch
+        {
+            AsteroidSize.Large => Large,
+            AsteroidSize.Medium => Medium,
+            _ => Small,
+        };
+}
+
+public enum BehaviourKind
+{
+    Straight,
+    Sine,
+    Erratic,
+
+    /// <summary>Slowly steers its heading toward the ship (Silver).</summary>
+    Homing,
+}
+
+public sealed class BehaviourDef
+{
+    public string Kind { get; set; } = "straight";
+    public float Amp { get; set; } // sine: lateral amplitude, px
+    public float Freq { get; set; } // sine: Hz
+    public float Interval { get; set; } = 2f; // erratic: seconds between heading changes
+    public float TurnMax { get; set; } = 1.6f; // erratic: max heading change, rad
+    public float TurnRate { get; set; } = 0.35f; // homing: max steer toward the ship, rad/s
+
+    [JsonIgnore]
+    public BehaviourKind ParsedKind { get; internal set; }
+}
+
+public sealed class ShapeDef
+{
+    public int VerticesMin { get; set; } = 9;
+    public int VerticesMax { get; set; } = 12;
+    public float JitterMin { get; set; } = 0.72f;
+    public float JitterMax { get; set; } = 1.12f;
+}
+
+public sealed class AsteroidTypeDef
+{
+    public string Id { get; set; } = "";
+    public string Resource { get; set; } = "";
+
+    /// <summary>Hex colour; empty = the resource's colour.</summary>
+    public string Color { get; set; } = "";
+    public int[] Hp { get; set; } = [3, 2, 1]; // Large, Medium, Small
+    public int[] Xp { get; set; } = [1, 2, 3]; // Large, Medium, Small
+    public float Weight { get; set; } = 1f;
+    public float MinTimeSec { get; set; }
+    public float ThreatMul { get; set; } = 1f;
+    public float SpeedMul { get; set; } = 1f;
+    public int OreBase { get; set; } = 1;
+    public int Splits { get; set; } = 2;
+    public bool Glint { get; set; }
+
+    /// <summary>Children of a break fly out evenly spaced at this speed multiple (Crystal burst); 1 = random.</summary>
+    public float SplitBurst { get; set; } = 1f;
+
+    /// <summary>Flat damage soaked per hit (Dense): damage becomes max(d - armor, d * armorMin).</summary>
+    public float Armor { get; set; }
+    public float ArmorMin { get; set; } = 0.25f;
+
+    /// <summary>Blast when broken (Volatile): damages rocks and the ship inside the radius.</summary>
+    public ExplosionDef? Explosion { get; set; }
+
+    /// <summary>Render style: "plain", "facets" (Crystal), "pulse" (Volatile), "double" (Dense).</summary>
+    public string Style { get; set; } = "plain";
+
+    public BehaviourDef Behaviour { get; set; } = new();
+    public ShapeDef Shape { get; set; } = new();
+
+    [JsonIgnore]
+    public int ResourceIndex { get; internal set; }
+
+    [JsonIgnore]
+    public uint ColorValue { get; internal set; }
+
+    [JsonIgnore]
+    public AsteroidStyle ParsedStyle { get; internal set; }
+
+    public static int SizeIndex(AsteroidSize size) => 2 - (int)size; // arrays are ordered L, M, S
+}
+
+public enum AsteroidStyle
+{
+    Plain,
+    Facets,
+    Pulse,
+    Double,
+}
+
+public sealed class ExplosionDef
+{
+    public float Radius { get; set; } = 36f;
+
+    /// <summary>Damage to rocks in the radius (the ship is destroyed outright, GDD 9).</summary>
+    public float Damage { get; set; } = 4f;
+
+    /// <summary>Radius multiplier per size [Large, Medium, Small].</summary>
+    public float[] SizeScale { get; set; } = [1f, 0.75f, 0.5f];
+}
+
+public sealed class DropsConfig
+{
+    public float OreLifetime { get; set; } = 12f;
+    public float XpLifetime { get; set; } = 20f;
+    public float BlinkTime { get; set; } = 3f;
+    public float ScatterSpeed { get; set; } = 45f;
+    public float Damping { get; set; } = 2.5f;
+}
+
+/// <summary>asteroids.json: size classes, types, drop rules.</summary>
+public sealed class AsteroidsConfig
+{
+    public SizesConfig Sizes { get; set; } = new();
+    public DropsConfig Drops { get; set; } = new();
+    public float HitFlash { get; set; } = 0.08f;
+    public List<AsteroidTypeDef> Types { get; set; } = [new() { Id = "iron", Resource = "iron", Weight = 100 }];
+}
+
+/// <summary>difficulty.json: in-round escalation (GDD 7.3), pool caps, death rules.</summary>
+public sealed class DifficultyConfig
+{
+    public float RoundSeconds { get; set; } = 300f;
+    public float BudgetBase { get; set; } = 8f;
+    public float BudgetPerMinute { get; set; } = 3f;
+    public float BudgetPerLevel { get; set; } = 0.5f;
+    /// <summary>Asteroid speed multiplier at 0:00; ramps linearly to <see cref="SpeedEndMul"/> at roundSeconds.</summary>
+    public float SpeedStartMul { get; set; } = 0.5f;
+    public float SpeedEndMul { get; set; } = 1f;
+    public float HpPerMinute { get; set; } = 0.08f;
+    public Dictionary<string, float> RarityShift { get; set; } = new();
+    public float SpawnInterval { get; set; } = 0.35f;
+    public float SafeApproachSeconds { get; set; } = 2f;
+    public int MaxAsteroids { get; set; } = 150;
+    public int MaxPickups { get; set; } = 300;
+    public int MaxParticles { get; set; } = 400;
+    public float DeathCargoKeep { get; set; } = 0.5f;
+
+    /// <summary>Surviving the full round banks cargo plus this fraction (rounded), GDD 7.1 / 9.1.</summary>
+    public float SurviveBonus { get; set; } = 0.1f;
+
+    /// <summary>"Survivor" chest: this much of the richest ore unlocked by the round end.</summary>
+    public int SurvivorChest { get; set; } = 3;
+    public float CountdownSeconds { get; set; } = 3f;
+    public float WarpOutSeconds { get; set; } = 1.5f;
+    public float DeathBeatSeconds { get; set; } = 2f;
+
+    /// <summary>Seconds of on-screen warning before each swarm spawns.</summary>
+    public float SwarmWarning { get; set; } = 1.5f;
+    public List<SwarmDef> Swarms { get; set; } = [];
+
+    /// <summary>Holding Interact this long in a round warps home (returned early, 100% cargo).</summary>
+    public float FleeHoldSeconds { get; set; } = 5f;
+
+    public HubConfig Hub { get; set; } = new();
+}
+
+/// <summary>The in-world home base hub (GDD 10.1): harmless practice rocks and interaction tuning.</summary>
+public sealed class HubConfig
+{
+    /// <summary>Asteroid type of the drifting rocks (low tier).</summary>
+    public string RockType { get; set; } = "iron";
+    public int RocksMin { get; set; } = 4;
+    public int RocksMax { get; set; } = 6;
+
+    /// <summary>Seconds between respawns while fewer than rocksMin (or randomly up to rocksMax) are present.</summary>
+    public float RespawnSeconds { get; set; } = 5f;
+    public float SpeedMul { get; set; } = 0.3f;
+
+    /// <summary>Ore units dropped per break; picked up straight into the bank.</summary>
+    public int OrePerBreak { get; set; } = 1;
+
+    /// <summary>Ship-to-structure distance (px) within which the Interact prompt shows.</summary>
+    public float InteractRange { get; set; } = 30f;
+
+    /// <summary>Length of the wormhole warp transition before the round countdown.</summary>
+    public float DepartSeconds { get; set; } = 1.2f;
+}
+
+/// <summary>A swarm event (GDD 7.3): a ring of rocks converging from the edges at a set round time.</summary>
+public sealed class SwarmDef
+{
+    public float Time { get; set; }
+    public int CountMin { get; set; } = 8;
+    public int CountMax { get; set; } = 12;
+
+    /// <summary>Chance each rock is Medium rather than Small.</summary>
+    public float MediumChance { get; set; } = 0.35f;
+
+    /// <summary>Guaranteed rare rock: the first of these type ids that exists (empty = none).</summary>
+    public List<string> Rare { get; set; } = [];
+}
+
+public sealed class ResourceDef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Color { get; set; } = "#ffffff";
+
+    [JsonIgnore]
+    public uint ColorValue { get; internal set; }
+}
+
+/// <summary>resources.json: ids, names, colours.</summary>
+public sealed class ResourcesConfig
+{
+    public List<ResourceDef> Resources { get; set; } = [new() { Id = "iron", Name = "IRON", Color = "#9a8f86" }];
+}
+
+/// <summary>xp.json: XPToNext(level) = round(Base + Linear*L + Quadratic*L^2).</summary>
+public sealed class XpConfig
+{
+    public float Base { get; set; } = 5f;
+    public float Linear { get; set; } = 4f;
+    public float Quadratic { get; set; } = 0.6f;
+    public string OrbColor { get; set; } = "#6cf06a";
+
+    [JsonIgnore]
+    public uint OrbColorValue { get; internal set; }
+
+    public int ToNext(int level) =>
+        Math.Max(1, (int)Math.Round(Base + Linear * level + Quadratic * level * level, MidpointRounding.AwayFromZero));
+}
+
+/// <summary>crt.json: CRT/bloom post-process parameters (the platform renderer reads these).</summary>
+public sealed class CrtSettings
+{
+    public bool Enabled { get; set; } = true;
+    public float BloomThreshold { get; set; } = 0.2f; // luminance where bloom starts
+    public float BloomKnee { get; set; } = 0.3f; // soft ramp above the threshold
+    public float BloomStrength { get; set; } = 1.1f;
+    public float BloomRadius { get; set; } = 1.0f; // blur tap spacing in bloom texels (bloom is half canvas res)
+    public int BloomPasses { get; set; } = 2; // blur iterations (H+V each); wider, softer glow
+    public float ScanlineIntensity { get; set; } = 0.35f; // 0 = none, 1 = black gaps
+    public float MaskIntensity { get; set; } = 0.12f; // aperture grille strength
+    public float MaskScale { get; set; } = 1f; // output pixels per grille stripe
+    public float Curvature { get; set; } = 0.02f; // barrel distortion
+    public float Vignette { get; set; } = 0.35f;
+    public float CornerRadius { get; set; } = 0.06f; // fraction of the half-screen
+    public float ChromaticAberration { get; set; } = 0.35f; // canvas pixels at the edges
+    public float Brightness { get; set; } = 1.3f; // compensates scanline/mask darkening
+    public ShockwaveSettings Shockwave { get; set; } = new();
+}
+
+/// <summary>
+/// crt.json "shockwave": lens-like radial ripples from impacts and explosions, applied by the CRT shaders at full
+/// output resolution. The sim always raises the events (see <see cref="ShockwaveBuffer"/>); these values scale them.
+/// </summary>
+public sealed class ShockwaveSettings
+{
+    public bool Enabled { get; set; } = true;
+    public float Amplitude { get; set; } = 1f; // global multiplier on every preset's strength
+    public float Thickness { get; set; } = 0.35f; // ring width as a fraction of the wave's max radius
+    public float SpeedMul { get; set; } = 1f; // >1 expands faster (shorter lifetime, same max radius)
+    public float DurationMul { get; set; } = 1f; // >1 lingers longer
+    public float Chromatic { get; set; } = 0.1f; // red/blue split on the ring edge, fraction of the displacement
+    public bool WarpScanlines { get; set; } = true; // scanlines and aperture grille bend with the warp
+    public float ScanlineBend { get; set; } = 1.6f; // how far they bend, relative to the image displacement
+    public float RingBlackLift { get; set; } = 0.07f; // faint base luminance inside the ring only (outside stays 0)
+    public float RimIntensity { get; set; } = 0.35f; // tinted glow at the wavefront; near bloomThreshold = gentle glow
+    public float RimWidth { get; set; } = 2f; // rim half-width in canvas px (capped at the ring half-width)
+    public ShockwavePreset Tiny { get; set; } = new() { Strength = 0.7f, Radius = 8f, Duration = 0.25f };
+    public ShockwavePreset Small { get; set; } = new() { Strength = 1.4f, Radius = 18f, Duration = 0.4f };
+    public ShockwavePreset Medium { get; set; } = new() { Strength = 2.1f, Radius = 32f, Duration = 0.55f };
+    public ShockwavePreset Large { get; set; } = new() { Strength = 3f, Radius = 60f, Duration = 0.8f };
+
+    public ShockwavePreset Get(ShockwaveSize size) =>
+        size switch
+        {
+            ShockwaveSize.Tiny => Tiny,
+            ShockwaveSize.Small => Small,
+            ShockwaveSize.Medium => Medium,
+            _ => Large,
+        };
+}
+
+/// <summary>Rim tints for sources without their own colour (crt.json "shockwave"): bullet hits and big blasts.</summary>
+public static class ShockwaveColors
+{
+    public static readonly uint Neutral = Canvas.ParseHex("#c8d8ff"); // bullet / beam / drone / arc hits
+    public static readonly uint Blast = Canvas.ParseHex("#ffb4a0"); // Volatile explosions and ship death (red-white)
+}
+
+/// <summary>One shockwave size: peak displacement (canvas px), max ring radius (canvas px) and lifetime (s).</summary>
+public sealed class ShockwavePreset
+{
+    public float Strength { get; set; }
+    public float Radius { get; set; }
+    public float Duration { get; set; }
+}
+
+public sealed class GameConfig
+{
+    public ShipConfig Ship { get; set; } = new();
+    public AsteroidsConfig Asteroids { get; set; } = new();
+    public DifficultyConfig Difficulty { get; set; } = new();
+    public ResourcesConfig Resources { get; set; } = new();
+    public XpConfig Xp { get; set; } = new();
+    public CrtSettings Crt { get; set; } = new();
+    public WeaponsConfig Weapons { get; set; } = new();
+    public PassivesConfig Passives { get; set; } = new();
+    public LevelUpConfig LevelUp { get; set; } = new();
+    public AudioSettings Audio { get; set; } = new();
+    public MusicData Music { get; set; } = new();
+    public UpgradesConfig Upgrades { get; set; } = new();
+
+    public static GameConfig Default => new GameConfig().Resolve();
+
+    /// <summary>Loads from a file reader (file name -> text, or null if missing), so Android can read assets.</summary>
+    public static GameConfig Load(Func<string, string?> readFile)
+    {
+        // Source-generated (no reflection), so it also works trimmed/AOT on Android
+        T Read<T>(string name, JsonTypeInfo<T> info)
+            where T : new() =>
+            readFile(name) is { } text ? JsonSerializer.Deserialize(text, info) ?? new T() : new T();
+
+        var json = ConfigJsonContext.Default;
+        return new GameConfig
+        {
+            Ship = Read("ship.json", json.ShipConfig),
+            Asteroids = Read("asteroids.json", json.AsteroidsConfig),
+            Difficulty = Read("difficulty.json", json.DifficultyConfig),
+            Resources = Read("resources.json", json.ResourcesConfig),
+            Xp = Read("xp.json", json.XpConfig),
+            Crt = Read("crt.json", json.CrtSettings),
+            Weapons = Read("weapons.json", json.WeaponsConfig),
+            Passives = Read("passives.json", json.PassivesConfig),
+            LevelUp = Read("levelup.json", json.LevelUpConfig),
+            Audio = Read("audio.json", json.AudioSettings),
+            Music = Read("music.json", json.MusicData),
+            Upgrades = Read("upgrades.json", json.UpgradesConfig),
+        }.Resolve();
+    }
+
+    public static GameConfig LoadDirectory(string directory) =>
+        Load(name =>
+        {
+            var path = Path.Combine(directory, name);
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        });
+
+    /// <summary>Links ids to indices and parses colours; throws on bad data so mistakes show at load.</summary>
+    public GameConfig Resolve()
+    {
+        Xp.OrbColorValue = Canvas.ParseHex(Xp.OrbColor);
+        foreach (var r in Resources.Resources)
+            r.ColorValue = Canvas.ParseHex(r.Color);
+        if (Asteroids.Types.Count == 0)
+            throw new InvalidDataException("asteroids.json: at least one asteroid type is required.");
+        foreach (var t in Asteroids.Types)
+        {
+            t.ResourceIndex = Resources.Resources.FindIndex(r => r.Id == t.Resource);
+            if (t.ResourceIndex < 0)
+                throw new InvalidDataException($"asteroids.json: type '{t.Id}' uses unknown resource '{t.Resource}'.");
+            if (t.Hp.Length != 3 || t.Xp.Length != 3)
+                throw new InvalidDataException($"asteroids.json: type '{t.Id}' needs 3 hp and xp values (L, M, S).");
+            t.ColorValue = string.IsNullOrEmpty(t.Color)
+                ? Resources.Resources[t.ResourceIndex].ColorValue
+                : Canvas.ParseHex(t.Color);
+            t.Behaviour.ParsedKind = Enum.TryParse<BehaviourKind>(t.Behaviour.Kind, true, out var kind)
+                ? kind
+                : throw new InvalidDataException($"asteroids.json: type '{t.Id}' has unknown behaviour '{t.Behaviour.Kind}'.");
+            t.ParsedStyle = Enum.TryParse<AsteroidStyle>(t.Style, true, out var style)
+                ? style
+                : throw new InvalidDataException($"asteroids.json: type '{t.Id}' has unknown style '{t.Style}'.");
+            if (t.Splits < 0 || t.Splits > 6)
+                throw new InvalidDataException($"asteroids.json: type '{t.Id}' splits must be 0..6.");
+        }
+        ResolveLoadout();
+        ResolveUpgrades();
+        return this;
+    }
+
+    private static void ParseEffects(string file, string id, IEnumerable<EffectDef> effects)
+    {
+        foreach (var e in effects)
+        {
+            e.ParsedStat = Enum.TryParse<Stat>(e.Stat, true, out var stat)
+                ? stat
+                : throw new InvalidDataException($"{file}: '{id}' uses unknown stat '{e.Stat}'.");
+            e.ParsedOp = Enum.TryParse<StatOp>(e.Op, true, out var op)
+                ? op
+                : throw new InvalidDataException($"{file}: '{id}' uses unknown op '{e.Op}'.");
+        }
+    }
+
+    private void ResolveUpgrades()
+    {
+        var tree = Upgrades;
+        foreach (var u in tree.Upgrades)
+            if (!tree.Branches.Exists(b => b.Id == u.Branch))
+                tree.Branches.Add(new BranchDef { Id = u.Branch, Name = u.Branch.ToUpperInvariant() });
+        for (var b = 0; b < tree.Branches.Count; b++)
+        {
+            var branch = tree.Branches[b];
+            branch.ColorValue = Canvas.ParseHex(branch.Color);
+            branch.Nodes.Clear();
+            foreach (var u in tree.Upgrades)
+                if (u.Branch == branch.Id)
+                {
+                    u.BranchIndex = b;
+                    u.Row = branch.Nodes.Count;
+                    branch.Nodes.Add(u);
+                }
+        }
+        tree.Branches.RemoveAll(b => b.Nodes.Count == 0);
+        for (var b = 0; b < tree.Branches.Count; b++)
+            foreach (var u in tree.Branches[b].Nodes)
+                u.BranchIndex = b;
+        foreach (var u in tree.Upgrades)
+        {
+            if (u.MaxLevel < 1)
+                throw new InvalidDataException($"upgrades.json: '{u.Id}' needs maxLevel >= 1.");
+            if (tree.Upgrades.Count(o => o.Id == u.Id) > 1)
+                throw new InvalidDataException($"upgrades.json: duplicate id '{u.Id}'.");
+            if (u.Prereq.Length > 0 && (tree.Find(u.Prereq) == null || u.Prereq == u.Id))
+                throw new InvalidDataException($"upgrades.json: '{u.Id}' has unknown prereq '{u.Prereq}'.");
+            ParseEffects("upgrades.json", u.Id, u.Effects.Concat(u.FirstLevel));
+            u.BaseCost = new int[Resources.Resources.Count];
+            foreach (var (id, amount) in u.Cost)
+            {
+                var index = Resources.Resources.FindIndex(r => r.Id == id);
+                if (index < 0)
+                    throw new InvalidDataException($"upgrades.json: '{u.Id}' costs unknown resource '{id}'.");
+                u.BaseCost[index] = amount;
+            }
+        }
+    }
+
+    public WeaponDef? FindWeapon(string id) => Weapons.Weapons.Find(w => w.Id == id);
+
+    public PassiveDef? FindPassive(string id) => Passives.Passives.Find(p => p.Id == id);
+
+    private void ResolveLoadout()
+    {
+        if (Weapons.Weapons.Count == 0)
+            Weapons.Weapons.Add(DefaultBlaster());
+        foreach (var w in Weapons.Weapons)
+        {
+            w.ColorValue = Canvas.ParseHex(w.Color);
+            w.ParsedKind = Enum.TryParse<WeaponKind>(w.Kind, true, out var kind)
+                ? kind
+                : throw new InvalidDataException($"weapons.json: '{w.Id}' has unknown kind '{w.Kind}'.");
+            if (w.Levels.Count == 0)
+                throw new InvalidDataException($"weapons.json: '{w.Id}' needs at least one level.");
+            var stats = new WeaponStats[w.Levels.Count];
+            var previous = new WeaponStats();
+            for (var i = 0; i < stats.Length; i++)
+                previous = stats[i] = WeaponStats.Apply(previous, w.Levels[i]);
+            w.Stats = stats;
+        }
+        foreach (var w in Weapons.Weapons)
+        {
+            if (w.Evolution is not { } evo)
+                continue;
+            if (FindWeapon(evo.Result) is not { EvolutionOnly: true })
+                throw new InvalidDataException(
+                    $"weapons.json: '{w.Id}' evolves into '{evo.Result}', which must exist with evolutionOnly: true.");
+            if (FindPassive(evo.RequiresPassive) == null)
+                throw new InvalidDataException(
+                    $"weapons.json: '{w.Id}' evolution needs unknown passive '{evo.RequiresPassive}'.");
+        }
+        foreach (var p in Passives.Passives)
+        {
+            p.ColorValue = Canvas.ParseHex(p.Color);
+            if (p.MaxLevel < 1)
+                throw new InvalidDataException($"passives.json: '{p.Id}' needs maxLevel >= 1.");
+            ParseEffects("passives.json", p.Id, p.Effects.Concat(p.FirstLevel));
+        }
+        foreach (var f in LevelUp.Fallbacks)
+        {
+            f.ColorValue = Canvas.ParseHex(f.Color);
+            foreach (var id in f.Ore.Keys)
+                if (!Resources.Resources.Exists(r => r.Id == id))
+                    throw new InvalidDataException($"levelup.json: fallback '{f.Id}' uses unknown resource '{id}'.");
+        }
+        if (FindWeapon(LevelUp.StartingWeapon) == null)
+            throw new InvalidDataException($"levelup.json: unknown startingWeapon '{LevelUp.StartingWeapon}'.");
+    }
+
+    private static WeaponDef DefaultBlaster() =>
+        new()
+        {
+            Id = "blaster",
+            Name = "PULSE BLASTER",
+            Kind = "blaster",
+            Levels =
+            [
+                new()
+                {
+                    Cooldown = 0.16f,
+                    Damage = 1,
+                    Count = 1,
+                    Speed = 330,
+                    Life = 0.85f,
+                    MaxActive = 5,
+                },
+            ],
+        };
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNameCaseInsensitive = true,
+    ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true
+)]
+[JsonSerializable(typeof(ShipConfig))]
+[JsonSerializable(typeof(AsteroidsConfig))]
+[JsonSerializable(typeof(DifficultyConfig))]
+[JsonSerializable(typeof(ResourcesConfig))]
+[JsonSerializable(typeof(XpConfig))]
+[JsonSerializable(typeof(CrtSettings))]
+[JsonSerializable(typeof(WeaponsConfig))]
+[JsonSerializable(typeof(PassivesConfig))]
+[JsonSerializable(typeof(LevelUpConfig))]
+[JsonSerializable(typeof(AudioSettings))]
+[JsonSerializable(typeof(MusicData))]
+[JsonSerializable(typeof(UpgradesConfig))]
+internal sealed partial class ConfigJsonContext : JsonSerializerContext;

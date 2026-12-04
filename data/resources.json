@@ -1,0 +1,10 @@
+{
+  "resources": [
+    { "id": "iron",    "name": "IRON",    "color": "#9a8f86" },
+    { "id": "copper",  "name": "COPPER",  "color": "#e07a3a" },
+    { "id": "silver",  "name": "SILVER",  "color": "#b9d4ee" },
+    { "id": "gold",    "name": "GOLD",    "color": "#f2c94c" },
+    { "id": "crystal", "name": "CRYSTAL", "color": "#4fe3e0" },
+    { "id": "plasma",  "name": "PLASMA",  "color": "#d94fc8" }
+  ]
+}

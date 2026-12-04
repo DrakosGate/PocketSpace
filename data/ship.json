@@ -1,0 +1,19 @@
+{
+  // Handling, pickups, lives. Weapons (incl. the Pulse Blaster) are in weapons.json. Lengths/speeds are for the 480x270 playfield.
+  "turnSpeed": 4.8,
+  "thrustAccel": 230,
+  "drag": 0.55,
+  "maxSpeed": 260,
+  "radius": 5,
+  "magnetRadius": 36,
+  "xpMagnetRadius": 54,
+  "magnetPull": 320,
+  "pickupRadius": 4,
+  "lives": 3,
+  "respawnDelay": 1.5,
+  "invulnerability": 2.0,
+  "respawnClearRadius": 60,
+  "respawnMaxWait": 3,
+  "shieldRecharge": 30,
+  "shieldInvulnerability": 0.75
+}

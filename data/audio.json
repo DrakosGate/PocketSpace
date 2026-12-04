@@ -1,0 +1,9 @@
+{
+  // Volumes 0..1 (F5 reloads). M toggles music in game.
+  "master": 0.8,
+  "music": 0.49,
+  "sfx": 0.8,
+  "musicMuted": false,
+  // Optional per-sound trims, e.g. "laser": 0.7, "orePickup": 0.5 (names: lower-camel-case Sfx values)
+  "sounds": {}
+}

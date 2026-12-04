@@ -1,0 +1,184 @@
+using System.Globalization;
+
+namespace PocketSpace.Game;
+
+/// <summary>
+/// Ship stats after the pipeline (GDD 13.4): base (ship.json) -> permanent upgrades -> in-round passives. Weapon levels
+/// apply on top per weapon. Rebuilt only when the loadout or config changes.
+/// </summary>
+public sealed class ShipStats
+{
+    private static readonly int StatCount = Enum.GetValues<Stat>().Length;
+    private readonly float[] _values = new float[StatCount];
+
+    public float this[Stat stat] => _values[(int)stat];
+
+    public float Thrust => this[Stat.Thrust];
+    public float MaxSpeed => this[Stat.MaxSpeed];
+    public float TurnSpeed => this[Stat.TurnSpeed];
+    public float BrakeDrag => this[Stat.BrakeDrag];
+    public float Cooldown => this[Stat.Cooldown];
+    public float Damage => this[Stat.Damage];
+    public float Magnet => this[Stat.Magnet];
+    public float OreMagnet => this[Stat.OreMagnet];
+    public float XpGain => this[Stat.XpGain];
+    public float OreYield => this[Stat.OreYield];
+    public int Shield => (int)MathF.Round(this[Stat.Shield]);
+    public float ShieldRecharge => this[Stat.ShieldRecharge];
+    public int ExtraLives => (int)MathF.Round(this[Stat.ExtraLives]);
+    public float Invulnerability => this[Stat.Invulnerability];
+    public float DeathKeep => this[Stat.DeathKeep];
+    public int Rerolls => (int)MathF.Round(this[Stat.Rerolls]);
+    public int WeaponSlots => (int)MathF.Round(this[Stat.WeaponSlots]);
+    public float RareWeight => this[Stat.RareWeight];
+    public int StartingCache => (int)MathF.Round(this[Stat.StartingCache]);
+
+    public static float Base(ShipConfig ship, Stat stat) =>
+        stat switch
+        {
+            Stat.Thrust => ship.ThrustAccel,
+            Stat.MaxSpeed => ship.MaxSpeed,
+            Stat.TurnSpeed => ship.TurnSpeed,
+            Stat.ShieldRecharge => ship.ShieldRecharge,
+            Stat.Invulnerability => ship.Invulnerability,
+            Stat.Shield or Stat.OreYield or Stat.Lives or Stat.ExtraLives or Stat.DeathKeep or Stat.Rerolls
+                or Stat.WeaponSlots or Stat.StartingCache => 0f,
+            _ => 1f, // multipliers
+        };
+
+    public static ShipStats Build(ShipConfig ship, IEnumerable<(PassiveDef Def, int Level)> passives) =>
+        Build(ship, passives.Select(p => ((IEffectSource)p.Def, p.Level)));
+
+    /// <summary>Order doesn't matter: (base + sum(add)) * (1 + sum(pct)) * product(mul) over every source.</summary>
+    public static ShipStats Build(ShipConfig ship, IEnumerable<(IEffectSource Def, int Level)> sources)
+    {
+        var add = new float[StatCount];
+        var pct = new float[StatCount];
+        var mul = new float[StatCount];
+        Array.Fill(mul, 1f);
+        void Apply(EffectDef e)
+        {
+            var i = (int)e.ParsedStat;
+            switch (e.ParsedOp)
+            {
+                case StatOp.Add:
+                    add[i] += e.Value;
+                    break;
+                case StatOp.Pct:
+                    pct[i] += e.Value;
+                    break;
+                default:
+                    mul[i] *= e.Value;
+                    break;
+            }
+        }
+        foreach (var (def, level) in sources)
+        {
+            if (level <= 0)
+                continue;
+            foreach (var e in def.FirstLevel)
+                Apply(e);
+            for (var l = 0; l < level; l++)
+                foreach (var e in def.Effects)
+                    Apply(e);
+        }
+        var stats = new ShipStats();
+        for (var i = 0; i < StatCount; i++)
+            stats._values[i] = (Base(ship, (Stat)i) + add[i]) * MathF.Max(0f, 1f + pct[i]) * mul[i];
+        stats._values[(int)Stat.Lives] = 0f; // instant, not a running stat
+        return stats;
+    }
+
+    /// <summary>Stats shown as percentages on cards.</summary>
+    public static bool IsPercent(Stat stat) =>
+        stat is Stat.BrakeDrag or Stat.Cooldown or Stat.Damage or Stat.Magnet or Stat.OreMagnet or Stat.XpGain
+            or Stat.OreYield or Stat.DeathKeep or Stat.RareWeight;
+
+    public static string Format(Stat stat, float value) =>
+        IsPercent(stat)
+            ? $"{MathF.Round(value * 100f).ToString(CultureInfo.InvariantCulture)}%"
+            : WeaponStats.Format(value);
+}
+
+public sealed class WeaponInstance(WeaponDef def, int level = 1)
+{
+    public WeaponDef Def { get; internal set; } = def;
+    public int Level { get; internal set; } = level;
+    public WeaponStats Stats => Def.Stats[Math.Clamp(Level, 1, Def.MaxLevel) - 1];
+
+    public float Cooldown;
+
+    /// <summary>Beam: seconds the beam stays on. Blaster: shots left in the current burst.</summary>
+    public float Active;
+    public float Timer;
+
+    /// <summary>Drones: orbit angle.</summary>
+    public float Phase;
+}
+
+public sealed class PassiveInstance(PassiveDef def, int level = 1)
+{
+    public PassiveDef Def { get; internal set; } = def;
+    public int Level { get; internal set; } = level;
+}
+
+/// <summary>In-round build: owned weapons and passives (discarded at round end).</summary>
+public sealed class Loadout
+{
+    public List<WeaponInstance> Weapons { get; } = new();
+    public List<PassiveInstance> Passives { get; } = new();
+
+    public WeaponInstance? Weapon(string id) => Weapons.Find(w => w.Def.Id == id);
+
+    public PassiveInstance? Passive(string id) => Passives.Find(p => p.Def.Id == id);
+
+    public int PassiveLevel(string id) => Passive(id)?.Level ?? 0;
+
+    public int PassiveSlotsUsed => Passives.Count(p => p.Def.UsesSlot);
+
+    /// <summary>Workshop upgrades owned (GDD 10.2); kept across <see cref="Reset"/>, set by the game at round start.</summary>
+    public List<(UpgradeDef Def, int Level)> Permanent { get; } = new();
+
+    public ShipStats BuildStats(ShipConfig ship) => BuildStats(ship, Passives.Select(p => (p.Def, p.Level)));
+
+    /// <summary>Stats for these passives on top of the permanent upgrades (card previews swap one passive's level).</summary>
+    public ShipStats BuildStats(ShipConfig ship, IEnumerable<(PassiveDef Def, int Level)> passives) =>
+        ShipStats.Build(
+            ship,
+            Permanent.Select(u => ((IEffectSource)u.Def, u.Level)).Concat(passives.Select(p => ((IEffectSource)p.Def, p.Level)))
+        );
+
+    public void Reset(GameConfig config)
+    {
+        Weapons.Clear();
+        Passives.Clear();
+        Weapons.Add(new WeaponInstance(config.FindWeapon(config.LevelUp.StartingWeapon)!));
+    }
+
+    /// <summary>Re-links definitions after a config hot-reload; drops items that no longer exist.</summary>
+    public void Relink(GameConfig config)
+    {
+        for (var i = Weapons.Count - 1; i >= 0; i--)
+        {
+            if (config.FindWeapon(Weapons[i].Def.Id) is { } def)
+            {
+                Weapons[i].Def = def;
+                Weapons[i].Level = Math.Min(Weapons[i].Level, def.MaxLevel);
+            }
+            else
+                Weapons.RemoveAt(i);
+        }
+        if (Weapons.Count == 0)
+            Weapons.Add(new WeaponInstance(config.FindWeapon(config.LevelUp.StartingWeapon)!));
+        for (var i = Passives.Count - 1; i >= 0; i--)
+        {
+            if (config.FindPassive(Passives[i].Def.Id) is { } def)
+            {
+                Passives[i].Def = def;
+                Passives[i].Level = Math.Min(Passives[i].Level, def.MaxLevel);
+            }
+            else
+                Passives.RemoveAt(i);
+        }
+    }
+}
