@@ -151,6 +151,7 @@ Type determines resource, HP, tint, and behaviour. Size multiplies the base HP a
 | Crystal | Crystal | 10 / 6 / 3 | 3 | Cyan, faceted | Splits into 3 instead of 2; fragments scatter in a burst. |
 | Volatile | Plasma (rare) | 5 / 3 / 1 | 3 (from 3:00) | Magenta, pulsing | Explodes on death (damaging ring, hurts player and chips nearby rocks). |
 | Dense (Hazard) | Iron x3 | 20 / 12 / 6 | 4 (from 1:00) | Dark, thick double outline | Slow, tanky; bullets only chip it. Rewards high DPS builds. |
+| Comet (rare event) | Bundle: Gold 2, Silver 2, Crystal 2, Plasma 1 | 10 (always Medium) | 1.2 (from 0:40) | White head with a cyan core ring, glowing cyan/white tail (streak + particles) | Fast (`speedMul` 3.4); one straight pass across the screen, never wraps, then leaves. No children. 12 XP. Lethal on contact like any rock. |
 
 Rarity weights are the **base** spawn weights; they shift with elapsed round time (section 7). Names and exact count of types are tunable. Phase 2 ships Iron + Copper + Gold as a vertical slice; the rest follow in Phase 3-4.
 
@@ -163,6 +164,7 @@ them in `asteroids.json`), so paths are predictable. Types differ in speed, HP, 
 - **Crystal** (from 2:00, `style: facets`): near-regular 5-6 sided gem with inner facets; `splits: 3`, `splitBurst: 1.6` = children leave evenly spaced at 1.6x speed.
 - **Volatile** (from 3:00, `style: pulse`): pulsing magenta with a swelling core. Breaking it queues a blast (`explosion.radius` 40 px scaled by size 1/0.75/0.5, `damage` 4) that chips rocks in range, chains into other Volatiles, and destroys the ship (a Phase Shield charge absorbs it). Drops Plasma.
 - **Dense** (from 1:00, `style: double`, colour `#6e6670`, `speedMul` 0.6, `oreBase` 3 = Iron x3): flat `armor` 0.6 per hit with `armorMin` 0.25, so a level-1 blaster bolt deals 0.4 and heavy hitters are rewarded.
+- **Comet** (from 0:40, `comet: true`, `style: comet`, `fixedSize: medium`, `splits: 0`, `bundle`): only the spawn director sends one (never the round-start seed or a swarm), at most one at a time. It is placed `warnSeconds` (1 s) of travel outside an edge, heading through the middle 40% of the field; meanwhile a blinking cyan chevron marks the entry point and an icy rising shimmer plays (`Sfx.CometWarning`). It can't be hit (or hit you) until it is on screen, crosses once in a straight line without wrapping (its tail dust doesn't wrap either) and is removed once it has left. Breaking it pays the fixed mixed `bundle` instead of the size-based drop, plus 12 XP. Its resource is Crystal, so its weight counts as rare: the wormhole `rareWeightMul` (LOW 0.4x, HIGH 1.6x) and Cargo Scanner scale it.
 
 ### 5.3 Spawning
 
@@ -277,10 +279,11 @@ Low Risk is a chill farming option (mostly Iron, slower, sparser); High Risk pay
 On level up the game **pauses** (full pause, decided) and shows 3 cards. The player picks one with the single stick + fire input: stick / A-D / arrows / D-pad / touch stick left-right move the highlight (hold to repeat), Fire / Space / A / RT / tap on the right half confirms. Fire must be released after the cards appear (plus a 0.35 s guard), so fire held during play never picks by accident. Several level-ups at once are **queued**: each opens its own hand after the previous pick. Rules and weights are in `levelup.json`.
 
 Card pool rules:
-- Each card is one of: **New weapon**, **Weapon upgrade** (owned weapons below max level), **Passive** (ship upgrade, stackable up to its max level).
-- Slot limits: 4 weapons, 4 passives (including the starting blaster as weapon slot 1). When full, only upgrades of owned items are offered.
+- Each card is one of: **New weapon**, **Weapon upgrade** (owned weapons below max level), **Branch choice** (a weapon reaching level 4, 8.1), **Passive** (ship upgrade, stackable up to its max level), **Weapon mod** (new or a level, 8.3).
+- Slot limits: 4 weapons, 4 passives (including the starting blaster as weapon slot 1), 4 mods (`maxMods`). When full, only upgrades of owned items are offered.
+- **Branch choice:** the card that would take a weapon to level 4 is dealt as **two adjacent cards**, one per path ("LV 4 PATH A" / "PATH B", the branch name and its delta), joined by a bracket labelled with the weapon and an "OR" in the gap. Picking one keeps that path for the run; levels 5+ improve it. The pair counts as one upgrade for the guaranteed-upgrade rule (it can be that upgrade, taking two of the three slots); a random pair that doesn't fit the last slot is skipped.
 - Weighted random; no duplicate cards in a hand; if the pool has fewer than 3 valid options, fill with a **fallback card** ("Extra Life +1" (capped) / "Salvage: +ore bundle").
-- **Guaranteed upgrade (implemented):** when anything owned can still improve (a weapon or passive below max level, or an eligible evolution), **exactly one** card of each hand is drawn (by weight) from those upgrades and dealt at a random position; the other two are drawn from the rest of the pool by the normal weights (so they may be upgrades too). With nothing upgradable the hand is fully random / fallbacks as before. Rerolls follow the same rule; the Starting Cache L3 choice is exempt (still two new level-2 weapons).
+- **Guaranteed upgrade (implemented):** when anything owned can still improve (a weapon, passive or mod below max level, a branch choice, or an eligible evolution), **exactly one** card of each hand is drawn (by weight) from those upgrades and dealt at a random position; the other two are drawn from the rest of the pool by the normal weights (so they may be upgrades too). With nothing upgradable the hand is fully random / fallbacks as before. Rerolls follow the same rule; the Starting Cache L3 choice is exempt (still two new level-2 weapons).
 - **Reroll** (permanent upgrade): 1 reroll per round, a button-free selection (a 4th "Reroll" tile only appears if the player has charges).
 - Maxed items stop being offered. At max for everything, offer fallback cards.
 - Cards show: icon (16x16 pixel), name, level, 1-line effect, and the delta ("Damage 2 -> 3").
@@ -306,6 +309,19 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 
 Evolutions are optional for v1 (stretch for Phase 3 polish). Implement the data format to support `"evolution": {"requiresPassive": "...", "result": "..."}` from day one.
 
+**Level-4 branches (implemented).** Every weapon has base levels 1-3 and two `branches` in `weapons.json`; the level-4 card is the choice (above) and level 5 improves the chosen path (branch levels inherit from level 3). Evolutions take `"branches": [...]` to accept only some paths (default either; Gatling Pulse accepts both).
+
+| Weapon | Path A | Path B |
+|---|---|---|
+| Pulse Blaster | **Twin**: two parallel bolts, faster fire | **Charged**: big slow bolts (size 2), 4-5 damage, pierce 1-2 |
+| Spread Cannon | **Wide Fan**: 7-9 pellets over 75-90 degrees, pierce 1 | **Choke**: 3 heavy slugs in a 10 degree cone, 3-4 damage, pierce |
+| Seeker Missiles | **Swarm**: 6-8 weak mini missiles | **Torpedo**: one slow torpedo, 8-11 damage, 48-58 px blast |
+| Beam Laser | **Sweep**: the beam swings around the ship (`sweep` 7.5 rad/s) | **Lance**: 320 px, 1 px wide, 3-4 damage, pierces everything |
+| Orbit Drones | **Ring**: 5-6 drones in a tight, fast ring | **Hunters**: 3-4 drones leave the orbit to chase rocks within 100-130 px (`hunt` px/s) |
+| Mine Layer | **Field**: 3-4 small mines per drop, up to 9-12 | **Charge**: one big mine (55-66 px) whose shockwave shoves rocks (`push`) |
+| Chain Arc | **Fork**: each jump splits to 2-3 rocks (`fork`) | **Overload**: fewer jumps, +60-100% damage per jump (`ramp`), whiter arcs |
+| Nova Pulse | **Repulsor**: 85-100 px, big push (150-190), 1 damage, a second wider ring | **Implosion**: pulls rocks toward where it fired (`pull`) for `delay` 0.6 s, then detonates (5-7 damage) |
+
 ### 8.2 Passive ship upgrades (in-round, stack to max level 5)
 
 | Passive | Effect per level | Notes |
@@ -327,6 +343,22 @@ Everything above lasts for the current round only; discarded on return.
 Passives are data in `passives.json`: `effects` apply once per level, `firstLevel` once when owned. Ops: `add`, `pct` (additive percentage) and `mul`; stat = `(base + sum(add)) * (1 + sum(pct)) * product(mul)`, so "+8%/level" is linear (+40% at L5). `lives` is instant (granted on pick). Phase Shield: the first level grants one charge (`shield`), each level cuts `shieldRecharge` by 10%; a charge absorbs a hit (the rock breaks, 0.75 s invulnerability).
 
 ---
+
+### 8.3 Weapon mods (implemented)
+
+A card category in `weapons.json` `"mods"`: each mod has 3 levels, applies to **every** weapon's hits and takes one of 4 mod slots (`levelup.json` `maxMods`). Mods show as "NEW MOD" / "MOD LV n" cards, in the HUD icon row after the passives (icons with corner dots) and as a "MODS" row (icon, name, level) on the round pause screen. Every weapon hit goes through one path (`WeaponHit`); shrapnel and Volatile blasts never trigger mods.
+
+| Mod | Effect (L1 / L2 / L3) | Visual tell |
+|---|---|---|
+| Piercing | Bolts and pellets pass through 1 / 2 / 3 small rocks | White streak behind the shot |
+| Ricochet | A bolt / pellet that would stop bounces to the nearest other rock within 70 / 100 / 110 px (twice at L3) | Bounced shots turn yellow, a spark ring at the bounce |
+| Fragmenting | 35 / 50 / 65% of hits throw 3 / 3 / 4 shrapnel shards (0.5 damage each) | Orange shards |
+| Cryo | Hit rocks move at 0.6 / 0.5 / 0.4x speed for 1.5 / 1.8 / 2.2 s (heading unchanged) | Outline frosts blue, white frost glints |
+| Incendiary | Hit rocks burn for 1 / 1.5 / 2 damage/s (x damage stat) over 2 / 2 / 2.5 s, ticking every 0.5 s | Outline flickers red, rising embers |
+| Magnetised | Ore from broken rocks flies to the ship from anywhere (260 / 420 / 640 px/s^2) | Magenta streaks on the ore |
+| Critical | 10 / 15 / 20% chance of x2 damage | White four-point star flash and a metallic ping (`Sfx.Crit`) |
+
+There is no edge-wrap mod: shots already wrap.
 
 ## 9. Lives, Death, and Failing
 
@@ -354,9 +386,9 @@ Rationale: voluntary early return is a real decision (bank vs push your luck) an
 
 The home base is **a place you fly**, not a menu. After the title and after every Round Summary the player flies the ship around a single-screen, wrapping hub area (the canvas size, 14.4) with the calm music layer:
 
-- **Base station** (pixel line art: octagonal hull, solar wings, docking bay, blinking beacons). Press **Interact** in range to open the **Workshop** (10.2).
+- **Mothership** (implemented; replaced the base station): a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. Static apart from the lights, the engine flicker and a slow 1 px bob; the hull stays around the bloom threshold, only the small lights glow. The **hangar bay is the Interact zone** (8 px + `interactRange`): "[R] UPGRADES" (drawn over the hull) opens the **Workshop** (10.2). Entering the hub from the title, the ship launches out of the hangar toward the middle (0.8 s coast; any input takes over at once).
 - **Three wormholes**, one per difficulty profile (7.5): **LOW RISK** (small blue swirl), **MID RISK** (medium yellow), **HIGH RISK** (large red). Each is an animated swirl in its colour (3/4/5 arms by size, pulsing rim, infalling sparks) with its label underneath. Press **Interact** in range to travel to that sector: a short warp (`hub.departSeconds`, 1.2 s, "WARPING TO HIGH RISK SECTOR" in the wormhole's colour) pulls the ship into that wormhole while streaks rush toward it and the screen whites out (Phase 6b), then the normal 3-2-1 countdown and a **fully fresh round** with that profile.
-- **Layout (implemented, `HubLayout`):** the base and the three wormholes sit at random positions from a seed that is re-rolled on the first hub entry and after every round, and kept while in the hub (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others, stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre).
+- **Layout (implemented, `HubLayout`):** the mothership and the three wormholes sit at random positions from a seed that is re-rolled on the first hub entry and after every round, and kept while in the hub (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others (wormholes and their labels keep `Gap` to the hull's drawn rectangle), stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre), which is never over the hull. The hull takes under a quarter of the canvas, leaving flying room at 360x360, 480x270, 600x270 and portrait.
 - In range (`hub.interactRange`, 30 px from the structure's edge) a prompt shows the active device's glyph: "[R] UPGRADES" / "[R] LAUNCH LOW RISK" (label in the wormhole's colour; or the gamepad Y button / touch button icon). When several are in range the nearest edge wins.
 - **Practice rocks:** 4-6 slow Iron asteroids (`hub.rockType`, `speedMul` 0.3) drift around. They are harmless (no ship collision, no death, no lives). Shooting splits them as normal; each break drops `hub.orePerBreak` (1) Iron that is **banked straight into the inventory** on pickup. No XP orbs, no level-ups. They respawn one at a time every `hub.respawnSeconds` (5 s) to keep ~4-6 present.
 - The ship flies with the base loadout (starting weapon only); round loadouts never carry over.

@@ -28,6 +28,9 @@ public sealed partial class PocketSpaceGame
                 case WeaponKind.Beam:
                     UpdateBeam(w, s, firing, dt);
                     break;
+                case WeaponKind.Nova:
+                    UpdateNova(w, s, firing, dt);
+                    break;
                 default:
                     if (firing && w.Cooldown <= 0f && Fire(w, s))
                         w.Cooldown = s.Cooldown * Stats.Cooldown;
@@ -37,6 +40,13 @@ public sealed partial class PocketSpaceGame
     }
 
     private float WeaponDamage(WeaponStats s) => s.Damage * Stats.Damage;
+
+    // Scratch lists reused by the weapons (no per-shot allocation)
+    private readonly List<Asteroid> _targets = new();
+    private readonly List<Asteroid> _chain = new();
+    private readonly List<int> _chainDepth = new();
+    private readonly List<int> _chainParent = new();
+    private readonly List<Vector2> _chainPositions = new();
 
     private int ActiveProjectiles(WeaponInstance w)
     {
@@ -93,51 +103,45 @@ public sealed partial class PocketSpaceGame
             }
             case WeaponKind.Chain:
             {
-                // Build the whole chain first; damage may break rocks and reshuffle the list
-                var chain = new List<Asteroid>();
-                var from = ship.Position;
-                var range = s.Radius;
-                for (var jump = 0; jump <= (int)s.Count; jump++)
-                {
-                    var next = Nearest(from, range, chain);
-                    if (next == null)
-                        break;
-                    chain.Add(next);
-                    from = next.Position;
-                    range = s.Length;
-                }
-                if (chain.Count == 0)
+                // Build the whole chain first (breadth first: Fork splits each jump to more rocks); damage may break
+                // rocks and reshuffle the list
+                _chain.Clear();
+                _chainDepth.Clear();
+                _chainParent.Clear();
+                _chainPositions.Clear();
+                if (Nearest(ship.Position, s.Radius, _chain) is not { } first)
                     return false;
-                var start = ship.Position;
-                foreach (var a in chain)
+                _chain.Add(first);
+                _chainDepth.Add(0);
+                _chainParent.Add(-1);
+                var jumps = (int)s.Count;
+                var fork = 1 + Math.Max(0, (int)s.Fork);
+                for (var i = 0; i < _chain.Count && _chain.Count < 24; i++)
                 {
-                    AddEffect(EffectKind.Arc, start, start + WrappedDelta(start, a.Position), 0f, 0.18f, color);
-                    start = a.Position;
-                }
-                var damage = WeaponDamage(s);
-                foreach (var a in chain)
-                    DamageAsteroid(a, damage, Vector2.Zero, a.Position);
-                break;
-            }
-            case WeaponKind.Nova:
-            {
-                var targets = new List<Asteroid>();
-                foreach (var a in Asteroids)
-                {
-                    var delta = WrappedDelta(ship.Position, a.Position);
-                    var reach = s.Radius + a.Radius;
-                    if (delta.LengthSquared() > reach * reach)
+                    if (_chainDepth[i] >= jumps)
                         continue;
-                    targets.Add(a);
-                    var distance = delta.Length();
-                    if (s.Push > 0f && distance > 0.01f)
-                        a.BaseVelocity += delta / distance * s.Push;
+                    for (var k = 0; k < fork && _chain.Count < 24; k++)
+                    {
+                        if (Nearest(_chain[i].Position, s.Length, _chain) is not { } next)
+                            break;
+                        _chain.Add(next);
+                        _chainDepth.Add(_chainDepth[i] + 1);
+                        _chainParent.Add(i);
+                    }
                 }
-                AddEffect(EffectKind.Ring, ship.Position, ship.Position, s.Radius, 0.35f, color);
-                RaiseShockwave(ship.Position, ShockwaveSize.Medium, color, s.Radius);
+                foreach (var a in _chain)
+                    _chainPositions.Add(a.Position);
+                for (var i = 0; i < _chain.Count; i++)
+                {
+                    var start = _chainParent[i] < 0 ? ship.Position : _chainPositions[_chainParent[i]];
+                    var arc = s.Ramp > 0f && _chainDepth[i] > 0
+                        ? GameRenderer.Lerp(color, GameRenderer.FlashColor, MathF.Min(1f, s.Ramp * _chainDepth[i] * 0.5f))
+                        : color; // Overload: hotter (whiter) each jump
+                    AddEffect(EffectKind.Arc, start, start + WrappedDelta(start, _chainPositions[i]), 0f, 0.18f, arc);
+                }
                 var damage = WeaponDamage(s);
-                foreach (var a in targets)
-                    DamageAsteroid(a, damage, Vector2.Zero, a.Position);
+                for (var i = 0; i < _chain.Count; i++)
+                    WeaponHit(_chain[i], damage * (1f + s.Ramp * _chainDepth[i]), Vector2.Zero, _chainPositions[i]);
                 break;
             }
             default:
@@ -195,48 +199,87 @@ public sealed partial class PocketSpaceGame
     }
 
     /// <summary>Drone positions this frame (renderer and collisions).</summary>
-    public IEnumerable<Vector2> DronePositions(WeaponInstance w)
-    {
-        var s = w.Stats;
-        var n = Math.Max(1, (int)s.Count);
-        for (var i = 0; i < n; i++)
-        {
-            var angle = w.Phase + i * MathF.Tau / n;
-            yield return Wrap(Ship.Position + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * s.Radius);
-        }
-    }
+    public ReadOnlySpan<Vector2> DronePositions(WeaponInstance w) => w.Drones.AsSpan(0, w.DroneCount);
 
-    // Drones always orbit; while fire is held they damage what they touch once per cooldown (tick).
+    // Drones orbit; while fire is held they damage what they touch once per cooldown (tick). Hunters (hunt > 0) leave
+    // the orbit for the nearest rock within `length` of the ship and fly back when there's none.
     private void UpdateDrones(WeaponInstance w, WeaponStats s, bool firing, float dt)
     {
         w.Phase = (w.Phase + s.Speed * dt) % MathF.Tau;
+        var n = Math.Clamp((int)s.Count, 1, WeaponInstance.MaxDrones);
+        var reset = w.DroneCount != n || s.Hunt <= 0f;
+        w.DroneCount = n;
+        for (var i = 0; i < n; i++)
+        {
+            var angle = w.Phase + i * MathF.Tau / n;
+            var orbit = Wrap(Ship.Position + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * s.Radius);
+            if (reset)
+            {
+                w.Drones[i] = orbit;
+                continue;
+            }
+            var goal = orbit;
+            if (firing && HuntTarget(w.Drones[i], s.Length) is { } prey)
+                goal = prey.Position;
+            var delta = WrappedDelta(w.Drones[i], goal);
+            var length = delta.Length();
+            var step = MathF.Max(s.Hunt, s.Speed * s.Radius * 1.5f) * dt;
+            w.Drones[i] = length <= step ? goal : Wrap(w.Drones[i] + delta / length * step);
+        }
         if (!firing || w.Cooldown > 0f)
             return;
-        var targets = new List<Asteroid>();
-        foreach (var drone in DronePositions(w))
+        _targets.Clear();
+        for (var i = 0; i < n; i++)
             foreach (var a in Asteroids)
             {
                 var reach = a.Radius + 3f;
-                if (WrappedDistanceSq(drone, a.Position) <= reach * reach && !targets.Contains(a))
-                    targets.Add(a);
+                if (!Hittable(a) || WrappedDistanceSq(w.Drones[i], a.Position) > reach * reach || _targets.Contains(a))
+                    continue;
+                _targets.Add(a);
             }
-        if (targets.Count == 0)
+        if (_targets.Count == 0)
             return;
         var damage = WeaponDamage(s);
-        foreach (var a in targets)
-            DamageAsteroid(a, damage, Vector2.Zero, a.Position);
+        for (var i = 0; i < _targets.Count; i++)
+            WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position);
         Audio.Play(Sfx.DroneHit, Pan(Ship.Position), 0.1f);
         w.Cooldown = s.Cooldown * Stats.Cooldown;
     }
 
+    // Hunters: the rock nearest the drone among those within `range` of the ship
+    private Asteroid? HuntTarget(Vector2 drone, float range)
+    {
+        Asteroid? best = null;
+        var bestDistance = float.MaxValue;
+        foreach (var a in Asteroids)
+        {
+            if (!Hittable(a))
+                continue;
+            var fromShip = MathF.Sqrt(WrappedDistanceSq(Ship.Position, a.Position)) - a.Radius;
+            if (fromShip > range)
+                continue;
+            var d = WrappedDistanceSq(drone, a.Position);
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                best = a;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Beam direction: the ship's heading, turned by the sweep so far (Sweep branch).</summary>
+    public Vector2 BeamDirection(WeaponInstance w) => w.Stats.Sweep > 0f ? Rotate(Ship.Forward, w.Phase) : Ship.Forward;
+
     /// <summary>Beam segment from the ship's nose (valid while <see cref="WeaponInstance.Active"/> &gt; 0).</summary>
     public (Vector2 Start, Vector2 End) BeamSegment(WeaponInstance w)
     {
-        var start = Ship.Position + Ship.Forward * 7f;
-        return (start, start + Ship.Forward * w.Stats.Length);
+        var dir = BeamDirection(w);
+        var start = Ship.Position + dir * 7f;
+        return (start, start + dir * w.Stats.Length);
     }
 
-    // Beam: on for `duration` (ticking damage), then on cooldown. Releasing fire cuts it.
+    // Beam: on for `duration` (ticking damage), then on cooldown. Releasing fire cuts it. Sweep turns it around the ship.
     private void UpdateBeam(WeaponInstance w, WeaponStats s, bool firing, float dt)
     {
         if (!firing)
@@ -248,6 +291,7 @@ public sealed partial class PocketSpaceGame
         {
             w.Active = s.Duration;
             w.Timer = 0f;
+            w.Phase = 0f;
             w.Cooldown = s.Duration + s.Cooldown * Stats.Cooldown;
             Event?.Invoke(GameEvent.Shot, Ship.Position);
             Audio.Play(Sfx.Beam, Pan(Ship.Position));
@@ -255,24 +299,101 @@ public sealed partial class PocketSpaceGame
         if (w.Active <= 0f)
             return;
         w.Active -= dt;
+        w.Phase += s.Sweep * dt;
         w.Timer -= dt;
         if (w.Timer > 0f)
             return;
         w.Timer = s.Tick;
         var (start, _) = BeamSegment(w);
-        var forward = Ship.Forward;
-        var targets = new List<Asteroid>();
+        var forward = BeamDirection(w);
+        _targets.Clear();
         foreach (var a in Asteroids)
         {
+            if (!Hittable(a))
+                continue;
             var d = WrappedDelta(start, a.Position);
             var along = Vector2.Dot(d, forward);
             var across = MathF.Abs(d.X * forward.Y - d.Y * forward.X);
             if (along >= -a.Radius && along <= s.Length + a.Radius && across <= s.Width / 2f + a.Radius)
-                targets.Add(a);
+                _targets.Add(a);
         }
         var damage = WeaponDamage(s);
-        foreach (var a in targets)
-            DamageAsteroid(a, damage, forward * 40f, a.Position);
+        for (var i = 0; i < _targets.Count; i++)
+            WeaponHit(_targets[i], damage, forward * 40f, _targets[i].Position);
+    }
+
+    /// <summary>Nova Implosion in progress: its centre, 0..1 progress and pull reach, or null.</summary>
+    public (Vector2 Centre, float Progress, float Reach)? Implosion(WeaponInstance w) =>
+        w.Def.ParsedKind == WeaponKind.Nova && w.Active > 0f && w.Stats.Delay > 0f
+            ? (w.Anchor, 1f - w.Active / w.Stats.Delay, w.Stats.Radius * 1.8f)
+            : null;
+
+    // Nova: a ring around the ship that damages and pushes. Implosion (pull + delay) first pulls rocks toward where it
+    // fired for `delay` seconds, then detonates there.
+    private void UpdateNova(WeaponInstance w, WeaponStats s, bool firing, float dt)
+    {
+        if (w.Active > 0f)
+        {
+            w.Active -= dt;
+            var reach = s.Radius * 1.8f;
+            foreach (var a in Asteroids)
+            {
+                if (!Hittable(a))
+                    continue;
+                var d = WrappedDelta(a.Position, w.Anchor);
+                var distance = d.Length();
+                if (distance > reach + a.Radius || distance < 0.5f)
+                    continue;
+                a.Position = Wrap(a.Position + d / distance * MathF.Min(distance, s.Pull * dt));
+            }
+            if (w.Active <= 0f)
+            {
+                w.Active = 0f;
+                NovaBlast(w.Anchor, s, w.Def.ColorValue, 0f);
+            }
+            return;
+        }
+        if (!firing || w.Cooldown > 0f)
+            return;
+        if (s.Pull > 0f && s.Delay > 0f)
+        {
+            w.Anchor = Ship.Position;
+            w.Active = s.Delay;
+            w.Cooldown = s.Delay + s.Cooldown * Stats.Cooldown;
+            AddEffect(EffectKind.Implode, w.Anchor, w.Anchor, s.Radius * 1.8f, s.Delay, w.Def.ColorValue);
+            Audio.Play(Sfx.Beam, Pan(Ship.Position), 0.05f);
+            Event?.Invoke(GameEvent.Shot, Ship.Position);
+            return;
+        }
+        NovaBlast(Ship.Position, s, w.Def.ColorValue, s.Push);
+        w.Cooldown = s.Cooldown * Stats.Cooldown;
+        Event?.Invoke(GameEvent.Shot, Ship.Position);
+    }
+
+    private void NovaBlast(Vector2 centre, WeaponStats s, uint color, float push)
+    {
+        _targets.Clear();
+        foreach (var a in Asteroids)
+        {
+            if (!Hittable(a))
+                continue;
+            var delta = WrappedDelta(centre, a.Position);
+            var reach = s.Radius + a.Radius;
+            if (delta.LengthSquared() > reach * reach)
+                continue;
+            _targets.Add(a);
+            var distance = delta.Length();
+            if (push > 0f && distance > 0.01f)
+                a.BaseVelocity += delta / distance * push;
+        }
+        AddEffect(EffectKind.Ring, centre, centre, s.Radius, 0.35f, color);
+        if (push >= 100f)
+            AddEffect(EffectKind.Ring, centre, centre, s.Radius * 1.25f, 0.5f, GameRenderer.Scale(color, 0.6f)); // Repulsor: a second, wider wave
+        RaiseShockwave(centre, s.Pull > 0f || push >= 100f ? ShockwaveSize.Large : ShockwaveSize.Medium, color, s.Radius);
+        Audio.Play(Sfx.Nova, Pan(centre), 0.04f);
+        var damage = WeaponDamage(s);
+        for (var i = 0; i < _targets.Count; i++)
+            WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position);
     }
 
     private void AddProjectile(ProjectileKind kind, WeaponInstance w, Vector2 position, Vector2 velocity, WeaponStats s)
@@ -290,6 +411,10 @@ public sealed partial class PocketSpaceGame
                 Blast = kind is ProjectileKind.Missile or ProjectileKind.Mine ? s.Radius : 0f,
                 TurnRate = s.TurnRate,
                 Arm = kind == ProjectileKind.Mine ? s.Arm : 0f,
+                Size = s.Size,
+                Push = kind == ProjectileKind.Mine ? s.Push : 0f,
+                SmallPierce = kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Piercing)?.Stats.Count ?? 0f) : 0,
+                Bounces = kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Ricochet)?.Stats.Count ?? 0f) : 0,
             }
         );
     }
@@ -309,7 +434,7 @@ public sealed partial class PocketSpaceGame
             {
                 case ProjectileKind.Missile when b.TurnRate > 0f:
                     // Home on the nearest rock, turning at most turnRate rad/s
-                    if (Nearest(b.Position, float.MaxValue, null) is { } target)
+                    if (Nearest(b.Position, float.MaxValue, (List<Asteroid>?)null) is { } target)
                     {
                         var want = WrappedDelta(b.Position, target.Position);
                         var turn = MathF.IEEERemainder(
@@ -333,10 +458,12 @@ public sealed partial class PocketSpaceGame
     {
         for (var bi = Bullets.Count - 1; bi >= 0; bi--)
         {
+            if (bi >= Bullets.Count)
+                continue;
             var b = Bullets[bi];
             if (b.Kind == ProjectileKind.Mine && b.Arm > 0f)
                 continue;
-            var hitRadius = b.Kind switch
+            var hitRadius = b.Size + b.Kind switch
             {
                 ProjectileKind.Mine => 4f,
                 ProjectileKind.Missile => 2f,
@@ -345,45 +472,85 @@ public sealed partial class PocketSpaceGame
             for (var ai = Asteroids.Count - 1; ai >= 0; ai--)
             {
                 var asteroid = Asteroids[ai];
-                if (ReferenceEquals(asteroid, b.LastHit))
+                if (ReferenceEquals(asteroid, b.LastHit) || !Hittable(asteroid))
                     continue;
                 var reach = asteroid.Radius + hitRadius;
                 if (WrappedDistanceSq(b.Position, asteroid.Position) > reach * reach)
                     continue;
+                if (b.Kind == ProjectileKind.Shrapnel)
+                {
+                    Bullets.RemoveAt(bi);
+                    DamageAsteroid(asteroid, b.Damage, b.Velocity, b.Position); // shards never trigger mods
+                    break;
+                }
                 if (b.Blast > 0f)
                 {
                     Bullets.RemoveAt(bi);
-                    Explode(b.Position, b.Blast, b.Damage, b.Source?.Def.ColorValue ?? GameRendererColors.Blast);
+                    Explode(b.Position, b.Blast, b.Damage, b.Source?.Def.ColorValue ?? GameRendererColors.Blast, b.Push);
                     break;
                 }
-                if (b.Pierce > 0)
+                if (asteroid.Size == AsteroidSize.Small && b.SmallPierce > 0)
+                {
+                    // Piercing mod: straight through small rocks
+                    b.SmallPierce--;
+                    b.LastHit = asteroid;
+                    Bullets[bi] = b;
+                }
+                else if (b.Pierce > 0)
                 {
                     b.Pierce--;
                     b.LastHit = asteroid;
                     Bullets[bi] = b;
                 }
+                else if (b.Bounces > 0 && ModOf(ModKind.Ricochet) is { } ricochet
+                    && Nearest(b.Position, ricochet.Stats.Range, asteroid) is { } next)
+                {
+                    // Ricochet mod: off this rock toward the nearest other one
+                    var to = WrappedDelta(b.Position, next.Position);
+                    var speed = MathF.Max(b.Velocity.Length(), 200f);
+                    b.Velocity = to / MathF.Max(0.01f, to.Length()) * speed;
+                    b.Bounces--;
+                    b.Bounced = true;
+                    b.LastHit = asteroid;
+                    b.Life = MathF.Max(b.Life, to.Length() / speed + 0.15f);
+                    Bullets[bi] = b;
+                    AddEffect(EffectKind.Ring, b.Position, b.Position, 4f, 0.15f, ricochet.Def.ColorValue);
+                }
                 else
                     Bullets.RemoveAt(bi);
-                DamageAsteroid(asteroid, b.Damage, b.Velocity, b.Position);
+                WeaponHit(asteroid, b.Damage, b.Velocity, b.Position);
                 break;
             }
         }
     }
 
-    private void Explode(Vector2 position, float radius, float damage, uint color)
+    private void Explode(Vector2 position, float radius, float damage, uint color, float push = 0f)
     {
-        var targets = new List<Asteroid>();
+        _targets.Clear();
         foreach (var a in Asteroids)
         {
             var reach = radius + a.Radius;
-            if (WrappedDistanceSq(position, a.Position) <= reach * reach)
-                targets.Add(a);
+            if (Hittable(a) && WrappedDistanceSq(position, a.Position) <= reach * reach)
+                _targets.Add(a);
         }
-        AddEffect(EffectKind.Ring, position, position, radius, 0.3f, color);
-        RaiseShockwave(position, ShockwaveSize.Medium, color, radius);
-        Burst(position, Vector2.Zero, 6);
-        foreach (var a in targets)
-            DamageAsteroid(a, damage, WrappedDelta(position, a.Position), position);
+        AddEffect(EffectKind.Ring, position, position, radius, push > 0f ? 0.45f : 0.3f, color);
+        RaiseShockwave(position, push > 0f ? ShockwaveSize.Large : ShockwaveSize.Medium, color, radius);
+        Burst(position, Vector2.Zero, push > 0f ? 14 : 6);
+        if (push > 0f)
+        {
+            // Charge mine: the blast also shoves everything in reach outward
+            AddEffect(EffectKind.Ring, position, position, radius * 1.3f, 0.6f, GameRenderer.Scale(color, 0.6f));
+            AddShake(Config.Juice.Shake.MediumBreak);
+            foreach (var a in _targets)
+            {
+                var d = WrappedDelta(position, a.Position);
+                var l = d.Length();
+                if (l > 0.01f)
+                    a.BaseVelocity += d / l * push;
+            }
+        }
+        for (var i = 0; i < _targets.Count; i++)
+            WeaponHit(_targets[i], damage, WrappedDelta(position, _targets[i].Position), position);
     }
 
     /// <summary>Damages a rock by reference (safe after the list has changed); breaks it at 0 hp.</summary>
@@ -409,13 +576,15 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    private Asteroid? Nearest(Vector2 from, float range, List<Asteroid>? exclude)
+    private Asteroid? Nearest(Vector2 from, float range, Asteroid? excludeOne) => Nearest(from, range, null, excludeOne);
+
+    private Asteroid? Nearest(Vector2 from, float range, List<Asteroid>? exclude, Asteroid? excludeOne = null)
     {
         Asteroid? best = null;
         var bestDistance = float.MaxValue;
         foreach (var a in Asteroids)
         {
-            if (exclude != null && exclude.Contains(a))
+            if ((exclude != null && exclude.Contains(a)) || ReferenceEquals(a, excludeOne) || !Hittable(a))
                 continue;
             var d = MathF.Sqrt(WrappedDistanceSq(from, a.Position)) - a.Radius;
             if (d <= range && d < bestDistance)
@@ -463,5 +632,6 @@ public sealed partial class PocketSpaceGame
 internal static class GameRendererColors
 {
     public static readonly uint Blast = Canvas.ParseHex("#ffd24a");
+    public static readonly uint Comet = Canvas.ParseHex("#4fe3e0");
     public static readonly uint Danger = Canvas.ParseHex("#e8463e");
 }

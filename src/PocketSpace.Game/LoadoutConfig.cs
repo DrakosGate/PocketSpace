@@ -42,6 +42,25 @@ public sealed class WeaponLevelDef
     public float? BurstGap { get; set; }
     public float? MaxActive { get; set; }
 
+    /// <summary>Beam Sweep: the beam turns around the ship at this many rad/s while it's on.</summary>
+    public float? Sweep { get; set; }
+
+    /// <summary>Drone Hunters: chase speed in px/s (drones leave the orbit for rocks within `length` of the ship).</summary>
+    public float? Hunt { get; set; }
+
+    /// <summary>Chain Fork: extra rocks each jump splits to.</summary>
+    public float? Fork { get; set; }
+
+    /// <summary>Chain Overload: damage grows by this fraction per jump.</summary>
+    public float? Ramp { get; set; }
+
+    /// <summary>Nova Implosion: pull speed in px/s toward the centre before it detonates after `delay`.</summary>
+    public float? Pull { get; set; }
+    public float? Delay { get; set; }
+
+    /// <summary>Projectile size in px (heavy slugs, charged shots, torpedoes): drawn bigger, hits from further.</summary>
+    public float? Size { get; set; }
+
     /// <summary>Optional card text for reaching this level (otherwise the stat delta is shown).</summary>
     public string? Desc { get; set; }
 }
@@ -67,6 +86,13 @@ public sealed record WeaponStats
     public float Burst { get; init; } = 1f;
     public float BurstGap { get; init; } = 0.06f;
     public float MaxActive { get; init; }
+    public float Sweep { get; init; }
+    public float Hunt { get; init; }
+    public float Fork { get; init; }
+    public float Ramp { get; init; }
+    public float Pull { get; init; }
+    public float Delay { get; init; }
+    public float Size { get; init; }
     public string Desc { get; init; } = "";
 
     internal static WeaponStats Apply(WeaponStats p, WeaponLevelDef l) =>
@@ -90,6 +116,13 @@ public sealed record WeaponStats
             Burst = l.Burst ?? p.Burst,
             BurstGap = l.BurstGap ?? p.BurstGap,
             MaxActive = l.MaxActive ?? p.MaxActive,
+            Sweep = l.Sweep ?? p.Sweep,
+            Hunt = l.Hunt ?? p.Hunt,
+            Fork = l.Fork ?? p.Fork,
+            Ramp = l.Ramp ?? p.Ramp,
+            Pull = l.Pull ?? p.Pull,
+            Delay = l.Delay ?? p.Delay,
+            Size = l.Size ?? p.Size,
             Desc = l.Desc ?? "",
         };
 
@@ -110,6 +143,12 @@ public sealed record WeaponStats
         ("PUSH", s => s.Push),
         ("BURST", s => s.Burst),
         ("MAX", s => s.MaxActive),
+        ("SWEEP", s => s.Sweep),
+        ("HUNT", s => s.Hunt),
+        ("FORK", s => s.Fork),
+        ("RAMP", s => s.Ramp),
+        ("PULL", s => s.Pull),
+        ("SIZE", s => s.Size),
     ];
 
     /// <summary>Card delta lines such as "DAMAGE 1>2" for the stats that differ.</summary>
@@ -129,6 +168,29 @@ public sealed class EvolutionDef
 {
     public string RequiresPassive { get; set; } = "";
     public string Result { get; set; } = "";
+
+    /// <summary>Branch ids (level-4 paths) that may evolve; empty = either.</summary>
+    public List<string> Branches { get; set; } = [];
+}
+
+/// <summary>
+/// A level-4 path of a weapon (weapons.json "branches"): reaching the first branch level offers each branch as its own
+/// card; the pick is kept for the run and later levels improve that branch. Levels continue from the weapon's last base
+/// level and inherit from it.
+/// </summary>
+public sealed class WeaponBranchDef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Desc { get; set; } = "";
+
+    /// <summary>Optional icon; the weapon's icon otherwise.</summary>
+    public float[][] Icon { get; set; } = [];
+    public List<WeaponLevelDef> Levels { get; set; } = [];
+
+    /// <summary>Resolved stats for every level 1..max along this branch (the base levels included).</summary>
+    [JsonIgnore]
+    public WeaponStats[] Stats { get; internal set; } = [];
 }
 
 public sealed class WeaponDef
@@ -148,11 +210,126 @@ public sealed class WeaponDef
     public float[][] Icon { get; set; } = [];
     public List<WeaponLevelDef> Levels { get; set; } = [];
 
+    /// <summary>Level-4 paths (exactly two, or none). See <see cref="WeaponBranchDef"/>.</summary>
+    public List<WeaponBranchDef> Branches { get; set; } = [];
+
     [JsonIgnore]
     public WeaponKind ParsedKind { get; internal set; }
 
+    /// <summary>Resolved stats of the base levels (before any branch).</summary>
     [JsonIgnore]
     public WeaponStats[] Stats { get; internal set; } = [];
+
+    [JsonIgnore]
+    public uint ColorValue { get; internal set; }
+
+    public bool HasBranches => Branches.Count > 0;
+
+    /// <summary>The level whose card is the branch choice (the first level past the base levels); 0 without branches.</summary>
+    public int BranchLevel => HasBranches ? Stats.Length + 1 : 0;
+
+    public int MaxLevel => HasBranches ? Branches[0].Stats.Length : Stats.Length;
+
+    /// <summary>Stats at a level along a branch (-1 or out of range = the first branch once past the base levels).</summary>
+    public WeaponStats StatsAt(int branch, int level)
+    {
+        level = Math.Clamp(level, 1, MaxLevel);
+        if (!HasBranches || level <= Stats.Length)
+            return Stats[level - 1];
+        return Branches[(uint)branch < (uint)Branches.Count ? branch : 0].Stats[level - 1];
+    }
+
+    public int FindBranch(string id) => Branches.FindIndex(b => b.Id == id);
+}
+
+/// <summary>Weapon mod effect (weapons.json "mods": "effect"). Mods apply to every weapon's hits.</summary>
+public enum ModKind
+{
+    Piercing,
+    Ricochet,
+    Fragmenting,
+    Cryo,
+    Incendiary,
+    Magnetised,
+    Critical,
+}
+
+/// <summary>One mod level as written in JSON (missing values inherit from the previous level).</summary>
+public sealed class ModLevelDef
+{
+    public float? Chance { get; set; }
+    public float? Value { get; set; }
+    public float? Duration { get; set; }
+    public float? Count { get; set; }
+    public float? Range { get; set; }
+    public string? Desc { get; set; }
+}
+
+/// <summary>Resolved mod level. Meaning per effect: see weapons.json.</summary>
+public sealed record ModStats
+{
+    public float Chance { get; init; } = 1f;
+    public float Value { get; init; }
+    public float Duration { get; init; }
+    public float Count { get; init; }
+    public float Range { get; init; }
+    public string Desc { get; init; } = "";
+
+    internal static ModStats Apply(ModStats p, ModLevelDef l) =>
+        new()
+        {
+            Chance = l.Chance ?? p.Chance,
+            Value = l.Value ?? p.Value,
+            Duration = l.Duration ?? p.Duration,
+            Count = l.Count ?? p.Count,
+            Range = l.Range ?? p.Range,
+            Desc = l.Desc ?? "",
+        };
+
+    private static readonly (string Label, Func<ModStats, float> Get, bool Percent)[] Fields =
+    [
+        ("CHANCE", s => s.Chance, true),
+        ("POWER", s => s.Value, false),
+        ("TIME", s => s.Duration, false),
+        ("COUNT", s => s.Count, false),
+        ("RANGE", s => s.Range, false),
+    ];
+
+    public static List<string> Delta(ModStats? from, ModStats to)
+    {
+        var lines = new List<string>();
+        foreach (var (label, get, percent) in Fields)
+        {
+            var a = from == null ? 0f : get(from);
+            var b = get(to);
+            if (from != null && MathF.Abs(a - b) <= 0.0001f)
+                continue;
+            if (from == null && (b == 0f || (percent && b >= 1f)))
+                continue;
+            string F(float v) => percent ? $"{MathF.Round(v * 100f).ToString(CultureInfo.InvariantCulture)}%" : WeaponStats.Format(v);
+            lines.Add(from == null ? $"{label} {F(b)}" : $"{label} {F(a)}>{F(b)}");
+        }
+        return lines;
+    }
+}
+
+/// <summary>A weapon mod card (weapons.json "mods"): levelable, applies to all weapons, takes a mod slot.</summary>
+public sealed class ModDef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Effect { get; set; } = "";
+    public string Desc { get; set; } = "";
+    public string Color { get; set; } = "#e8ecf4";
+    public float Weight { get; set; } = 1f;
+    public float[][] Icon { get; set; } = [];
+    public List<ModLevelDef> Levels { get; set; } = [];
+
+    [JsonIgnore]
+    public ModKind ParsedEffect { get; internal set; }
+
+    [JsonIgnore]
+    public ModStats[] Stats { get; internal set; } = [];
 
     [JsonIgnore]
     public uint ColorValue { get; internal set; }
@@ -163,6 +340,9 @@ public sealed class WeaponDef
 public sealed class WeaponsConfig
 {
     public List<WeaponDef> Weapons { get; set; } = [];
+
+    /// <summary>Weapon mods (all weapons).</summary>
+    public List<ModDef> Mods { get; set; } = [];
 }
 
 /// <summary>Ship stats that passives modify (GDD 13.4 stat pipeline). Names are used in JSON.</summary>
@@ -290,6 +470,9 @@ public sealed class LevelUpConfig
     public int HandSize { get; set; } = 3;
     public int MaxWeapons { get; set; } = 4;
     public int MaxPassives { get; set; } = 4;
+
+    /// <summary>Weapon mod slots.</summary>
+    public int MaxMods { get; set; } = 4;
     public string StartingWeapon { get; set; } = "blaster";
 
     /// <summary>New-weapon weight multiplier while fewer than <see cref="NewWeaponBoostUntil"/> weapons are owned.</summary>

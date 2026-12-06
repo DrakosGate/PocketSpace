@@ -122,11 +122,18 @@ public class WormholeTests : IDisposable
     {
         var spawn = new Vector2(w / 2f, h / 2f);
         var b = layout.Base;
-        // Fully on screen (wings, antenna, dock, label), below the inventory bar and above the stats line
-        Assert.True(b.X - HubLayout.BaseHalfWidth >= 0 && b.X + HubLayout.BaseHalfWidth <= w, $"base x {where}");
-        Assert.True(b.Y - HubLayout.BaseTop >= 16 && b.Y + HubLayout.BaseBottom <= h - 10, $"base y {where}");
-        Assert.True(Vector2.Distance(b, spawn) > PocketSpaceGame.BaseRadius + range, $"base vs spawn {where}");
-        var all = new List<(Vector2 P, float R)> { (b, HubLayout.BaseHalfWidth) };
+        // The mothership (hull, engines, bridge, hangar lip, bob) is fully on screen, below the inventory bar and above
+        // the stats line, sized from the canvas
+        Assert.Equal(HubLayout.HullHalf(w, h), layout.Hull);
+        var ext = HubLayout.HullExtent(layout.Hull);
+        Assert.True(b.X - ext.X >= 0 && b.X + ext.X <= w, $"mothership x {where}");
+        Assert.True(b.Y - ext.Y >= 16 && b.Y + ext.Y <= h - 10, $"mothership y {where}");
+        Assert.True(layout.Hull.X * 2f >= w * 0.3f || layout.Hull.X * 2f >= HubLayout.HullMaxLength, $"mothership is large {where}");
+        // Its hangar faces the middle, is out of Interact range of the spawn, and the spawn isn't over the hull
+        Assert.Equal(b.Y < spawn.Y ? 1 : -1, layout.BayDir);
+        Assert.True(Vector2.Distance(layout.Hangar, spawn) > PocketSpaceGame.BaseRadius + range, $"hangar vs spawn {where}");
+        Assert.True(layout.HullDistance(spawn) > 10f, $"spawn over the hull {where}");
+        var all = new List<(Vector2 P, float R)>();
         for (var i = 0; i < sizes.Length; i++)
         {
             var p = layout.Wormholes[i];
@@ -134,6 +141,8 @@ public class WormholeTests : IDisposable
             Assert.True(p.X - extent >= 0 && p.X + extent <= w && p.X - 16 >= 0 && p.X + 16 <= w, $"wormhole {i} x {where}");
             Assert.True(p.Y - extent >= 16 && p.Y + HubLayout.WormholeLabelBottom(sizes[i]) <= h - 10, $"wormhole {i} y {where}");
             Assert.True(Vector2.Distance(p, spawn) > sizes[i] + range, $"wormhole {i} vs spawn {where}");
+            // Wormholes (and their labels) keep the gap to the larger hull
+            Assert.True(layout.HullDistance(p) >= HubLayout.WormholeLabelBottom(sizes[i]) + HubLayout.Gap, $"wormhole {i} vs hull {where}");
             all.Add((p, extent));
         }
         for (var i = 0; i < all.Count; i++)

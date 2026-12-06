@@ -3,6 +3,7 @@
   "handSize": 3,
   "maxWeapons": 4,           // including the starting weapon
   "maxPassives": 4,          // passives with usesSlot: false don't count
+  "maxMods": 4,              // weapon mod slots (weapons.json "mods")
   "startingWeapon": "blaster",
   "newWeaponBoost": 2,       // new-weapon weight x this ...
   "newWeaponBoostUntil": 2,  // ... until this many weapons are owned

@@ -41,6 +41,15 @@ public sealed class Asteroid
     public float BehaviourPhase;
     public float BehaviourTimer;
 
+    /// <summary>Cryo mod: seconds left slowed, and the speed multiplier while slowed.</summary>
+    public float Chill;
+    public float ChillMul = 1f;
+
+    /// <summary>Incendiary mod: seconds left burning, damage per second, and the tick accumulator.</summary>
+    public float Burn;
+    public float BurnDps;
+    public float BurnTick;
+
     /// <summary>Jagged outline in local space, unrotated.</summary>
     public Vector2[] Shape = [];
 }
@@ -51,6 +60,9 @@ public enum ProjectileKind
     Pellet,
     Missile,
     Mine,
+
+    /// <summary>Fragmenting mod shards: tiny, short-lived, never trigger mods.</summary>
+    Shrapnel,
 }
 
 /// <summary>Any weapon projectile: blaster bullet, spread pellet, seeker missile or mine.</summary>
@@ -67,6 +79,12 @@ public struct Bullet
     public float TurnRate; // missiles: rad/s
     public float Arm; // mines: seconds until live
     public Asteroid? LastHit; // pierce: don't hit the same rock twice in a row
+    public float Size; // px: drawn bigger and hits from further (heavy slugs, charged bolts, torpedoes)
+    public float Push; // mines: shockwave push in px/s
+    public int SmallPierce; // Piercing mod: small rocks it can still pass through
+    public int Bounces; // Ricochet mod: bounces left
+    public bool Bounced; // has ricocheted (drawn in the mod colour)
+    public uint Tint; // overrides the source colour (shrapnel)
 }
 
 public enum EffectKind
@@ -74,6 +92,12 @@ public enum EffectKind
     Beam,
     Arc,
     Ring,
+
+    /// <summary>Critical hit: a four-point star flash.</summary>
+    Crit,
+
+    /// <summary>Nova Implosion: a ring contracting onto its centre.</summary>
+    Implode,
 }
 
 /// <summary>Short-lived weapon visuals (beam, lightning arcs, blast and nova rings).</summary>
@@ -113,6 +137,9 @@ public struct Particle
     public float Spin;
     public float Length;
     public float Life;
+
+    /// <summary>Dust colour (comet tails, embers, frost); 0 = the default dim dust.</summary>
+    public uint Color;
 }
 
 /// <summary>Gameplay events for audio/feedback hooks (no audio yet).</summary>
@@ -135,4 +162,7 @@ public enum GameEvent
     RoundEnded,
     HomeEntered,
     UpgradeBought,
+
+    /// <summary>A comet is about to enter (position: its entry point on the edge).</summary>
+    CometWarning,
 }

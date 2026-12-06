@@ -100,11 +100,29 @@ public sealed class ShipStats
             : WeaponStats.Format(value);
 }
 
-public sealed class WeaponInstance(WeaponDef def, int level = 1)
+public sealed class WeaponInstance(WeaponDef def, int level = 1, int branch = -1)
 {
+    public const int MaxDrones = 8;
+
     public WeaponDef Def { get; internal set; } = def;
     public int Level { get; internal set; } = level;
-    public WeaponStats Stats => Def.Stats[Math.Clamp(Level, 1, Def.MaxLevel) - 1];
+
+    /// <summary>The level-4 path picked this run (index into <see cref="WeaponDef.Branches"/>), or -1.</summary>
+    public int Branch { get; internal set; } = branch;
+
+    /// <summary>The branch in effect: the picked one, or the first once past the base levels without a pick.</summary>
+    public int EffectiveBranch => Def.HasBranches && Level >= Def.BranchLevel ? Math.Max(0, Branch) : -1;
+
+    public WeaponBranchDef? BranchDef => EffectiveBranch >= 0 ? Def.Branches[EffectiveBranch] : null;
+
+    public WeaponStats Stats => Def.StatsAt(Branch, Level);
+
+    /// <summary>Drones: positions (orbiting or hunting), kept between ticks for Hunters.</summary>
+    public readonly System.Numerics.Vector2[] Drones = new System.Numerics.Vector2[MaxDrones];
+    public int DroneCount;
+
+    /// <summary>Nova Implosion / Beam Sweep: the centre or heading captured when it fired.</summary>
+    public System.Numerics.Vector2 Anchor;
 
     public float Cooldown;
 
@@ -114,6 +132,13 @@ public sealed class WeaponInstance(WeaponDef def, int level = 1)
 
     /// <summary>Drones: orbit angle.</summary>
     public float Phase;
+}
+
+public sealed class ModInstance(ModDef def, int level = 1)
+{
+    public ModDef Def { get; internal set; } = def;
+    public int Level { get; internal set; } = level;
+    public ModStats Stats => Def.Stats[Math.Clamp(Level, 1, Def.MaxLevel) - 1];
 }
 
 public sealed class PassiveInstance(PassiveDef def, int level = 1)
@@ -127,6 +152,13 @@ public sealed class Loadout
 {
     public List<WeaponInstance> Weapons { get; } = new();
     public List<PassiveInstance> Passives { get; } = new();
+
+    /// <summary>Weapon mods (all weapons).</summary>
+    public List<ModInstance> Mods { get; } = new();
+
+    public ModInstance? Mod(string id) => Mods.Find(m => m.Def.Id == id);
+
+    public int ModLevel(string id) => Mod(id)?.Level ?? 0;
 
     public WeaponInstance? Weapon(string id) => Weapons.Find(w => w.Def.Id == id);
 
@@ -152,6 +184,7 @@ public sealed class Loadout
     {
         Weapons.Clear();
         Passives.Clear();
+        Mods.Clear();
         Weapons.Add(new WeaponInstance(config.FindWeapon(config.LevelUp.StartingWeapon)!));
     }
 
@@ -162,8 +195,12 @@ public sealed class Loadout
         {
             if (config.FindWeapon(Weapons[i].Def.Id) is { } def)
             {
+                var branchId = Weapons[i].Branch >= 0 && Weapons[i].Branch < Weapons[i].Def.Branches.Count
+                    ? Weapons[i].Def.Branches[Weapons[i].Branch].Id
+                    : null;
                 Weapons[i].Def = def;
                 Weapons[i].Level = Math.Min(Weapons[i].Level, def.MaxLevel);
+                Weapons[i].Branch = branchId != null ? def.FindBranch(branchId) : -1;
             }
             else
                 Weapons.RemoveAt(i);
@@ -179,6 +216,16 @@ public sealed class Loadout
             }
             else
                 Passives.RemoveAt(i);
+        }
+        for (var i = Mods.Count - 1; i >= 0; i--)
+        {
+            if (config.FindMod(Mods[i].Def.Id) is { } def)
+            {
+                Mods[i].Def = def;
+                Mods[i].Level = Math.Min(Mods[i].Level, def.MaxLevel);
+            }
+            else
+                Mods.RemoveAt(i);
         }
     }
 }

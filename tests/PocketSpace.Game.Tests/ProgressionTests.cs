@@ -44,13 +44,13 @@ public class ProgressionTests
     public void ShippedDataHasAllTypesWithGddHpAndGates()
     {
         var types = GameConfig.LoadDirectory(DataDir).Asteroids.Types;
-        Assert.Equal(new[] { "iron", "copper", "gold", "silver", "crystal", "volatile", "dense" }, types.Select(t => t.Id));
+        Assert.Equal(new[] { "iron", "copper", "gold", "silver", "crystal", "volatile", "dense", "comet" }, types.Select(t => t.Id));
         Assert.Equal(new[] { 6, 4, 2 }, types[3].Hp);
         Assert.Equal(new[] { 10, 6, 3 }, types[4].Hp);
         Assert.Equal(new[] { 5, 3, 1 }, types[5].Hp);
         Assert.Equal(new[] { 20, 12, 6 }, types[6].Hp);
         // GDD 7.3 time gates: Dense 1:00, Crystal 2:00, Volatile 3:00
-        Assert.Equal(new[] { 0f, 0f, 0f, 0f, 120f, 180f, 60f }, types.Select(t => t.MinTimeSec));
+        Assert.Equal(new[] { 0f, 0f, 0f, 0f, 120f, 180f, 60f, 40f }, types.Select(t => t.MinTimeSec));
         Assert.Equal(new[] { 3, 2, 1 }, types[0].Hp);
         Assert.Equal(new[] { 4, 3, 2 }, types[1].Hp);
         Assert.Equal(new[] { 8, 5, 3 }, types[2].Hp);

@@ -36,6 +36,12 @@ public enum Sfx
 
     /// <summary>The level-up transition: a bright major brass stab with a rising sparkle (the arpeggio is for chained hands).</summary>
     LevelUpFanfare,
+
+    /// <summary>Critical hit (Critical mod): a bright metallic ping.</summary>
+    Crit,
+
+    /// <summary>A comet is about to cross: a rising icy shimmer.</summary>
+    CometWarning,
 }
 
 public enum MusicMode

@@ -297,7 +297,15 @@ public sealed partial class PocketSpaceGame
                     a.Velocity = a.BaseVelocity;
                     break;
             }
-            a.Position = Wrap(a.Position + a.Velocity * dt);
+            // Cryo mod: slowed while chilled (the heading never changes)
+            var move = a.Velocity * dt;
+            if (a.Chill > 0f)
+            {
+                a.Chill -= dt;
+                move *= a.ChillMul;
+            }
+            // Comets fly one straight pass and never wrap (UpdateComets removes them once they've left)
+            a.Position = a.Type.Comet ? a.Position + move : Wrap(a.Position + move);
             a.Angle += a.Spin * dt;
         }
     }
@@ -377,7 +385,29 @@ public sealed partial class PocketSpaceGame
 
         // Every break drops ore proportional to size, plus one XP orb (GDD 6.2)
         var type = asteroid.Type;
-        var ore = Phase == GamePhase.Home
+        if (type.BundleValues.Length > 0 && Phase != GamePhase.Home)
+        {
+            // Bundle (comet): a fixed mixed payout instead of the size-based drop
+            foreach (var (resource, amount) in type.BundleValues)
+                for (var i = 0; i < amount; i++)
+                    AddPickup(PickupKind.Ore, resource, 1, asteroid.Position);
+            if (type.Comet)
+            {
+                for (var i = 0; i < 18; i++)
+                    AddParticle(
+                        new Particle
+                        {
+                            Position = asteroid.Position,
+                            Velocity = asteroid.Velocity * 0.3f + RandomDirection() * Rand(30f, 110f),
+                            Life = Rand(0.4f, 1f),
+                            Color = i % 2 == 0 ? CometTail : CometCore,
+                        }
+                    );
+                AddEffect(EffectKind.Ring, asteroid.Position, asteroid.Position, 30f, 0.4f, CometTail);
+            }
+        }
+        var ore = type.BundleValues.Length > 0 && Phase != GamePhase.Home ? 0
+            : Phase == GamePhase.Home
             ? Config.Difficulty.Hub.OrePerBreak // hub practice rocks: a little ore, banked on pickup
             : Config.Asteroids.Sizes.Get(asteroid.Size).Ore * type.OreBase;
         for (var i = 0; i < ore; i++)
@@ -443,7 +473,15 @@ public sealed partial class PocketSpaceGame
         var current = ThreatCurrent;
         while (current < target && Asteroids.Count < MaxAsteroids)
         {
-            var type = PickType();
+            // Comets only join a live round, one at a time
+            var type = PickType(comets: !seed && Phase == GamePhase.Playing && !CometAlive());
+            if (type.Comet)
+            {
+                var comet = SpawnComet(type);
+                current += sizes.Get(comet.Size).Cost * type.ThreatMul;
+                _spawnCooldown = diff.SpawnInterval;
+                break;
+            }
             var deficit = target - current;
             // Largest size whose cost fits the remaining budget; always at least Small
             var size = AsteroidSize.Small;
@@ -474,22 +512,28 @@ public sealed partial class PocketSpaceGame
         return MathF.Max(0f, type.Weight * (1f + shift * progress) * rare);
     }
 
-    private AsteroidTypeDef PickType()
+    /// <param name="comets">Whether comet types may be picked (the director in a live round); swarms never get them.</param>
+    private AsteroidTypeDef PickType(bool comets = false)
     {
         var types = Config.Asteroids.Types;
         var total = 0f;
         foreach (var t in types)
-            total += TypeWeight(t);
+            if (comets || !t.Comet)
+                total += TypeWeight(t);
         if (total <= 0f)
             return types[0];
         var roll = Rand(0f, total);
+        AsteroidTypeDef? last = null;
         foreach (var t in types)
         {
+            if (!comets && t.Comet)
+                continue;
+            last = t;
             roll -= TypeWeight(t);
             if (roll <= 0f)
                 return t;
         }
-        return types[^1];
+        return last ?? types[0];
     }
 
     private void SpawnAtEdge(AsteroidTypeDef type, AsteroidSize size)
@@ -548,6 +592,7 @@ public sealed partial class PocketSpaceGame
         var damping = MathF.Exp(-Config.Asteroids.Drops.Damping * dt);
         var collecting = (Phase == GamePhase.Playing || (Phase == GamePhase.Home && !Departing)) && Ship.Alive;
         var collectRadius = cfg.Radius + cfg.PickupRadius;
+        var magnetised = ModOf(ModKind.Magnetised);
         for (var i = Pickups.Count - 1; i >= 0; i--)
         {
             var p = Pickups[i];
@@ -573,11 +618,24 @@ public sealed partial class PocketSpaceGame
                     : cfg.MagnetRadius * Stats.Magnet * Stats.OreMagnet;
                 if (distance < magnet)
                     p.Velocity += delta / distance * (cfg.MagnetPull * dt);
+                else if (p.Kind == PickupKind.Ore && Phase == GamePhase.Playing && magnetised != null
+                    && p.Life < Config.Asteroids.Drops.OreLifetime - MagnetisedDelay)
+                {
+                    // Magnetised mod: ore flies to the ship from anywhere after a brief scatter
+                    p.Velocity += delta / distance * (magnetised.Stats.Value * dt);
+                    var speed = p.Velocity.Length();
+                    if (speed > MagnetisedMaxSpeed)
+                        p.Velocity *= MagnetisedMaxSpeed / speed;
+                }
             }
             p.Position = Wrap(p.Position + p.Velocity * dt);
             Pickups[i] = p;
         }
     }
+
+    /// <summary>Magnetised mod: seconds of normal scatter before ore heads for the ship, and its top speed.</summary>
+    public const float MagnetisedDelay = 0.3f;
+    public const float MagnetisedMaxSpeed = 240f;
 
     private void Collect(in Pickup p)
     {
@@ -728,6 +786,8 @@ public sealed partial class PocketSpaceGame
         for (var ai = Asteroids.Count - 1; ai >= 0; ai--)
         {
             var asteroid = Asteroids[ai];
+            if (!Hittable(asteroid))
+                continue; // an incoming comet is still off screen
             var reach = asteroid.Radius + Config.Ship.Radius;
             if (WrappedDistanceSq(ship.Position, asteroid.Position) > reach * reach)
                 continue;
@@ -829,7 +889,18 @@ public sealed partial class PocketSpaceGame
                 Particles.RemoveAt(i);
                 continue;
             }
-            p.Position = Wrap(p.Position + p.Velocity * dt);
+            if (p.Color != 0u)
+            {
+                // Coloured dust (comet tails, embers) never wraps: it fades out past the edge instead
+                p.Position += p.Velocity * dt;
+                if (p.Position.X < 0f || p.Position.Y < 0f || p.Position.X >= Width || p.Position.Y >= Height)
+                {
+                    Particles.RemoveAt(i);
+                    continue;
+                }
+            }
+            else
+                p.Position = Wrap(p.Position + p.Velocity * dt);
             p.Velocity *= MathF.Exp(-0.8f * dt);
             p.Angle += p.Spin * dt;
             Particles[i] = p;

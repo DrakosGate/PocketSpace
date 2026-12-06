@@ -38,10 +38,13 @@ public class LevelUpTests
             var pool = CardRoller.Pool(loadout, config);
 
             // Exactly handSize cards whenever the pool + fallbacks allow it; real cards first
-            Assert.Equal(Math.Min(rules.HandSize, pool.Count + rules.Fallbacks.Count(f => f.Lives == 0 || lives < rules.MaxLives)), hand.Count);
-            Assert.Equal(Math.Min(rules.HandSize, pool.Count), real.Count);
-            Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id)).Distinct().Count());
-            Assert.Equal(real.Count, real.Select(c => c.Id).Distinct().Count());
+            // A level-4 branch pair that doesn't fit the last slot is skipped, so a hand can be one real card short
+            var fallbacks = rules.Fallbacks.Count(f => f.Lives == 0 || lives < rules.MaxLives);
+            Assert.InRange(hand.Count, Math.Min(rules.HandSize, pool.Count + fallbacks) - 1, Math.Min(rules.HandSize, pool.Count + fallbacks));
+            Assert.InRange(real.Count, Math.Min(rules.HandSize, pool.Count) - 1, Math.Min(rules.HandSize, pool.Count));
+            Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id, c.Branch)).Distinct().Count());
+            Assert.Equal(real.Count, real.Select(c => (c.Id, c.Branch)).Distinct().Count());
+            AssertBranchPairs(hand, loadout);
 
             foreach (var card in real)
             {
@@ -70,6 +73,18 @@ public class LevelUpTests
                         Assert.Equal(loadout.PassiveLevel(card.Id) + 1, card.Level);
                         Assert.True(card.Level <= config.FindPassive(card.Id)!.MaxLevel);
                         break;
+                    case CardKind.WeaponBranch:
+                        Assert.Equal(loadout.Weapon(card.Id)!.Def.BranchLevel, card.Level);
+                        Assert.Equal(card.Level - 1, loadout.Weapon(card.Id)!.Level);
+                        break;
+                    case CardKind.NewMod:
+                        Assert.Null(loadout.Mod(card.Id));
+                        Assert.True(loadout.Mods.Count < rules.MaxMods);
+                        break;
+                    case CardKind.ModUpgrade:
+                        Assert.Equal(loadout.ModLevel(card.Id) + 1, card.Level);
+                        Assert.True(card.Level <= config.FindMod(card.Id)!.MaxLevel);
+                        break;
                 }
             }
 
@@ -81,6 +96,25 @@ public class LevelUpTests
             Assert.True(loadout.PassiveSlotsUsed <= rules.MaxPassives);
             Assert.All(loadout.Weapons, w => Assert.InRange(w.Level, 1, w.Def.MaxLevel));
             Assert.All(loadout.Passives, p => Assert.InRange(p.Level, 1, p.Def.MaxLevel));
+            Assert.True(loadout.Mods.Count <= rules.MaxMods);
+            Assert.All(loadout.Mods, m => Assert.InRange(m.Level, 1, m.Def.MaxLevel));
+            // Past the branch level every branched weapon has its path picked
+            Assert.All(loadout.Weapons, w => Assert.True(!w.Def.HasBranches || w.Level < w.Def.BranchLevel || w.Branch >= 0));
+        }
+    }
+
+    /// <summary>Branch cards come as a complete, adjacent pair (both paths of one weapon, A then B).</summary>
+    private static void AssertBranchPairs(List<Card> hand, Loadout loadout)
+    {
+        for (var i = 0; i < hand.Count; i++)
+        {
+            if (hand[i].Kind != CardKind.WeaponBranch)
+                continue;
+            Assert.True(i + 1 < hand.Count, "branch card without its pair");
+            Assert.Equal(CardKind.WeaponBranch, hand[i + 1].Kind);
+            Assert.Equal(hand[i].Id, hand[i + 1].Id);
+            Assert.Equal((0, 1), (hand[i].Branch, hand[i + 1].Branch));
+            i++;
         }
     }
 
@@ -141,15 +175,32 @@ public class LevelUpTests
                         Assert.Equal((float)typeof(WeaponStats).GetProperty(prop.Name)!.GetValue(weapon.Stats[level - 1])!, resolved);
                 }
             if (!weapon.EvolutionOnly)
+            {
                 Assert.Equal(5, weapon.MaxLevel);
+                Assert.Equal(2, weapon.Branches.Count); // every weapon branches at level 4
+                Assert.Equal(4, weapon.BranchLevel);
+            }
+            // Branch levels inherit from the last base level, then from each other
+            foreach (var branch in weapon.Branches)
+                for (var level = 0; level < branch.Levels.Count; level++)
+                {
+                    var index = weapon.Levels.Count + level;
+                    foreach (var prop in typeof(WeaponLevelDef).GetProperties().Where(p => p.PropertyType == typeof(float?)))
+                    {
+                        var written = (float?)prop.GetValue(branch.Levels[level]);
+                        var resolved = (float)typeof(WeaponStats).GetProperty(prop.Name)!.GetValue(branch.Stats[index])!;
+                        var previous = (float)typeof(WeaponStats).GetProperty(prop.Name)!.GetValue(branch.Stats[index - 1])!;
+                        Assert.Equal(written ?? previous, resolved);
+                    }
+                }
         }
 
-        // GDD 8.1 blaster: -10% cadence per level, L3 +1 damage, L5 twin shot
+        // GDD 8.1 blaster: -10% cadence per level, L3 +1 damage; Twin path: twin shot
         var blaster = config.FindWeapon("blaster")!;
         Assert.Equal(1f, blaster.Stats[1].Damage);
         Assert.Equal(2f, blaster.Stats[2].Damage);
-        Assert.Equal(2f, blaster.Stats[4].Count);
-        Assert.True(blaster.Stats[4].Cooldown < blaster.Stats[0].Cooldown);
+        Assert.Equal(2f, blaster.StatsAt(blaster.FindBranch("twin"), 5).Count);
+        Assert.True(blaster.StatsAt(blaster.FindBranch("twin"), 5).Cooldown < blaster.Stats[0].Cooldown);
     }
 
     [Fact]
@@ -226,6 +277,8 @@ public class LevelUpTests
             w.Weight = 0f;
         foreach (var p in config.Passives.Passives)
             p.Weight = p.Id is "spare" or "shield" ? 1f : 0f;
+        foreach (var m in config.Weapons.Mods)
+            m.Weight = 0f;
         var game = new PocketSpaceGame(config, 4);
         game.StartRound(countdown: false);
         var lives = game.Lives;
@@ -436,7 +489,8 @@ public class LevelUpTests
     private static bool UpgradesOwnedNonMaxed(Card card, Loadout loadout, GameConfig config) =>
         card.Kind switch
         {
-            CardKind.WeaponUpgrade => loadout.Weapon(card.Id) is { } w && w.Level < w.Def.MaxLevel && card.Level == w.Level + 1,
+            CardKind.WeaponUpgrade or CardKind.WeaponBranch => loadout.Weapon(card.Id) is { } w && w.Level < w.Def.MaxLevel && card.Level == w.Level + 1,
+            CardKind.ModUpgrade => loadout.ModLevel(card.Id) is var m && m > 0 && m < config.FindMod(card.Id)!.MaxLevel,
             CardKind.PassiveUpgrade => loadout.PassiveLevel(card.Id) is var l && l > 0 && l < config.FindPassive(card.Id)!.MaxLevel,
             CardKind.Evolution => loadout.Weapon(card.Id) is { } e && e.Level == e.Def.MaxLevel,
             _ => false,
@@ -458,13 +512,16 @@ public class LevelUpTests
                 lives = 3;
             }
             var hand = CardRoller.Roll(loadout, config, rng, lives);
-            Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id)).Distinct().Count());
+            Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id, c.Branch)).Distinct().Count());
+            AssertBranchPairs(hand, loadout);
             var upgradable = CardRoller.Pool(loadout, config).Any(p => CardRoller.IsOwnedUpgrade(p.Card));
             if (upgradable)
             {
                 Assert.Contains(hand, c => UpgradesOwnedNonMaxed(c, loadout, config));
                 if (hand.Count(c => CardRoller.IsOwnedUpgrade(c)) == 1)
                     positions[hand.FindIndex(CardRoller.IsOwnedUpgrade)]++;
+                // A branch pair counts as one upgrade choice: at most one guaranteed group plus random draws
+                Assert.True(hand.Count(c => c.Kind == CardKind.WeaponBranch) is 0 or 2 or 4);
             }
             else
                 Assert.DoesNotContain(hand, CardRoller.IsOwnedUpgrade);
@@ -507,7 +564,7 @@ public class LevelUpTests
             Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => CardRoller.IsOwnedUpgrade(p.Card));
             var hand = CardRoller.Roll(loadout, config, new Random(seed), 3);
             Assert.Equal(config.LevelUp.HandSize, hand.Count);
-            Assert.All(hand, c => Assert.True(c.Kind is CardKind.NewWeapon or CardKind.NewPassive));
+            Assert.All(hand, c => Assert.True(c.Kind is CardKind.NewWeapon or CardKind.NewPassive or CardKind.NewMod));
             Assert.Equal(hand.Count, hand.Select(c => c.Id).Distinct().Count());
         }
     }

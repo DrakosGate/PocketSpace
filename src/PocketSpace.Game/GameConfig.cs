@@ -121,6 +121,25 @@ public sealed class AsteroidTypeDef
     public BehaviourDef Behaviour { get; set; } = new();
     public ShapeDef Shape { get; set; } = new();
 
+    /// <summary>Comet: spawned by the director (never at round start or in swarms), at most one at a time; crosses the
+    /// screen once in a straight line without wrapping, with a glowing tail and an edge warning beforehand.</summary>
+    public bool Comet { get; set; }
+
+    /// <summary>Seconds of travel outside the screen before a comet enters (the edge warning shows meanwhile).</summary>
+    public float WarnSeconds { get; set; } = 1f;
+
+    /// <summary>Always this size ("small", "medium", "large"); empty = the director picks by budget.</summary>
+    public string FixedSize { get; set; } = "";
+
+    /// <summary>Ore dropped when broken, by resource id (replaces the size-based drop), e.g. a comet's rare bundle.</summary>
+    public Dictionary<string, int> Bundle { get; set; } = new();
+
+    [JsonIgnore]
+    public AsteroidSize? ParsedFixedSize { get; internal set; }
+
+    [JsonIgnore]
+    public (int Resource, int Amount)[] BundleValues { get; internal set; } = [];
+
     [JsonIgnore]
     public int ResourceIndex { get; internal set; }
 
@@ -139,6 +158,7 @@ public enum AsteroidStyle
     Facets,
     Pulse,
     Double,
+    Comet,
 }
 
 public sealed class ExplosionDef
@@ -473,6 +493,20 @@ public sealed class GameConfig
             t.ParsedStyle = Enum.TryParse<AsteroidStyle>(t.Style, true, out var style)
                 ? style
                 : throw new InvalidDataException($"asteroids.json: type '{t.Id}' has unknown style '{t.Style}'.");
+            t.ParsedFixedSize = string.IsNullOrEmpty(t.FixedSize)
+                ? null
+                : Enum.TryParse<AsteroidSize>(t.FixedSize, true, out var fixedSize)
+                    ? fixedSize
+                    : throw new InvalidDataException($"asteroids.json: type '{t.Id}' has unknown fixedSize '{t.FixedSize}'.");
+            var bundle = new List<(int, int)>();
+            foreach (var (id, amount) in t.Bundle)
+            {
+                var index = Resources.Resources.FindIndex(r => r.Id == id);
+                if (index < 0)
+                    throw new InvalidDataException($"asteroids.json: type '{t.Id}' bundle uses unknown resource '{id}'.");
+                bundle.Add((index, amount));
+            }
+            t.BundleValues = bundle.ToArray();
             if (t.Splits < 0 || t.Splits > 6)
                 throw new InvalidDataException($"asteroids.json: type '{t.Id}' splits must be 0..6.");
         }
@@ -550,6 +584,8 @@ public sealed class GameConfig
 
     public PassiveDef? FindPassive(string id) => Passives.Passives.Find(p => p.Id == id);
 
+    public ModDef? FindMod(string id) => Weapons.Mods.Find(m => m.Id == id);
+
     private void ResolveLoadout()
     {
         if (Weapons.Weapons.Count == 0)
@@ -567,6 +603,33 @@ public sealed class GameConfig
             for (var i = 0; i < stats.Length; i++)
                 previous = stats[i] = WeaponStats.Apply(previous, w.Levels[i]);
             w.Stats = stats;
+            if (w.Branches.Count is not (0 or 2))
+                throw new InvalidDataException($"weapons.json: '{w.Id}' needs exactly two branches (or none).");
+            foreach (var b in w.Branches)
+            {
+                if (b.Levels.Count == 0 || b.Levels.Count != w.Branches[0].Levels.Count)
+                    throw new InvalidDataException($"weapons.json: '{w.Id}' branches need the same number of levels (>= 1).");
+                var all = new WeaponStats[stats.Length + b.Levels.Count];
+                Array.Copy(stats, all, stats.Length);
+                var prev = stats[^1];
+                for (var i = 0; i < b.Levels.Count; i++)
+                    prev = all[stats.Length + i] = WeaponStats.Apply(prev, b.Levels[i]);
+                b.Stats = all;
+            }
+        }
+        foreach (var m in Weapons.Mods)
+        {
+            m.ColorValue = Canvas.ParseHex(m.Color);
+            m.ParsedEffect = Enum.TryParse<ModKind>(m.Effect, true, out var effect)
+                ? effect
+                : throw new InvalidDataException($"weapons.json: mod '{m.Id}' has unknown effect '{m.Effect}'.");
+            if (m.Levels.Count == 0)
+                throw new InvalidDataException($"weapons.json: mod '{m.Id}' needs at least one level.");
+            var ms = new ModStats[m.Levels.Count];
+            var prev = new ModStats();
+            for (var i = 0; i < ms.Length; i++)
+                prev = ms[i] = ModStats.Apply(prev, m.Levels[i]);
+            m.Stats = ms;
         }
         foreach (var w in Weapons.Weapons)
         {
@@ -578,6 +641,9 @@ public sealed class GameConfig
             if (FindPassive(evo.RequiresPassive) == null)
                 throw new InvalidDataException(
                     $"weapons.json: '{w.Id}' evolution needs unknown passive '{evo.RequiresPassive}'.");
+            foreach (var b in evo.Branches)
+                if (w.FindBranch(b) < 0)
+                    throw new InvalidDataException($"weapons.json: '{w.Id}' evolution accepts unknown branch '{b}'.");
         }
         foreach (var p in Passives.Passives)
         {

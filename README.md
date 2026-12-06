@@ -19,7 +19,8 @@ src/PocketSpace.Platform.Sdl  Shared SDL + Vulkan layer for both heads: GameHost
 src/PocketSpace.Desktop    Desktop entry point: command-line options -> GameHost
 src/PocketSpace.Android    Android APK head: SDLActivity running GameHost (not in the .slnx; see "Android")
 tests/PocketSpace.Game.Tests  xunit tests (XP curve, spawns, cargo outcomes, rounds, card rolling, weapons, stat pipeline,
-                         Workshop / save / settings, and a 3-round demo-pilot balance sim in BalanceTests)
+                         Workshop / save / settings, branches / mods / comet / mothership in ContentTests, and a 3-round
+                         demo-pilot balance sim in BalanceTests)
 ```
 
 ## Gameplay
@@ -27,7 +28,10 @@ tests/PocketSpace.Game.Tests  xunit tests (XP curve, spawns, cargo outcomes, rou
 Asteroids come in seven types, all moving in straight lines so paths are predictable: Iron (grey), Copper (orange,
 round), Gold (yellow, spiky, glints, fast), Silver (pale blue, sparkles, faster), Crystal (cyan faceted gem
 from 2:00; splits 3 ways in a burst), Volatile (pulsing magenta from 3:00; explodes, hurting you and nearby rocks)
-and Dense (dark double outline from 1:00; slow, armoured, drops 3x Iron). Rocks take several hits and flash white when hit.
+and Dense (dark double outline from 1:00; slow, armoured, drops 3x Iron). From 0:40 a rare **Comet** may cross: a blinking cyan
+chevron and an icy shimmer warn where it will enter, then it makes one fast straight pass with a glowing cyan/white
+tail, never wraps and leaves; it takes a few hits, has no children and pays a mixed rare ore bundle and 12 XP (HIGH RISK
+sends more, LOW RISK fewer, via `rareWeightMul`). Rocks take several hits and flash white when hit.
 Every break drops ore chunks (in the resource's colour) and green XP orbs. Fly over them to collect;
 a magnet pulls them in when you're close. Uncollected drops blink, then expire.
 XP fills the bar and raises your level. A spawn director keeps a threat budget that grows over the
@@ -44,12 +48,13 @@ early with 100% of your cargo: a ring fills around the ship with the seconds lef
 and releasing or dying cancels it. Losing your last life keeps 50% of each ore. The pause menu in a round only
 resumes.
 
-The **home base hub** is a single wrapping screen you fly around: a base station (press Interact nearby to open the
-Workshop) and three wormholes (press Interact nearby to warp to a sector and start a round), each a difficulty profile
+The **home base hub** is a single wrapping screen you fly around: the **mothership**, a long pixel-art capital ship sized
+to the canvas with flickering engines, blinking running lights and a lit hangar bay (press Interact at the hangar,
+"[R] UPGRADES", to open the Workshop; from the title the ship launches out of the hangar) and three wormholes (press Interact nearby to warp to a sector and start a round), each a difficulty profile
 (`wormholes` in `difficulty.json`): **LOW RISK** (small blue: rocks 0.8x speed, 0.7x budget, rare types 0.4x weight,
 0.6x swarms), **MID RISK** (medium yellow: the base tuning) and **HIGH RISK** (large red: 1.333x speed, 1.3x budget, 1.6x
 rare weight, 1.3x swarms). The profile scales the normal 5-minute ramp; the summary shows the sector and Stats counts
-rounds per sector. The structures sit at seeded random positions (always on screen, apart, clear of the ship's spawn),
+rounds per sector. The structures sit at seeded random positions (always on screen, apart, wormholes clear of the hull, the ship's spawn clear of everything),
 re-rolled after every round and stable while in the hub. A few slow Iron rocks drift about; they can't hurt you, and the Iron they drop goes straight into your banked
 inventory (shown across the top). No lives, XP or level-ups in the hub. Pause there offers Resume, Stats (rounds, survived, best level, lifetime ore by
 type), Settings (volumes, music, Controls Classic/Directional, CRT on/off, Show FPS, Parallax, Screen Shake) and Quit to Title. Hub tuning: `hub` and `fleeHoldSeconds` in `difficulty.json`.
@@ -80,12 +85,18 @@ in game, `data/audio.json` and `data/crt.json` decide it, and those files are ne
 Each level-up eases the game to a stop (a pulse leaves the ship, a fanfare plays; the cards slide in and ignore input until they're in), offers 3 cards, and eases back up after the pick: a new weapon, a weapon level, or a passive ship upgrade
 (4 weapon and 4 passive slots; fallback cards when everything is maxed). When anything owned can still level or
 evolve, exactly one card per hand (at a random position) is such an upgrade; the others are random by weight.
+**Level-4 branches:** a weapon's level-4 card is a choice of two paths, dealt as two adjacent cards ("LV 4 PATH A / B",
+bracketed with the weapon name and an "OR"); the pick lasts the run and level 5 improves it (e.g. Spread Cannon Wide Fan /
+Choke, Seeker Swarm / Torpedo, Beam Sweep / Lance, Drones Ring / Hunters, Mines Field / Charge, Chain Fork / Overload, Nova
+Repulsor / Implosion, Blaster Twin / Charged; the pair counts as the guaranteed upgrade). **Weapon mods** (4 slots, 3
+levels each, all weapons): Piercing, Ricochet, Fragmenting, Cryo, Incendiary, Magnetised, Critical, each with its own
+icon and visual tell; owned mods show in the HUD icon row and on the round pause screen.
 Rerolls follow the same rule; the Starting Cache choice (two new weapons) is exempt. Move the highlight left/right with
 the stick, arrows/A-D, D-pad or the touch stick, release fire, then press fire (or tap the right half) to pick.
 Several level-ups queue. Weapons: Pulse Blaster (start), Spread Cannon, Orbit Drones, Seeker Missiles,
-Beam Laser, Mine Layer, Chain Arc, Nova Pulse, plus the Gatling Pulse evolution (max Blaster + Overcharge).
+Beam Laser, Mine Layer, Chain Arc, Nova Pulse, plus the Gatling Pulse evolution (max Blaster on either path + Overcharge).
 **Hold fire** to shoot: every weapon fires as soon as it's off cooldown while fire is held; nothing fires
-when it's released. Definitions are data: `weapons.json`, `passives.json`, `levelup.json`.
+when it's released. Definitions are data: `weapons.json` (weapons, branches, mods), `passives.json`, `levelup.json`.
 
 ## Juice
 
@@ -156,7 +167,8 @@ Options:
   edit the repo copy live. Press **F5** in game to reload the JSON without recompiling.
 - `--quit-after <seconds>`: exits automatically (smoke testing), printing the average GPU frame time.
 - `--demo`: an autopilot plays (smoke tests / soak): it flies from the hub to a wormhole (cycling Low, Mid, High Risk
-  round by round), then plays the round; after a round it flies to the base and buys the cheapest affordable upgrade if it can.
+  round by round), then plays the round (on level-ups it takes a level-4 branch when offered, alternating paths, else a mod
+  on even levels and a weapon level on odd ones); after a round it flies to the hangar and buys the cheapest affordable upgrade if it can.
 - `--save-dir <path>`: keeps `save.json` in that folder instead of the app-data folder; `--reset-save` deletes the save
   and its backup at startup (both for testing).
   `--demo-flee` also holds Interact in rounds to exercise the 5 s warp home.

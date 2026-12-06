@@ -47,6 +47,13 @@ public sealed class DemoPilot
         if (game.LevelUpOpen && game.LevelUpStage != LevelUpStage.Intro)
         {
             var t = _tick % 48;
+            if (PreferredCard(game) is var want and >= 0)
+            {
+                // Walk the highlight to the preferred card (one step per press), then release and press fire
+                if (game.CardSelection != want)
+                    return new InputState { Turn = _tick % 8 < 4 ? MathF.Sign(want - game.CardSelection) : 0f };
+                return new InputState { Fire = t >= 36 };
+            }
             return new InputState
             {
                 Turn = t < 24 && (t / 6 + _tick / 48) % 3 == 0 ? 1f : 0f,
@@ -161,6 +168,28 @@ public sealed class DemoPilot
         }
         // Release once, then hold fire through the hold-to-buy charge
         return new InputState { Fire = _waitTicks % 120 > 10 };
+    }
+
+    /// <summary>
+    /// The card the pilot goes for, or -1 to pick pseudo-randomly: a level-4 branch (path A or B alternating by level,
+    /// so both get exercised), else a weapon mod (new or upgrade) on even levels and a weapon level on odd ones.
+    /// </summary>
+    public static int PreferredCard(PocketSpaceGame game)
+    {
+        if (game.Cards is not { } cards)
+            return -1;
+        var path = game.Level % 2;
+        var branch = -1;
+        for (var i = 0; i < cards.Count; i++)
+            if (cards[i].Kind == CardKind.WeaponBranch && (branch < 0 || cards[i].Branch == path))
+                branch = i;
+        if (branch >= 0)
+            return branch;
+        var want = game.Level % 2 == 0 ? CardKind.NewMod : CardKind.WeaponUpgrade; // mods, or levels toward a branch
+        for (var i = 0; i < cards.Count; i++)
+            if (cards[i].Kind == want || (want == CardKind.NewMod && cards[i].Kind == CardKind.ModUpgrade))
+                return i;
+        return -1;
     }
 
     /// <summary>Direction to flee the rock that will hit the ship soonest (within 0.9 s), or null.</summary>

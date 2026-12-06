@@ -140,6 +140,21 @@ public static class SfxBank
             fanfare.Add(new Tone { Wave = Wave.Sine, Delay = 0.24f + i * 0.055f, Freq = sparkle[i], Attack = 0.002f, Sustain = 0.03f, Decay = 0.4f, Volume = 0.28f });
         Set(Sfx.LevelUpFanfare, 0.55f, 1, [.. fanfare]);
 
+        // Critical hit: a bright two-partial metallic ping over a short snap
+        Set(
+            Sfx.Crit, 0.38f, 2,
+            new Tone { Wave = Wave.Square, Freq = 2093f, Duty = 0.25f, Attack = 0.001f, Sustain = 0.015f, Decay = 0.12f, LowPass = 4500, Volume = 0.6f },
+            new Tone { Wave = Wave.Sine, Freq = 3136f, Attack = 0.001f, Sustain = 0.02f, Decay = 0.18f, Volume = 0.7f },
+            new Tone { Wave = Wave.Noise, Freq = 9000, Attack = 0.001f, Sustain = 0.004f, Decay = 0.02f, HighPass = 3000, Volume = 0.4f }
+        );
+        // Comet warning: an icy rising shimmer with a soft whoosh
+        Set(
+            Sfx.CometWarning, 0.42f, 1,
+            new Tone { Wave = Wave.Sine, Freq = 880f, FreqEnd = 1760f, Vibrato = 0.02f, VibratoRate = 14, Attack = 0.05f, Sustain = 0.35f, Decay = 0.3f, Volume = 0.6f },
+            new Tone { Wave = Wave.Triangle, Delay = 0.08f, Freq = 1318.5f, FreqEnd = 2637f, Attack = 0.05f, Sustain = 0.3f, Decay = 0.3f, Volume = 0.35f },
+            new Tone { Wave = Wave.Noise, Freq = 5000, Attack = 0.15f, Sustain = 0.3f, Decay = 0.35f, LowPass = 1200, LowPassEnd = 4000, Resonance = 0.4f, Volume = 0.3f }
+        );
+
         // Cards and menus: crisp UI ticks and two-note confirms
         Set(Sfx.CardMove, 0.3f, 2, new Tone { Wave = Wave.Triangle, Freq = 1100, Attack = 0.001f, Sustain = 0.012f, Decay = 0.03f });
         Set(

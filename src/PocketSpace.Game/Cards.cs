@@ -8,6 +8,11 @@ public enum CardKind
     NewPassive,
     PassiveUpgrade,
     Fallback,
+
+    /// <summary>A level-4 path of an owned weapon; dealt as an adjacent pair (one card per branch).</summary>
+    WeaponBranch,
+    NewMod,
+    ModUpgrade,
 }
 
 /// <summary>One level-up choice. <see cref="Level"/> is the level the item reaches if picked.</summary>
@@ -19,12 +24,16 @@ public sealed record Card(
     string Effect,
     IReadOnlyList<string> Delta,
     uint Color,
-    float[][] Icon
+    float[][] Icon,
+    int Branch = -1
 )
 {
     public string Tag =>
         Kind switch
         {
+            CardKind.WeaponBranch => $"LV {Level} PATH {(char)('A' + Math.Max(0, Branch))}",
+            CardKind.NewMod => "NEW MOD",
+            CardKind.ModUpgrade => $"MOD LV {Level}",
             CardKind.NewWeapon when Level > 1 => $"NEW LV {Level}",
             CardKind.NewWeapon or CardKind.NewPassive => "NEW",
             CardKind.Evolution => "EVOLUTION",
@@ -58,9 +67,32 @@ public static class CardRoller
                     def.Weight * weaponBoost
                 ));
             }
+            else if (owned.Level < def.MaxLevel && def.HasBranches && owned.Level + 1 == def.BranchLevel)
+            {
+                // The level-4 choice: one card per branch (dealt together), half the weight each
+                for (var b = 0; b < def.Branches.Count; b++)
+                {
+                    var branch = def.Branches[b];
+                    var next = branch.Stats[owned.Level];
+                    pool.Add((
+                        new Card(
+                            CardKind.WeaponBranch,
+                            def.Id,
+                            branch.Name,
+                            owned.Level + 1,
+                            branch.Desc,
+                            WeaponStats.Delta(owned.Stats, next),
+                            def.ColorValue,
+                            branch.Icon.Length > 0 ? branch.Icon : def.Icon,
+                            b
+                        ),
+                        MathF.Max(def.Weight, 0.01f) / def.Branches.Count
+                    ));
+                }
+            }
             else if (owned.Level < def.MaxLevel)
             {
-                var next = def.Stats[owned.Level];
+                var next = def.StatsAt(owned.Branch, owned.Level + 1);
                 pool.Add((
                     new Card(
                         CardKind.WeaponUpgrade,
@@ -70,7 +102,8 @@ public static class CardRoller
                         next.Desc,
                         WeaponStats.Delta(owned.Stats, next),
                         def.ColorValue,
-                        def.Icon
+                        owned.BranchDef is { Icon.Length: > 0 } bd ? bd.Icon : def.Icon,
+                        owned.EffectiveBranch
                     ),
                     MathF.Max(def.Weight, 0.01f)
                 ));
@@ -78,6 +111,7 @@ public static class CardRoller
             else if (
                 def.Evolution is { } evo
                 && loadout.PassiveLevel(evo.RequiresPassive) > 0
+                && (evo.Branches.Count == 0 || (owned.BranchDef is { } ob && evo.Branches.Contains(ob.Id)))
                 && config.FindWeapon(evo.Result) is { } result
             )
             {
@@ -117,12 +151,52 @@ public static class CardRoller
                 def.Weight
             ));
         }
+
+        foreach (var def in config.Weapons.Mods)
+        {
+            var level = loadout.ModLevel(def.Id);
+            if (level >= def.MaxLevel || def.Weight <= 0f)
+                continue;
+            if (level == 0 && loadout.Mods.Count >= rules.MaxMods)
+                continue;
+            var next = def.Stats[level];
+            pool.Add((
+                new Card(
+                    level == 0 ? CardKind.NewMod : CardKind.ModUpgrade,
+                    def.Id,
+                    def.Name,
+                    level + 1,
+                    level == 0 ? def.Desc : next.Desc.Length > 0 ? next.Desc : def.Desc,
+                    ModStats.Delta(level == 0 ? null : def.Stats[level - 1], next),
+                    def.ColorValue,
+                    def.Icon
+                ),
+                def.Weight
+            ));
+        }
         return pool;
     }
 
     /// <summary>An upgrade of something the loadout already owns: a weapon level, a passive level or an evolution.</summary>
     public static bool IsOwnedUpgrade(Card card) =>
-        card.Kind is CardKind.WeaponUpgrade or CardKind.PassiveUpgrade or CardKind.Evolution;
+        card.Kind is CardKind.WeaponUpgrade or CardKind.PassiveUpgrade or CardKind.Evolution or CardKind.WeaponBranch
+            or CardKind.ModUpgrade;
+
+    // A branch card's group: every branch card of that weapon in the pool (branch order); otherwise just the card.
+    private static List<Card> Group(List<(Card Card, float Weight)> pool, Card card)
+    {
+        var group = new List<Card>(2);
+        if (card.Kind != CardKind.WeaponBranch)
+        {
+            group.Add(card);
+            return group;
+        }
+        foreach (var (c, _) in pool)
+            if (c.Kind == CardKind.WeaponBranch && c.Id == card.Id)
+                group.Add(c);
+        group.Sort((a, b) => a.Branch.CompareTo(b.Branch));
+        return group;
+    }
 
     /// <summary>
     /// Draws up to handSize distinct cards by weight. When the loadout owns anything that can still level (or
@@ -135,25 +209,36 @@ public static class CardRoller
         var rules = config.LevelUp;
         var pool = Pool(loadout, config);
         var hand = new List<Card>(rules.HandSize);
-        Card? guaranteed = null;
+        List<Card>? guaranteed = null;
         if (rules.HandSize > 0)
         {
             var upgrades = pool.FindAll(p => IsOwnedUpgrade(p.Card));
             if (upgrades.Count > 0)
             {
-                guaranteed = upgrades[WeightedIndex(upgrades, rng)].Card;
-                pool.RemoveAll(p => ReferenceEquals(p.Card, guaranteed));
+                // A level-4 branch choice counts as one upgrade: both paths are dealt side by side
+                guaranteed = Group(pool, upgrades[WeightedIndex(upgrades, rng)].Card);
+                if (guaranteed.Count > rules.HandSize)
+                    guaranteed.RemoveRange(rules.HandSize, guaranteed.Count - rules.HandSize);
+                pool.RemoveAll(p => guaranteed.Contains(p.Card));
             }
         }
-        var randomCount = rules.HandSize - (guaranteed != null ? 1 : 0);
+        var randomCount = rules.HandSize - (guaranteed?.Count ?? 0);
         while (hand.Count < randomCount && pool.Count > 0)
         {
-            var index = WeightedIndex(pool, rng);
-            hand.Add(pool[index].Card);
-            pool.RemoveAt(index);
+            var group = Group(pool, pool[WeightedIndex(pool, rng)].Card);
+            pool.RemoveAll(p => group.Contains(p.Card));
+            if (hand.Count + group.Count <= randomCount)
+                hand.AddRange(group); // a branch pair that doesn't fit is skipped
         }
         if (guaranteed != null)
-            hand.Insert(rng.Next(hand.Count + 1), guaranteed);
+        {
+            // At a random boundary that doesn't split another branch pair
+            var spots = new List<int>(hand.Count + 1);
+            for (var i = 0; i <= hand.Count; i++)
+                if (i == 0 || i == hand.Count || !(hand[i - 1].Kind == CardKind.WeaponBranch && hand[i].Kind == CardKind.WeaponBranch && hand[i - 1].Id == hand[i].Id))
+                    spots.Add(i);
+            hand.InsertRange(spots[rng.Next(spots.Count)], guaranteed);
+        }
         foreach (var f in rules.Fallbacks)
         {
             if (hand.Count >= rules.HandSize)
@@ -196,11 +281,29 @@ public static class CardRoller
             case CardKind.WeaponUpgrade:
                 loadout.Weapon(card.Id)!.Level = card.Level;
                 return 0;
+            case CardKind.WeaponBranch:
+            {
+                var weapon = loadout.Weapon(card.Id)!;
+                weapon.Level = card.Level;
+                weapon.Branch = card.Branch; // kept for the run; later levels improve this path
+                return 0;
+            }
+            case CardKind.NewMod:
+            case CardKind.ModUpgrade:
+            {
+                var def = config.FindMod(card.Id)!;
+                if (loadout.Mod(card.Id) is { } owned)
+                    owned.Level = card.Level;
+                else
+                    loadout.Mods.Add(new ModInstance(def, card.Level));
+                return 0;
+            }
             case CardKind.Evolution:
             {
                 var weapon = loadout.Weapon(card.Id)!;
                 weapon.Def = config.FindWeapon(weapon.Def.Evolution!.Result)!;
                 weapon.Level = 1;
+                weapon.Branch = -1;
                 weapon.Cooldown = 0f;
                 return 0;
             }

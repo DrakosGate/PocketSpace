@@ -225,6 +225,7 @@ public sealed partial class PocketSpaceGame
         LastSwarmTypes.Clear();
         _pendingBlasts.Clear();
         AsteroidsBroken = 0;
+        CriticalHits = 0;
         Array.Clear(Cargo);
         Effects.Clear();
         Shockwaves.Clear();
@@ -345,6 +346,8 @@ public sealed partial class PocketSpaceGame
         UpdateBullets(dt);
         UpdateEffects(dt);
         UpdateAsteroids(dt);
+        UpdateComets();
+        UpdateBurns(dt);
         UpdatePickups(dt);
         UpdateParticles(dt);
 

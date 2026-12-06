@@ -8,19 +8,34 @@ public enum HubTarget
 {
     None,
 
-    /// <summary>The base station: opens the Workshop (permanent upgrades).</summary>
+    /// <summary>The mothership's hangar bay: opens the Workshop (permanent upgrades).</summary>
     Base,
 
     /// <summary>A wormhole (<see cref="PocketSpaceGame.NearbyWormhole"/>): warps to a sector with its profile, then the countdown.</summary>
     Wormhole,
 }
 
-// The in-world home base hub (GDD 10.1): the ship flies a single wrapping screen with a base station and three
+// The in-world home base hub (GDD 10.1): the ship flies a single wrapping screen with the mothership and three
 // wormholes (one per difficulty profile) at seeded random positions, re-rolled after each round. A few slow Iron rocks drift about; they are harmless, split when shot and drop a little Iron that
 // is banked straight into the inventory. No lives, XP or level-ups here.
 public sealed partial class PocketSpaceGame
 {
-    public const float BaseRadius = 22f;
+    /// <summary>Radius of the hangar bay's Interact zone (the Interact range is measured from its edge).</summary>
+    public const float BaseRadius = HubLayout.HangarRadius;
+
+    /// <summary>Seconds the ship coasts out of the hangar bay when the hub opens from the title (no control meanwhile).</summary>
+    public const float LaunchSeconds = 0.8f;
+
+    /// <summary>Launch speed out of the hangar, px/s.</summary>
+    public const float LaunchSpeed = 95f;
+
+    private float _launchTimer;
+
+    /// <summary>The ship is launching out of the mothership's hangar (hub entry from the title).</summary>
+    public bool Launching => Phase == GamePhase.Home && _launchTimer > 0f;
+
+    /// <summary>0..1 through the hangar launch.</summary>
+    public float LaunchProgress => Launching ? 1f - _launchTimer / LaunchSeconds : 1f;
 
     private float _departTimer = -1f;
     private float _hubRespawn;
@@ -49,8 +64,11 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    /// <summary>Base station centre (hub).</summary>
-    public Vector2 BasePosition => Layout.Base;
+    /// <summary>The hangar bay mouth on the mothership (hub): the Workshop's Interact point.</summary>
+    public Vector2 BasePosition => Layout.Hangar;
+
+    /// <summary>The mothership's hull centre (hub).</summary>
+    public Vector2 MothershipPosition => Layout.Base;
 
     /// <summary>Wormhole centres (hub), indexed like difficulty.json "wormholes".</summary>
     public IReadOnlyList<Vector2> WormholePositions => Layout.Wormholes;
@@ -124,6 +142,7 @@ public sealed partial class PocketSpaceGame
         Panel = HubPanel.None;
         Paused = false;
         _departTimer = -1f;
+        _launchTimer = 0f;
         _fleeTimer = 0f;
         _roundClock = 0;
         _cards = null;
@@ -147,6 +166,15 @@ public sealed partial class PocketSpaceGame
         Ship.Invulnerable = 0f;
         if (fromSummary)
             BeginArrival(Ship.Position, ShockwaveColors.Neutral); // warped home: the white clears around the ship
+        else
+        {
+            // From the title: the ship launches out of the mothership's hangar bay toward the middle of the screen
+            var layout = Layout;
+            Ship.Position = Wrap(layout.Hangar - new Vector2(0f, layout.BayDir * 3f));
+            Ship.Angle = layout.BayDir > 0 ? MathF.PI : 0f;
+            Ship.Velocity = new Vector2(0f, layout.BayDir * LaunchSpeed);
+            _launchTimer = LaunchSeconds;
+        }
         _fireLatched = true;
         var hub = Config.Difficulty.Hub;
         _hubRockTarget = _rng.Next(hub.RocksMin, Math.Max(hub.RocksMin, hub.RocksMax) + 1);
@@ -213,8 +241,14 @@ public sealed partial class PocketSpaceGame
 
         if (!input.Fire)
             _fireLatched = false;
-        UpdateShip(input, dt);
-        UpdateWeapons(input.Fire && !_fireLatched && Ship.Alive, dt);
+        // Coasting out of the hangar; any steering, thrust or fire takes over at once
+        if (_launchTimer > 0f && (input.Turn != 0f || input.Thrust > 0f || input.Move != Vector2.Zero || (input.Fire && !_fireLatched)))
+            _launchTimer = 0f;
+        var launching = _launchTimer > 0f;
+        if (launching)
+            _launchTimer = MathF.Max(0f, _launchTimer - dt);
+        UpdateShip(launching ? default : input, dt);
+        UpdateWeapons(input.Fire && !_fireLatched && Ship.Alive && !launching, dt);
         UpdateBullets(dt);
         UpdateEffects(dt);
         UpdateAsteroids(dt);
@@ -284,7 +318,7 @@ public sealed partial class PocketSpaceGame
         {
             position = new Vector2(Rand(0, Width), Rand(0, Height));
             var clear = WrappedDistanceSq(position, Ship.Position) > 60f * 60f
-                && WrappedDistanceSq(position, BasePosition) > 45f * 45f;
+                && Layout.HullDistance(position) > 24f;
             for (var i = 0; clear && i < positions.Count; i++)
                 clear = WrappedDistanceSq(position, positions[i]) > MathF.Pow(HubLayout.WormholeExtent(Wormholes[i].Size) + 12f, 2);
             if (clear)

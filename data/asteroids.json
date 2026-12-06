@@ -65,6 +65,18 @@
       "oreBase": 3, "armor": 0.6, "armorMin": 0.25, "style": "double",
       "behaviour": { "kind": "straight" },
       "shape": { "verticesMin": 7, "verticesMax": 9, "jitterMin": 0.8, "jitterMax": 1.05 }
+    },
+    {
+      // Rare icy comet (from 0:40): spawned by the director one at a time, never at round start or in swarms. A short edge
+      // warning (warnSeconds of travel off screen), then one fast straight pass with a glowing cyan/white tail; it never
+      // wraps and leaves after crossing. Tough-ish, no children; pays a mixed rare ore bundle + big XP. Its weight counts
+      // as rare (resource richer than Iron), so the wormhole rareWeightMul and Cargo Scanner scale it.
+      "id": "comet", "resource": "crystal", "color": "#e8ecf4",
+      "hp": [10, 10, 6], "xp": [12, 12, 12], "weight": 1.2, "minTimeSec": 40, "threatMul": 1.0, "speedMul": 3.4,
+      "comet": true, "warnSeconds": 1.0, "fixedSize": "medium", "splits": 0, "style": "comet",
+      "bundle": { "gold": 2, "silver": 2, "crystal": 2, "plasma": 1 },
+      "behaviour": { "kind": "straight" },
+      "shape": { "verticesMin": 7, "verticesMax": 8, "jitterMin": 0.85, "jitterMax": 1.0 }
     }
   ]
 }

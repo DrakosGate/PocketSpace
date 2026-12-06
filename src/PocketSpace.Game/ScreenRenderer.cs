@@ -58,12 +58,10 @@ public static class ScreenRenderer
 
     // ---------------------------------------------------------------- home base hub (GDD 10.1)
 
-    /// <summary>Hub scenery under the world (over the stars): the base station and the wormholes with their labels.</summary>
+    /// <summary>Hub scenery under the world (over the stars): the mothership and the wormholes with their labels.</summary>
     public static void DrawHubBackdrop(PocketSpaceGame game, Canvas canvas)
     {
-        DrawBaseStation(game, canvas, game.BasePosition);
-        var r = (int)PocketSpaceGame.BaseRadius;
-        CenterText(canvas, "BASE", (int)game.BasePosition.X - 30, 60, (int)game.BasePosition.Y + r + 8, DimColor);
+        DrawMothership(game, canvas, game.Layout);
         var positions = game.WormholePositions;
         for (var i = 0; i < positions.Count && i < game.Wormholes.Count; i++)
         {
@@ -75,43 +73,184 @@ public static class ScreenRenderer
         }
     }
 
-    // Pixel line-art station: octagonal hull, core, docking arms, solar wings, blinking beacons
-    private static void DrawBaseStation(PocketSpaceGame game, Canvas canvas, Vector2 c)
+    // Mothership palette: the hull stays around the bloom threshold (crt.json 0.2 = #33); only the small lights glow
+    private static readonly uint HullFill = Canvas.ParseHex("#0a0c13");
+    private static readonly uint HullLine = Canvas.ParseHex("#2f3550");
+    private static readonly uint HullDetail = Canvas.ParseHex("#1b1f30");
+    private static readonly uint HullWindow = Canvas.ParseHex("#30290f");
+    private static readonly uint HangarGlow = Canvas.ParseHex("#2c2410");
+    private static readonly uint HangarDeep = Canvas.ParseHex("#3a2f12");
+    private static readonly uint EngineGlow = Canvas.ParseHex("#4fe3e0");
+    private static readonly uint EngineDim = Canvas.ParseHex("#1d4a55");
+    private static readonly uint LightRed = Canvas.ParseHex("#e8463e");
+    private static readonly uint LightGreen = Canvas.ParseHex("#6cf06a");
+
+    // Hull profile (u along the length, -1 stern .. 1 bow; v across, -1 deck side .. 1 bay side), as fractions
+    private static readonly Vector2[] s_deckProfile = [new(-1f, -0.7f), new(-0.85f, -1f), new(0.45f, -1f), new(0.8f, -0.55f), new(1f, -0.1f)];
+    private static readonly float[] s_turrets = [0.05f, 0.28f];
+    private static readonly Vector2[] s_bayProfile = [new(-1f, 0.7f), new(-0.85f, 1f), new(0.55f, 1f), new(0.75f, 0.6f), new(1f, 0.15f)];
+
+    private static float Profile(Vector2[] profile, float u)
     {
-        int x = (int)c.X,
-            y = (int)c.Y;
-        // Solar wings on struts
-        canvas.Line(x - 14, y, x - 20, y, PanelColor);
-        canvas.Line(x + 14, y, x + 20, y, PanelColor);
-        foreach (var side in new[] { -1, 1 })
+        for (var i = 1; i < profile.Length; i++)
+            if (u <= profile[i].X)
+            {
+                var a = profile[i - 1];
+                var b = profile[i];
+                return a.Y + (b.Y - a.Y) * ((u - a.X) / MathF.Max(0.0001f, b.X - a.X));
+            }
+        return profile[^1].Y;
+    }
+
+    /// <summary>
+    /// The mothership: a long pixel line-art capital ship (dark filled hull, panel seams, window rows, bridge tower),
+    /// flickering engines at the stern, blinking running lights and a lit hangar bay facing the middle of the screen.
+    /// Static apart from the lights and a slow 1 px bob. Fits <see cref="HubLayout.HullExtent"/>.
+    /// </summary>
+    private static void DrawMothership(PocketSpaceGame game, Canvas canvas, HubLayout.Result layout)
+    {
+        var t = game.Time;
+        var half = layout.Hull;
+        float f = layout.Facing,
+            d = layout.BayDir;
+        var c = layout.Base + new Vector2(0f, MathF.Round(MathF.Sin(t * 0.9f))); // slow 1 px bob
+        Vector2 P(float u, float v) => new(MathF.Round(c.X + f * u * half.X), MathF.Round(c.Y + d * v * half.Y));
+
+        // Dark fill, column by column, so stars don't show through the hull
+        var columns = (int)(half.X * 2f);
+        for (var i = 0; i <= columns; i++)
         {
-            var px = side < 0 ? x - 36 : x + 21;
-            canvas.Rect(px, y - 7, 16, 15, DimColor);
-            for (var i = 1; i < 4; i++)
-                canvas.Line(px + i * 4, y - 6, px + i * 4, y + 6, PanelColor);
-            canvas.Line(px + 1, y, px + 14, y, PanelColor);
+            var u = -1f + 2f * i / columns;
+            var a = P(u, Profile(s_deckProfile, u));
+            var b = P(u, Profile(s_bayProfile, u));
+            canvas.Line(a.X, a.Y, b.X, b.Y, HullFill);
         }
-        // Octagonal hull and a rotating inner ring
-        var hull = new Vector2[8];
-        for (var i = 0; i < 8; i++)
-            hull[i] = new Vector2(MathF.Cos((i + 0.5f) * MathF.Tau / 8f), MathF.Sin((i + 0.5f) * MathF.Tau / 8f)) * 14f;
-        for (var i = 0; i < 8; i++)
-            DrawSegment(canvas, c, 0f, hull[i], hull[(i + 1) % 8], TextColor);
-        for (var i = 0; i < 8; i++)
-            DrawSegment(canvas, c, game.Time * 0.4f, hull[i] * 0.6f, hull[(i + 1) % 8] * 0.6f, DimColor);
-        canvas.Rect(x - 2, y - 2, 5, 5, HighlightColor);
-        // Docking bay (bottom) and antenna (top)
-        canvas.Line(x - 4, y + 13, x - 4, y + 19, TextColor);
-        canvas.Line(x + 4, y + 13, x + 4, y + 19, TextColor);
-        canvas.Line(x - 6, y + 19, x + 6, y + 19, TextColor);
-        canvas.Line(x, y - 14, x, y - 22, DimColor);
-        canvas.Line(x - 3, y - 19, x + 3, y - 19, DimColor);
-        var blink = (int)(game.Time * 2f) % 2 == 0;
-        canvas.Plot(x, y - 23, blink ? WarningColor : PanelColor);
-        canvas.Plot(x - 36, y - 8, blink ? PanelColor : HighlightColor);
-        canvas.Plot(x + 36, y - 8, blink ? PanelColor : HighlightColor);
-        for (var i = 0; i < 3; i++)
-            canvas.Plot(x - 2 + i * 2, y + 17, (int)(game.Time * 3f) % 3 == i ? HighlightColor : PanelColor);
+
+        // Panel seams and the deck line
+        for (var k = -2; k <= 2; k++)
+        {
+            var u = k * 0.3f;
+            var a = P(u, Profile(s_deckProfile, u) * 0.8f);
+            var b = P(u, Profile(s_bayProfile, u) * 0.8f);
+            canvas.Line(a.X, a.Y, b.X, b.Y, HullDetail);
+        }
+        var deck0 = P(-0.9f, 0.2f);
+        var deck1 = P(0.72f, 0.2f);
+        canvas.Line(deck0.X, deck0.Y, deck1.X, deck1.Y, HullDetail);
+
+        // Window rows (a few lit a little warmer, steady)
+        var step = 6f / half.X;
+        var n = 0;
+        for (var u = -0.78f; u < 0.5f; u += step, n++)
+        {
+            var w = P(u, -0.5f);
+            canvas.Plot((int)w.X, (int)w.Y, n % 5 == 2 ? HangarDeep : HullWindow);
+            if (half.Y >= 14f && n % 2 == 0)
+            {
+                var w2 = P(u + step * 0.5f, 0.55f);
+                canvas.Plot((int)w2.X, (int)w2.Y, HullWindow);
+            }
+        }
+
+        // Outline
+        for (var i = 1; i < s_deckProfile.Length; i++)
+        {
+            var a = P(s_deckProfile[i - 1].X, s_deckProfile[i - 1].Y);
+            var b = P(s_deckProfile[i].X, s_deckProfile[i].Y);
+            canvas.Line(a.X, a.Y, b.X, b.Y, HullLine);
+            a = P(s_bayProfile[i - 1].X, s_bayProfile[i - 1].Y);
+            b = P(s_bayProfile[i].X, s_bayProfile[i].Y);
+            canvas.Line(a.X, a.Y, b.X, b.Y, HullLine);
+        }
+        var stern0 = P(-1f, -0.7f);
+        var stern1 = P(-1f, 0.7f);
+        canvas.Line(stern0.X, stern0.Y, stern1.X, stern1.Y, HullLine);
+        var bow0 = P(1f, -0.1f);
+        var bow1 = P(1f, 0.15f);
+        canvas.Line(bow0.X, bow0.Y, bow1.X, bow1.Y, HullLine);
+
+        // Bridge tower on the deck side, near the stern, with an antenna and its red beacon
+        var bridgeA = P(-0.7f, -1f);
+        var bridgeB = P(-0.45f, -1f);
+        var up = -d; // deck side, in screen y
+        int bx0 = (int)MathF.Min(bridgeA.X, bridgeB.X),
+            bx1 = (int)MathF.Max(bridgeA.X, bridgeB.X),
+            by = (int)bridgeA.Y;
+        canvas.Line(bx0 + 2, by + up * 4, bx1 - 2, by + up * 4, HullLine);
+        canvas.Line(bx0, by, bx0 + 2, by + up * 4, HullLine);
+        canvas.Line(bx1, by, bx1 - 2, by + up * 4, HullLine);
+        canvas.Line(bx0 + 4, by + up * 2, bx1 - 4, by + up * 2, HullWindow);
+        var mast = (bx0 + bx1) / 2;
+        canvas.Line(mast, by + up * 4, mast, by + up * 5, HullDetail);
+        if ((int)(t * 1.25f) % 2 == 0)
+            canvas.Plot(mast, (int)(by + up * 5), LightRed);
+
+        // Dorsal ridge with two small turrets
+        var ridge0 = P(-0.3f, -0.78f);
+        var ridge1 = P(0.38f, -0.78f);
+        canvas.Line(ridge0.X, ridge0.Y, ridge1.X, ridge1.Y, HullDetail);
+        foreach (var u in s_turrets)
+        {
+            var tp = P(u, -1f);
+            canvas.Rect((int)tp.X - 2, (int)(tp.Y + (up < 0 ? -2 : 0)), 4, 3, HullLine);
+            canvas.Line(tp.X, tp.Y + up * 2, tp.X + f * 4, tp.Y + up * 3, HullDetail); // barrel
+        }
+
+        // Engines: three nozzles in housings at the stern with a flickering cyan glow
+        for (var k = -1; k <= 1; k++)
+        {
+            var nozzle = P(-1f, k * 0.42f);
+            var flicker = 0.5f + 0.5f * MathF.Sin(t * 31f + k * 2.1f) * MathF.Sin(t * 13f + k);
+            var length = 3f + 4f * flicker;
+            var tip = nozzle + new Vector2(-f * length, 0f);
+            canvas.Line(nozzle.X + f * 4, nozzle.Y - 2, nozzle.X, nozzle.Y - 2, HullLine);
+            canvas.Line(nozzle.X + f * 4, nozzle.Y + 2, nozzle.X, nozzle.Y + 2, HullLine);
+            canvas.Line(nozzle.X - f, nozzle.Y - 2, nozzle.X - f, nozzle.Y + 2, HullLine);
+            var glow = Scale(EngineGlow, 0.45f + 0.4f * flicker);
+            canvas.Line(nozzle.X - f * 2, nozzle.Y, tip.X, tip.Y, glow);
+            canvas.Line(nozzle.X - f * 2, nozzle.Y - 1, tip.X + f * 2, tip.Y - 1, EngineDim);
+            canvas.Line(nozzle.X - f * 2, nozzle.Y + 1, tip.X + f * 2, tip.Y + 1, EngineDim);
+            canvas.Plot((int)(nozzle.X - f * 2), (int)nozzle.Y, EngineGlow);
+            canvas.Plot((int)(tip.X - f), (int)tip.Y, EngineDim);
+        }
+
+        // Running lights: a white bow strobe, red on the deck edge and green on the bay edge, alternating
+        var phase = t % 1.6f;
+        if (phase < 0.08f || (phase > 0.2f && phase < 0.28f))
+        {
+            var bow = P(1f, 0.02f);
+            canvas.Plot((int)(bow.X + f), (int)bow.Y, FlashColor);
+        }
+        var alternate = (int)(t * 1.25f) % 2 == 0;
+        var red = P(0.2f, -1f);
+        var green = P(0.2f, 1f);
+        canvas.Plot((int)red.X, (int)(red.Y + up), alternate ? LightRed : HullDetail);
+        canvas.Plot((int)green.X, (int)(green.Y - up), alternate ? HullDetail : LightGreen);
+        var sternLight = P(-0.92f, 0.85f);
+        canvas.Plot((int)sternLight.X, (int)(sternLight.Y - up), alternate ? HullDetail : LightGreen);
+
+        // Hangar bay: a lit opening on the bay side with door lips and chasing guide lights
+        var mouth = layout.Hangar + new Vector2(0f, c.Y - layout.Base.Y - d); // on the hull edge (with the bob)
+        const int halfMouth = 9;
+        int mx = (int)mouth.X,
+            my = (int)mouth.Y;
+        for (var depth = 0; depth < 6; depth++)
+        {
+            var y = (int)(my - d * depth);
+            canvas.Line(mx - halfMouth + 1, y, mx + halfMouth - 1, y, depth < 2 ? HangarGlow : HangarDeep);
+        }
+        canvas.Line(mx - halfMouth, my, mx - halfMouth, my - d * 6, HullLine);
+        canvas.Line(mx + halfMouth, my, mx + halfMouth, my - d * 6, HullLine);
+        canvas.Line(mx - halfMouth, my - d * 6, mx + halfMouth, my - d * 6, HullLine);
+        canvas.Line(mx - halfMouth - 3, my + d * 2, mx - halfMouth, my, HullLine); // door lips
+        canvas.Line(mx + halfMouth + 3, my + d * 2, mx + halfMouth, my, HullLine);
+        var chase = (int)(t * 6f) % 4;
+        for (var k = 0; k < 4; k++)
+        {
+            var lx = mx - 6 + k * 4;
+            canvas.Plot(lx, my, k == chase ? HighlightColor : Scale(HighlightColor, 0.3f));
+        }
+        canvas.Plot(mx, (int)(my - d * 4), Scale(HighlightColor, 0.55f));
     }
 
     // Animated swirl in the wormhole's colour: spiral arms turning inward around a bright core, inside a pulsing
@@ -236,8 +375,11 @@ public static class ScreenRenderer
 
         switch (game.NearbyTarget)
         {
+            case HubTarget.Base when !game.Launching:
+                // Over the hull just inside the hangar, so it never covers the ship approaching the bay
+                InteractPrompt(game, canvas, game.MothershipPosition with { X = game.BasePosition.X }, "UPGRADES");
+                break;
             case HubTarget.Base:
-                InteractPrompt(game, canvas, game.BasePosition - new Vector2(0, PocketSpaceGame.BaseRadius + 18), "UPGRADES");
                 break;
             case HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.WormholePositions.Count:
             {
@@ -427,6 +569,29 @@ public static class ScreenRenderer
             Math.Min(canvas.Height - 10, bottom + 22),
             DimColor
         );
+        if (game.Phase != GamePhase.Home && game.Loadout.Mods.Count > 0)
+            DrawModsRow(game, canvas, Math.Min(canvas.Height - 22, bottom + 34));
+    }
+
+    /// <summary>Owned weapon mods (round pause): icon, name and level, centred.</summary>
+    private static void DrawModsRow(PocketSpaceGame game, Canvas canvas, int y)
+    {
+        var mods = game.Loadout.Mods;
+        var width = PixelFont.Measure("MODS") + 6;
+        foreach (var m in mods)
+            width += 12 + PixelFont.Measure(m.Def.Name) + 4 + PixelFont.Measure(NumberText(m.Level)) + 8;
+        var x = Math.Max(2, (canvas.Width - width) / 2);
+        canvas.Text("MODS", x, y + 2, DimColor);
+        x += PixelFont.Measure("MODS") + 6;
+        foreach (var m in mods)
+        {
+            DrawIcon(canvas, m.Def.Icon, x, y, 9f, m.Def.ColorValue);
+            x += 12;
+            canvas.Text(m.Def.Name, x, y + 2, m.Def.ColorValue);
+            x += PixelFont.Measure(m.Def.Name) + 4;
+            canvas.Text(NumberText(m.Level), x, y + 2, TextColor);
+            x += PixelFont.Measure(NumberText(m.Level)) + 8;
+        }
     }
 
     // F3: escalation readout (GDD 15 Phase 4 acceptance: spawn counts, speed and type mix over the round)
