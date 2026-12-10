@@ -34,19 +34,20 @@ public static class MetaRenderer
         {
             var branch = tree.Branches[b];
             var x = l.Left + b * l.ColumnWidth;
-            CenterText(canvas, Fit(branch.Name, branch.Name, l.ColumnWidth - 2), x, l.ColumnWidth, l.HeaderY, branch.ColorValue);
+            var header = Fit(branch.Name, branch.Name, l.ColumnWidth - 2, fixedSize: true);
+            canvas.TextFixed(header, x + (l.ColumnWidth - PixelFont.MeasurePixels(header, 1)) / 2, l.HeaderY, branch.ColorValue);
             canvas.FillRect(x + 2, l.HeaderY + 7, l.ColumnWidth - 4, 1, Scale(branch.ColorValue, 0.45f));
             for (var r = 0; r < branch.Nodes.Count; r++)
                 DrawNode(game, canvas, l.Node(b, r), branch, branch.Nodes[r], branch.Nodes[r] == selected);
         }
 
         if (selected != null)
-            DrawDetails(game, canvas, l, selected);
+            PixelFont.WithSizeFitting(() => DetailsFit(game, l, selected), () => DrawDetails(game, canvas, l, selected));
 
         var hint = game.ActiveDevice switch
         {
             InputDevice.Touch => "TAP AN UPGRADE   HOLD BUY   X CLOSES",
-            InputDevice.Gamepad => "STICK MOVE   HOLD A TO BUY   Y-B CLOSE",
+            InputDevice.Gamepad => $"STICK MOVE   HOLD A TO BUY   {PadBindings.Label(game.PadBindings.Leave)}-B CLOSE",
             _ => "ARROWS MOVE   HOLD SPACE TO BUY   R-ESC CLOSE",
         };
         if (game.TouchUi && game.ActiveDevice != InputDevice.Touch)
@@ -71,7 +72,8 @@ public static class MetaRenderer
             _ => LockedColor,
         };
         var hasMarker = status is PurchaseStatus.Ok or PurchaseStatus.Locked;
-        canvas.Text(Fit(def.Name, def.Short, r.W - 6 - (hasMarker ? 5 : 0)), r.X + 3, r.Y + 3, textColor);
+        // Fixed-size cells: node names stay 1x whatever the text size (the details panel below shows them big)
+        canvas.TextFixed(Fit(def.Name, def.Short, r.W - 6 - (hasMarker ? 5 : 0), fixedSize: true), r.X + 3, r.Y + 3, textColor);
 
         // Level pips, filled in the branch colour
         for (var i = 0; i < def.MaxLevel; i++)
@@ -85,12 +87,23 @@ public static class MetaRenderer
         // Affordable now: a green plus; locked: a small padlock
         var mx = r.X + r.W - 6;
         if (status == PurchaseStatus.Ok)
-            canvas.Text("+", mx - 1, r.Y + 3, GoColor);
+            canvas.TextFixed("+", mx - 1, r.Y + 3, GoColor);
         else if (status == PurchaseStatus.Locked)
         {
             canvas.Rect(mx - 1, r.Y + 5, 5, 4, LockedColor);
             canvas.Rect(mx, r.Y + 3, 3, 3, LockedColor);
         }
+    }
+
+    // The details text above the Buy button: name, 2 description lines, 2 preview lines, cost (and a requirement)
+    private static bool DetailsFit(PocketSpaceGame game, WorkshopLayout l, UpgradeDef def)
+    {
+        var line = PixelFont.LineHeight();
+        var maxChars = Math.Max(10, PixelFont.CharsFitting(l.Width - 12));
+        var desc = Math.Min(2, WrapText(def.Desc, maxChars).Count());
+        var preview = Math.Min(2, Pack(Preview(game, def), maxChars).Count());
+        var h = PixelFont.Height(2) + 9 + desc * line + 2 + preview * line + 2 + line + 2 + PixelFont.Height();
+        return l.DetailY + 5 + h <= l.Buy.Y - 2;
     }
 
     private static void DrawDetails(PocketSpaceGame game, Canvas canvas, WorkshopLayout l, UpgradeDef def)
@@ -108,15 +121,18 @@ public static class MetaRenderer
         var levelText = $"LV {level}/{def.MaxLevel}";
         var nameRoom = w - 16 - PixelFont.Measure(levelText);
         var nameScale = PixelFont.Measure(def.Name, 2) <= nameRoom ? 2 : 1;
-        canvas.Text(def.Name, x + 6, y + 5 + (nameScale == 1 ? 2 : 0), branch.ColorValue, nameScale);
-        canvas.Text(levelText, x + w - 6 - PixelFont.Measure(levelText), y + 7, level >= def.MaxLevel ? HighlightColor : TextColor);
-        y += 19;
+        var nameH = PixelFont.Height(2);
+        canvas.Text(def.Name, x + 6, y + 5 + (nameH - PixelFont.Height(nameScale)) / 2, branch.ColorValue, nameScale);
+        canvas.Text(levelText, x + w - 6 - PixelFont.Measure(levelText), y + 5 + (nameH - PixelFont.Height()) / 2,
+            level >= def.MaxLevel ? HighlightColor : TextColor);
+        y += nameH + 9;
 
-        var maxChars = Math.Max(10, (w - 12) / PixelFont.Advance);
+        var lineH = PixelFont.LineHeight();
+        var maxChars = Math.Max(10, PixelFont.CharsFitting(w - 12));
         foreach (var line in WrapText(def.Desc, maxChars).Take(2))
         {
             canvas.Text(line, x + 6, y, TextColor);
-            y += 8;
+            y += lineH;
         }
         y += 2;
 
@@ -125,7 +141,7 @@ public static class MetaRenderer
             foreach (var line in Pack(Preview(game, def), maxChars).Take(2))
             {
                 canvas.Text(line, x + 6, y, HighlightColor);
-                y += 8;
+                y += lineH;
             }
             y += 2;
 
@@ -141,16 +157,16 @@ public static class MetaRenderer
                     continue;
                 var have = game.Bank.Amounts[i];
                 var text = have >= cost[i] ? $"{cost[i]} {resources[i].Name}" : $"{cost[i]} {resources[i].Name} ({have})";
-                canvas.FillRect(cx, y + 1, 3, 3, resources[i].ColorValue);
+                canvas.FillRect(cx, y + (PixelFont.Height() - 3) / 2, 3, 3, resources[i].ColorValue);
                 canvas.Text(text, cx + 5, y, have >= cost[i] ? resources[i].ColorValue : WarningColor);
                 cx += 5 + PixelFont.Measure(text) + 8;
             }
-            y += 10;
+            y += lineH + 2;
         }
         else
         {
             canvas.Text("FULLY UPGRADED", x + 6, y, HighlightColor);
-            y += 10;
+            y += lineH + 2;
         }
         if (status == PurchaseStatus.Locked && tree.Find(def.Prereq) is { } prereq)
             canvas.Text($"REQUIRES {prereq.Name} LV {def.PrereqLevel}", x + 6, y, WarningColor);
@@ -178,7 +194,7 @@ public static class MetaRenderer
                 _ => "MAXED",
             };
         var labelColor = bought ? HighlightColor : ready ? TextColor : status == PurchaseStatus.Maxed ? HighlightColor : DimColor;
-        CenterText(canvas, label, buy.X, buy.W, buy.Y + 6, labelColor);
+        CenterText(canvas, label, buy.X + 2, buy.W - 4, buy.Y + (buy.H - PixelFont.Height()) / 2, labelColor);
     }
 
     /// <summary>"LIVES 3>4" style lines: what the next level changes (stat pipeline before / after).</summary>
@@ -228,26 +244,36 @@ public static class MetaRenderer
 
     // ---------------------------------------------------------------- Stats panel
 
-    public static void DrawStats(PocketSpaceGame game, Canvas canvas)
+    public static void DrawStats(PocketSpaceGame game, Canvas canvas) =>
+        PixelFont.WithSizeFitting(() => StatsHeight(game) <= canvas.Height - 4, () => DrawStatsPanel(game, canvas));
+
+    // Title band, rows, the lifetime-ore heading and the close prompt (66 + rows x 9 at normal size)
+    private static int StatsHeight(PocketSpaceGame game)
+    {
+        var rows = 8 + game.Config.Resources.Resources.Count;
+        return PixelFont.Height(2) + 16 + rows * (PixelFont.LineHeight() + 1) + 2 * PixelFont.LineHeight() + 24;
+    }
+
+    private static void DrawStatsPanel(PocketSpaceGame game, Canvas canvas)
     {
         var bank = game.Bank;
         var resources = game.Config.Resources.Resources;
-        var w = Math.Min(300, canvas.Width - 16);
-        var rows = 8 + resources.Count;
-        var h = 40 + rows * 9 + 26;
+        var w = Math.Min(300 * PixelFont.Scaled(1), canvas.Width - 16);
+        var rowH = PixelFont.LineHeight() + 1; // 9 at normal size
+        var h = StatsHeight(game);
         var x = (canvas.Width - w) / 2;
-        var y = Math.Max(18, (canvas.Height - h) / 2);
+        var y = Math.Max(Math.Min(18, Math.Max(2, canvas.Height - h - 2)), (canvas.Height - h) / 2);
         canvas.FillRect(x, y, w, h, Panel);
         canvas.Rect(x, y, w, h, HighlightColor);
         canvas.TextCentered("STATS", y + 7, HighlightColor, 2);
-        y += 26;
+        y += PixelFont.Height(2) + 16;
         var labelX = x + 16;
         var valueX = x + w - 16;
         void Row(string label, string value, uint color)
         {
             canvas.Text(label, labelX, y, DimColor);
             canvas.Text(value, valueX - PixelFont.Measure(value), y, color);
-            y += 9;
+            y += rowH;
         }
         var best = (int)bank.BestSeconds;
         Row("ROUNDS PLAYED", bank.RoundsPlayed.ToString(), TextColor);
@@ -268,10 +294,10 @@ public static class MetaRenderer
             canvas.Text(text, sx, y, sectors[i].ColorValue);
             sx -= 8;
         }
-        y += 9;
+        y += rowH;
         y += 4;
         canvas.Text("LIFETIME ORE BANKED", labelX, y, HighlightColor);
-        y += 10;
+        y += rowH + 1;
         for (var i = 0; i < resources.Count && i < bank.LifetimeOre.Length; i++)
             Row(resources[i].Name, bank.LifetimeOre[i].ToString(), resources[i].ColorValue);
         y += 4;
@@ -281,22 +307,47 @@ public static class MetaRenderer
 
     // ---------------------------------------------------------------- Settings panel
 
+    // The panel box, title and scroll arrows around a row list; returns where the hint line goes
+    private static int DrawListFrame(Canvas canvas, RowListLayout l, string title)
+    {
+        var boxX = l.X - 8;
+        var boxW = l.W + 16;
+        var boxY = l.Top - l.HeaderH;
+        var boxH = l.HeaderH + (l.Bottom - l.Top) + l.FooterH;
+        canvas.FillRect(boxX, boxY, boxW, boxH, Panel);
+        canvas.Rect(boxX, boxY, boxW, boxH, HighlightColor);
+        CenterText(canvas, title, boxX, boxW, boxY + 7, HighlightColor, 2);
+        // More rows above / below: small arrows at the box's right edge
+        var ax = boxX + boxW - 10;
+        if (l.ScrolledUp)
+            for (var i = 0; i < 3; i++)
+                canvas.FillRect(ax + 2 - i, l.Top - 7 + i, 1 + 2 * i, 1, HighlightColor);
+        if (l.MoreBelow)
+            for (var i = 0; i < 3; i++)
+                canvas.FillRect(ax + 2 - i, l.Bottom + 6 - i, 1 + 2 * i, 1, HighlightColor);
+        return l.Bottom + 6;
+    }
+
+    private static void DrawRowFrame(Canvas canvas, UiRect r, bool selected)
+    {
+        canvas.FillRect(r.X, r.Y, r.W, r.H, selected ? Background : Panel);
+        canvas.Rect(r.X, r.Y, r.W, r.H, selected ? HighlightColor : PanelColor);
+    }
+
     public static void DrawSettings(PocketSpaceGame game, Canvas canvas)
     {
         var audio = game.EffectiveAudio;
-        var first = game.SettingsRowRect(0);
-        var count = Enum.GetValues<SettingsRow>().Length;
-        var last = game.SettingsRowRect(count - 1);
-        canvas.FillRect(first.X - 8, first.Y - 28, first.W + 16, last.Y + last.H - first.Y + 36 + 12, Panel);
-        canvas.Rect(first.X - 8, first.Y - 28, first.W + 16, last.Y + last.H - first.Y + 36 + 12, HighlightColor);
-        canvas.TextCentered("SETTINGS", first.Y - 21, HighlightColor, 2);
-        for (var i = 0; i < count; i++)
+        var l = game.SettingsLayout;
+        var hintY = DrawListFrame(canvas, l, "SETTINGS");
+        for (var i = 0; i < l.Count; i++)
         {
+            if (!l.IsVisible(i))
+                continue;
             var row = (SettingsRow)i;
-            var r = game.SettingsRowRect(i);
+            var r = l.Row(i);
+            var ty = RowListLayout.TextY(r);
             var selected = row == game.SettingsSelection;
-            canvas.FillRect(r.X, r.Y, r.W, r.H, selected ? Background : Panel);
-            canvas.Rect(r.X, r.Y, r.W, r.H, selected ? HighlightColor : PanelColor);
+            DrawRowFrame(canvas, r, selected);
             var color = selected ? TextColor : DimColor;
             var (label, value) = row switch
             {
@@ -309,31 +360,50 @@ public static class MetaRenderer
                 SettingsRow.Parallax => ("PARALLAX", null),
                 SettingsRow.ScreenShake => ("SCREEN SHAKE", null),
                 SettingsRow.Controls => ("CONTROLS", null),
+                SettingsRow.Buttons => ("CONTROLLER BUTTONS", null),
+                SettingsRow.TextSize => ("TEXT SIZE", null),
                 _ => ("BACK", null),
             };
             if (row == SettingsRow.Back)
             {
-                CenterText(canvas, label, r.X, r.W, r.Y + 6, color);
+                CenterText(canvas, label, r.X, r.W, ty, color);
                 continue;
             }
-            canvas.Text(label, r.X + 6, r.Y + 6, color);
+            canvas.Text(label, r.X + 6, ty, color);
+            var right = r.X + r.W - 6;
             if (value is { } v)
             {
-                // < [bar] 49% >
+                // < [bar] 49% >; the bar narrows (or goes) when big text leaves no room for it
                 var pct = $"{MathF.Round(v * 100f)}%";
-                var right = r.X + r.W - 6;
-                canvas.Text(">", right - 3, r.Y + 6, selected ? HighlightColor : PanelColor);
-                canvas.Text(pct, right - 8 - PixelFont.Measure(pct), r.Y + 6, color);
-                var barW = Math.Min(60, r.W / 4);
-                var barX = right - 14 - PixelFont.Measure("100%") - barW;
-                canvas.Text("<", barX - 7, r.Y + 6, selected ? HighlightColor : PanelColor);
-                canvas.FillRect(barX, r.Y + 7, barW, 3, PanelColor);
-                canvas.FillRect(barX, r.Y + 7, (int)(barW * v), 3, selected ? HighlightColor : DimColor);
+                var arrowW = PixelFont.Measure(">");
+                canvas.Text(">", right - arrowW, ty, selected ? HighlightColor : PanelColor);
+                canvas.Text(pct, right - arrowW - 5 - PixelFont.Measure(pct), ty, color);
+                var pctLeft = right - arrowW - 11 - PixelFont.Measure("100%");
+                var labelRight = r.X + 6 + PixelFont.Measure(label) + 6;
+                var barW = Math.Min(Math.Min(60, r.W / 4), pctLeft - labelRight - arrowW - 4);
+                if (barW >= 12)
+                {
+                    var barX = pctLeft - barW;
+                    var barY = r.Y + (r.H - 3) / 2;
+                    canvas.Text("<", barX - 4 - arrowW, ty, selected ? HighlightColor : PanelColor);
+                    canvas.FillRect(barX, barY, barW, 3, PanelColor);
+                    canvas.FillRect(barX, barY, (int)(barW * v), 3, selected ? HighlightColor : DimColor);
+                }
             }
             else if (row == SettingsRow.Controls)
             {
                 var text = game.Controls == ControlScheme.Directional ? "DIRECTIONAL" : "CLASSIC";
-                canvas.Text(text, r.X + r.W - 6 - PixelFont.Measure(text), r.Y + 6, HighlightColor);
+                canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
+            }
+            else if (row == SettingsRow.TextSize)
+            {
+                var text = TextSizeName(game.TextSize);
+                canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
+            }
+            else if (row == SettingsRow.Buttons)
+            {
+                var text = game.PadBindings.IsDefault ? ">" : "CUSTOM >";
+                canvas.Text(text, right - PixelFont.Measure(text), ty, selected ? HighlightColor : DimColor);
             }
             else
             {
@@ -346,22 +416,101 @@ public static class MetaRenderer
                     _ => game.CrtActive,
                 };
                 var text = on ? "ON" : "OFF";
-                canvas.Text(text, r.X + r.W - 6 - PixelFont.Measure(text), r.Y + 6, on ? GoColor : WarningColor);
+                canvas.Text(text, right - PixelFont.Measure(text), ty, on ? GoColor : WarningColor);
             }
         }
         var hint = game.TouchUi ? "TAP LEFT-RIGHT SIDE TO CHANGE" : "UP-DOWN CHOOSE   LEFT-RIGHT CHANGE   ESC BACK";
-        canvas.TextCentered(hint, last.Y + last.H + 6, DimColor);
+        canvas.TextCentered(hint, hintY, DimColor);
+    }
+
+    public static string TextSizeName(TextSize size) =>
+        size switch
+        {
+            TextSize.Small => "SMALL",
+            TextSize.Large => "LARGE",
+            TextSize.ExtraLarge => "EXTRA LARGE",
+            _ => "NORMAL",
+        };
+
+    // ---------------------------------------------------------------- controller buttons panel
+
+    public static void DrawButtons(PocketSpaceGame game, Canvas canvas)
+    {
+        var l = game.ButtonsLayout;
+        var hintY = DrawListFrame(canvas, l, "CONTROLLER BUTTONS");
+        var pad = game.PadBindings;
+        var blink = (int)(game.Time * 3f) % 2 == 0;
+        for (var i = 0; i < l.Count; i++)
+        {
+            if (!l.IsVisible(i))
+                continue;
+            var row = (ButtonsRow)i;
+            var r = l.Row(i);
+            var ty = RowListLayout.TextY(r);
+            var selected = row == game.ButtonsSelection;
+            DrawRowFrame(canvas, r, selected);
+            var color = selected ? TextColor : DimColor;
+            var (label, action) = row switch
+            {
+                ButtonsRow.Thrust => ("THRUST", (PadAction?)PadAction.Thrust),
+                ButtonsRow.Shoot => ("SHOOT", PadAction.Shoot),
+                ButtonsRow.Leave => ("LEAVE EARLY (HOLD)", PadAction.Leave),
+                ButtonsRow.Reset => ("RESET TO DEFAULTS", null),
+                _ => ("BACK", null),
+            };
+            if (action is not { } a)
+            {
+                CenterText(canvas, label, r.X, r.W, ty, row == ButtonsRow.Reset && pad.IsDefault ? PanelColor : color);
+                continue;
+            }
+            canvas.Text(label, r.X + 6, ty, color);
+            var right = r.X + r.W - 6;
+            string value;
+            uint valueColor = HighlightColor;
+            if (game.ListeningFor == a)
+            {
+                value = blink ? "PRESS A BUTTON" : "";
+                valueColor = TextColor;
+            }
+            else
+            {
+                var b = pad[a];
+                value = b == PadButton.None ? "STICK UP" : a == PadAction.Thrust ? $"STICK UP + {PadBindings.Label(b)}" : PadBindings.Label(b);
+                if (selected)
+                    value = $"< {value} >";
+            }
+            if (value.Length > 0)
+            {
+                // Keep clear of the label: shrink to fit the space right of it
+                var room = right - (r.X + 6 + PixelFont.Measure(label) + 8);
+                var px = PixelFont.FitPixels(value, 1, room);
+                canvas.TextFixed(value, right - PixelFont.MeasurePixels(value, px), ty + (PixelFont.Height() - PixelFont.GlyphHeight * px) / 2, valueColor, px);
+            }
+        }
+        string hint;
+        if (game.RebindDenied > 0f)
+            hint = "SHOOT AND LEAVE NEED A BUTTON";
+        else if (game.ListeningFor != null)
+            hint = $"PRESS THE NEW BUTTON   START CANCELS   {(int)MathF.Ceiling(game.ListenRemaining)}";
+        else if (game.TouchUi)
+            hint = "TAP LEFT-RIGHT SIDE TO CHANGE";
+        else if (game.ActiveDevice == InputDevice.Gamepad)
+            hint = "A REBIND   LEFT-RIGHT CHANGE   B BACK";
+        else
+            hint = "LEFT-RIGHT CHANGE   ESC BACK";
+        canvas.TextCentered(hint, hintY, game.RebindDenied > 0f ? WarningColor : DimColor);
     }
 
     // ---------------------------------------------------------------- helpers
 
     /// <summary>The full name if it fits, else the short one, else the short one truncated.</summary>
-    private static string Fit(string name, string shortName, int width)
+    private static string Fit(string name, string shortName, int width, bool fixedSize = false)
     {
-        if (PixelFont.Measure(name) <= width)
+        int Measure(string text) => fixedSize ? PixelFont.MeasurePixels(text, 1) : PixelFont.Measure(text);
+        if (Measure(name) <= width)
             return name;
         var s = string.IsNullOrEmpty(shortName) ? name : shortName;
-        while (s.Length > 1 && PixelFont.Measure(s) > width)
+        while (s.Length > 1 && Measure(s) > width)
             s = s[..^1];
         return s.TrimEnd();
     }

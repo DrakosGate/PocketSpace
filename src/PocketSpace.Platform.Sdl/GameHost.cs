@@ -113,6 +113,8 @@ public static class GameHost
         }
         game.Saves = saves;
         game.LoadSave();
+        if (options.Demo != null)
+            game.ControlsHintEnabled = false; // the demo pilot doesn't read hints
         HostLog.Write(
             $"[Save] {Path.Combine(saveDir, SaveSystem.FileName)}: "
                 + (saves.LoadedVersion < 0 ? "new game" : $"loaded (file v{saves.LoadedVersion}{(saves.RecoveredFromBackup ? ", from backup" : "")})")
@@ -142,6 +144,7 @@ public static class GameHost
 
         // Android starts in touch mode unless a gamepad (e.g. built-in controls) is attached; desktop in keyboard mode
         var input = new SdlInput(options.Mobile && !HasGamepad() ? InputDevice.Touch : InputDevice.Keyboard) { LogButtons = options.Mobile };
+        input.Gamepad.Bindings = game.PadBindings; // the settings' own object: rebinding in Settings applies at once
         var lastMode = input.ActiveDevice;
         HostLog.Write($"[Input] start in {(input.TouchMode ? "touch" : "controller")} mode");
 

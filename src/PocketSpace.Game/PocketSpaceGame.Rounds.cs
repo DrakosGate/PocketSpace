@@ -119,7 +119,7 @@ public sealed partial class PocketSpaceGame
         // Music follows the screen; the engine rumble follows the thrust input while flying
         var inRound = Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.RoundEnd;
         Audio.SetMusic(inRound ? MusicMode.Round : MusicMode.Calm, RoundTime / MathF.Max(1f, Config.Difficulty.RoundSeconds));
-        var flying = !Paused && Ship.Alive
+        var flying = !Paused && Ship.Alive && !ControlsHintOpen
             && ((Phase == GamePhase.Playing && SimTimeScale > 0f) || (Phase == GamePhase.Home && Panel == HubPanel.None && !Departing));
         Audio.SetThrust(flying ? ShipThrust : 0f);
         // The Motherlode's low drone while it's in the field (not over the pause menu or the warp-out)
@@ -195,6 +195,7 @@ public sealed partial class PocketSpaceGame
         PhaseTime = 0f;
         Paused = false;
         Panel = HubPanel.None;
+        ControlsHintOpen = false;
         _departTimer = -1f;
         _fleeTimer = 0f;
         _fleeLatched = true;
@@ -271,6 +272,11 @@ public sealed partial class PocketSpaceGame
             Pause();
             return;
         }
+        if (ControlsHintOpen && Phase is GamePhase.Countdown or GamePhase.Playing)
+        {
+            StepControlsHint(input, dt); // the round (countdown included) waits until it's dismissed
+            return;
+        }
 
         PhaseTime += dt;
         if (!input.Interact)
@@ -326,7 +332,8 @@ public sealed partial class PocketSpaceGame
             // Level-up cards: input only once they're fully in; the sim is stopped (a held flee charge is frozen,
             // not lost) except while it eases down (intro)
             _previousFire = input.Fire;
-            if (input.Interact && !_previousInteract && CanReroll && CardsReady)
+            // (not when Leave shares the confirm button: then that press picks)
+            if (input.Interact && !_previousInteract && !input.Confirm && CanReroll && CardsReady)
                 Reroll();
             else
                 UpdateCards(input, dt);

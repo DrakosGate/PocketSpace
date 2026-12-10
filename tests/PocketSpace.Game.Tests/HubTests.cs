@@ -209,6 +209,7 @@ public class HubTests
     public void TheLaunchPressDoesNotStartAFleeCharge()
     {
         var game = InHub();
+        game.ControlsHintEnabled = false; // (ControlsHintTests cover the held launch press against the hint)
         game.Ship.Position = game.WormholePositions[0];
         game.Step(new InputState { Interact = true }, Dt);
         Assert.True(game.Departing);

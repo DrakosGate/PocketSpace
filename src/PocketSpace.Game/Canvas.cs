@@ -158,6 +158,17 @@ public sealed class Canvas(int width, int height)
     public void Text(string text, int x, int y, uint color, int scale = 1) =>
         PixelFont.Draw(this, text, x, y, color, scale);
 
-    public void TextCentered(string text, int y, uint color, int scale = 1) =>
-        Text(text, (Width - PixelFont.Measure(text, scale)) / 2, y, color, scale);
+    /// <summary>Centred on the canvas; shrinks (never below 1x) to keep a 2-pixel margin each side.</summary>
+    public void TextCentered(string text, int y, uint color, int scale = 1) => TextIn(text, 0, Width, y, color, scale, 2);
+
+    /// <summary>Centred in [x, x + width); shrinks (never below 1x) to fit inside, less <paramref name="margin"/> each side.</summary>
+    public void TextIn(string text, int x, int width, int y, uint color, int scale = 1, int margin = 0)
+    {
+        var px = PixelFont.FitPixels(text, scale, width - 2 * margin);
+        PixelFont.DrawPixels(this, text, x + (width - PixelFont.MeasurePixels(text, px)) / 2, y, color, px);
+    }
+
+    /// <summary>Text at an exact pixel scale, ignoring the text-size setting (glyphs inside button icons).</summary>
+    public void TextFixed(string text, int x, int y, uint color, int pixelScale = 1) =>
+        PixelFont.DrawPixels(this, text, x, y, color, pixelScale);
 }

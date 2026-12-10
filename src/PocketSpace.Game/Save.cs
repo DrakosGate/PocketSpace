@@ -89,6 +89,15 @@ public sealed class GameSettings
     /// <summary>Steering scheme (hub Settings); Classic unless set.</summary>
     public ControlScheme? Controls { get; set; }
 
+    /// <summary>UI text size (hub Settings); Normal unless set.</summary>
+    public TextSize? TextSize { get; set; }
+
+    /// <summary>The first-zone controls hint was hidden for good (its "don't show again" button).</summary>
+    public bool? HideControlsHint { get; set; }
+
+    /// <summary>Controller button bindings (hub Settings, CONTROLLER BUTTONS). Saved only when not the defaults.</summary>
+    public PadBindings Pad { get; } = new();
+
     /// <summary>The data defaults with these overrides applied (per-sound trims always come from the data).</summary>
     public AudioSettings Resolve(AudioSettings defaults) =>
         new()
@@ -105,6 +114,9 @@ public sealed class GameSettings
         Master = Music = Sfx = null;
         MusicMuted = Crt = ShowFps = Parallax = ScreenShake = null;
         Controls = null;
+        TextSize = null;
+        HideControlsHint = null;
+        Pad.Reset();
     }
 }
 
@@ -349,6 +361,23 @@ public sealed class SaveSystem(ISaveStorage storage)
                 && Enum.TryParse<ControlScheme>(scheme, ignoreCase: true, out var parsed)
                     ? parsed
                     : null;
+            settings.TextSize = s["textSize"] is JsonValue t && t.TryGetValue<string>(out var size)
+                && Enum.TryParse<TextSize>(size, ignoreCase: true, out var parsedSize) && Enum.IsDefined(parsedSize)
+                    ? parsedSize
+                    : null;
+            settings.HideControlsHint = Flag("hideControlsHint");
+            if (s["padBindings"] is JsonObject pad)
+            {
+                // Read into a copy and keep it only if it's consistent (no button on two actions, Shoot / Leave bound)
+                var read = new PadBindings();
+                foreach (var action in Enum.GetValues<PadAction>())
+                    if (pad[action.ToString().ToLowerInvariant()] is JsonValue v && v.TryGetValue<string>(out var name)
+                        && PadBindings.Parse(name, out var button) && (button != PadButton.None || PadBindings.CanBeNone(action)))
+                        read[action] = button;
+                var buttons = Enum.GetValues<PadAction>().Select(a => read[a]).Where(b => b != PadButton.None).ToList();
+                if (buttons.Distinct().Count() == buttons.Count)
+                    settings.Pad.CopyFrom(read);
+            }
         }
     }
 
@@ -405,6 +434,16 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("parallax", settings.Parallax is { } parallax ? parallax : null);
         Set("screenShake", settings.ScreenShake is { } shake ? shake : null);
         Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);
+        Set("textSize", settings.TextSize is { } size ? size.ToString().ToLowerInvariant() : null);
+        Set("hideControlsHint", settings.HideControlsHint is { } hide ? hide : null);
+        JsonObject? padNode = null;
+        if (!settings.Pad.IsDefault)
+        {
+            padNode = new JsonObject();
+            foreach (var action in Enum.GetValues<PadAction>())
+                padNode[action.ToString().ToLowerInvariant()] = settings.Pad[action].ToString().ToLowerInvariant();
+        }
+        Set("padBindings", padNode);
         root["settings"] = s;
 
         using var buffer = new MemoryStream();

@@ -28,18 +28,26 @@ public sealed class Menu
         Items = items;
         Enabled = items.Select(_ => true).ToArray();
         CentreY = centreY;
-        ItemWidth = itemWidth;
+        _itemWidth = itemWidth;
     }
+
+    private readonly int _itemWidth;
 
     public string[] Items { get; }
     public bool[] Enabled { get; }
     public int Selection { get; set; }
     public int CentreY { get; set; }
-    public int ItemWidth { get; }
+    /// <summary>Item width: the given width, widened for big text (the labels are drawn at size 2), within the screen.</summary>
+    public int ItemWidth =>
+        Math.Min(
+            ScreenWidth - 16,
+            Math.Max(_itemWidth, Items.Length == 0 ? 0 : Items.Max(i => PixelFont.Measure(i, 2)) + 2 * PixelFont.Measure(">", 2) + 20)
+        );
 
     /// <summary>Canvas width the items are centred in (set by the game when the canvas resizes).</summary>
     public int ScreenWidth { get; set; } = PocketSpaceGame.BaseWidth;
-    public const int ItemHeight = 18;
+    /// <summary>Item height: 18 at normal text size (labels are drawn at size 2).</summary>
+    public static int ItemHeight => PixelFont.Height(2) + 8;
     public const int ItemGap = 6;
 
     /// <summary>True once fire has been released after opening (the prompt is live).</summary>

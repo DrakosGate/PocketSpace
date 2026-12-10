@@ -20,13 +20,15 @@ public static class ScreenRenderer
             var selected = i == menu.Selection;
             canvas.FillRect(r.X, r.Y, r.W, r.H, selected ? Panel : Background);
             canvas.Rect(r.X, r.Y, r.W, r.H, selected ? HighlightColor : PanelColor);
+            var ty = r.Y + (r.H - PixelFont.Height(2)) / 2;
+            var marker = PixelFont.Measure(">", 2) + 8;
             if (selected)
             {
                 canvas.Rect(r.X + 1, r.Y + 1, r.W - 2, r.H - 2, HighlightColor);
-                canvas.Text(">", r.X + 6, r.Y + 4, HighlightColor, 2);
+                canvas.Text(">", r.X + 6, ty, HighlightColor, 2);
             }
             var color = !menu.Enabled[i] ? PanelColor : selected ? TextColor : DimColor;
-            CenterText(canvas, menu.Items[i], r.X, r.W, r.Y + 4, color, 2);
+            CenterText(canvas, menu.Items[i], r.X + marker, r.W - 2 * marker, ty, color, 2);
         }
     }
 
@@ -298,15 +300,25 @@ public static class ScreenRenderer
         switch (game.ActiveDevice)
         {
             case InputDevice.Gamepad:
-                canvas.Circle(x + 4, y + 2, 5, HighlightColor);
-                canvas.Text("Y", x + 3, y, HighlightColor);
-                return 11;
+            {
+                // The Leave / Interact binding (Y by default) in a ring; two-letter buttons (LB, RT) in a wider pill
+                var label = PadBindings.Label(game.PadBindings.Leave);
+                if (label.Length <= 1)
+                {
+                    canvas.Circle(x + 4, y + 2, 5, HighlightColor);
+                    canvas.TextFixed(label, x + 3, y, HighlightColor);
+                    return 11;
+                }
+                canvas.Rect(x - 1, y - 2, 13, 9, HighlightColor);
+                canvas.TextFixed(label, x + 2, y, HighlightColor);
+                return 14;
+            }
             case InputDevice.Touch:
                 DrawTouchInteractIcon(canvas, x + 4, y + 2, 5, HighlightColor);
                 return 11;
             default:
                 canvas.Rect(x - 1, y - 2, 9, 9, HighlightColor);
-                canvas.Text("R", x + 2, y, HighlightColor);
+                canvas.TextFixed("R", x + 2, y, HighlightColor);
                 return 10;
         }
     }
@@ -326,15 +338,19 @@ public static class ScreenRenderer
     {
         var labelWidth = PixelFont.Measure(label);
         var textWidth = PixelFont.Measure(label + extra);
-        var total = 11 + 3 + textWidth;
+        var glyphW = game.ActiveDevice == InputDevice.Gamepad && PadBindings.Label(game.PadBindings.Leave).Length > 1 ? 14 : 11;
+        var total = glyphW + 3 + textWidth;
         var x = Math.Clamp((int)at.X - total / 2, 2, canvas.Width - total - 2);
         var y = Math.Max(20, (int)at.Y);
-        canvas.FillRect(x - 3, y - 4, total + 6, 13, Background);
-        canvas.Rect(x - 3, y - 4, total + 6, 13, PanelColor);
+        var textY = y + 2 - (PixelFont.Height() - 1) / 2; // text centred on the glyph (y at normal size)
+        var boxY = Math.Min(y - 4, textY - 4);
+        var boxH = Math.Max(y + 9, textY + PixelFont.Height() + 4) - boxY;
+        canvas.FillRect(x - 3, boxY, total + 6, boxH, Background);
+        canvas.Rect(x - 3, boxY, total + 6, boxH, PanelColor);
         var w = DrawInteractGlyph(game, canvas, x, y);
-        canvas.Text(label, x + w + 3, y, TextColor);
+        canvas.Text(label, x + w + 3, textY, TextColor);
         if (extra.Length > 0)
-            canvas.Text(extra, x + w + 3 + labelWidth + 1, y, extraColor);
+            canvas.Text(extra, x + w + 3 + labelWidth + 1, textY, extraColor);
     }
 
     /// <summary>Hub HUD: banked inventory across the top, the Interact prompt, stats and the Workshop panel.</summary>
@@ -345,24 +361,26 @@ public static class ScreenRenderer
         var safe = game.Safe;
         var right = (game.TouchUi ? 22 : 0) + safe.Right;
         var slot = (canvas.Width - right - safe.Left) / Math.Max(1, resources.Count);
-        canvas.FillRect(0, safe.Top, canvas.Width, 15, Panel);
-        canvas.FillRect(0, 15 + safe.Top, canvas.Width, 1, PanelColor);
+        var strip = PixelFont.Height() + 10; // 15 at normal text size
+        canvas.FillRect(0, safe.Top, canvas.Width, strip, Panel);
+        canvas.FillRect(0, strip + safe.Top, canvas.Width, 1, PanelColor);
         for (var i = 0; i < resources.Count && i < amounts.Length; i++)
         {
             var text = slot >= 5 + PixelFont.Measure($"{resources[i].Name} {amounts[i]}") + 4
                 ? $"{resources[i].Name} {amounts[i]}"
                 : amounts[i].ToString();
             var x = safe.Left + i * slot + (slot - 5 - PixelFont.Measure(text)) / 2;
-            canvas.FillRect(x, 6 + safe.Top, 3, 3, resources[i].ColorValue);
+            canvas.FillRect(x, 5 + (PixelFont.Height() - 3) / 2 + safe.Top, 3, 3, resources[i].ColorValue);
             canvas.Text(text, x + 5, 5 + safe.Top, resources[i].ColorValue);
         }
 
-        canvas.TextCentered("HOME BASE", 20 + safe.Top, DimColor);
+        canvas.TextCentered("HOME BASE", strip + 5 + safe.Top, DimColor);
         if (game.LastResult is { } last && game.PhaseTime < 4f && last.Banked.Sum() > 0)
-            canvas.TextCentered($"+{last.Banked.Sum()} ORE BANKED", 30 + safe.Top, HighlightColor);
+            canvas.TextCentered($"+{last.Banked.Sum()} ORE BANKED", strip + 7 + PixelFont.LineHeight() + safe.Top, HighlightColor);
 
         var bank = game.Bank;
-        canvas.TextCentered($"ROUNDS {bank.RoundsPlayed}  SURVIVED {bank.RoundsSurvived}  BEST LV {bank.BestLevel}", canvas.Height - 9 - safe.Bottom, DimColor);
+        canvas.TextCentered($"ROUNDS {bank.RoundsPlayed}  SURVIVED {bank.RoundsSurvived}  BEST LV {bank.BestLevel}",
+            canvas.Height - PixelFont.Height() - 4 - safe.Bottom, DimColor);
 
         if (game.Departing)
         {
@@ -390,7 +408,7 @@ public static class ScreenRenderer
             }
             default:
                 if (game.PhaseTime < 6f && !game.Paused)
-                    canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 20, DimColor);
+                    canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 2 * PixelFont.Height() - 10, DimColor);
                 break;
         }
 
@@ -416,15 +434,21 @@ public static class ScreenRenderer
         };
         var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
         var ox = (canvas.Width - PocketSpaceGame.BaseWidth) / 2;
+        // Top to bottom (normal text size: sector +6, title +18, note +42, stats +58, table +78)
+        var line = PixelFont.LineHeight();
+        var y = Math.Max(2, oy + 6);
         if (r.SectorLabel.Length > 0)
         {
             var sector = game.Config.Difficulty.Wormholes.Find(w => w.Id == r.Sector);
-            canvas.TextCentered($"SECTOR: {r.SectorLabel}", oy + 6, sector?.ColorValue ?? DimColor);
+            canvas.TextCentered($"SECTOR: {r.SectorLabel}", y, sector?.ColorValue ?? DimColor);
         }
-        canvas.TextCentered(title, oy + 18, color, 3);
-        canvas.TextCentered(note, oy + 42, DimColor);
-
-        canvas.TextCentered($"TIME {Clock(r.Seconds)}   ASTEROIDS {r.AsteroidsBroken}   LEVEL {r.Level}", oy + 58, TextColor);
+        y += line + 4;
+        canvas.TextCentered(title, y, color, 3);
+        y += PixelFont.Height(3) + 9;
+        canvas.TextCentered(note, y, DimColor);
+        y += line + 8;
+        canvas.TextCentered($"TIME {Clock(r.Seconds)}   ASTEROIDS {r.AsteroidsBroken}   LEVEL {r.Level}", y, TextColor);
+        y += line + 12;
 
         // Ore table with a count-up of the banked column
         var resources = game.Config.Resources.Resources;
@@ -432,40 +456,53 @@ public static class ScreenRenderer
         int nameX = ox + 140,
             holdX = ox + 236,
             bankX = ox + 300;
-        var y = oy + 78;
+        if (PixelFont.Size > TextSize.Normal)
+        {
+            // Big text: columns sized to their contents, centred
+            var nameW = Math.Max(PixelFont.Measure("ORE"), resources.Count == 0 ? 0 : resources.Max(res => PixelFont.Measure(res.Name)));
+            var holdW = PixelFont.Measure("HOLD") + PixelFont.Measure("0");
+            var bankW = PixelFont.Measure("BANKED");
+            var gap = Math.Clamp((canvas.Width - 16 - nameW - holdW - bankW) / 2, 6, 40);
+            nameX = (canvas.Width - (nameW + holdW + bankW + 2 * gap)) / 2 + 3;
+            holdX = nameX + nameW + gap;
+            bankX = holdX + holdW + gap;
+        }
         canvas.Text("ORE", nameX, y, DimColor);
         canvas.Text("HOLD", holdX, y, DimColor);
         canvas.Text("BANKED", bankX, y, DimColor);
-        y += 12;
+        y += line + 4;
         var rows = 0;
         for (var i = 0; i < resources.Count && i < r.Banked.Length; i++)
         {
             if (r.Collected[i] == 0 && r.Banked[i] == 0)
                 continue;
             var c = resources[i].ColorValue;
-            canvas.FillRect(nameX - 6, y + 1, 3, 3, c);
+            canvas.FillRect(nameX - 6, y + (PixelFont.Height() - 3) / 2, 3, 3, c);
             canvas.Text(resources[i].Name, nameX, y, c);
             canvas.Text(r.Collected[i].ToString(), holdX, y, DimColor);
             canvas.Text($"+{(int)MathF.Round(r.Banked[i] * progress)}", bankX, y, c);
-            y += 10;
+            y += line + 2;
             rows++;
         }
         if (rows == 0)
         {
             canvas.TextCentered("NO ORE THIS ROUND", y, DimColor);
-            y += 10;
+            y += line + 2;
         }
         if (r.ChestResource >= 0 && r.ChestResource < resources.Count)
         {
             y += 4;
             var res = resources[r.ChestResource];
             canvas.TextCentered($"SURVIVOR CHEST: +{r.ChestAmount} {res.Name} (INCLUDED)", y, res.ColorValue);
-            y += 10;
+            y += line + 2;
         }
         y += 6;
         canvas.TextCentered($"TOTAL BANKED +{(int)MathF.Round(r.Banked.Sum() * progress)}", y, TextColor, 2);
+        y += PixelFont.Height(2);
 
-        Prompt(game, canvas, game.SummaryMenu, oy + 236);
+        // The prompt at +236, or below the total if big text pushed it down (kept on screen)
+        var promptY = Math.Max(oy + 236, y + 8);
+        Prompt(game, canvas, game.SummaryMenu, Math.Min(promptY, canvas.Height - PixelFont.Height(2) - 3 - game.Safe.Bottom));
     }
 
     // ---------------------------------------------------------------- in-round overlays
@@ -478,7 +515,7 @@ public static class ScreenRenderer
             case GamePhase.Countdown:
             {
                 var n = (int)MathF.Ceiling(game.CountdownRemaining);
-                if (n > 0)
+                if (n > 0 && !game.ControlsHintOpen)
                 {
                     canvas.TextCentered("GET READY", oy + 96, DimColor, 2);
                     canvas.TextCentered(n.ToString(), oy + 116, HighlightColor, 6);
@@ -519,8 +556,53 @@ public static class ScreenRenderer
             DrawTouchInteractIcon(canvas, b.X + b.W / 2, b.Y + b.H / 2, b.W / 2 - 1, lit ? HighlightColor : DimColor);
         }
 
+        if (game.ControlsHintOpen && !game.Paused)
+            DrawControlsHint(game, canvas);
         if (game.Paused)
             DrawPause(game, canvas);
+    }
+
+    /// <summary>The first-zone controls list (current bindings) with how to dismiss it.</summary>
+    private static void DrawControlsHint(PocketSpaceGame game, Canvas canvas)
+    {
+        canvas.Dim(110);
+        var box = game.ControlsHintBox;
+        canvas.FillRect(box.X, box.Y, box.W, box.H, Panel);
+        canvas.Rect(box.X, box.Y, box.W, box.H, HighlightColor);
+        var y = box.Y + 8;
+        CenterText(canvas, "CONTROLS", box.X, box.W, y, HighlightColor, 2);
+        y += PixelFont.Height(2) + 8;
+        var lines = game.ControlsHintLines();
+        var line = PixelFont.LineHeight() + 3;
+        // Two columns: the input (right-aligned to the middle) and what it does
+        var mid = box.X + box.W / 2;
+        foreach (var (keys, action) in lines)
+        {
+            var keysW = PixelFont.Measure(keys);
+            var actionW = PixelFont.Measure(action);
+            if (keysW + actionW + 12 > box.W - 12)
+            {
+                // Too wide for two columns: "KEYS  ACTION" centred, shrinking if needed
+                CenterText(canvas, $"{keys}  {action}", box.X + 4, box.W - 8, y, TextColor);
+            }
+            else
+            {
+                var kx = Math.Max(box.X + 6, mid - 6 - keysW);
+                canvas.Text(keys, kx, y, HighlightColor);
+                canvas.Text(action, Math.Max(mid + 6, kx + keysW + 12), y, TextColor);
+            }
+            y += line;
+        }
+        if (game.TouchUi)
+        {
+            var (ok, hide) = game.ControlsHintButtons;
+            canvas.Rect(ok.X, ok.Y, ok.W, ok.H, HighlightColor);
+            CenterText(canvas, "OK", ok.X, ok.W, ok.Y + (ok.H - PixelFont.Height()) / 2, TextColor);
+            canvas.Rect(hide.X, hide.Y, hide.W, hide.H, PanelColor);
+            CenterText(canvas, "NEVER SHOW AGAIN", hide.X + 2, hide.W - 4, hide.Y + (hide.H - PixelFont.Height()) / 2, DimColor);
+        }
+        else
+            CenterText(canvas, game.ControlsHintFooter, box.X + 4, box.W - 8, box.Y + box.H - PixelFont.Height() - 9, DimColor);
     }
 
     private static void DrawPause(PocketSpaceGame game, Canvas canvas)
@@ -534,26 +616,31 @@ public static class ScreenRenderer
             case HubPanel.Settings:
                 MetaRenderer.DrawSettings(game, canvas);
                 return;
+            case HubPanel.Buttons:
+                MetaRenderer.DrawButtons(game, canvas);
+                return;
         }
         var menu = game.PauseMenu;
         var top = menu.ItemRect(0).Y;
         var last = menu.ItemRect(menu.Items.Length - 1);
         var bottom = last.Y + last.H;
-        canvas.TextCentered("PAUSED", Math.Max(2, top - 40), TextColor, 3);
+        // Title and subtitle above the menu (normal text size: top - 40 and top - 18)
+        var subY = Math.Max(20, top - PixelFont.Height() - 13);
+        canvas.TextCentered("PAUSED", Math.Max(2, subY - PixelFont.Height(3) - 7), TextColor, 3);
         var diff = game.Config.Difficulty;
         string note;
         if (game.Phase == GamePhase.Home)
         {
-            canvas.TextCentered("HOME BASE", Math.Max(20, top - 18), DimColor);
+            canvas.TextCentered("HOME BASE", subY, DimColor);
             note = menu.Selection == 3 ? "BANKED ORE AND UPGRADES ARE SAVED" : "";
         }
         else
         {
             var remaining = (int)MathF.Ceiling(game.RoundRemaining);
-            canvas.TextCentered($"{remaining / 60}:{remaining % 60:00} LEFT   CARGO {game.Cargo.Sum()}", Math.Max(20, top - 18), DimColor);
+            canvas.TextCentered($"{remaining / 60}:{remaining % 60:00} LEFT   CARGO {game.Cargo.Sum()}", subY, DimColor);
             var hold = game.ActiveDevice switch
             {
-                InputDevice.Gamepad => "Y",
+                InputDevice.Gamepad => PadBindings.Label(game.PadBindings.Leave),
                 InputDevice.Touch => "THE ACTION BUTTON",
                 _ => "R",
             };
@@ -561,16 +648,17 @@ public static class ScreenRenderer
         }
         DrawMenu(canvas, menu);
         canvas.TextCentered(note, bottom + 8, HighlightColor);
+        var hintY = Math.Min(canvas.Height - PixelFont.Height() - 5, bottom + 8 + PixelFont.LineHeight() + 6);
         canvas.TextCentered(
             game.TouchUi ? "TAP TO CHOOSE"
             : game.ActiveDevice == InputDevice.Gamepad
                 ? game.Phase == GamePhase.Home ? "UP-DOWN CHOOSE   A SELECT   START-B RESUME" : "A-START RESUME"
             : game.Phase == GamePhase.Home ? "UP-DOWN CHOOSE   FIRE-ENTER SELECT   ESC-P-START RESUME" : "FIRE-ENTER-ESC-P-START RESUME",
-            Math.Min(canvas.Height - 10, bottom + 22),
+            hintY,
             DimColor
         );
         if (game.Phase != GamePhase.Home && game.Loadout.Mods.Count > 0)
-            DrawModsRow(game, canvas, Math.Min(canvas.Height - 22, bottom + 34));
+            DrawModsRow(game, canvas, Math.Min(canvas.Height - 22, hintY + PixelFont.LineHeight() + 4));
     }
 
     /// <summary>Owned weapon mods (round pause): icon, name and level, centred.</summary>
@@ -581,15 +669,16 @@ public static class ScreenRenderer
         foreach (var m in mods)
             width += 12 + PixelFont.Measure(m.Def.Name) + 4 + PixelFont.Measure(NumberText(m.Level)) + 8;
         var x = Math.Max(2, (canvas.Width - width) / 2);
-        canvas.Text("MODS", x, y + 2, DimColor);
+        var ty = y + 2 - (PixelFont.Height() - 5) / 2;
+        canvas.Text("MODS", x, ty, DimColor);
         x += PixelFont.Measure("MODS") + 6;
         foreach (var m in mods)
         {
             DrawIcon(canvas, m.Def.Icon, x, y, 9f, m.Def.ColorValue);
             x += 12;
-            canvas.Text(m.Def.Name, x, y + 2, m.Def.ColorValue);
+            canvas.Text(m.Def.Name, x, ty, m.Def.ColorValue);
             x += PixelFont.Measure(m.Def.Name) + 4;
-            canvas.Text(NumberText(m.Level), x, y + 2, TextColor);
+            canvas.Text(NumberText(m.Level), x, ty, TextColor);
             x += PixelFont.Measure(NumberText(m.Level)) + 8;
         }
     }
@@ -601,9 +690,9 @@ public static class ScreenRenderer
         var y = 40;
         void Line(string text, uint color)
         {
-            canvas.FillRect(x - 1, y - 1, PixelFont.Measure(text) + 2, 7, Background);
+            canvas.FillRect(x - 1, y - 1, PixelFont.Measure(text) + 2, PixelFont.Height() + 2, Background);
             canvas.Text(text, x, y, color);
-            y += 8;
+            y += PixelFont.LineHeight();
         }
         var diff = game.Config.Difficulty;
         Line($"T {game.RoundTime:F1}S  ROCKS {game.Asteroids.Count}", TextColor);

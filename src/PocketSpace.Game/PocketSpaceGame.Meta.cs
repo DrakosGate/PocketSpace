@@ -9,6 +9,9 @@ public enum HubPanel
     Workshop,
     Stats,
     Settings,
+
+    /// <summary>Controller button bindings (opened from Settings; closing returns to Settings).</summary>
+    Buttons,
 }
 
 /// <summary>Rows of the Settings panel.</summary>
@@ -19,11 +22,44 @@ public enum SettingsRow
     Sfx,
     MusicMuted,
     Controls,
+    Buttons,
+    TextSize,
     Crt,
     ShowFps,
     Parallax,
     ScreenShake,
     Back,
+}
+
+/// <summary>Rows of the controller buttons panel (Settings, CONTROLLER BUTTONS).</summary>
+public enum ButtonsRow
+{
+    Thrust,
+    Shoot,
+    Leave,
+    Reset,
+    Back,
+}
+
+/// <summary>
+/// Geometry of a Settings-style list panel: a title, rows and a hint line, sized for the text size. Rows that don't
+/// fit scroll (<see cref="First"/> is the top visible row); rows out of view have an empty rect.
+/// </summary>
+public readonly record struct RowListLayout(int X, int W, int RowH, int Gap, int Top, int First, int Visible, int Count, int HeaderH, int FooterH)
+{
+    public bool IsVisible(int index) => index >= First && index < First + Visible;
+
+    public UiRect Row(int index) =>
+        IsVisible(index) ? new UiRect(X, Top + (index - First) * (RowH + Gap), W, RowH) : default;
+
+    /// <summary>Bottom edge of the last visible row.</summary>
+    public int Bottom => Top + Visible * (RowH + Gap) - Gap;
+
+    /// <summary>Y of a row's text (vertically centred).</summary>
+    public static int TextY(UiRect row) => row.Y + (row.H - PixelFont.Height()) / 2;
+
+    public bool ScrolledUp => First > 0;
+    public bool MoreBelow => First + Visible < Count;
 }
 
 // Meta progression (GDD 10.2 / 13.5, Phase 5): Workshop upgrades applied at round start, save.json autosaves,
@@ -91,6 +127,7 @@ public sealed partial class PocketSpaceGame
         if (Saves == null)
             return;
         Saves.Load(Config, Bank, Upgrades, Settings);
+        ApplyTextSize();
         ApplyPermanent();
         RebuildStats();
         SettingsChanged?.Invoke();
@@ -135,6 +172,15 @@ public sealed partial class PocketSpaceGame
 
     /// <summary>The steering scheme (hub Settings, saved; Classic by default).</summary>
     public ControlScheme Controls => Settings.Controls ?? ControlScheme.Classic;
+
+    /// <summary>UI text size (hub Settings, saved; Normal by default).</summary>
+    public TextSize TextSize => Settings.TextSize ?? TextSize.Normal;
+
+    /// <summary>Controller bindings for Thrust / Shoot / Leave (hub Settings, saved). The platform reads these.</summary>
+    public PadBindings PadBindings => Settings.Pad;
+
+    /// <summary>Makes the pixel font follow the text-size setting (layout and drawing read it).</summary>
+    public void ApplyTextSize() => PixelFont.Size = TextSize;
 
     /// <summary>Smoothed frame rate for the FPS counter; the platform ticks it once per presented frame.</summary>
     public FpsCounter Fps { get; } = new();
@@ -181,6 +227,16 @@ public sealed partial class PocketSpaceGame
             case SettingsRow.Controls:
                 Settings.Controls = Controls == ControlScheme.Classic ? ControlScheme.Directional : ControlScheme.Classic;
                 break;
+            case SettingsRow.TextSize:
+            {
+                var sizes = Enum.GetValues<TextSize>();
+                var next = Math.Clamp((int)TextSize + direction, 0, sizes.Length - 1);
+                if (next == (int)TextSize)
+                    return; // pre-defined sizes: stops at Small and Extra Large
+                Settings.TextSize = (TextSize)next;
+                ApplyTextSize();
+                break;
+            }
             default:
                 return;
         }
@@ -189,14 +245,32 @@ public sealed partial class PocketSpaceGame
         Audio.Play(Sfx.MenuMove);
     }
 
+    private int _settingsFirst;
+    private int _buttonsFirst;
+
+    /// <summary>The Settings panel's rows (scrolled to keep the selection in view at big text sizes).</summary>
+    public RowListLayout SettingsLayout => ListLayout(Enum.GetValues<SettingsRow>().Length, (int)SettingsSelection, ref _settingsFirst);
+
+    /// <summary>The controller buttons panel's rows.</summary>
+    public RowListLayout ButtonsLayout => ListLayout(Enum.GetValues<ButtonsRow>().Length, (int)ButtonsSelection, ref _buttonsFirst);
+
     /// <summary>Settings panel row rectangles (touch: tap the left half of a slider to lower it, the right to raise it).</summary>
-    public UiRect SettingsRowRect(int row)
+    public UiRect SettingsRowRect(int row) => SettingsLayout.Row(row);
+
+    private RowListLayout ListLayout(int count, int selected, ref int first)
     {
-        var count = Enum.GetValues<SettingsRow>().Length;
-        var w = Math.Min(260, Width - 16);
-        var h = 16;
-        var top = Height / 2 - count * (h + 3) / 2 + 8;
-        return new UiRect((Width - w) / 2, top + row * (h + 3), w, h);
+        var px = PixelFont.Scaled(1);
+        var w = Math.Min(260 * px, Width - 16);
+        var rowH = PixelFont.Height() + 11; // 16 at normal size
+        const int gap = 3;
+        var headerH = PixelFont.Height(2) + 18; // title band above the rows (28 at normal size)
+        var footerH = PixelFont.Height() + 7; // hint line below them
+        var avail = Height - Safe.Top - Safe.Bottom - 4 - headerH - footerH;
+        var visible = Math.Clamp((avail + gap) / (rowH + gap), 1, count);
+        first = Math.Clamp(first, Math.Max(0, selected - visible + 1), Math.Max(0, Math.Min(selected, count - visible)));
+        var total = headerH + visible * (rowH + gap) - gap + footerH;
+        var boxTop = Safe.Top + Math.Max(2, (Height - Safe.Top - Safe.Bottom - total) / 2);
+        return new RowListLayout((Width - w) / 2, w, rowH, gap, boxTop + headerH, first, visible, count, headerH, footerH);
     }
 
     // ---------------------------------------------------------------- panels
@@ -212,12 +286,30 @@ public sealed partial class PocketSpaceGame
         if (panel == HubPanel.Settings)
         {
             SettingsSelection = SettingsRow.Master;
+            _settingsFirst = 0;
             _settingsDirty = false;
+        }
+        else if (panel == HubPanel.Buttons)
+        {
+            ButtonsSelection = ButtonsRow.Thrust;
+            _buttonsFirst = 0;
+            _listening = null;
         }
     }
 
     private void ClosePanel()
     {
+        if (Panel == HubPanel.Buttons)
+        {
+            // Back to Settings on its CONTROLLER BUTTONS row (saved when Settings closes)
+            _listening = null;
+            var dirty = _settingsDirty;
+            OpenPanel(HubPanel.Settings);
+            SettingsSelection = SettingsRow.Buttons;
+            _settingsDirty = dirty;
+            Audio.Play(Sfx.MenuMove);
+            return;
+        }
         if (Panel == HubPanel.Settings && _settingsDirty)
             Save();
         Panel = HubPanel.None;
@@ -235,9 +327,17 @@ public sealed partial class PocketSpaceGame
         _previousBack = input.Back;
         if (!press)
             _panelArmed = true;
-        if (pausePressed || backPressed || interactPressed)
+        if (Panel == HubPanel.Buttons && StepListening(input, dt, pausePressed))
+            return; // waiting for a button to bind: every button press is a candidate, not navigation
+        // Interact (the Leave button) also closes, unless it's on the confirm button too (then that press confirms)
+        if (pausePressed || backPressed || (interactPressed && !press))
         {
             ClosePanel();
+            return;
+        }
+        if (Panel == HubPanel.Buttons)
+        {
+            StepButtonsPanel(input, dt, pressed && _panelArmed);
             return;
         }
         if (Panel == HubPanel.Stats)
@@ -249,6 +349,7 @@ public sealed partial class PocketSpaceGame
 
         // Settings: up/down choose a row, left/right (or fire on a toggle) change it
         var rows = Enum.GetValues<SettingsRow>().Length;
+        var view = SettingsLayout;
         var dy = _navY.Step(input.Vertical, dt);
         if (dy != 0)
         {
@@ -256,18 +357,22 @@ public sealed partial class PocketSpaceGame
             Audio.Play(Sfx.MenuMove);
         }
         var dx = _navX.Step(input.Turn, dt);
-        if (dx != 0 && SettingsSelection != SettingsRow.Back)
+        if (dx != 0 && SettingsSelection is not (SettingsRow.Back or SettingsRow.Buttons))
             AdjustSetting(SettingsSelection, dx);
         if (input.Tap)
         {
             for (var i = 0; i < rows; i++)
             {
-                var r = SettingsRowRect(i);
+                if (!view.IsVisible(i))
+                    continue;
+                var r = view.Row(i);
                 if (!r.Contains(input.TapPosition))
                     continue;
                 SettingsSelection = (SettingsRow)i;
                 if (SettingsSelection == SettingsRow.Back)
                     ClosePanel();
+                else if (SettingsSelection == SettingsRow.Buttons)
+                    OpenPanel(HubPanel.Buttons);
                 else
                     AdjustSetting(SettingsSelection, input.TapPosition.X < r.X + r.W / 2f ? -1 : 1);
                 return;
@@ -277,9 +382,170 @@ public sealed partial class PocketSpaceGame
         {
             if (SettingsSelection == SettingsRow.Back)
                 ClosePanel();
+            else if (SettingsSelection == SettingsRow.Buttons)
+                OpenPanel(HubPanel.Buttons);
             else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.ShowFps or SettingsRow.Parallax
                 or SettingsRow.ScreenShake or SettingsRow.Controls)
                 AdjustSetting(SettingsSelection, 1);
+            else if (SettingsSelection == SettingsRow.TextSize)
+                AdjustSetting(SettingsSelection, TextSize == TextSize.ExtraLarge ? -3 : 1); // fire cycles round
+        }
+    }
+
+    // ---------------------------------------------------------------- controller buttons panel
+
+    private PadAction? _listening;
+    private bool _listenArmed;
+    private float _listenTimer;
+    private uint _previousPadButtons;
+
+    /// <summary>Seconds the panel waits for a button before giving up.</summary>
+    public const float ListenSeconds = 5f;
+
+    public ButtonsRow ButtonsSelection { get; private set; }
+
+    /// <summary>The action waiting for a button press (gamepad A on a row), else null.</summary>
+    public PadAction? ListeningFor => _listening;
+
+    /// <summary>Seconds left to press a button while listening.</summary>
+    public float ListenRemaining => _listening != null ? _listenTimer : 0f;
+
+    /// <summary>A rebind was refused (Shoot and Leave must keep a button); flashes the panel's note.</summary>
+    public float RebindDenied { get; private set; }
+
+    private static PadAction? ActionOf(ButtonsRow row) =>
+        row switch
+        {
+            ButtonsRow.Thrust => PadAction.Thrust,
+            ButtonsRow.Shoot => PadAction.Shoot,
+            ButtonsRow.Leave => PadAction.Leave,
+            _ => null,
+        };
+
+    private void BindingsChanged()
+    {
+        _settingsDirty = true;
+        SettingsChanged?.Invoke();
+    }
+
+    private void Rebind(PadAction action, PadButton button)
+    {
+        if (Settings.Pad.Assign(action, button))
+        {
+            BindingsChanged();
+            Audio.Play(Sfx.MenuConfirm);
+        }
+        else
+        {
+            RebindDenied = 1.2f;
+            Audio.Play(Sfx.MenuMove);
+        }
+    }
+
+    /// <summary>
+    /// While listening: the first newly pressed bindable button (after everything is released) is bound; Start or
+    /// the time running out cancels. Returns true while it's handling input.
+    /// </summary>
+    private bool StepListening(in InputState input, float dt, bool pausePressed)
+    {
+        RebindDenied = MathF.Max(0f, RebindDenied - dt);
+        var buttons = input.PadButtons;
+        var newly = buttons & ~_previousPadButtons;
+        _previousPadButtons = buttons;
+        if (_listening is not { } action)
+            return false;
+        _listenTimer -= dt;
+        if (pausePressed || _listenTimer <= 0f || input.Tap)
+        {
+            _listening = null;
+            Audio.Play(Sfx.MenuMove);
+            return true;
+        }
+        if (!_listenArmed)
+        {
+            _listenArmed = buttons == 0; // the press that started listening must be let go first
+            return true;
+        }
+        foreach (var b in PadBindings.Assignable)
+            if ((newly & PadBindings.Bit(b)) != 0)
+            {
+                _listening = null;
+                Rebind(action, b);
+                // The binding press must not also confirm, close or go back once listening ends
+                _previousPanelPress = true;
+                _panelArmed = false;
+                _previousBack = true;
+                _previousInteract = true;
+                return true;
+            }
+        return true;
+    }
+
+    private void StepButtonsPanel(in InputState input, float dt, bool pressed)
+    {
+        var rows = Enum.GetValues<ButtonsRow>().Length;
+        var dy = _navY.Step(input.Vertical, dt);
+        if (dy != 0)
+        {
+            ButtonsSelection = (ButtonsRow)(((int)ButtonsSelection + dy + rows) % rows);
+            Audio.Play(Sfx.MenuMove);
+        }
+        // Left / right cycle a binding through the free buttons (keyboard, touch or gamepad)
+        var dx = _navX.Step(input.Turn, dt);
+        if (dx != 0 && ActionOf(ButtonsSelection) is { } cycled)
+        {
+            Settings.Pad.Cycle(cycled, dx);
+            BindingsChanged();
+            Audio.Play(Sfx.MenuMove);
+        }
+        if (input.Tap)
+        {
+            var view = ButtonsLayout;
+            for (var i = 0; i < rows; i++)
+            {
+                if (!view.IsVisible(i) || !view.Row(i).Contains(input.TapPosition))
+                    continue;
+                ButtonsSelection = (ButtonsRow)i;
+                var r = view.Row(i);
+                ActivateButtonsRow(input.TapPosition.X < r.X + r.W / 2f ? -1 : 1, listen: false);
+                return;
+            }
+        }
+        else if (pressed)
+            ActivateButtonsRow(1, listen: ActiveDevice == InputDevice.Gamepad);
+    }
+
+    private void ActivateButtonsRow(int direction, bool listen)
+    {
+        switch (ButtonsSelection)
+        {
+            case ButtonsRow.Back:
+                ClosePanel();
+                return;
+            case ButtonsRow.Reset:
+                if (!Settings.Pad.IsDefault)
+                {
+                    Settings.Pad.Reset();
+                    BindingsChanged();
+                }
+                Audio.Play(Sfx.MenuConfirm);
+                return;
+        }
+        if (ActionOf(ButtonsSelection) is not { } action)
+            return;
+        if (listen)
+        {
+            // Gamepad: "press the button you want"
+            _listening = action;
+            _listenArmed = false;
+            _listenTimer = ListenSeconds;
+            Audio.Play(Sfx.MenuConfirm);
+        }
+        else
+        {
+            Settings.Pad.Cycle(action, direction);
+            BindingsChanged();
+            Audio.Play(Sfx.MenuMove);
         }
     }
 
@@ -371,7 +637,7 @@ public sealed partial class PocketSpaceGame
         _previousBack = input.Back;
         _deniedFlash = MathF.Max(0f, _deniedFlash - dt);
         _boughtFlash = MathF.Max(0f, _boughtFlash - dt);
-        if (pausePressed || interactPressed || backPressed || (input.Tap && layout.Close.Contains(input.TapPosition)))
+        if (pausePressed || (interactPressed && !input.Confirm) || backPressed || (input.Tap && layout.Close.Contains(input.TapPosition)))
         {
             ClosePanel();
             return;

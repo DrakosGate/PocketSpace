@@ -54,10 +54,11 @@ public static class BossRenderer
         if (game.BossWarningActive)
         {
             var blink = (int)(game.Time * 4f) % 2 == 0;
+            var bannerY = BannerY(game, canvas);
             if (blink)
-                canvas.TextCentered($"{cfg.Name} INBOUND", 40, GameRenderer.WarningColor, 2);
+                canvas.TextCentered($"{cfg.Name} INBOUND", bannerY, GameRenderer.WarningColor, 2);
             var left = (int)MathF.Ceiling(cfg.SpawnTime - game.RoundTime);
-            canvas.TextCentered($"ENTERING IN {GameRenderer.NumberText(Math.Max(0, left))}", 54, GameRenderer.DimColor);
+            canvas.TextCentered($"ENTERING IN {GameRenderer.NumberText(Math.Max(0, left))}", bannerY + PixelFont.Height(2) + 4, GameRenderer.DimColor);
             DrawEntryMarker(game, canvas);
         }
         if (game.Boss is { } boss)
@@ -90,9 +91,23 @@ public static class BossRenderer
     public static (int X, int Y, int W) BarRect(PocketSpaceGame game, Canvas canvas)
     {
         var w = Math.Clamp((int)(canvas.Width * 0.34f), 80, 160);
-        // Narrow (portrait) canvases: below the lives row, which reaches the middle there
-        var y = (canvas.Width >= 330 ? 20 : 40) + game.Safe.Top;
+        // Under the round timer (20 at normal text size); narrow (portrait) canvases: below the lives row, which
+        // reaches the middle there
+        var y = canvas.Width >= 330 ? 6 + PixelFont.Height(2) + 4 + game.Safe.Top : GameRenderer.LivesY(game) + 13;
         return ((canvas.Width - w) / 2, y, w);
+    }
+
+    // Bar rows below the name: segments, then the core (8 and 13 at normal text size)
+    private static int SegmentsY(int y) => y + PixelFont.Height() + 3;
+    private static int CoreY(int y) => SegmentsY(y) + 5;
+
+    /// <summary>Top of a centre banner (boss / swarm warnings): 40 at normal text size, below the boss bar.</summary>
+    public static int BannerY(PocketSpaceGame game, Canvas canvas)
+    {
+        if (game.Boss == null)
+            return Math.Max(40, PixelFont.Height(2) + 30); // under the timer
+        var (_, y, _) = BarRect(game, canvas);
+        return Math.Max(40, CoreY(y) + 7);
     }
 
     private static void DrawBar(PocketSpaceGame game, Canvas canvas, BossState boss)
@@ -112,30 +127,30 @@ public static class BossRenderer
             var s = boss.AllSegments[i];
             var attached = boss.Segments.Contains(s);
             var sx = bx + i * (block + gap);
-            canvas.FillRect(sx, y + 8, block, 3, GameRenderer.PanelColor);
+            canvas.FillRect(sx, SegmentsY(y), block, 3, GameRenderer.PanelColor);
             if (attached)
             {
                 var fill = (int)MathF.Ceiling(block * Math.Clamp(s.Hp / MathF.Max(1f, boss.SegmentHpMax), 0f, 1f));
-                canvas.FillRect(sx, y + 8, fill, 3, s.Flash > 0f ? GameRenderer.FlashColor : s.Type.ColorValue);
+                canvas.FillRect(sx, SegmentsY(y), fill, 3, s.Flash > 0f ? GameRenderer.FlashColor : s.Type.ColorValue);
             }
         }
 
         // Core: dim and locked while shielded, hot once exposed
         var coreFill = (int)MathF.Ceiling(rowW * Math.Clamp(boss.Core.Hp / MathF.Max(1f, boss.CoreHpMax), 0f, 1f));
-        canvas.FillRect(bx, y + 13, rowW, 3, GameRenderer.PanelColor);
+        canvas.FillRect(bx, CoreY(y), rowW, 3, GameRenderer.PanelColor);
         var coreColor = boss.CoreExposed
             ? (boss.Core.Flash > 0f ? GameRenderer.FlashColor : cfg.ExposedColorValue)
             : GameRenderer.Scale(boss.Core.Type.ColorValue, 0.5f);
-        canvas.FillRect(bx, y + 13, coreFill, 3, coreColor);
+        canvas.FillRect(bx, CoreY(y), coreFill, 3, coreColor);
 
         if (game.SwarmMarkers.Count > 0)
             return; // the swarm banner sits just below
         if (!boss.CoreExposed)
         {
             var more = boss.ExposeAfter - boss.SegmentsDestroyed;
-            canvas.TextCentered($"CORE ARMOURED: BREAK {GameRenderer.NumberText(more)} MORE", y + 19, GameRenderer.DimColor);
+            canvas.TextCentered($"CORE ARMOURED: BREAK {GameRenderer.NumberText(more)} MORE", CoreY(y) + 6, GameRenderer.DimColor);
         }
         else if ((int)(game.Time * 3f) % 2 == 0)
-            canvas.TextCentered("CORE EXPOSED", y + 19, cfg.ExposedColorValue);
+            canvas.TextCentered("CORE EXPOSED", CoreY(y) + 6, cfg.ExposedColorValue);
     }
 }

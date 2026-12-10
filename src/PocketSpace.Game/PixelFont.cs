@@ -1,6 +1,24 @@
 namespace PocketSpace.Game;
 
-/// <summary>Tiny built-in 3x5 pixel font: digits, A-Z and a little punctuation.</summary>
+/// <summary>UI text size (hub Settings "TEXT SIZE", saved). The pixel font only scales in whole steps.</summary>
+public enum TextSize
+{
+    /// <summary>Headings one step smaller; body text unchanged (it's already the smallest the font goes).</summary>
+    Small,
+    Normal,
+
+    /// <summary>Every size one step bigger (body text 2x).</summary>
+    Large,
+
+    /// <summary>Every size two steps bigger (body text 3x).</summary>
+    ExtraLarge,
+}
+
+/// <summary>
+/// Tiny built-in 3x5 pixel font: digits, A-Z and a little punctuation. A "scale" passed to <see cref="Measure"/>
+/// and <see cref="Draw"/> is a logical size that <see cref="Size"/> turns into the pixel scale actually drawn
+/// (<see cref="Scaled(int)"/>), so every UI string follows the player's text-size setting.
+/// </summary>
 public static class PixelFont
 {
     public const int GlyphWidth = 3;
@@ -61,10 +79,76 @@ public static class PixelFont
         [')'] = "010001001001010",
     };
 
-    public static int Measure(string text, int scale = 1) =>
-        text.Length == 0 ? 0 : (text.Length * Advance - 1) * scale;
+    /// <summary>The current UI text size (set from the game's settings before layout and drawing).</summary>
+    public static TextSize Size { get; set; } = TextSize.Normal;
 
-    public static void Draw(Canvas canvas, string text, int x, int y, uint color, int scale = 1)
+    /// <summary>The pixel scale a logical size draws at under <paramref name="size"/>.</summary>
+    public static int Scaled(int scale, TextSize size) =>
+        Math.Max(1, size switch
+        {
+            TextSize.Small => scale - 1,
+            TextSize.Large => scale + 1,
+            TextSize.ExtraLarge => scale + 2,
+            _ => scale,
+        });
+
+    /// <summary>The pixel scale a logical size draws at under the current <see cref="Size"/>.</summary>
+    public static int Scaled(int scale) => Scaled(scale, Size);
+
+    /// <summary>Width of <paramref name="text"/> at logical size <paramref name="scale"/>.</summary>
+    public static int Measure(string text, int scale = 1) => MeasurePixels(text, Scaled(scale));
+
+    /// <summary>Width at an exact pixel scale (no text-size setting).</summary>
+    public static int MeasurePixels(string text, int pixelScale) =>
+        text.Length == 0 ? 0 : (text.Length * Advance - 1) * pixelScale;
+
+    /// <summary>Glyph height at logical size <paramref name="scale"/>.</summary>
+    public static int Height(int scale = 1) => GlyphHeight * Scaled(scale);
+
+    /// <summary>Distance between stacked lines at logical size <paramref name="scale"/> (8 for normal body text).</summary>
+    public static int LineHeight(int scale = 1)
+    {
+        var s = Scaled(scale);
+        return GlyphHeight * s + 2 + s;
+    }
+
+    /// <summary>How many characters fit in <paramref name="width"/> pixels at logical size <paramref name="scale"/>.</summary>
+    public static int CharsFitting(int width, int scale = 1) => Math.Max(1, (width + 1) / (Advance * Scaled(scale)));
+
+    /// <summary>The largest pixel scale (from the logical size's down to 1) at which the text fits in <paramref name="width"/>.</summary>
+    public static int FitPixels(string text, int scale, int width)
+    {
+        var px = Scaled(scale);
+        while (px > 1 && MeasurePixels(text, px) > width)
+            px--;
+        return px;
+    }
+
+    /// <summary>Draws at logical size <paramref name="scale"/>, shrinking (never below 1x) so the text stays on the canvas.</summary>
+    public static void Draw(Canvas canvas, string text, int x, int y, uint color, int scale = 1) =>
+        DrawPixels(canvas, text, x, y, color, FitPixels(text, scale, canvas.Width - Math.Max(0, x)));
+
+    /// <summary>
+    /// Runs <paramref name="draw"/> at the current text size, or the largest size down to Normal at which
+    /// <paramref name="fits"/> holds (fixed-size panels that can't grow with big text), then restores the size.
+    /// </summary>
+    public static void WithSizeFitting(Func<bool> fits, Action draw)
+    {
+        var saved = Size;
+        try
+        {
+            while (Size > TextSize.Normal && !fits())
+                Size--;
+            draw();
+        }
+        finally
+        {
+            Size = saved;
+        }
+    }
+
+    /// <summary>Draws at an exact pixel scale (button glyphs inside icons, which must not grow).</summary>
+    public static void DrawPixels(Canvas canvas, string text, int x, int y, uint color, int scale)
     {
         foreach (var raw in text)
         {

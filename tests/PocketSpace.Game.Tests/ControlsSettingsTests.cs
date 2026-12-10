@@ -1,0 +1,402 @@
+using System.Text.Json.Nodes;
+
+namespace PocketSpace.Game.Tests;
+
+/// <summary>
+/// The text size changes <see cref="PixelFont.Size"/>, which every layout reads, so these tests run on their own
+/// (not alongside the other classes).
+/// </summary>
+[CollectionDefinition(nameof(TextSizeCollection), DisableParallelization = true)]
+public sealed class TextSizeCollection;
+
+/// <summary>First-zone controls hint, text size setting and controller rebinding.</summary>
+[Collection(nameof(TextSizeCollection))]
+public class ControlsSettingsTests : IDisposable
+{
+    private const float Dt = 1 / 60f;
+
+    public void Dispose() => PixelFont.Size = TextSize.Normal;
+
+    private static GameConfig Config() => GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data"));
+
+    private static PocketSpaceGame NewGame(MemorySaveStorage storage, int width = 480, int height = 270)
+    {
+        var game = new PocketSpaceGame(Config(), 3) { Saves = new SaveSystem(storage) };
+        game.LoadSave();
+        game.SetPlayfieldSize(width, height);
+        return game;
+    }
+
+    private static void Run(PocketSpaceGame game, int steps, InputState input = default)
+    {
+        for (var i = 0; i < steps; i++)
+        {
+            game.Ship.Invulnerable = 1f;
+            game.Step(input, Dt);
+        }
+    }
+
+    private static void ToHub(PocketSpaceGame game)
+    {
+        for (var i = 0; i < 30 && game.Phase == GamePhase.Title; i++)
+        {
+            game.Step(default, Dt);
+            game.Step(new InputState { Fire = true }, Dt);
+        }
+        Assert.Equal(GamePhase.Home, game.Phase);
+    }
+
+    private static void OpenSettings(PocketSpaceGame game)
+    {
+        game.Pause();
+        Run(game, 30);
+        game.Step(new InputState { Vertical = 1f }, Dt);
+        game.Step(default, Dt);
+        game.Step(new InputState { Vertical = 1f }, Dt); // SETTINGS
+        Run(game, 20);
+        game.Step(new InputState { Confirm = true }, Dt);
+        Assert.Equal(HubPanel.Settings, game.Panel);
+        game.Step(default, Dt);
+    }
+
+    private static void SelectSettingsRow(PocketSpaceGame game, SettingsRow row)
+    {
+        for (var i = 0; i < 20 && game.SettingsSelection != row; i++)
+        {
+            game.Step(new InputState { Vertical = 1f }, Dt);
+            game.Step(default, Dt);
+        }
+        Assert.Equal(row, game.SettingsSelection);
+    }
+
+    // ---------------------------------------------------------------- controls hint
+
+    [Fact]
+    public void HintHoldsTheCountdownAndTheHeldLaunchPressDoesNotHideIt()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        ToHub(game);
+        game.Ship.Position = game.WormholePositions[0];
+        // Hold Interact from the launch press through the warp: the hint opens and stays (not hidden for good)
+        for (var i = 0; i < 60 * 5 && game.Phase == GamePhase.Home; i++)
+            game.Step(new InputState { Interact = true }, Dt);
+        Assert.Equal(GamePhase.Countdown, game.Phase);
+        Assert.True(game.ControlsHintOpen);
+        Run(game, 120, new InputState { Interact = true });
+        Assert.True(game.ControlsHintOpen);
+        Assert.Equal(game.Config.Difficulty.CountdownSeconds, game.CountdownRemaining, 3);
+        Assert.NotEqual(true, game.Settings.HideControlsHint);
+        Assert.False(game.FleeCharging);
+    }
+
+    [Fact]
+    public void ConfirmDismissesOnceWithoutFiringAndItShowsAgainNextZone()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        ToHub(game);
+        HubTests.LaunchFromWormhole(game, 0);
+        Assert.True(game.ControlsHintOpen);
+        Run(game, 30);
+        // Dismiss with the shoot button (gamepad A is both Confirm and Shoot by default) and keep holding it
+        var held = new InputState { Fire = true, Confirm = true };
+        game.Step(held, Dt);
+        Assert.False(game.ControlsHintOpen);
+        Run(game, (int)(game.Config.Difficulty.CountdownSeconds * 60f) + 30, held);
+        Assert.Equal(GamePhase.Playing, game.Phase);
+        Assert.Empty(game.Bullets); // the dismissing press never fired
+        Assert.NotEqual(true, game.Settings.HideControlsHint);
+
+        // Home and out again: shown again
+        game.ReturnEarly();
+        for (var i = 0; i < 60 * 10 && game.Phase != GamePhase.Summary; i++)
+            game.Step(default, Dt);
+        for (var i = 0; i < 60 && game.Phase == GamePhase.Summary; i++)
+        {
+            game.Step(default, Dt);
+            game.Step(new InputState { Fire = true }, Dt);
+        }
+        Assert.Equal(GamePhase.Home, game.Phase);
+        HubTests.LaunchFromWormhole(game, 0);
+        Assert.True(game.ControlsHintOpen);
+    }
+
+    [Fact]
+    public void InteractHidesTheHintForGoodWithoutStartingAFleeCharge()
+    {
+        var storage = new MemorySaveStorage();
+        var game = NewGame(storage);
+        ToHub(game);
+        HubTests.LaunchFromWormhole(game, 0);
+        Run(game, 30);
+        game.Step(new InputState { Interact = true }, Dt);
+        Assert.False(game.ControlsHintOpen);
+        Assert.True(game.Settings.HideControlsHint);
+        Run(game, (int)(game.Config.Difficulty.CountdownSeconds * 60f) + 60, new InputState { Interact = true });
+        Assert.Equal(GamePhase.Playing, game.Phase);
+        Assert.False(game.FleeCharging); // held since the dismissing press: latched
+
+        var reloaded = NewGame(storage);
+        Assert.True(reloaded.Settings.HideControlsHint);
+        Assert.False(reloaded.ControlsHintWanted);
+    }
+
+    [Fact]
+    public void HintListsTheCurrentGamepadBindings()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        game.ActiveDevice = InputDevice.Gamepad;
+        game.Settings.Pad.Assign(PadAction.Shoot, PadButton.RT);
+        game.Settings.Pad.Assign(PadAction.Leave, PadButton.LB);
+        game.Settings.Pad.Assign(PadAction.Thrust, PadButton.RB);
+        var lines = game.ControlsHintLines();
+        Assert.Contains(("RT", "SHOOT"), lines);
+        Assert.Contains(("HOLD LB", "LEAVE EARLY"), lines);
+        Assert.Contains(("STICK UP OR RB", "THRUST"), lines);
+        Assert.Contains("LB", game.ControlsHintFooter);
+        game.ActiveDevice = InputDevice.Keyboard;
+        Assert.Contains(("SPACE", "SHOOT"), game.ControlsHintLines());
+    }
+
+    // ---------------------------------------------------------------- bindings
+
+    [Fact]
+    public void AssigningAButtonInUseSwapsAndNeverLeavesShootOrLeaveUnbound()
+    {
+        var pad = new PadBindings();
+        Assert.True(pad.Assign(PadAction.Shoot, PadButton.Y)); // Leave had Y: swap
+        Assert.Equal(PadButton.Y, pad.Shoot);
+        Assert.Equal(PadButton.A, pad.Leave);
+        Assert.False(pad.Assign(PadAction.Thrust, PadButton.Y)); // Shoot would be left with Thrust's "none"
+        Assert.Equal(PadButton.None, pad.Thrust);
+        Assert.False(pad.Assign(PadAction.Leave, PadButton.None));
+        Assert.True(pad.Assign(PadAction.Thrust, PadButton.LT));
+        Assert.True(pad.Assign(PadAction.Shoot, PadButton.LT)); // swap: Thrust takes Y
+        Assert.Equal(PadButton.Y, pad.Thrust);
+        pad.Reset();
+        Assert.True(pad.IsDefault);
+    }
+
+    [Fact]
+    public void CyclingSkipsButtonsOtherActionsUse()
+    {
+        var pad = new PadBindings();
+        var seen = new HashSet<PadButton>();
+        for (var i = 0; i < 20; i++)
+            seen.Add(pad.Cycle(PadAction.Thrust, 1));
+        Assert.DoesNotContain(PadButton.A, seen);
+        Assert.DoesNotContain(PadButton.Y, seen);
+        Assert.Contains(PadButton.None, seen);
+        Assert.Contains(PadButton.RT, seen);
+        for (var i = 0; i < 20; i++)
+            Assert.NotEqual(PadButton.None, pad.Cycle(PadAction.Shoot, -1));
+    }
+
+    [Fact]
+    public void SettingsRoundTripThroughTheSave()
+    {
+        var storage = new MemorySaveStorage();
+        var game = NewGame(storage);
+        game.Settings.TextSize = TextSize.ExtraLarge;
+        game.Settings.HideControlsHint = true;
+        game.Settings.Pad.Assign(PadAction.Shoot, PadButton.RB);
+        game.Settings.Pad.Assign(PadAction.Thrust, PadButton.LT);
+        Assert.True(game.Save());
+        var settings = JsonNode.Parse(storage.Read(SaveSystem.FileName)!)!["settings"]!;
+        Assert.Equal("extralarge", (string?)settings["textSize"]);
+        Assert.Equal("rb", (string?)settings["padBindings"]!["shoot"]);
+
+        var reloaded = NewGame(storage);
+        Assert.Equal(TextSize.ExtraLarge, reloaded.TextSize);
+        Assert.True(reloaded.Settings.HideControlsHint);
+        Assert.Equal(PadButton.RB, reloaded.PadBindings.Shoot);
+        Assert.Equal(PadButton.LT, reloaded.PadBindings.Thrust);
+        Assert.Equal(PadButton.Y, reloaded.PadBindings.Leave);
+
+        // Back to the defaults: nothing written
+        reloaded.Settings.Pad.Reset();
+        reloaded.Save();
+        Assert.Null(JsonNode.Parse(storage.Read(SaveSystem.FileName)!)!["settings"]!["padBindings"]);
+    }
+
+    [Fact]
+    public void ConflictingSavedBindingsAreIgnored()
+    {
+        var storage = new MemorySaveStorage();
+        storage.WriteAtomic(SaveSystem.FileName,
+            """{ "version": 1, "settings": { "padBindings": { "shoot": "y", "leave": "y" }, "textSize": "huge" } }""");
+        var game = NewGame(storage);
+        Assert.True(game.PadBindings.IsDefault);
+        Assert.Equal(TextSize.Normal, game.TextSize);
+    }
+
+    [Fact]
+    public void GamepadRebindPanelListensForTheNextButton()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        game.ActiveDevice = InputDevice.Gamepad;
+        ToHub(game);
+        OpenSettings(game);
+        SelectSettingsRow(game, SettingsRow.Buttons);
+        game.Step(new InputState { Confirm = true }, Dt);
+        Assert.Equal(HubPanel.Buttons, game.Panel);
+        game.Step(default, Dt);
+
+        // Thrust: A starts listening; the A press itself must be released first
+        var a = new InputState { Confirm = true, PadButtons = PadBindings.Bit(PadButton.A) };
+        game.Step(a, Dt);
+        Assert.Equal(PadAction.Thrust, game.ListeningFor);
+        game.Step(a, Dt);
+        Assert.Equal(PadAction.Thrust, game.ListeningFor);
+        game.Step(default, Dt);
+        game.Step(new InputState { PadButtons = PadBindings.Bit(PadButton.RB) }, Dt);
+        Assert.Null(game.ListeningFor);
+        Assert.Equal(PadButton.RB, game.PadBindings.Thrust);
+
+        // Shoot onto B (the menus' back button): binds, and doesn't close the panel
+        game.Step(default, Dt);
+        game.Step(new InputState { Vertical = 1f }, Dt);
+        game.Step(default, Dt);
+        Assert.Equal(ButtonsRow.Shoot, game.ButtonsSelection);
+        game.Step(a, Dt);
+        game.Step(default, Dt);
+        game.Step(new InputState { Back = true, PadButtons = PadBindings.Bit(PadButton.B) }, Dt);
+        Assert.Equal(PadButton.B, game.PadBindings.Shoot);
+        Assert.Equal(HubPanel.Buttons, game.Panel);
+        game.Step(default, Dt);
+
+        // Leave onto RB swaps with Thrust
+        game.Step(new InputState { Vertical = 1f }, Dt);
+        game.Step(default, Dt);
+        game.Step(a, Dt);
+        game.Step(default, Dt);
+        game.Step(new InputState { PadButtons = PadBindings.Bit(PadButton.RB) }, Dt);
+        Assert.Equal(PadButton.RB, game.PadBindings.Leave);
+        Assert.Equal(PadButton.Y, game.PadBindings.Thrust);
+
+        // Reset to defaults, then B goes back to Settings (B is Shoot no more after the reset)
+        game.Step(default, Dt);
+        game.Step(new InputState { Vertical = 1f }, Dt);
+        game.Step(default, Dt);
+        Assert.Equal(ButtonsRow.Reset, game.ButtonsSelection);
+        game.Step(a, Dt);
+        Assert.True(game.PadBindings.IsDefault);
+        game.Step(default, Dt);
+        game.Step(new InputState { Back = true }, Dt);
+        Assert.Equal(HubPanel.Settings, game.Panel);
+        Assert.Equal(SettingsRow.Buttons, game.SettingsSelection);
+    }
+
+    [Fact]
+    public void KeyboardCyclesBindingsWithLeftRight()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        game.ActiveDevice = InputDevice.Keyboard;
+        ToHub(game);
+        OpenSettings(game);
+        SelectSettingsRow(game, SettingsRow.Buttons);
+        game.Step(new InputState { Confirm = true }, Dt);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = 1f }, Dt);
+        Assert.NotEqual(PadButton.None, game.PadBindings.Thrust);
+        Assert.Null(game.ListeningFor);
+    }
+
+    // ---------------------------------------------------------------- text size
+
+    [Fact]
+    public void TextSizeSettingStepsThroughThePresets()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        ToHub(game);
+        OpenSettings(game);
+        SelectSettingsRow(game, SettingsRow.TextSize);
+        game.Step(new InputState { Turn = 1f }, Dt);
+        Assert.Equal(TextSize.Large, game.TextSize);
+        Assert.Equal(TextSize.Large, PixelFont.Size);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = 1f }, Dt);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = 1f }, Dt); // stops at the end
+        Assert.Equal(TextSize.ExtraLarge, game.TextSize);
+        Assert.Equal(2, PixelFont.Scaled(1, TextSize.Large));
+        Assert.Equal(3, PixelFont.Scaled(1, TextSize.ExtraLarge));
+        Assert.Equal(1, PixelFont.Scaled(1, TextSize.Small));
+        Assert.Equal(2, PixelFont.Scaled(3, TextSize.Small));
+    }
+
+    public static IEnumerable<object[]> SizesAndCanvases() =>
+        from size in Enum.GetValues<TextSize>()
+        from canvas in new[] { (360, 360), (480, 270) }
+        select new object[] { size, canvas.Item1, canvas.Item2 };
+
+    [Theory]
+    [MemberData(nameof(SizesAndCanvases))]
+    public void ScreensLayOutAtEveryTextSize(TextSize size, int width, int height)
+    {
+        var game = NewGame(new MemorySaveStorage(), width, height);
+        game.Settings.TextSize = size;
+        game.ApplyTextSize();
+        var canvas = new Canvas(width, height);
+        void Draw() => GameRenderer.Draw(game, canvas);
+        Draw(); // title
+        ToHub(game);
+        Draw();
+
+        // Settings: every row reachable (scrolls into view), inside the canvas
+        OpenSettings(game);
+        var rows = Enum.GetValues<SettingsRow>().Length;
+        for (var i = 0; i < rows; i++)
+        {
+            var layout = game.SettingsLayout;
+            var r = game.SettingsRowRect((int)game.SettingsSelection);
+            Assert.True(layout.IsVisible((int)game.SettingsSelection));
+            Assert.True(r.X >= 0 && r.Y >= 0 && r.X + r.W <= width && r.Y + r.H <= height, $"{game.SettingsSelection} at {size}");
+            Assert.True(layout.Top - layout.HeaderH >= 0 && layout.Bottom + layout.FooterH <= height);
+            Assert.True(r.H >= PixelFont.Height() + 4, "row text fits the row");
+            Draw();
+            game.Step(new InputState { Vertical = 1f }, Dt);
+            game.Step(default, Dt);
+        }
+        SelectSettingsRow(game, SettingsRow.Buttons);
+        game.Step(new InputState { Confirm = true }, Dt);
+        Assert.Equal(HubPanel.Buttons, game.Panel);
+        Draw();
+
+        // Menus: items inside the screen
+        var menu = game.PauseMenu;
+        for (var i = 0; i < menu.Items.Length; i++)
+        {
+            var r = menu.ItemRect(i);
+            Assert.True(r.X >= 0 && r.Y >= 0 && r.X + r.W <= width && r.Y + r.H <= height);
+            Assert.True(PixelFont.Measure(menu.Items[i], 2) <= r.W || PixelFont.MeasurePixels(menu.Items[i], 1) <= r.W);
+        }
+
+        // A round: the hint, the HUD, level-up cards, the pause screen and the summary
+        game = NewGame(new MemorySaveStorage(), width, height);
+        game.Settings.TextSize = size;
+        ToHub(game);
+        HubTests.LaunchFromWormhole(game, 0);
+        Assert.True(game.ControlsHintOpen);
+        var box = game.ControlsHintBox;
+        Assert.True(box.X >= 0 && box.Y >= 0 && box.X + box.W <= width && box.Y + box.H <= height);
+        Draw();
+        Run(game, 30);
+        game.Step(new InputState { Confirm = true }, Dt);
+        Run(game, (int)(game.Config.Difficulty.CountdownSeconds * 60f) + 10);
+        Draw();
+        game.AddXp(game.XpToNext);
+        Run(game, 90);
+        Assert.True(game.LevelUpOpen);
+        Draw();
+        game.ChooseCard(0);
+        Run(game, 30);
+        game.Pause();
+        Draw();
+        game.Resume();
+        game.ReturnEarly();
+        for (var i = 0; i < 60 * 10 && game.Phase != GamePhase.Summary; i++)
+            game.Step(default, Dt);
+        Run(game, 120);
+        Draw();
+    }
+}

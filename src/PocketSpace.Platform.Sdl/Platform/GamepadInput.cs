@@ -1,15 +1,23 @@
+using PocketSpace.Game;
+
 namespace PocketSpace.Platform;
 
 /// <summary>
 /// SDL gamepads with hotplug: the first connected pad drives the ship. Polled once a frame after
-/// the event queue is drained.
+/// the event queue is drained. Thrust, Shoot and Leave (Interact) follow <see cref="Bindings"/>; menus always use the
+/// stick / D-pad, A (confirm), B (back) and Start (pause).
 /// </summary>
 public sealed unsafe class GamepadInput : IDisposable
 {
     private const float StickDeadZone = 0.25f;
-    private const float TriggerThreshold = 0.35f;
+
+    /// <summary>A trigger counts as pressed past this (0..1).</summary>
+    public const float TriggerThreshold = 0.35f;
 
     private readonly List<(uint Id, SdlGamepad Pad)> _open = new();
+
+    /// <summary>The player's controller bindings (hub Settings).</summary>
+    public PadBindings Bindings { get; set; } = new();
 
     public bool Connected => _open.Count > 0;
 
@@ -65,6 +73,14 @@ public sealed unsafe class GamepadInput : IDisposable
             y *= scaled;
         }
 
+        uint held = 0;
+        foreach (var b in PadBindings.Assignable)
+            if (b is PadButton.LT or PadButton.RT
+                    ? Axis(b == PadButton.LT ? SdlGamepadAxis.LeftTrigger : SdlGamepadAxis.RightTrigger) > TriggerThreshold
+                    : Button(ToSdl(b)))
+                held |= PadBindings.Bit(b);
+        bool Held(PadButton b) => (held & PadBindings.Bit(b)) != 0;
+
         var turn = x;
         if (Button(SdlGamepadButton.DpadLeft))
             turn -= 1f;
@@ -72,7 +88,7 @@ public sealed unsafe class GamepadInput : IDisposable
             turn += 1f;
         // Stick up is negative Y
         var thrust = MathF.Max(0f, -y);
-        if (Button(SdlGamepadButton.DpadUp))
+        if (Button(SdlGamepadButton.DpadUp) || Held(Bindings.Thrust))
             thrust = 1f;
         // Menus: stick Y (down positive) and the D-pad
         var vertical = y;
@@ -85,29 +101,77 @@ public sealed unsafe class GamepadInput : IDisposable
         {
             Turn = Math.Clamp(turn, -1f, 1f),
             Thrust = thrust,
-            // A (South) fires; the right trigger is an alternate fire
-            Fire =
-                Button(SdlGamepadButton.South)
-                || Axis(SdlGamepadAxis.RightTrigger) > TriggerThreshold,
+            // The Shoot binding fires (A by default); the right trigger is an alternate fire while nothing else uses it
+            Fire = Held(Bindings.Shoot) || (Held(PadButton.RT) && Bindings.ActionOn(PadButton.RT) == null),
+            Confirm = Button(SdlGamepadButton.South), // menus: A always confirms, whatever Shoot is on
             Vertical = Math.Clamp(vertical, -1f, 1f),
             // Directional steering: the stick (already dead-zoned) plus the D-pad's 8 directions
             Move = PocketSpace.Game.InputState.ClampLength(new System.Numerics.Vector2(Math.Clamp(turn, -1f, 1f), Math.Clamp(vertical, -1f, 1f))),
-            Interact = Button(SdlGamepadButton.North), // Y
+            Interact = Held(Bindings.Leave), // Y by default
             // Start, or Back / Select (Android's Back key on built-in controls arrives as this button)
             Pause = Button(SdlGamepadButton.Start) || Button(SdlGamepadButton.Back),
             Back = Button(SdlGamepadButton.East), // B
+            PadButtons = held,
         };
     }
 
     /// <summary>What a button press means, for presses shorter than a frame (see <see cref="PocketSpace.Game.PressLatch"/>).</summary>
-    public static PocketSpace.Game.InputState Pressed(SdlGamepadButton button) =>
-        button switch
+    public PocketSpace.Game.InputState Pressed(SdlGamepadButton button)
+    {
+        var state = button switch
         {
-            SdlGamepadButton.South => new() { Fire = true },
-            SdlGamepadButton.North => new() { Interact = true },
+            SdlGamepadButton.South => new PocketSpace.Game.InputState { Confirm = true },
             SdlGamepadButton.Start or SdlGamepadButton.Back => new() { Pause = true },
             SdlGamepadButton.East => new() { Back = true },
             _ => default,
+        };
+        return Bound(state, FromSdl(button));
+    }
+
+    /// <summary>A trigger pulled past the threshold, as a press (see <see cref="Pressed(SdlGamepadButton)"/>).</summary>
+    public PocketSpace.Game.InputState TriggerPressed(bool left) =>
+        Bound(left ? default : new PocketSpace.Game.InputState { Fire = Bindings.ActionOn(PadButton.RT) == null }, left ? PadButton.LT : PadButton.RT);
+
+    // Adds the bound action (and the raw button bit) of a press
+    private PocketSpace.Game.InputState Bound(PocketSpace.Game.InputState state, PadButton button)
+    {
+        if (button == PadButton.None)
+            return state;
+        state.PadButtons |= PadBindings.Bit(button);
+        switch (Bindings.ActionOn(button))
+        {
+            case PadAction.Shoot:
+                state.Fire = true;
+                break;
+            case PadAction.Leave:
+                state.Interact = true;
+                break;
+            // Thrust is held, not pressed: the poll sees it
+        }
+        return state;
+    }
+
+    private static SdlGamepadButton ToSdl(PadButton button) =>
+        button switch
+        {
+            PadButton.A => SdlGamepadButton.South,
+            PadButton.B => SdlGamepadButton.East,
+            PadButton.X => SdlGamepadButton.West,
+            PadButton.Y => SdlGamepadButton.North,
+            PadButton.LB => SdlGamepadButton.LeftShoulder,
+            _ => SdlGamepadButton.RightShoulder,
+        };
+
+    private static PadButton FromSdl(SdlGamepadButton button) =>
+        button switch
+        {
+            SdlGamepadButton.South => PadButton.A,
+            SdlGamepadButton.East => PadButton.B,
+            SdlGamepadButton.West => PadButton.X,
+            SdlGamepadButton.North => PadButton.Y,
+            SdlGamepadButton.LeftShoulder => PadButton.LB,
+            SdlGamepadButton.RightShoulder => PadButton.RB,
+            _ => PadButton.None,
         };
 
     public void Dispose()

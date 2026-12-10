@@ -57,6 +57,9 @@ public sealed unsafe class SdlInput : IDisposable
     /// <param name="interactButton">The touch Interact button while it is on screen, else null.</param>
     public void ProcessEvent(in SdlEvent ev, Func<Vector2, Vector2> toCanvas, UiRect? interactButton, int canvasWidth)
     {
+        if (ev.type == SdlEventType.GamepadAxisMotion
+            && (SdlGamepadAxis)ev.gaxis.axis is SdlGamepadAxis.LeftTrigger or SdlGamepadAxis.RightTrigger)
+            TriggerMotion((SdlGamepadAxis)ev.gaxis.axis, ev.gaxis.value);
         switch (ev.type)
         {
             case SdlEventType.Quit:
@@ -84,7 +87,7 @@ public sealed unsafe class SdlInput : IDisposable
                 break;
             case SdlEventType.GamepadButtonDown:
                 Modes.ControllerInput(InputDevice.Gamepad);
-                _latch.Press(GamepadInput.Pressed((SdlGamepadButton)ev.gbutton.button));
+                _latch.Press(Gamepad.Pressed((SdlGamepadButton)ev.gbutton.button));
                 if (LogButtons)
                     HostLog.Write($"[Gamepad] {(SdlGamepadButton)ev.gbutton.button}");
                 if ((SdlGamepadButton)ev.gbutton.button == SdlGamepadButton.Back)
@@ -112,6 +115,18 @@ public sealed unsafe class SdlInput : IDisposable
                 Modes.FingerUp(ev.tfinger.fingerID);
                 break;
         }
+    }
+
+    private bool _leftTriggerDown, _rightTriggerDown;
+
+    // A trigger crossing the press threshold latches like a button, so a quick pull is still seen
+    private void TriggerMotion(SdlGamepadAxis axis, short value)
+    {
+        var down = value > GamepadInput.TriggerThreshold * 32767f;
+        ref var was = ref axis == SdlGamepadAxis.LeftTrigger ? ref _leftTriggerDown : ref _rightTriggerDown;
+        if (down && !was)
+            _latch.Press(Gamepad.TriggerPressed(axis == SdlGamepadAxis.LeftTrigger));
+        was = down;
     }
 
     // A stick pushed well past its rest, or a trigger pulled (triggers rest at 0), switches to controller mode

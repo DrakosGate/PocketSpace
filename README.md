@@ -313,6 +313,22 @@ up. **Directional** turns the stick / D-pad / WASD-arrows (8 directions) / touch
 turns toward it at the classic turn rate and thrusts as it lines up (thrust x tilt x max(0, cos(angle off))), never
 backwards; releasing coasts. Fire and Interact are the same in both.
 
+**Controller buttons** (Settings -> CONTROLLER BUTTONS, saved as `settings.padBindings`): Thrust (extra button besides
+stick up; none by default), Shoot (A) and Leave early / Interact (Y) can be rebound to a face button, LB/RB or LT/RT
+(triggers count past 35%). Gamepad A on a row waits 5 s for the new button (Start cancels); left/right cycles the free
+buttons. A button already in use swaps with the other action (refused if that would leave Shoot or Leave unbound);
+RESET TO DEFAULTS restores them. Menus always use the stick / D-pad, A confirm, B back and Start, so a binding can't
+lock you out. Keyboard and touch are unchanged. The right trigger stays an alternate fire while nothing is bound to it.
+
+**Text size** (Settings, saved as `settings.textSize`): Small / Normal / Large / Extra Large. The 3x5 pixel font scales
+in whole steps (Small: headings one step smaller; Large / Extra Large: every size one / two steps bigger, body text
+2x / 3x). Text that would leave the screen or its box shrinks to fit; Settings scrolls; level-up cards, Stats and the
+Workshop details step down a size when they can't hold the text. The Workshop grid's node names stay 1x.
+
+**Controls hint:** entering a zone from the hub shows the controls (current bindings) and holds the countdown. Confirm
+(A / Enter / Space / tap OK) dismisses it for this zone; Interact (the Leave button / R / tap NEVER SHOW AGAIN) hides it
+for good (`settings.hideControlsHint`). The dismissing press never fires or starts the leave-early charge.
+
 **Input mode:** the last input type wins. Any key or gamepad input switches to controller mode (touch buttons and the
 stick circle hidden, keyboard / gamepad prompts); any touch switches to touch mode (stick circle, pause and Interact
 buttons, touch prompts). The touch that switches modes can steer but never fires, taps or presses Interact; a mouse or

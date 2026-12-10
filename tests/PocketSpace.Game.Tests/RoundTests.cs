@@ -157,6 +157,12 @@ public class RoundTests
         // Interact near the wormhole warps to a sector, then the countdown
         HubTests.LaunchFromWormhole(game);
         Assert.Equal(GamePhase.Countdown, game.Phase);
+        // The first-zone controls hint holds the countdown until it's dismissed
+        Assert.True(game.ControlsHintOpen);
+        Run(game, 60);
+        Assert.Equal(game.Config.Difficulty.CountdownSeconds, game.CountdownRemaining, 3);
+        game.Step(new InputState { Confirm = true }, Dt);
+        Assert.False(game.ControlsHintOpen);
         var start = game.Asteroids.Select(a => a.Position).ToList();
         Run(game, 60);
         Assert.Equal(start, game.Asteroids.Select(a => a.Position)); // field frozen during 3-2-1

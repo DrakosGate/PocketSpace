@@ -414,6 +414,7 @@ public class MetaTests : IDisposable
     public void QuittingMidRoundBanksNothing()
     {
         var game = NewGame();
+        game.ControlsHintEnabled = false;
         ToHub(game);
         Give(game, "iron", 30);
         HubTests.LaunchFromWormhole(game); // autosaves the hub Iron on launch

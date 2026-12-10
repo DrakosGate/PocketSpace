@@ -19,6 +19,7 @@ public static class GameRenderer
 
     public static void Draw(PocketSpaceGame game, Canvas canvas)
     {
+        game.ApplyTextSize();
         canvas.Clear(Background);
         if (game.Phase == GamePhase.Summary)
         {
@@ -308,14 +309,18 @@ public static class GameRenderer
                 canvas.TextCentered(game.TouchUi ? "TAP TO START" : "PRESS FIRE TO START", oy + 150, TextColor, 2);
             // Controls for the input in use (last input wins: keyboard, gamepad or touch)
             var bottom = canvas.Height - game.Safe.Bottom;
+            var pad = game.PadBindings;
             var (first, second, third) = game.ActiveDevice switch
             {
-                InputDevice.Gamepad => ("STICK-DPAD TURN-THRUST  A FIRE  Y INTERACT", "START PAUSE   B BACK", "BACK QUITS"),
+                InputDevice.Gamepad => (
+                    $"STICK-DPAD TURN-THRUST  {PadBindings.Label(pad.Shoot)} FIRE  {PadBindings.Label(pad.Leave)} INTERACT",
+                    "START PAUSE   B BACK", "BACK QUITS"),
                 InputDevice.Touch => ("LEFT SIDE: STICK   RIGHT SIDE: HOLD TO FIRE", "ACTION BUTTON INTERACTS   II PAUSES", "BACK QUITS"),
                 _ => ("ARROWS-WASD TURN-THRUST  SPACE FIRE  R INTERACT", "GAMEPAD: STICK  A-RT FIRE  Y INTERACT  START PAUSE", "ESC-P PAUSE   ESC QUITS"),
             };
-            canvas.TextCentered(first, bottom - 34, DimColor);
-            canvas.TextCentered(second, bottom - 24, DimColor);
+            var line = PixelFont.LineHeight() + 2;
+            canvas.TextCentered(first, bottom - 14 - 2 * line, DimColor);
+            canvas.TextCentered(second, bottom - 14 - line, DimColor);
             canvas.TextCentered(third, bottom - 14, PanelColor);
             return;
         }
@@ -331,13 +336,13 @@ public static class GameRenderer
         const int barW = 90,
             barH = 3;
         int barX = 6 + safe.Left,
-            barY = 13 + safe.Top;
+            barY = XpBarY(game);
         canvas.FillRect(barX, barY, barW, barH, PanelColor);
         var fill = (int)(barW * Math.Clamp(game.Xp / (float)game.XpToNext, 0f, 1f));
         canvas.FillRect(barX, barY, fill, barH, game.Config.Xp.OrbColorValue);
         for (var i = 0; i < Math.Min(game.Lives, 10); i++)
         {
-            var pos = new Vector2(12 + safe.Left + i * 12, 27 + safe.Top);
+            var pos = new Vector2(12 + safe.Left + i * 12, LivesY(game));
             foreach (var (a, b) in PocketSpaceGame.ShipSegments())
                 DrawSegment(canvas, pos, 0f, a, b, ShipColor);
         }
@@ -386,9 +391,15 @@ public static class GameRenderer
                 canvas.Line(back.X + side.X, back.Y + side.Y, tip.X, tip.Y, WarningColor);
                 canvas.Line(back.X - side.X, back.Y - side.Y, tip.X, tip.Y, WarningColor);
             }
-            canvas.TextCentered("SWARM INCOMING", 40, WarningColor, 2);
+            canvas.TextCentered("SWARM INCOMING", BossRenderer.BannerY(game, canvas), WarningColor, 2);
         }
     }
+
+    /// <summary>The HUD's XP bar, under the level text (13 at normal text size).</summary>
+    internal static int XpBarY(PocketSpaceGame game) => 6 + PixelFont.Height() + 2 + game.Safe.Top;
+
+    /// <summary>Centre line of the HUD's lives row, under the XP bar.</summary>
+    internal static int LivesY(PocketSpaceGame game) => XpBarY(game) + 14;
 
     private static bool UsedByAnyType(List<AsteroidTypeDef> types, int resource)
     {
@@ -416,9 +427,9 @@ public static class GameRenderer
             var text = showNames ? $"{resources[i].Name} {amounts[i]}" : NumberText(amounts[i]);
             var width = 5 + PixelFont.Measure(text);
             var left = rightAlign ? x - width : x;
-            canvas.FillRect(left, y + 1, 3, 3, resources[i].ColorValue);
+            canvas.FillRect(left, y + (PixelFont.Height() - 3) / 2, 3, 3, resources[i].ColorValue);
             canvas.Text(text, left + 5, y, resources[i].ColorValue);
-            y += 8;
+            y += PixelFont.LineHeight();
         }
     }
 
@@ -634,8 +645,8 @@ public static class GameRenderer
         var text = game.Fps.Text;
         var w = PixelFont.Measure(text);
         var x = canvas.Width - 3 - game.Safe.Right - w;
-        var y = (game.InteractButtonVisible ? game.InteractButton.Y - 4 : canvas.Height - game.Safe.Bottom) - 8;
-        canvas.FillRect(x - 1, y - 1, w + 2, 7, Background);
+        var y = (game.InteractButtonVisible ? game.InteractButton.Y - 4 : canvas.Height - game.Safe.Bottom) - PixelFont.Height() - 3;
+        canvas.FillRect(x - 1, y - 1, w + 2, PixelFont.Height() + 2, Background);
         canvas.Text(text, x, y, game.Fps.Fps < 55f ? WarningColor : DimColor);
     }
 
@@ -675,62 +686,121 @@ public static class GameRenderer
     private const int CardMaxW = 136,
         CardH = 150,
         CardGap = 12,
-        CardY = 56;
+        CardY = 56,
+        CardIconH = 54; // icon frame band at the card's top
 
+    // The name's logical size: 2 if it fits the card, else 1
+    private static int CardNameScale(Card card, int cardW) => PixelFont.Measure(card.Name, 2) <= cardW - 8 ? 2 : 1;
+
+    // Card text below the icon band, top to bottom (normal size: name +54, tag +70, effect +84, deltas from +112)
+    private static int CardTextHeight(Card card, int cardW)
+    {
+        var line = PixelFont.LineHeight();
+        var h = PixelFont.Height(CardNameScale(card, cardW)) + 6 + PixelFont.Height() + 9;
+        h += Wrap(card.Effect, PixelFont.CharsFitting(cardW - 10)).Count() * line + 4;
+        h += Math.Min(3, card.Delta.Count) * line + 4;
+        return h;
+    }
+
+    // Where the hand goes at the current text size: footer lines from the bottom up, cards between them and the title
+    private readonly record struct CardFrame(int SubtitleY, int Hint1Y, int Hint2Y, int RerollY, int CardW, int Left, int CardTop, int TextH, int Room);
+
+    private static CardFrame FrameCards(PocketSpaceGame game, IReadOnlyList<Card> cards, Canvas canvas)
+    {
+        var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
+        var subtitleY = oy + 22 + PixelFont.Height(3) + 5;
+        var line = PixelFont.LineHeight();
+        // Big text: the footer moves to the screen's bottom edge to give the cards the height
+        var bottomLimit = canvas.Height - PixelFont.Height() - 3 - game.Safe.Bottom;
+        var hint2Y = PixelFont.Size > TextSize.Normal ? bottomLimit : Math.Min(oy + 232, bottomLimit);
+        var hint1Y = hint2Y - line - 2;
+        var rerollY = hint1Y - line - 3;
+        var cardsBottom = game.CanReroll ? rerollY - 6 : hint1Y - 4;
+        // Narrow canvases (portrait / square) shrink the cards to fit
+        var cardW = Math.Min(CardMaxW, (canvas.Width - 8 - (cards.Count - 1) * CardGap) / Math.Max(1, cards.Count));
+        var total = cards.Count * cardW + (cards.Count - 1) * CardGap;
+        var cardTop = Math.Max(oy + CardY, subtitleY + PixelFont.Height() + 9);
+        var textH = 0;
+        foreach (var card in cards)
+            textH = Math.Max(textH, CardTextHeight(card, cardW));
+        return new CardFrame(subtitleY, hint1Y, hint2Y, rerollY, cardW, (canvas.Width - total) / 2, cardTop, textH, cardsBottom - cardTop);
+    }
+
+    // Big text the cards can't hold even without their icons steps down a size (never below normal)
     private static void DrawCards(PocketSpaceGame game, IReadOnlyList<Card> cards, Canvas canvas)
     {
         canvas.Dim(JuiceRenderer.CardBackdrop(game));
         if (game.LevelUpStage == LevelUpStage.Intro)
             return; // the hand is rolled but stays hidden while the sim eases down
+        PixelFont.WithSizeFitting(
+            () => FrameCards(game, cards, canvas) is var f && f.TextH + 8 <= f.Room,
+            () => DrawHand(game, cards, canvas));
+    }
+
+    private static void DrawHand(PocketSpaceGame game, IReadOnlyList<Card> cards, Canvas canvas)
+    {
+        var f = FrameCards(game, cards, canvas);
         var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
+        var subtitleY = f.SubtitleY;
         if (game.CacheHand)
         {
             canvas.TextCentered("STARTING CACHE", oy + 22, HighlightColor, 3);
-            canvas.TextCentered("PICK ONE WEAPON TO START WITH", oy + 42, DimColor);
+            canvas.TextCentered("PICK ONE WEAPON TO START WITH", subtitleY, DimColor);
         }
         else
         {
             canvas.TextCentered("LEVEL UP", oy + 22, HighlightColor, 3);
             if (game.PendingLevelUps > 1)
-                canvas.TextCentered($"{game.PendingLevelUps - 1} MORE TO PICK", oy + 42, DimColor);
+                canvas.TextCentered($"{game.PendingLevelUps - 1} MORE TO PICK", subtitleY, DimColor);
         }
 
-        // Narrow canvases (portrait / square) shrink the cards to fit
-        var cardW = Math.Min(CardMaxW, (canvas.Width - 8 - (cards.Count - 1) * CardGap) / Math.Max(1, cards.Count));
-        var total = cards.Count * cardW + (cards.Count - 1) * CardGap;
-        var left = (canvas.Width - total) / 2;
+        var line = PixelFont.LineHeight();
+        var (hint1Y, hint2Y, rerollY, cardW, left, cardTop, textH, room) = (f.Hint1Y, f.Hint2Y, f.RerollY, f.CardW, f.Left, f.CardTop, f.TextH, f.Room);
+        var iconH = CardIconH + textH <= room || PixelFont.Size <= TextSize.Normal ? CardIconH : 8;
+        var cardH = PixelFont.Size <= TextSize.Normal ? CardH : Math.Min(Math.Max(iconH + textH, 60), Math.Max(60, room));
+
         for (var i = 0; i < cards.Count; i++)
         {
             var card = cards[i];
             var selected = i == game.CardSelection;
             var x = left + i * (cardW + CardGap);
-            var y = oy + CardY - (selected ? 4 : 0) + JuiceRenderer.CardSlide(game, i, cards.Count, canvas.Height - oy - CardY + 4);
-            canvas.FillRect(x, y, cardW, CardH, Background);
-            canvas.Rect(x, y, cardW, CardH, selected ? HighlightColor : PanelColor);
+            var y = cardTop - (selected ? 4 : 0) + JuiceRenderer.CardSlide(game, i, cards.Count, canvas.Height - cardTop + 4);
+            canvas.FillRect(x, y, cardW, cardH, Background);
+            canvas.Rect(x, y, cardW, cardH, selected ? HighlightColor : PanelColor);
             if (selected)
-                canvas.Rect(x + 1, y + 1, cardW - 2, CardH - 2, HighlightColor);
+                canvas.Rect(x + 1, y + 1, cardW - 2, cardH - 2, HighlightColor);
+            var bottom = y + cardH - 2;
 
-            // Icon (16x16 at 2x) in a frame
-            var iconX = x + (cardW - 32) / 2;
-            canvas.Rect(iconX - 3, y + 9, 38, 38, PanelColor);
-            DrawIcon(canvas, card.Icon, iconX, y + 12, 32f, card.Color);
-
-            var nameScale = PixelFont.Measure(card.Name, 2) <= cardW - 8 ? 2 : 1;
-            CenterText(canvas, card.Name, x, cardW, y + 54, selected ? TextColor : DimColor, nameScale);
-            if (card.Tag.Length > 0)
-                CenterText(canvas, card.Tag, x, cardW, y + 70, card.Kind == CardKind.Evolution ? HighlightColor : card.Color);
-
-            var ty = y + 84;
-            foreach (var line in Wrap(card.Effect, (cardW - 10) / PixelFont.Advance))
+            if (iconH == CardIconH)
             {
-                CenterText(canvas, line, x, cardW, ty, TextColor);
-                ty += 8;
+                // Icon (16x16 at 2x) in a frame
+                var iconX = x + (cardW - 32) / 2;
+                canvas.Rect(iconX - 3, y + 9, 38, 38, PanelColor);
+                DrawIcon(canvas, card.Icon, iconX, y + 12, 32f, card.Color);
             }
-            ty = Math.Max(ty + 4, y + 112);
+
+            var nameScale = CardNameScale(card, cardW);
+            var nameY = y + iconH;
+            CenterText(canvas, card.Name, x, cardW, nameY, selected ? TextColor : DimColor, nameScale);
+            var tagY = nameY + PixelFont.Height(nameScale) + 6;
+            if (card.Tag.Length > 0)
+                CenterText(canvas, card.Tag, x, cardW, tagY, card.Kind == CardKind.Evolution ? HighlightColor : card.Color);
+
+            var ty = tagY + PixelFont.Height() + 9;
+            foreach (var text in Wrap(card.Effect, PixelFont.CharsFitting(cardW - 10)))
+            {
+                if (ty + PixelFont.Height() > bottom)
+                    break;
+                CenterText(canvas, text, x, cardW, ty, TextColor);
+                ty += line;
+            }
+            ty = PixelFont.Size <= TextSize.Normal ? Math.Max(ty + 4, y + 112) : ty + 4;
             foreach (var delta in card.Delta.Take(3))
             {
+                if (ty + PixelFont.Height() > bottom)
+                    break;
                 CenterText(canvas, delta, x, cardW, ty, HighlightColor);
-                ty += 8;
+                ty += line;
             }
         }
 
@@ -741,8 +811,8 @@ public static class GameRenderer
                 continue;
             var x0 = left + i * (cardW + CardGap);
             var x1 = left + (i + 1) * (cardW + CardGap);
-            var slide = JuiceRenderer.CardSlide(game, i, cards.Count, canvas.Height - oy - CardY + 4);
-            var by = oy + CardY - 8 + slide;
+            var slide = JuiceRenderer.CardSlide(game, i, cards.Count, canvas.Height - cardTop + 4);
+            var by = cardTop - 8 + slide;
             var c = cards[i].Color;
             canvas.Line(x0 + cardW / 2, by, x1 + cardW / 2, by, c);
             canvas.Line(x0 + cardW / 2, by, x0 + cardW / 2, by + 3, c);
@@ -753,12 +823,17 @@ public static class GameRenderer
             {
                 var lw = PixelFont.Measure(label);
                 var lx = (x0 + x1 + cardW) / 2 - lw / 2;
-                canvas.FillRect(lx - 2, by - 3, lw + 4, 7, Background);
-                canvas.Text(label, lx, by - 2, c);
+                var lh = PixelFont.Height();
+                canvas.FillRect(lx - 2, by - lh / 2 - 1, lw + 4, lh + 2, Background);
+                canvas.Text(label, lx, by - lh / 2, c);
             }
-            var gx = x0 + cardW + (CardGap - PixelFont.Measure("OR")) / 2;
-            canvas.FillRect(gx - 1, oy + CardY + CardH / 2 - 2 + slide, PixelFont.Measure("OR") + 2, 9, Background);
-            canvas.Text("OR", gx, oy + CardY + CardH / 2 + slide, HighlightColor);
+            // "OR" in the gap (1x if the gap is too narrow for the text size)
+            var orPx = PixelFont.FitPixels("OR", 1, CardGap);
+            var orW = PixelFont.MeasurePixels("OR", orPx);
+            var gx = x0 + cardW + (CardGap - orW) / 2;
+            var gy = cardTop + cardH / 2 + slide;
+            canvas.FillRect(gx - 1, gy - 2, orW + 2, PixelFont.GlyphHeight * orPx + 4, Background);
+            canvas.TextFixed("OR", gx, gy, HighlightColor, orPx);
         }
 
         if (game.CanReroll)
@@ -766,15 +841,16 @@ public static class GameRenderer
             // Level-Up Reroll (Workshop): Interact (or the touch Interact button) deals a new hand
             var label = $"REROLL ({game.RerollsLeft} LEFT)";
             var rx = (canvas.Width - 14 - PixelFont.Measure(label)) / 2;
-            var w = ScreenRenderer.DrawInteractGlyph(game, canvas, rx, oy + 211);
-            canvas.Text(label, rx + w + 3, oy + 211, HighlightColor);
+            var w = ScreenRenderer.DrawInteractGlyph(game, canvas, rx, rerollY + (PixelFont.Height() - 5) / 2);
+            canvas.Text(label, rx + w + 3, rerollY, HighlightColor);
         }
-        canvas.TextCentered("LEFT-RIGHT CHOOSE   FIRE PICK", oy + 222, DimColor);
-        canvas.TextCentered("TOUCH: STICK CHOOSE  TAP RIGHT SIDE PICK", oy + 232, DimColor);
+        canvas.TextCentered("LEFT-RIGHT CHOOSE   FIRE PICK", hint1Y, DimColor);
+        canvas.TextCentered("TOUCH: STICK CHOOSE  TAP RIGHT SIDE PICK", hint2Y, DimColor);
     }
 
+    /// <summary>Centred in [x, x + width), shrinking (never below 1x) if it doesn't fit.</summary>
     internal static void CenterText(Canvas canvas, string text, int x, int width, int y, uint color, int scale = 1) =>
-        canvas.Text(text, x + (width - PixelFont.Measure(text, scale)) / 2, y, color, scale);
+        canvas.TextIn(text, x, width, y, color, scale);
 
     private static IEnumerable<string> Wrap(string text, int maxChars)
     {

@@ -48,6 +48,12 @@ public struct InputState
     public bool Pointer;
     public Vector2 PointerPosition;
 
+    /// <summary>
+    /// Gamepad buttons held (or pressed since the last step), one bit per <see cref="PadButton"/>
+    /// (<see cref="PadBindings.Bit"/>). Only the controller rebinding screen reads these.
+    /// </summary>
+    public uint PadButtons;
+
     /// <summary>Limits a direction to length 1 (a diagonal of two digital inputs, or two sources at once).</summary>
     public static Vector2 ClampLength(Vector2 v)
     {
@@ -71,6 +77,7 @@ public struct InputState
             TapPosition = a.Tap ? a.TapPosition : b.TapPosition,
             Pointer = a.Pointer || b.Pointer,
             PointerPosition = a.Pointer ? a.PointerPosition : b.PointerPosition,
+            PadButtons = a.PadButtons | b.PadButtons,
         };
 }
 

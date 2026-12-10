@@ -231,7 +231,10 @@ public sealed partial class PocketSpaceGame
             UpdateParticles(dt);
             UpdateEffects(dt);
             if (_departTimer >= Config.Difficulty.Hub.DepartSeconds)
+            {
                 StartRound();
+                OfferControlsHint(); // first thing in each zone until hidden for good
+            }
             return;
         }
 
