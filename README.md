@@ -312,6 +312,20 @@ The desktop executable is `PocketSpace` (`AssemblyName`). The BRUTAL licence ask
 credits screen or equivalent (2.1; there is no in-game credits screen) and show the Brutal logo before gameplay (2.2: the
 splash, see "Brutal logo splash").
 
+## Releases (GitHub + Obtainium)
+
+Releases are published to GitHub (`origin`, https://github.com/DrakosGate/PocketSpace) from this Mac with
+`tools/release.sh <version> [--notes "text"] [--prerelease] [--dry-run]`. It sets `ApplicationDisplayVersion` (the
+versionName) to `<version>` and `ApplicationVersion` (the versionCode) to `major*10000 + minor*100 + patch`, commits
+`Release v<version>`, tags `v<version>`, runs `tools/package.sh`, pushes `master` and the tag, and creates the GitHub
+release with the signed APK, a Windows zip, a macOS zip and the Linux tarball attached. `--dry-run` only builds and lists
+the assets. It needs a clean tree on `master`, `gh` logged in with write access, and the release keystore.
+
+Android devices update through [Obtainium](https://github.com/ImranR98/Obtainium): Add App, then paste the repo URL. It
+installs the `.apk` from the latest release and compares the tag with the installed versionName, so the tag must equal
+`ApplicationDisplayVersion` (the script keeps them in sync). Every release must be signed with the same key and have a
+higher versionCode, or Android refuses the update. Prereleases install only with Obtainium's "include prereleases".
+
 ## Controls
 
 | Action | Keyboard | Gamepad | Touch |
