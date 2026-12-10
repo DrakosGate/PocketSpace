@@ -122,6 +122,8 @@ public sealed partial class PocketSpaceGame
         var flying = !Paused && Ship.Alive
             && ((Phase == GamePhase.Playing && SimTimeScale > 0f) || (Phase == GamePhase.Home && Panel == HubPanel.None && !Departing));
         Audio.SetThrust(flying ? ShipThrust : 0f);
+        // The Motherlode's low drone while it's in the field (not over the pause menu or the warp-out)
+        Audio.SetDrone(Boss != null && Phase == GamePhase.Playing && !Paused ? 1f : 0f);
     }
 
     /// <summary>Updates a menu and plays its move / confirm sounds.</summary>
@@ -196,7 +198,7 @@ public sealed partial class PocketSpaceGame
         _departTimer = -1f;
         _fleeTimer = 0f;
         _fleeLatched = true;
-        _roundClock = 0;
+        _roundClock = RoundStartTime; // 0 except in --boss-test
         Level = 1;
         Xp = 0;
         XpToNext = Config.Xp.ToNext(1);
@@ -219,7 +221,7 @@ public sealed partial class PocketSpaceGame
         _respawnTimer = 0f;
         _spawnCooldown = 0f;
         _endTimer = 0f;
-        _nextSwarm = 0;
+        _nextSwarm = Config.Difficulty.Swarms.Count(sw => sw.Time - Config.Difficulty.SwarmWarning < RoundStartTime);
         _swarmMarkers.Clear();
         SwarmsSpawned = 0;
         LastSwarmTypes.Clear();
@@ -234,6 +236,7 @@ public sealed partial class PocketSpaceGame
         Particles.Clear();
         Pickups.Clear();
         Asteroids.Clear();
+        ResetBoss();
         _fireLatched = true;
         SpawnShip();
         RunDirector(seed: true);
@@ -346,6 +349,7 @@ public sealed partial class PocketSpaceGame
         UpdateBullets(dt);
         UpdateEffects(dt);
         UpdateAsteroids(dt);
+        UpdateBoss(dt);
         UpdateComets();
         UpdateBurns(dt);
         UpdatePickups(dt);
@@ -452,6 +456,7 @@ public sealed partial class PocketSpaceGame
             ChestResource = chest,
             ChestAmount = chestAmount,
             DeathKeep = keep,
+            MotherlodesCracked = MotherlodesCrackedThisRound,
         };
         Bank.Add(LastResult);
         _hubLayoutStale = true; // the hub's structures move after every round
@@ -482,6 +487,7 @@ public sealed partial class PocketSpaceGame
         PhaseTime = 0f;
         Ship.Alive = false;
         Asteroids.Clear();
+        ResetBoss();
         Bullets.Clear();
         Pickups.Clear();
         Particles.Clear();

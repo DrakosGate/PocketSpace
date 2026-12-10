@@ -35,8 +35,11 @@ public static class GameRenderer
         var fade = 1f - game.FieldFade;
         var chillColor = game.ModOf(ModKind.Cryo)?.Def.ColorValue ?? ShieldColorFallback;
         var burnColor = game.ModOf(ModKind.Incendiary)?.Def.ColorValue ?? WarningColor;
+        var bossEntering = game.Boss is { Entering: true };
         foreach (var a in game.Asteroids)
-            DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor);
+            DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor, wrap: !(bossEntering && a.BossPart != BossPart.None));
+        if (game.Boss is { } boss)
+            BossRenderer.DrawCore(game, canvas, boss, fade);
         var magnetColor = game.ModOf(ModKind.Magnetised)?.Def.ColorValue ?? 0u;
 
         var xpColor = game.Config.Xp.OrbColorValue;
@@ -209,7 +212,7 @@ public static class GameRenderer
 
     private static readonly uint ShieldColorFallback = Canvas.ParseHex("#5aa0ff");
 
-    private static void DrawAsteroid(Canvas canvas, Asteroid a, float time, float fade, uint chillColor, uint burnColor)
+    private static void DrawAsteroid(Canvas canvas, Asteroid a, float time, float fade, uint chillColor, uint burnColor, bool wrap = true)
     {
         var type = a.Type;
         var seed = a.GetHashCode() & 0xff;
@@ -233,14 +236,14 @@ public static class GameRenderer
             DrawCometTail(canvas, a, fade);
         }
         for (var i = 0; i < shape.Length; i++)
-            DrawSegment(canvas, a.Position, a.Angle, shape[i], shape[(i + 1) % shape.Length], color, wrap: !comet);
+            DrawSegment(canvas, a.Position, a.Angle, shape[i], shape[(i + 1) % shape.Length], color, wrap: wrap && !comet);
 
         switch (type.ParsedStyle)
         {
             case AsteroidStyle.Double:
                 // Thick armour: a second, inset outline
                 for (var i = 0; i < shape.Length; i++)
-                    DrawSegment(canvas, a.Position, a.Angle, shape[i] * 0.72f, shape[(i + 1) % shape.Length] * 0.72f, color);
+                    DrawSegment(canvas, a.Position, a.Angle, shape[i] * 0.72f, shape[(i + 1) % shape.Length] * 0.72f, color, wrap);
                 break;
             case AsteroidStyle.Facets:
                 // Gem facets: an inner polygon joined to the outline
@@ -367,6 +370,8 @@ public static class GameRenderer
                 canvas.Line(m.X + side.X - dir.X * 4f, m.Y + side.Y - dir.Y * 4f, tip.X - dir.X * 4f, tip.Y - dir.Y * 4f, PocketSpaceGame.CometCore);
                 canvas.Line(m.X - side.X - dir.X * 4f, m.Y - side.Y - dir.Y * 4f, tip.X - dir.X * 4f, tip.Y - dir.Y * 4f, PocketSpaceGame.CometCore);
             }
+
+        BossRenderer.DrawHud(game, canvas);
 
         // Swarm warning: blinking chevrons on the edge pointing inward, plus a banner
         if (game.SwarmMarkers.Count > 0 && (int)(game.Time * 6f) % 2 == 0)

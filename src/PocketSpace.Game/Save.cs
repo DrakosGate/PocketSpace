@@ -321,6 +321,7 @@ public sealed class SaveSystem(ISaveStorage storage)
             bank.RoundsReturned = Int("roundsReturned");
             bank.RoundsDied = Int("roundsDied");
             bank.BestLevel = Int("bestLevel");
+            bank.MotherlodesCracked = Int("motherlodesCracked");
             bank.BestSeconds = (float)Math.Max(0, Number(stats["bestSeconds"]) ?? 0);
             bank.TotalOre = (long)Math.Max(0, Number(stats["totalOre"]) ?? 0);
             bank.RoundsBySector.Clear();
@@ -374,6 +375,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         stats["roundsReturned"] = bank.RoundsReturned;
         stats["roundsDied"] = bank.RoundsDied;
         stats["bestLevel"] = bank.BestLevel;
+        stats["motherlodesCracked"] = bank.MotherlodesCracked;
         stats["bestSeconds"] = Math.Round((double)bank.BestSeconds, 2);
         stats["totalOre"] = bank.TotalOre;
         var byType = stats["oreByType"] as JsonObject ?? new JsonObject();

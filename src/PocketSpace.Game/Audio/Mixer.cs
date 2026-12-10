@@ -29,6 +29,10 @@ public sealed class Mixer
     private double _loopPosition;
     private float _loopLevel;
     private float _loopTarget;
+    private float[]? _drone;
+    private double _dronePosition;
+    private float _droneLevel;
+    private float _droneTarget;
     private float _limitGain = 1f;
     private float _musicFade = 1f;
 
@@ -106,6 +110,16 @@ public sealed class Mixer
         }
     }
 
+    /// <summary>Sets the second looping voice (the Motherlode drone) and the level it fades towards (slowly).</summary>
+    public void SetDrone(float[] data, float level)
+    {
+        lock (_lock)
+        {
+            _drone = data;
+            _droneTarget = Math.Clamp(level, 0f, 1f);
+        }
+    }
+
     public void Render(Span<float> stereo)
     {
         lock (_lock)
@@ -138,6 +152,15 @@ public sealed class Mixer
                     _loopLevel += Math.Clamp(_loopTarget - _loopLevel, -loopStep, loopStep);
                     var s = _loop[(int)_loopPosition] * _loopLevel * 0.5f;
                     _loopPosition = (_loopPosition + 1) % _loop.Length;
+                    l += s;
+                    r += s;
+                }
+
+                if (_drone != null && (_droneLevel > 0f || _droneTarget > 0f))
+                {
+                    _droneLevel += Math.Clamp(_droneTarget - _droneLevel, -musicStep, musicStep); // ~0.3 s fade
+                    var s = _drone[(int)_dronePosition] * _droneLevel * 0.5f;
+                    _dronePosition = (_dronePosition + 1) % _drone.Length;
                     l += s;
                     r += s;
                 }

@@ -52,6 +52,9 @@ public sealed class Asteroid
 
     /// <summary>Jagged outline in local space, unrotated.</summary>
     public Vector2[] Shape = [];
+
+    /// <summary>Part of the Motherlode boss (placed by the boss each step, never moved on its own).</summary>
+    public BossPart BossPart;
 }
 
 public enum ProjectileKind
@@ -165,4 +168,12 @@ public enum GameEvent
 
     /// <summary>A comet is about to enter (position: its entry point on the edge).</summary>
     CometWarning,
+
+    /// <summary>The Motherlode warning starts (position: its entry point on the edge).</summary>
+    BossWarning,
+    BossSpawned,
+
+    /// <summary>Enough segments are gone: the boss's core can be damaged.</summary>
+    BossCoreExposed,
+    BossDefeated,
 }

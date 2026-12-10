@@ -63,15 +63,30 @@ public sealed class DemoPilot
 
         Asteroid? nearest = null;
         var best = float.MaxValue;
+        Asteroid? bossPart = null;
+        var bossBest = float.MaxValue;
         foreach (var a in game.Asteroids)
         {
             var d = game.WrappedDistanceSq(game.Ship.Position, a.Position);
+            if (a.BossPart != BossPart.None)
+            {
+                // The Motherlode: its nearest segment, or the core once exposed (never the armoured core)
+                if (!game.BossShielded(a) && game.Hittable(a) && d < bossBest)
+                {
+                    bossBest = d;
+                    bossPart = a;
+                }
+                continue;
+            }
             if (d < best)
             {
                 best = d;
                 nearest = a;
             }
         }
+        // Fight the boss unless a normal rock is close
+        if (bossPart != null && (nearest == null || best > 45f * 45f))
+            nearest = bossPart;
         var state = new InputState
         {
             Fire = _tick % 150 < 135, // mostly held (weapons fire while held), with short releases

@@ -162,5 +162,14 @@ fi
 sed "s/@VERSION@/$VERSION/g" "$ROOT/tools/package-readme.txt" > "$OUT/README.txt"
 cp "$OUT/README.txt" "$OUT/macOS/README.txt"
 for d in Windows Linux macOS Android; do [ -d "$OUT/$d" ] && cp "$C/Resources/licenses/NOTICE.txt" "$OUT/$d/NOTICE.txt"; done
+# BRUTAL License 2.3: NOTICE.txt must ship alongside every copy; fail loudly rather than ship without it
+for f in "$OUT"/*/NOTICE.txt "$OUT/Windows/PocketSpace/licenses/NOTICE.txt" "$OUT/Linux/PocketSpace/licenses/NOTICE.txt" \
+  "$C/Resources/licenses/NOTICE.txt"; do
+  [ -s "$f" ] || { echo "error: missing $f" >&2; exit 1; }
+done
+for d in Windows Linux macOS Android; do
+  [ -d "$OUT/$d" ] && [ ! -s "$OUT/$d/NOTICE.txt" ] && { echo "error: $d has no NOTICE.txt" >&2; exit 1; }
+done
+tar tzf "$OUT/Linux/PocketSpace-$VERSION-linux-x64.tar.gz" | grep -q 'licenses/NOTICE.txt$' || { echo "error: the Linux tarball has no NOTICE.txt" >&2; exit 1; }
 echo "== Done: $OUT"
 du -sh "$OUT"/*

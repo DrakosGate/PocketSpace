@@ -111,8 +111,10 @@ public sealed partial class PocketSpaceGame
 
     // ---------------------------------------------------------------- comets
 
-    /// <summary>A rock that can be hit / targeted: everything except a comet still outside the screen.</summary>
-    public bool Hittable(Asteroid a) => !a.Type.Comet || OnScreen(a.Position, 0f);
+    /// <summary>A rock that can be hit / targeted: everything except a comet (or part of the entering Motherlode)
+    /// still outside the screen.</summary>
+    public bool Hittable(Asteroid a) =>
+        (!a.Type.Comet && (a.BossPart == BossPart.None || Boss is not { Entering: true })) || OnScreen(a.Position, 0f);
 
     private bool OnScreen(Vector2 p, float margin) =>
         p.X >= -margin && p.Y >= -margin && p.X <= Width + margin && p.Y <= Height + margin;

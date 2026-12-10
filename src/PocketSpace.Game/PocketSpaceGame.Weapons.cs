@@ -558,6 +558,8 @@ public sealed partial class PocketSpaceGame
     {
         if (asteroid.Hp <= 0f)
             return; // already broken this tick
+        if (BossBlocksDamage(asteroid, at))
+            return; // the Motherlode's core is armoured until enough segments are gone
         var armor = asteroid.Type.Armor;
         if (armor > 0f)
             damage = MathF.Max(damage - armor, damage * asteroid.Type.ArmorMin); // Dense: weak hits only chip

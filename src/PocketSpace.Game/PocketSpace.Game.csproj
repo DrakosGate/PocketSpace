@@ -3,4 +3,9 @@
   <PropertyGroup>
     <RootNamespace>PocketSpace.Game</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The official Brutal logo (ahwoo.com/brutal-branding, white variant for black backgrounds), byte-for-byte:
+         shown unaltered except for scaling on the startup splash (BRUTAL License 2.2) -->
+    <EmbeddedResource Include="Assets/LOGO_BRUTAL_WHT.png" LogicalName="brutal-logo.png" />
+  </ItemGroup>
 </Project>

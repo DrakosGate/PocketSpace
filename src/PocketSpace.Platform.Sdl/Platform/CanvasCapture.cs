@@ -13,6 +13,9 @@ namespace PocketSpace.Platform;
 /// </summary>
 public sealed class CanvasCapture(string directory, int maxFrames = 80, double interval = 1.0)
 {
+    /// <summary>Folder the shots go to.</summary>
+    public string Folder => directory;
+
     private (GamePhase, HubPanel)? _phase;
     private double _phaseStart;
     private bool _phaseShot;

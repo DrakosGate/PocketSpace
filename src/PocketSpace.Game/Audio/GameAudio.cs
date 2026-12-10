@@ -42,6 +42,18 @@ public enum Sfx
 
     /// <summary>A comet is about to cross: a rising icy shimmer.</summary>
     CometWarning,
+
+    /// <summary>The Motherlode is inbound: a slow, deep two-tone air-raid siren.</summary>
+    BossSiren,
+
+    /// <summary>The Motherlode enters: a low brass-and-taiko sting.</summary>
+    BossArrive,
+
+    /// <summary>Its core is exposed: a cracking clang with a hiss.</summary>
+    BossExposed,
+
+    /// <summary>Its core breaks: a huge rumbling boom under a rising major chord.</summary>
+    BossDefeated,
 }
 
 public enum MusicMode
@@ -62,6 +74,9 @@ public interface IGameAudio
 
     /// <summary>Engine rumble level 0..1; the loop fades towards it.</summary>
     void SetThrust(float level);
+
+    /// <summary>The Motherlode's drone level 0..1 (a second loop); fades towards it.</summary>
+    void SetDrone(float level) { }
 
     /// <param name="intensity">Round progress 0..1.</param>
     void SetMusic(MusicMode mode, float intensity);

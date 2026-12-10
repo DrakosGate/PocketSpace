@@ -267,6 +267,9 @@ public sealed class WormholeDef
     /// <summary>Swarm rock count multiplier (rounded, at least 1).</summary>
     public float SwarmMul { get; set; } = 1f;
 
+    /// <summary>Rounds in this sector send the Motherlode boss (boss.json).</summary>
+    public bool Boss { get; set; }
+
     [JsonIgnore]
     public uint ColorValue { get; internal set; } = 0xffffffff;
 
@@ -427,6 +430,7 @@ public sealed class GameConfig
     public UpgradesConfig Upgrades { get; set; } = new();
     public StarfieldConfig Starfield { get; set; } = new();
     public JuiceConfig Juice { get; set; } = new();
+    public BossConfig Boss { get; set; } = new();
 
     public static GameConfig Default => new GameConfig().Resolve();
 
@@ -455,6 +459,7 @@ public sealed class GameConfig
             Upgrades = Read("upgrades.json", json.UpgradesConfig),
             Starfield = Read("starfield.json", json.StarfieldConfig),
             Juice = Read("juice.json", json.JuiceConfig),
+            Boss = Read("boss.json", json.BossConfig),
         }.Resolve();
     }
 
@@ -521,6 +526,7 @@ public sealed class GameConfig
         }
         ResolveLoadout();
         ResolveUpgrades();
+        Boss.Resolve(this);
         return this;
     }
 
@@ -703,4 +709,5 @@ public sealed class GameConfig
 [JsonSerializable(typeof(UpgradesConfig))]
 [JsonSerializable(typeof(StarfieldConfig))]
 [JsonSerializable(typeof(JuiceConfig))]
+[JsonSerializable(typeof(BossConfig))]
 internal sealed partial class ConfigJsonContext : JsonSerializerContext;

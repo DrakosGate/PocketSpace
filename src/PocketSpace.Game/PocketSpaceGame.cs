@@ -258,6 +258,11 @@ public sealed partial class PocketSpaceGame
         foreach (var a in Asteroids)
         {
             a.Flash = MathF.Max(0f, a.Flash - dt);
+            if (a.BossPart != BossPart.None)
+            {
+                a.Chill = MathF.Max(0f, a.Chill - dt); // placed by UpdateBoss; frost still wears off
+                continue;
+            }
             var behaviour = a.Type.Behaviour;
             switch (behaviour.ParsedKind)
             {
@@ -355,6 +360,11 @@ public sealed partial class PocketSpaceGame
         if (Phase == GamePhase.Playing)
             AsteroidsBroken++;
         Event?.Invoke(GameEvent.AsteroidDestroyed, asteroid.Position);
+        if (asteroid.BossPart != BossPart.None)
+        {
+            BossPartDestroyed(asteroid, impactVelocity); // its own break: chunks, payout
+            return;
+        }
         if (asteroid.Size == AsteroidSize.Large)
         {
             AddShake(Config.Juice.Shake.LargeBreak);
@@ -455,9 +465,11 @@ public sealed partial class PocketSpaceGame
     {
         get
         {
-            var sum = 0f;
+            // The Motherlode counts as budgetCost while alive, not part by part
+            var sum = Boss != null ? Config.Boss.BudgetCost : 0f;
             foreach (var a in Asteroids)
-                sum += Config.Asteroids.Sizes.Get(a.Size).Cost * a.Type.ThreatMul;
+                if (a.BossPart == BossPart.None)
+                    sum += Config.Asteroids.Sizes.Get(a.Size).Cost * a.Type.ThreatMul;
             return sum;
         }
     }
@@ -791,6 +803,11 @@ public sealed partial class PocketSpaceGame
             var reach = asteroid.Radius + Config.Ship.Radius;
             if (WrappedDistanceSq(ship.Position, asteroid.Position) > reach * reach)
                 continue;
+            if (asteroid.BossPart != BossPart.None)
+            {
+                HitShip(); // the Motherlode kills on contact like any rock, but ramming doesn't break it
+                break;
+            }
             // Any contact is fatal (GDD 9) unless a Phase Shield charge absorbs it; the rock breaks
             DestroyAsteroid(ai, ship.Velocity);
             HitShip();

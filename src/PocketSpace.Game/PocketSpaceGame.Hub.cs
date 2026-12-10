@@ -156,6 +156,7 @@ public sealed partial class PocketSpaceGame
         Stats = Loadout.BuildStats(Config.Ship);
         ShieldCharges = 0;
         Asteroids.Clear();
+        ResetBoss();
         Bullets.Clear();
         Pickups.Clear();
         Particles.Clear();
@@ -337,6 +338,7 @@ public sealed partial class PocketSpaceGame
         Ship.Alive = false;
         _roundClock = 0;
         Asteroids.Clear();
+        ResetBoss();
         Bullets.Clear();
         Pickups.Clear();
         Particles.Clear();

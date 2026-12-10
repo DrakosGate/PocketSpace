@@ -7,9 +7,11 @@ using PocketSpace.Game.Audio;
 double? quitAfter = null;
 var forcePlain = args.Contains("--plain");
 var god = args.Contains("--god"); // invulnerable ship, so smoke runs reach late-round events
+// --boss-test: rounds start just before the Motherlode warning; the demo pilot then always takes HIGH RISK
+var bossTest = args.Contains("--boss-test");
 // --demo: autopilot for smoke tests; --demo-flee also holds Interact in rounds to test the 5 s warp home
 var demo = args.Contains("--demo") || args.Contains("--demo-flee")
-    ? new DemoPilot { Flee = args.Contains("--demo-flee"), Shop = true }
+    ? new DemoPilot { Flee = args.Contains("--demo-flee"), Shop = true, Wormhole = bossTest ? "hard" : null }
     : null;
 string? saveDir = null; // --save-dir <path>: where save.json lives (default: SDL_GetPrefPath)
 var resetSave = args.Contains("--reset-save"); // deletes save.json and its backup first (testing)
@@ -95,6 +97,7 @@ return GameHost.Run(
         ResetSave = resetSave,
         ForcePlain = forcePlain,
         God = god,
+        BossTest = bossTest,
         Demo = demo,
         TimeScale = timeScale,
         QuitAfter = quitAfter,

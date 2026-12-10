@@ -270,6 +270,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         if (_surface.IsNull())
             return;
         Device.WaitIdle();
+        ReleaseSplash();
         DestroySwapchainResources();
         Device.DestroySwapchainKHR(_swapchain, null);
         _swapchain = default;
@@ -589,44 +590,8 @@ public sealed unsafe class VulkanPresenter : IDisposable
     /// </summary>
     public bool Present(ReadOnlySpan<uint> pixels, CrtSettings? crt = null, ShockwaveBuffer? shockwaves = null, System.Numerics.Vector2 shake = default)
     {
-        LastBlockedMs = 0;
-        if (_surface.IsNull())
+        if (!TryBeginFrame(out var slot, out var imageIndex))
             return false;
-
-        var slot = _frame % FramesInFlight;
-        VkResult acquire;
-        int imageIndex;
-        try
-        {
-            if (_swapchainStale && !RecreateSwapchain())
-                return false;
-            var blockedFrom = System.Diagnostics.Stopwatch.GetTimestamp();
-            Device.WaitForFences([_inFlight[slot]], true, NoTimeout);
-            acquire = Device.AcquireNextImageKHR(
-                _swapchain,
-                AcquireTimeoutNs,
-                _imageAvailable[slot],
-                _acquireFence,
-                out imageIndex
-            );
-            if (!_acquireFence.IsNull() && acquire is VkResult.Success or VkResult.SuboptimalKHR)
-            {
-                Device.WaitForFences([_acquireFence], true, NoTimeout);
-                Device.ResetFences([_acquireFence]);
-            }
-            LastBlockedMs = System.Diagnostics.Stopwatch.GetElapsedTime(blockedFrom).TotalMilliseconds;
-        }
-        catch (VkResultError e) when (IsSwapchainGone(e))
-        {
-            _swapchainStale = true;
-            return false;
-        }
-        if (acquire is VkResult.Timeout or VkResult.NotReady)
-            return false;
-        if (acquire is not (VkResult.Success or VkResult.SuboptimalKHR))
-            throw new InvalidOperationException("vkAcquireNextImageKHR failed: " + acquire);
-        Device.ResetFences([_inFlight[slot]]);
-        ReadTimestamps(slot); // the fence wait above means this slot's queries are done
 
         // The slot's fence has signalled, so its staging buffer is free to overwrite
         var staging = _staging[slot];
@@ -695,10 +660,15 @@ public sealed unsafe class VulkanPresenter : IDisposable
         }
         cb.End();
 
+        return SubmitFrame(cb, slot, imageIndex, useCrt ? VkPipelineStageFlags.ColorAttachmentOutputBit : VkPipelineStageFlags.TransferBit, capturePath);
+    }
+
+    private bool SubmitFrame(CommandBuffer cb, int slot, int imageIndex, VkPipelineStageFlags waitStage, string? capturePath)
+    {
         var submitFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         GraphicsQueue.Submit(
             [_imageAvailable[slot]],
-            [useCrt ? VkPipelineStageFlags.ColorAttachmentOutputBit : VkPipelineStageFlags.TransferBit],
+            [waitStage],
             [cb],
             [_renderFinished[imageIndex]],
             _inFlight[slot]
@@ -710,6 +680,192 @@ public sealed unsafe class VulkanPresenter : IDisposable
         if (capturePath != null)
             SaveOutputCapture(capturePath);
         return PresentImage(imageIndex);
+    }
+
+    // Waits for the slot's fence and acquires the next swapchain image; false when nothing can be presented now
+    private bool TryBeginFrame(out int slot, out int imageIndex)
+    {
+        LastBlockedMs = 0;
+        slot = _frame % FramesInFlight;
+        imageIndex = 0;
+        if (_surface.IsNull())
+            return false;
+
+        VkResult acquire;
+        try
+        {
+            if (_swapchainStale && !RecreateSwapchain())
+                return false;
+            var blockedFrom = System.Diagnostics.Stopwatch.GetTimestamp();
+            Device.WaitForFences([_inFlight[slot]], true, NoTimeout);
+            acquire = Device.AcquireNextImageKHR(
+                _swapchain,
+                AcquireTimeoutNs,
+                _imageAvailable[slot],
+                _acquireFence,
+                out imageIndex
+            );
+            if (!_acquireFence.IsNull() && acquire is VkResult.Success or VkResult.SuboptimalKHR)
+            {
+                Device.WaitForFences([_acquireFence], true, NoTimeout);
+                Device.ResetFences([_acquireFence]);
+            }
+            LastBlockedMs = System.Diagnostics.Stopwatch.GetElapsedTime(blockedFrom).TotalMilliseconds;
+        }
+        catch (VkResultError e) when (IsSwapchainGone(e))
+        {
+            _swapchainStale = true;
+            return false;
+        }
+        if (acquire is VkResult.Timeout or VkResult.NotReady)
+            return false;
+        if (acquire is not (VkResult.Success or VkResult.SuboptimalKHR))
+            throw new InvalidOperationException("vkAcquireNextImageKHR failed: " + acquire);
+        Device.ResetFences([_inFlight[slot]]);
+        ReadTimestamps(slot); // the fence wait above means this slot's queries are done
+        return true;
+    }
+
+    // ---------------------------------------------------------------- startup splash
+
+    private VkImage _splashImage;
+    private VkDeviceMemory _splashMemory;
+    private readonly StagingBuffer[] _splashStaging = new StagingBuffer[FramesInFlight];
+    private int _splashWidth;
+    private int _splashHeight;
+
+    /// <summary>
+    /// Shows <paramref name="pixels"/> (w x h, opaque, 0xAABBGGRR) centred on black at exactly one image pixel per
+    /// output pixel: a copy and an unscaled nearest blit, bypassing the canvas and the CRT post-process, so the splash
+    /// logo reaches the screen unaltered. Clipped (centred) if the image is larger than the output. Returns false when
+    /// nothing was presented. <see cref="ReleaseSplash"/> frees its resources afterwards.
+    /// </summary>
+    public bool PresentSplash(ReadOnlySpan<uint> pixels, int width, int height)
+    {
+        if (width <= 0 || height <= 0)
+            return false;
+        if (width != _splashWidth || height != _splashHeight)
+        {
+            ReleaseSplash();
+            CreateSplashResources(width, height);
+        }
+        if (!TryBeginFrame(out var slot, out var imageIndex))
+            return false;
+        _slotTimed[slot] = false; // no timestamps on splash frames
+        var staging = _splashStaging[slot];
+        pixels[..(width * height)].CopyTo(new Span<uint>((void*)staging.Mapped, width * height));
+
+        var cb = _commandBuffers[slot];
+        cb.Reset(0);
+        cb.Begin(new VkCommandBufferBeginInfo { Flags = VkCommandBufferUsageFlags.OneTimeSubmitBit });
+        var swapImage = _images[imageIndex];
+
+        Barrier(cb, _splashImage, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal,
+            VkAccessFlags.None, VkAccessFlags.TransferWriteBit);
+        cb.CopyBufferToImage(
+            staging.Buffer,
+            _splashImage,
+            VkImageLayout.TransferDstOptimal,
+            [
+                new VkBufferImageCopy
+                {
+                    ImageSubresource = ColorLayers,
+                    ImageOffset = new VkOffset3D(0, 0, 0),
+                    ImageExtent = new VkExtent3D(width, height, 1),
+                },
+            ]
+        );
+        Barrier(cb, _splashImage, VkImageLayout.TransferDstOptimal, VkImageLayout.TransferSrcOptimal,
+            VkAccessFlags.TransferWriteBit, VkAccessFlags.TransferReadBit);
+
+        Barrier(cb, swapImage, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal,
+            VkAccessFlags.None, VkAccessFlags.TransferWriteBit);
+        var clear = new VkClearColorValue { Float32 = new float4(0f, 0f, 0f, 1f) };
+        cb.ClearColorImage(swapImage, VkImageLayout.TransferDstOptimal, &clear, [ColorRange]);
+        Barrier(cb, swapImage, VkImageLayout.TransferDstOptimal, VkImageLayout.TransferDstOptimal,
+            VkAccessFlags.TransferWriteBit, VkAccessFlags.TransferWriteBit);
+
+        // Same size on both sides, so the blit is a straight pixel copy
+        int w = Math.Min(width, Extent.Width), h = Math.Min(height, Extent.Height);
+        int srcX = (width - w) / 2, srcY = (height - h) / 2;
+        int dstX = (Extent.Width - w) / 2, dstY = (Extent.Height - h) / 2;
+        var blit = new VkImageBlit { SrcSubresource = ColorLayers, DstSubresource = ColorLayers };
+        blit.SrcOffsets[0] = new VkOffset3D(srcX, srcY, 0);
+        blit.SrcOffsets[1] = new VkOffset3D(srcX + w, srcY + h, 1);
+        blit.DstOffsets[0] = new VkOffset3D(dstX, dstY, 0);
+        blit.DstOffsets[1] = new VkOffset3D(dstX + w, dstY + h, 1);
+        cb.BlitImage(_splashImage, VkImageLayout.TransferSrcOptimal, swapImage, VkImageLayout.TransferDstOptimal, [blit], VkFilter.Nearest);
+        cb.PipelineBarrier(
+            VkPipelineStageFlags.TransferBit,
+            VkPipelineStageFlags.BottomOfPipeBit,
+            0,
+            null,
+            null,
+            [ImageBarrier(swapImage, VkImageLayout.TransferDstOptimal, VkImageLayout.PresentSrcKHR,
+                VkAccessFlags.TransferWriteBit, VkAccessFlags.None)]
+        );
+
+        var capturePath = _outputCapturePath;
+        _outputCapturePath = null;
+        if (capturePath != null && OutputCaptureSupported)
+            RecordOutputReadback(cb, swapImage, afterCrt: false);
+        else
+            capturePath = null;
+        cb.End();
+        return SubmitFrame(cb, slot, imageIndex, VkPipelineStageFlags.TransferBit, capturePath);
+    }
+
+    /// <summary>Frees the splash image and buffers (waits for the GPU).</summary>
+    public void ReleaseSplash()
+    {
+        if (_splashImage.IsNull())
+            return;
+        Device.WaitIdle();
+        foreach (var staging in _splashStaging)
+        {
+            Device.UnmapMemory(staging.Memory);
+            Device.DestroyBuffer(staging.Buffer, null);
+            Device.FreeMemory(staging.Memory, null);
+        }
+        Device.DestroyImage(_splashImage, null);
+        Device.FreeMemory(_splashMemory, null);
+        _splashImage = default;
+        _splashWidth = _splashHeight = 0;
+    }
+
+    private void CreateSplashResources(int width, int height)
+    {
+        Device.WaitIdle();
+        for (var i = 0; i < FramesInFlight; i++)
+            _splashStaging[i] = CreateStagingBuffer((ulong)width * (ulong)height * 4);
+        _splashImage = Device.CreateImage(
+            new VkImageCreateInfo
+            {
+                ImageType = VkImageType._2D,
+                Format = VkFormat.R8G8B8A8UNorm,
+                Extent = new VkExtent3D(width, height, 1),
+                MipLevels = 1,
+                ArrayLayers = 1,
+                Samples = VkSampleCountFlags._1Bit,
+                Tiling = VkImageTiling.Optimal,
+                Usage = VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.TransferSrcBit,
+                SharingMode = VkSharingMode.Exclusive,
+                InitialLayout = VkImageLayout.Undefined,
+            },
+            null
+        );
+        var requirements = Device.GetImageMemoryRequirements(_splashImage);
+        _splashMemory = Device.AllocateMemory(
+            new VkMemoryAllocateInfo
+            {
+                AllocationSize = requirements.Size,
+                MemoryTypeIndex = MemoryType(VkMemoryPropertyFlags.DeviceLocalBit, requirements.MemoryTypeBits),
+            },
+            null
+        );
+        Device.BindImageMemory(_splashImage, _splashMemory, ByteSize.Zero);
+        _splashWidth = width;
+        _splashHeight = height;
     }
 
     /// <summary>True when the swapchain can be read back (see <see cref="RequestOutputCapture"/>).</summary>

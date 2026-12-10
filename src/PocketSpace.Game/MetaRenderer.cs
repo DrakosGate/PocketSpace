@@ -233,7 +233,7 @@ public static class MetaRenderer
         var bank = game.Bank;
         var resources = game.Config.Resources.Resources;
         var w = Math.Min(300, canvas.Width - 16);
-        var rows = 7 + resources.Count;
+        var rows = 8 + resources.Count;
         var h = 40 + rows * 9 + 26;
         var x = (canvas.Width - w) / 2;
         var y = Math.Max(18, (canvas.Height - h) / 2);
@@ -255,6 +255,7 @@ public static class MetaRenderer
         Row("WARPED HOME EARLY", bank.RoundsReturned.ToString(), TextColor);
         Row("SHIPS LOST", bank.RoundsDied.ToString(), TextColor);
         Row("BEST LEVEL", bank.BestLevel.ToString(), TextColor);
+        Row("MOTHERLODES CRACKED", bank.MotherlodesCracked.ToString(), bank.MotherlodesCracked > 0 ? game.Config.Boss.ExposedColorValue : TextColor);
         Row("LONGEST ROUND", $"{best / 60}:{best % 60:00}", TextColor);
         // Rounds per wormhole sector, each count in its wormhole's colour (right-aligned like the other values)
         canvas.Text("BY SECTOR", labelX, y, DimColor);

@@ -27,6 +27,9 @@ public sealed class GameHostOptions
     public bool ResetSave { get; init; }
     public bool ForcePlain { get; init; }
     public bool God { get; init; }
+
+    /// <summary>Testing: every round starts a few seconds before the Motherlode warning (boss.json spawnTime).</summary>
+    public bool BossTest { get; init; }
     public DemoPilot? Demo { get; init; }
     public double TimeScale { get; init; } = 1.0;
     public double? QuitAfter { get; init; }
@@ -93,6 +96,12 @@ public static class GameHost
         );
 
         var game = new PocketSpaceGame(options.LoadConfig(), options.LockstepSeed ?? 0);
+        if (options.BossTest)
+        {
+            var boss = game.Config.Boss;
+            game.RoundStartTime = MathF.Max(0f, boss.SpawnTime - boss.WarningSeconds - 4f);
+            HostLog.Write($"[Boss] test: rounds start at {(int)game.RoundStartTime / 60}:{(int)game.RoundStartTime % 60:00}");
+        }
 
         // save.json in the per-user app-data folder (GDD 13.5); settings in it override the data defaults
         var saveDir = options.SaveDir ?? PrefPath();
@@ -129,7 +138,7 @@ public static class GameHost
         var canvas = new Canvas(resolution.Width, resolution.Height);
         game.SetPlayfieldSize(canvas.Width, canvas.Height);
         HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{resolution.Scale})");
-        Prewarm(game, canvas, presenter);
+        PrewarmGpu(game, canvas, presenter); // black frames: the screen is black until the splash fades in anyway
 
         // Android starts in touch mode unless a gamepad (e.g. built-in controls) is attached; desktop in keyboard mode
         var input = new SdlInput(options.Mobile && !HasGamepad() ? InputDevice.Touch : InputDevice.Keyboard) { LogButtons = options.Mobile };
@@ -183,7 +192,21 @@ public static class GameHost
             Sdl.PInvoke.AddEventWatch(&LifecycleWatch, null);
         }
 
-        clock = Stopwatch.StartNew();
+        clock = Stopwatch.StartNew(); // (the lifecycle handler reads it)
+        // The Brutal logo splash (BRUTAL License 2.2) before anything else; the sim pre-warm runs while it holds
+        if (!RunSplash(presenter, options, input, () => PrewarmSim(game, canvas), ev =>
+            {
+                if (ev.type == SdlEventType.WindowPixelSizeChanged)
+                    presenter.InvalidateSwapchain();
+                else if (ev.type is SdlEventType.WillEnterBackground or SdlEventType.DidEnterForeground)
+                    Lifecycle(ev.type);
+                input.ProcessEvent(ev, ToCanvas, null, canvas.Width);
+            }, () => inBackground))
+            input.ConsumeOneShots();
+
+        clock.Restart();
+        previous = 0;
+        accumulator = 0;
         var resizeAt = options.ResizeAt;
         bool? screenKeptOn = null;
 
@@ -388,14 +411,12 @@ public static class GameHost
     }
 
     // First-use costs (save serializer, card rolls, hub / card / summary drawing, the shockwave pipeline variant) are
-    // paid here at startup instead of as hitches on the first hub entry and the first level-up
-    private static void Prewarm(PocketSpaceGame game, Canvas canvas, VulkanPresenter presenter)
+    // paid at startup instead of as hitches on the first hub entry and the first level-up. GPU: black frames through
+    // both CRT variants (with and without waves, shaken) and the plain blit. The one wave is 1 px wide in the corner
+    // (under the rounded tube edge), so nothing shows.
+    private static void PrewarmGpu(PocketSpaceGame game, Canvas canvas, VulkanPresenter presenter)
     {
         var clock = Stopwatch.StartNew();
-        var frames = PocketSpaceGame.Prewarm(game.Config, canvas.Width, canvas.Height);
-        var simMs = clock.Elapsed.TotalMilliseconds;
-        // GPU: black frames through both CRT variants (with and without waves, shaken) and the plain blit. The one
-        // wave is 1 px wide in the corner (under the rounded tube edge), so nothing shows.
         var waves = new ShockwaveBuffer();
         waves.Add(Vector2.Zero, 0.01f, 1f, 1000f);
         waves.Update(500f);
@@ -403,7 +424,106 @@ public static class GameHost
         presenter.Present(canvas.Pixels, game.Config.Crt, waves, new Vector2(0.5f, 0.5f));
         presenter.Present(canvas.Pixels, game.Config.Crt, null);
         presenter.Present(canvas.Pixels, null, null, new Vector2(1f, 1f));
-        HostLog.Write($"[Perf] pre-warm: {frames} frames drawn in {simMs:F0} ms, GPU variants {clock.Elapsed.TotalMilliseconds - simMs:F0} ms");
+        HostLog.Write($"[Perf] pre-warm: GPU variants {clock.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    private static void PrewarmSim(PocketSpaceGame game, Canvas canvas)
+    {
+        var clock = Stopwatch.StartNew();
+        var frames = PocketSpaceGame.Prewarm(game.Config, canvas.Width, canvas.Height);
+        HostLog.Write($"[Perf] pre-warm: {frames} frames drawn in {clock.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    /// <summary>
+    /// The startup splash: only the official Brutal logo (embedded, unaltered except for scaling), centred on black at
+    /// output resolution, drawn by <see cref="VulkanPresenter.PresentSplash"/> outside the canvas and the CRT. Fades in,
+    /// holds, fades out (~2 s); any key, button, click or tap skips it after 1 s. <paramref name="whileShown"/> runs
+    /// once the logo is fully visible (the last presented frame stays on screen meanwhile). Returns true if the window
+    /// was closed during it.
+    /// </summary>
+    private static bool RunSplash(
+        VulkanPresenter presenter, GameHostOptions options, SdlInput input, Action whileShown, Action<SdlEvent> onEvent,
+        Func<bool> inBackground)
+    {
+        var clock = Stopwatch.StartNew();
+        SplashLogo logo;
+        try
+        {
+            logo = SplashLogo.LoadEmbedded();
+        }
+        catch (Exception e)
+        {
+            HostLog.Write($"[Splash] logo failed to load: {e.Message}");
+            whileShown();
+            return false;
+        }
+        var decodeMs = clock.Elapsed.TotalMilliseconds;
+        var splash = new SplashSequence();
+        uint[] scaled = [];
+        uint[] frame = [];
+        (int W, int H) size = default;
+        var ranWhileShown = false;
+        var captured = false;
+        var previous = clock.Elapsed.TotalSeconds;
+        while (!splash.Done)
+        {
+            var pressed = false;
+            while (Sdl.Events.PollEvent(out var ev))
+            {
+                if ((ev.type == SdlEventType.KeyDown && ev.key.repeat == 0) || ev.type is SdlEventType.GamepadButtonDown
+                    or SdlEventType.FingerDown or SdlEventType.MouseButtonDown)
+                    pressed = true;
+                onEvent(ev);
+            }
+            if (input.QuitRequested)
+            {
+                presenter.ReleaseSplash();
+                return true;
+            }
+            var now = clock.Elapsed.TotalSeconds;
+            if (inBackground())
+            {
+                previous = now;
+                Thread.Sleep(10);
+                continue;
+            }
+            splash.Update((float)(now - previous), pressed);
+            previous = now;
+
+            // Re-fit when the output changes (resize / rotation); the scale is exact, so the blit is 1:1
+            var extent = presenter.Extent;
+            var fit = logo.FitSize(extent.Width, extent.Height);
+            if (fit != size)
+            {
+                size = fit;
+                scaled = logo.Scaled(fit.W, fit.H);
+                frame = new uint[scaled.Length];
+                HostLog.Write($"[Splash] Brutal logo {logo.Width}x{logo.Height} -> {fit.W}x{fit.H} on {extent.Width}x{extent.Height}");
+            }
+            SplashLogo.Fade(scaled, frame, splash.Alpha);
+            var capture = options.Capture != null && !captured && splash.Alpha >= 1f;
+            if (capture)
+            {
+                // The expected image (the exact-size downscale) beside the presented frame, for a pixel comparison
+                var dir = options.Capture!.Folder;
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, "splash_logo_expected.png"), CanvasCapture.EncodePng(fit.W, fit.H, scaled));
+                presenter.RequestOutputCapture(Path.Combine(dir, "splash_out.png"));
+                captured = true;
+            }
+            if (!presenter.PresentSplash(frame, fit.W, fit.H))
+                Thread.Sleep(10);
+            if (!ranWhileShown && splash.Alpha >= 1f)
+            {
+                ranWhileShown = true;
+                whileShown(); // blocking; the logo stays up and the fade-out starts after it
+            }
+        }
+        if (!ranWhileShown)
+            whileShown();
+        presenter.ReleaseSplash();
+        HostLog.Write($"[Splash] {clock.Elapsed.TotalSeconds:F2} s{(splash.Skipped ? " (skipped)" : "")}, logo decode {decodeMs:F0} ms");
+        return false;
     }
 
     // The app lifecycle events reach SDL event watchers (synchronously, on this thread inside PollEvent, before SDL
@@ -470,6 +590,8 @@ public static class GameHost
                     $"[Round] {r.Outcome} at {(int)r.Seconds / 60}:{(int)r.Seconds % 60:00}, level {r.Level}, {r.AsteroidsBroken} broken, "
                         + $"hold [{string.Join(' ', r.Collected)}] banked [{string.Join(' ', r.Banked)}]"
                 );
+            else if (e is GameEvent.BossWarning or GameEvent.BossSpawned or GameEvent.BossCoreExposed or GameEvent.BossDefeated)
+                HostLog.Write($"[Boss] {e} at {(int)game.RoundTime / 60}:{(int)game.RoundTime % 60:00}");
             else if (e == GameEvent.HomeEntered)
                 HostLog.Write($"[Home] inventory [{string.Join(' ', game.Bank.Amounts)}]");
             else if (e == GameEvent.UpgradeBought && game.LastBought is { } bought)

@@ -1,0 +1,40 @@
+{
+  // The Motherlode (GDD 7.6): a boss asteroid in sectors whose wormhole has "boss": true (difficulty.json; HIGH RISK).
+  // Times are round seconds. It is an armoured core ringed by segments; segments shoot off one by one, the core only
+  // takes damage once coreExposedAfter of them are gone.
+  "name": "MOTHERLODE",
+  "spawnTime": 240,
+  // The banner, siren and edge marker show this long before it enters.
+  "warningSeconds": 10,
+  // Outer radius: radiusMul x a large asteroid's radius, capped at maxRadiusFraction of the canvas' shorter side.
+  "radiusMul": 3,
+  "maxRadiusFraction": 0.22,
+  // Core radius as a fraction of the outer radius.
+  "coreFraction": 0.42,
+  // Straight drift (px/s, wraps like any rock once fully on screen) and spin (rad/s).
+  "speed": 9,
+  "spin": 0.12,
+  "segments": 8,
+  "segmentHp": 16,
+  "coreHp": 70,
+  "coreExposedAfter": 5,
+  // Segment i is a chunk of segmentTypes[i % count] (rock types from asteroids.json, drawn in their colour): it drops
+  // that type's large-rock ore and XP and breaks into segmentChildren rocks of segmentChildSize.
+  "segmentTypes": ["iron", "copper", "dense", "silver"],
+  "segmentChildren": 2,
+  "segmentChildSize": "medium",
+  // Threat budget it occupies while alive, so the director sends fewer normal rocks.
+  "budgetCost": 10,
+  // Core break: a mixed rare ore bundle, XP (rewardXp split over xpOrbs orbs) and largeRocks large rocks of
+  // largeRockTypes flung outward (the segments still attached break off first and count toward them).
+  "reward": { "silver": 8, "gold": 8, "crystal": 6, "plasma": 4 },
+  "rewardXp": 60,
+  "xpOrbs": 6,
+  "largeRocks": 3,
+  "largeRockTypes": ["copper", "silver", "gold"],
+  // Juice on the core break: screen shake trauma (0..1) and hit-stop seconds (capped by hitStop.max in juice.json).
+  "shake": 1.0,
+  "hitStop": 0.09,
+  "coreColor": "#b8aec4",
+  "exposedColor": "#ff5a3a"
+}

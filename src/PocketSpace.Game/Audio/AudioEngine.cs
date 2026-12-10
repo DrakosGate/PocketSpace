@@ -101,6 +101,8 @@ public sealed class AudioEngine : IGameAudio
 
     public void SetThrust(float level) => Mixer.SetLoop(SfxBank.Thrust, level);
 
+    public void SetDrone(float level) => Mixer.SetDrone(SfxBank.Drone, level);
+
     public void SetMusic(MusicMode mode, float intensity)
     {
         lock (Mixer.Sync)

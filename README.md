@@ -11,16 +11,17 @@ blitted nearest-neighbour or run through the CRT shader.
 ## Layout
 
 ```
-data/                    Tuning JSON (ship, asteroids, difficulty, resources, xp, weapons, passives, levelup, upgrades, crt, audio, music, starfield, juice), copied next to the exe
+data/                    Tuning JSON (ship, asteroids, difficulty, resources, xp, weapons, passives, levelup, upgrades, crt, audio, music, starfield, juice, boss), copied next to the exe
 src/PocketSpace.Game       Platform-free game logic: simulation, config loading, Canvas, font, renderer, Letterbox, Audio/ (synth, mixer, music),
-                           touch controls, input-mode switching (InputModes.cs) and ship steering (ShipSteering.cs)
+                           touch controls, input-mode switching (InputModes.cs), ship steering (ShipSteering.cs), the Motherlode boss
+                           (PocketSpaceGame.Boss.cs, BossRenderer.cs) and the splash timing / logo decoding (Splash.cs, Assets/)
 src/PocketSpace.Platform.Sdl  Shared SDL + Vulkan layer for both heads: GameHost (fixed-timestep loop, lifecycle), SDL input,
                            SDL audio device, Vulkan presenter + CRT renderer with the embedded SPIR-V shaders
 src/PocketSpace.Desktop    Desktop entry point: command-line options -> GameHost
 src/PocketSpace.Android    Android APK head: SDLActivity running GameHost (not in the .slnx; see "Android")
 tests/PocketSpace.Game.Tests  xunit tests (XP curve, spawns, cargo outcomes, rounds, card rolling, weapons, stat pipeline,
-                         Workshop / save / settings, branches / mods / comet / mothership in ContentTests, and a 3-round
-                         demo-pilot balance sim in BalanceTests)
+                         Workshop / save / settings, branches / mods / comet / mothership in ContentTests, the Motherlode boss
+                         and the splash in BossTests, and a 3-round demo-pilot balance sim in BalanceTests)
 ```
 
 ## Gameplay
@@ -39,9 +40,19 @@ XP fills the bar and raises your level. A spawn director keeps a threat budget t
 at 5:00. At 1:30, 3:00 and 4:30 a swarm (8-12 rocks, the last with a guaranteed Gold) converges
 from the edges after a 1.5 s warning (`swarms` in `difficulty.json`).
 
+**The Motherlode (HIGH RISK only):** at 3:50 a "MOTHERLODE INBOUND" banner, a deep siren and an edge marker warn of a
+boss asteroid; at 4:00 it slides in from that edge, then drifts straight and slowly spins, wrapping like any rock (contact
+kills). It is about 3x a large rock (capped by the canvas), an armoured core ringed by 8 segments in rock colours. Shoot
+the segments off one by one (each breaks into normal medium rocks and drops ore); the core takes no damage until 5 are
+gone, then cracks open and glows red. Breaking it fires a big shockwave / shake / hit-stop and pays a rare-ore bundle,
+60 XP and a few large rocks. A drone plays while it's alive, a slim bar under the timer shows segments and core, and it
+holds part of the threat budget (fewer normal spawns). If 5:00 comes first the round ends as usual. Lifetime
+"MOTHERLODES CRACKED" is in Stats (saved). Tuning: `data/boss.json`; the per-wormhole switch is `"boss": true` in
+`difficulty.json` (only `hard`).
+
 ## Rounds and the home base hub
 
-Title -> hub -> wormhole -> 3-2-1 countdown -> 5:00 round -> Round Summary -> hub. Every round on the same wormhole
+Brutal logo splash -> title -> hub -> wormhole -> 3-2-1 countdown -> 5:00 round -> Round Summary -> hub. Every round on the same wormhole
 starts identically (escalation is within a round only). The timer counts down; at 0:00 the ship warps out and banks its cargo +10% plus
 a small Survivor chest of the richest ore. **Hold Interact (R / gamepad Y / touch button) for 5 s** to warp home
 early with 100% of your cargo: a ring fills around the ship with the seconds left; you can keep flying and shooting,
@@ -97,6 +108,15 @@ Several level-ups queue. Weapons: Pulse Blaster (start), Spread Cannon, Orbit Dr
 Beam Laser, Mine Layer, Chain Arc, Nova Pulse, plus the Gatling Pulse evolution (max Blaster on either path + Overcharge).
 **Hold fire** to shoot: every weapon fires as soon as it's off cooldown while fire is held; nothing fires
 when it's released. Definitions are data: `weapons.json` (weapons, branches, mods), `passives.json`, `levelup.json`.
+
+## Brutal logo splash
+
+On launch the official Brutal logo (BRUTAL License 2.2; the white variant from ahwoo.com/brutal-branding, embedded
+unmodified from `src/PocketSpace.Game/Assets/LOGO_BRUTAL_WHT.png`) shows alone, centred on black, for about 2 s (fade in,
+hold, fade out); any key, button, click or tap skips it after 1 s. It bypasses the pixel canvas and the CRT / bloom /
+shockwave pass: the PNG is decoded once (a small built-in decoder), area-averaged to exactly half the output's shorter
+side (aspect kept, never upscaled, re-fitted on resize / rotation) and blitted 1:1 by `VulkanPresenter.PresentSplash`.
+The GPU pre-warm runs before it and the sim pre-warm while the logo holds.
 
 ## Juice
 
@@ -176,8 +196,12 @@ Options:
   `--resize-at <s>:WxH` resizes it mid-run.
 - `--capture <dir>`: saves PNGs of the canvas (before the CRT pass) on each screen change and every second, plus
   extra `_warp` shots while a big shockwave expands; in CRT mode each shot also saves the presented frame (`*_out.png`).
+  The splash saves `splash_out.png` (presented frame) and `splash_logo_expected.png` (the exact-size logo); the logo
+  region of the first matches the second pixel for pixel.
 - `--touch-ui`: shows the touch buttons (pause, Interact) without a touch screen.
 - `--god`: the ship can't be hit (blinks), so smoke runs reach the 1:30 / 3:00 / 4:30 swarms.
+- `--boss-test`: every round starts 4 s before the Motherlode warning (3:46); with `--demo` the autopilot always takes
+  HIGH RISK and fights it, e.g. `--demo --god --boss-test --time-scale 3 --capture <dir>`.
 - `--time-scale <x>`: runs the simulation x times faster (max 20), e.g. `--demo --god --time-scale 10` plays a full
   round to the summary in about 35 s.
 - `--round-seconds <s>`: overrides the round length from `difficulty.json`.
@@ -258,7 +282,9 @@ from the KhronosGroup/Vulkan-ValidationLayers releases and build with
   `ANDROID_SDK` / `JAVA_SDK` override the SDK and JDK paths.
 
 The desktop executable is `PocketSpace` (`AssemblyName`). The BRUTAL licence asks shipped products to include `NOTICE.txt`
-(the script copies it next to each build), show the copyright in a credits screen and show the Brutal logo before gameplay.
+(the script copies it next to each build and into each desktop build's `licenses/` folder), show the copyright in a
+credits screen or equivalent (2.1; there is no in-game credits screen) and show the Brutal logo before gameplay (2.2: the
+splash, see "Brutal logo splash").
 
 ## Controls
 

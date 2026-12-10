@@ -10,6 +10,7 @@ public sealed record SfxSound(float[] Samples, float Gain, int MaxInstances);
 public static class SfxBank
 {
     public static float[] Thrust { get; } = BuildThrust();
+    public static float[] Drone { get; } = BuildDrone();
 
     public static SfxSound[] Build()
     {
@@ -195,7 +196,48 @@ public static class SfxBank
             new Tone { Wave = Wave.Noise, Delay = 0.7f, Freq = 9000, FreqEnd = 2000, Attack = 0.02f, Sustain = 0.1f, Decay = 0.8f, LowPass = 6000, LowPassEnd = 400, Volume = 0.7f },
             new Tone { Wave = Wave.Sine, Delay = 0.7f, Freq = 120, FreqEnd = 40, Attack = 0.01f, Sustain = 0.05f, Decay = 0.6f, Volume = 0.7f }
         );
+        // Motherlode inbound: a slow, deep two-tone air-raid wail (lower and longer than the swarm klaxon)
+        Set(
+            Sfx.BossSiren, 0.5f, 1,
+            new Tone { Wave = Wave.Saw, Freq = 220, FreqEnd = 330, Vibrato = 0.18f, VibratoRate = 0.8f, Attack = 0.25f, Sustain = 2.2f, Decay = 0.6f, LowPass = 1400, Resonance = 0.6f },
+            new Tone { Wave = Wave.Square, Freq = 110, FreqEnd = 165, Duty = 0.45f, Vibrato = 0.18f, VibratoRate = 0.8f, Attack = 0.25f, Sustain = 2.2f, Decay = 0.6f, LowPass = 700, Volume = 0.55f },
+            new Tone { Wave = Wave.Sine, Freq = 55, Attack = 0.4f, Sustain = 2.0f, Decay = 0.8f, Volume = 0.6f }
+        );
+        // Motherlode enters: a low brass stab over a taiko hit, a minor second above for menace
+        Set(
+            Sfx.BossArrive, 0.6f, 1,
+            new Tone { Wave = Wave.Saw, Freq = 82.4f, Attack = 0.02f, Sustain = 0.5f, Decay = 1.2f, LowPass = 900, LowPassEnd = 250, Resonance = 0.5f },
+            new Tone { Wave = Wave.Saw, Freq = 87.3f, Attack = 0.02f, Sustain = 0.5f, Decay = 1.2f, LowPass = 900, LowPassEnd = 250, Volume = 0.6f },
+            new Tone { Wave = Wave.Sine, Freq = 70, FreqEnd = 38, Attack = 0.002f, Sustain = 0.05f, Decay = 0.7f, Punch = 0.5f, Volume = 0.9f },
+            new Tone { Wave = Wave.Noise, Freq = 3000, FreqEnd = 400, Attack = 0.002f, Sustain = 0.02f, Decay = 0.3f, LowPass = 1500, Volume = 0.4f }
+        );
+        // Core exposed: a cracking metallic clang and a hiss
+        Set(
+            Sfx.BossExposed, 0.5f, 1,
+            new Tone { Wave = Wave.Square, Freq = 392, FreqEnd = 196, Duty = 0.3f, Attack = 0.001f, Sustain = 0.05f, Decay = 0.5f, LowPass = 2600, Volume = 0.7f },
+            new Tone { Wave = Wave.Sine, Freq = 1244, Attack = 0.001f, Sustain = 0.02f, Decay = 0.6f, Volume = 0.4f },
+            new Tone { Wave = Wave.Noise, Delay = 0.05f, Freq = 8000, Attack = 0.05f, Sustain = 0.3f, Decay = 0.5f, HighPass = 2500, Volume = 0.35f }
+        );
+        // Motherlode destroyed: a long rumbling boom with a rising major chord over it
+        var defeated = new List<Tone>(Boom(2.2f, 0.45f));
+        float[] chord = [261.6f, 329.6f, 392f, 523.3f];
+        for (var i = 0; i < chord.Length; i++)
+            defeated.Add(new Tone { Wave = Wave.Square, Delay = 0.35f + i * 0.09f, Freq = chord[i], Duty = 0.3f, Attack = 0.01f, Sustain = 0.5f, Decay = 0.9f, LowPass = 3000, Volume = 0.3f });
+        Set(Sfx.BossDefeated, 0.75f, 1, [.. defeated]);
         return sounds;
+    }
+
+    // The Motherlode's drone: a low detuned saw pair with a slow filter swell, looped (1.5 s)
+    private static float[] BuildDrone()
+    {
+        var raw = Synth.Render(
+            77, 0.7f,
+            new Tone { Wave = Wave.Saw, Freq = 41.2f, Attack = 0.01f, Sustain = 1.9f, Decay = 0.001f, LowPass = 220, Resonance = 0.5f },
+            new Tone { Wave = Wave.Saw, Freq = 41.6f, Attack = 0.01f, Sustain = 1.9f, Decay = 0.001f, LowPass = 300, Volume = 0.8f },
+            new Tone { Wave = Wave.Sine, Freq = 82.4f, Vibrato = 0.01f, VibratoRate = 0.7f, Attack = 0.01f, Sustain = 1.9f, Decay = 0.001f, Volume = 0.5f }
+        );
+        var body = raw.AsSpan(Synth.Rate / 20, Synth.Rate * 3 / 2).ToArray();
+        return Synth.Loop(body, 0.3f);
     }
 
     // Explosion: crunchy noise whose grain and filter fall, plus a sub thump

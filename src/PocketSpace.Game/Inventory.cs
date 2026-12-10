@@ -36,6 +36,9 @@ public sealed class RoundResult
 
     /// <summary>Fraction of each ore kept on death this round (base plus Emergency Beacon).</summary>
     public float DeathKeep { get; init; } = 0.5f;
+
+    /// <summary>Motherlode bosses cracked this round.</summary>
+    public int MotherlodesCracked { get; init; }
 }
 
 /// <summary>The cargo outcome table (GDD 9.1).</summary>
@@ -88,6 +91,9 @@ public sealed class Inventory(int resourceCount)
     public int RoundsReturned { get; set; }
     public int RoundsDied { get; set; }
     public int BestLevel { get; set; }
+
+    /// <summary>Motherlode bosses cracked (counted when the round ends, like the ore).</summary>
+    public int MotherlodesCracked { get; set; }
     public float BestSeconds { get; set; }
     public long TotalOre { get; set; }
 
@@ -129,6 +135,7 @@ public sealed class Inventory(int resourceCount)
         }
         BestSeconds = MathF.Max(BestSeconds, result.Seconds);
         BestLevel = Math.Max(BestLevel, result.Level);
+        MotherlodesCracked += result.MotherlodesCracked;
     }
 
     /// <summary>Back to a new game (loading a save starts from here).</summary>
@@ -136,7 +143,7 @@ public sealed class Inventory(int resourceCount)
     {
         Array.Clear(Amounts);
         Array.Clear(LifetimeOre);
-        RoundsPlayed = RoundsSurvived = RoundsReturned = RoundsDied = BestLevel = 0;
+        RoundsPlayed = RoundsSurvived = RoundsReturned = RoundsDied = BestLevel = MotherlodesCracked = 0;
         BestSeconds = 0f;
         TotalOre = 0;
         RoundsBySector.Clear();
