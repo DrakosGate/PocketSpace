@@ -14,7 +14,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CSPROJ="$ROOT/src/PocketSpace.Android/PocketSpace.Android.csproj"
-OUT="$(mktemp -d)/PocketSpace"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+OUT="$WORK/PocketSpace"
 VERSION="" NOTES="" PRERELEASE=0 DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -59,7 +61,7 @@ ASSETS+=("$OUT/Linux/PocketSpace-$V-linux-x64.tar.gz")
 for a in "${ASSETS[@]}"; do [ -s "$a" ] || { echo "error: missing asset $a" >&2; exit 1; }; done
 
 if [ "$DRY" = 1 ]; then
-  echo "== Dry run: would release v$V with:"; ls -lh "${ASSETS[@]}"; exit 0
+  echo "== Dry run: would release $TAG (versionCode $CODE); assets built as $V since a dry run bumps nothing:"; ls -lh "${ASSETS[@]}"; exit 0
 fi
 
 git push origin master "$TAG"
