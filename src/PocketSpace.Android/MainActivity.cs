@@ -14,7 +14,8 @@ namespace PocketSpace.AndroidApp;
 /// Test-only intent extras (adb shell am start -n com.pocketspace.game/.MainActivity ...):
 /// <c>--ez scratch true</c> keeps save.json in files/scratch instead of the real save, <c>--ez reset true</c>
 /// deletes that save first, <c>--ez demo true</c> runs the autopilot (<c>god</c> makes the ship invulnerable), <c>--ez validation true</c> enables the
-/// Vulkan validation layer (when the APK carries it), <c>--ez plain true</c> starts without the CRT filter.
+/// Vulkan validation layer (when the APK carries it), <c>--ez plain true</c> starts without the CRT filter, <c>--ez second true</c>
+/// (with <c>scratch</c>) turns SECOND SCREEN on.
 /// </remarks>
 [Activity(
     Name = "com.pocketspace.game.MainActivity",
@@ -60,6 +61,7 @@ public sealed class MainActivity : SDLActivity
                 Environment.SetEnvironmentVariable("POCKETSPACE_VK_VALIDATION", "1");
             var scratch = Extra("scratch");
             var saveDir = scratch ? Path.Combine(FilesDir!.AbsolutePath, "scratch") : null; // null = SDL's pref path
+            var secondScreen = new AndroidSecondScreen(this); // dual-screen handhelds (split mode); GameHost disposes it
             GameHost.Run(
                 new GameHostOptions
                 {
@@ -72,6 +74,8 @@ public sealed class MainActivity : SDLActivity
                     ForcePlain = Extra("plain"),
                     God = Extra("god"),
                     PerfLogSeconds = 5,
+                    SecondScreen = _ => secondScreen,
+                    SecondScreenOn = scratch && Extra("second"),
                 }
             );
         }

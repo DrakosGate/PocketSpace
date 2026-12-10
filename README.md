@@ -199,6 +199,8 @@ Options:
   The splash saves `splash_out.png` (presented frame) and `splash_logo_expected.png` (the exact-size logo); the logo
   region of the first matches the second pixel for pixel.
 - `--touch-ui`: shows the touch buttons (pause, Interact) without a touch screen.
+- `--second-screen`: offers SECOND SCREEN in Settings even with one display (it is offered anyway with two); when on it
+  opens a second 1240x1080 window (see "Second screen"). Clicks in it tap the menus and cards.
 - `--god`: the ship can't be hit (blinks), so smoke runs reach the 1:30 / 3:00 / 4:30 swarms.
 - `--boss-test`: every round starts 4 s before the Motherlode warning (3:46); with `--demo` the autopilot always takes
   HIGH RISK and fights it, e.g. `--demo --god --boss-test --time-scale 3 --capture <dir>`.
@@ -232,6 +234,7 @@ the same SDL window, Vulkan surface (`VK_KHR_android_surface` via SDL), input, a
   and quits from the title.
 - **Built-in controls** (e.g. Anbernic RG Rotate) appear to SDL as a gamepad (`retrogame_joypad`); the log prints its
   mapping and every button press (`adb logcat -s PocketSpace`). The touch screen drives the touch controls.
+- **Second screen** (dual-screen handhelds such as the AYN Thor): see "Second screen" below.
 - **Logging**: everything goes to logcat with tag `PocketSpace`, including `[Perf]` every 5 s (fps, frame ms, CPU work,
   GPU ms) and `[Lifecycle]` / `[Input]` lines.
 - **Runtime**: Mono (the .NET Android default), fully AOT-compiled in Release (no first-use JIT hitches). `-p:UseMonoRuntime=false` builds with CoreCLR like PhysicsSandbox, but
@@ -254,11 +257,34 @@ adb logcat -s PocketSpace
 
 Test-only intent extras (`adb shell am start -n com.pocketspace.game/.MainActivity --ez <name> true`):
 `scratch` keeps the save in `files/scratch` instead of the real save, `reset` (with `scratch`) deletes it first,
-`demo` runs the autopilot, `god` makes the ship invulnerable, `gputime` measures pure GPU work (see `--perf`), `plain` starts without the CRT, `events` logs SDL window / app events, and `validation`
+`demo` runs the autopilot, `second` (with `scratch`) turns SECOND SCREEN on, `god` makes the ship invulnerable, `gputime` measures pure GPU work (see `--perf`), `plain` starts without the CRT, `events` logs SDL window / app events, and `validation`
 enables the Khronos validation layer if the APK carries it. To pack the layer, download `android-binaries-<ver>.zip`
 from the KhronosGroup/Vulkan-ValidationLayers releases and build with
 `-p:VulkanValidationLayer=<unzipped>/arm64-v8a/libVkLayer_khronos_validation.so` (messages go to logcat as
 `[Vulkan warning]` / `[Vulkan error]`).
+
+## Second screen
+
+Settings -> SECOND SCREEN (saved, off by default, listed only when a second display exists) splits the game across two
+screens: the main screen keeps only the playfield (world, ship, effects, stars, in-world prompts and edge warnings), and
+the second shows the HUD (level, clock, XP, lives, sector, cargo, weapons / passives / mods, boss bar), the level-up
+cards, the controls hint, the pause menu and its panels, the hub's bank and Workshop, the title prompt and the round
+summary (`SecondScreenRenderer`, laid out by `SecondScreenLayout`). Its canvas comes from its own size via `Resolution`
+(1240x1080 -> 310x270 at x4) and the UI (menus, panels, hint, Workshop) is laid out on it (`UiWidth` / `UiHeight`).
+It gets the same CRT / bloom pass, through a second `VulkanPresenter` that shares the main one's device; the UI canvas
+is drawn every frame but presented only when its pixels change (about 1-10 presents a second), with a non-blocking
+acquire so it never stalls the main screen. `[Perf]` lines add `2nd screen: presented/drawn frames, gpu ms`.
+
+- **Android**: `AndroidSecondScreen` shows a `Presentation` (window not focusable, so the gamepad stays on SDL's window)
+  with a `SurfaceView` on the first `DISPLAY_CATEGORY_PRESENTATION` display; its ANativeWindow becomes a
+  VK_KHR_android_surface surface. When the surface is destroyed (display removed, background, setting off) the UI
+  thread waits until the game thread has dropped the swapchain; going to the background drops it at once, and it is
+  rebuilt when the surface comes back. The presentation keeps its screen on during rounds like the main one. Touches
+  on it tap menus and cards (tap a card to select it, again to pick); touches on the main screen only steer, fire and
+  hit the pause button.
+- **Desktop**: a second resizable SDL window (1240x1080 pixels), on the second display if there is one. Closing it
+  turns the setting off.
+- If the display or surface goes away, or the second presenter fails to start, the game falls back to one screen.
 
 ## Packaging
 

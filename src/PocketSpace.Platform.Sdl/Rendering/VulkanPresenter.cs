@@ -53,7 +53,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
     private VkImage _canvasImage;
     private VkDeviceMemory _canvasMemory;
     private VkImageView _canvasView;
-    private CrtRenderer _crt;
+    private CrtRenderer _crt = null!; // CreateFrameResources
 
     // GPU timing: two timestamps per frame slot around all of this frame's work
     private VkQueryPool _timestamps;
@@ -100,6 +100,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
             Device = shared.Device;
             GraphicsQueue = shared.GraphicsQueue;
             ValidationEnabled = shared.ValidationEnabled;
+            NonBlocking = true;
             _surface = window.CreateSurface(_instance);
             if (!PhysicalDevice.GetSurfaceSupportKHR(QueueFamily, _surface))
             {
@@ -298,6 +299,15 @@ public sealed unsafe class VulkanPresenter : IDisposable
 
     public void InvalidateSwapchain() => _swapchainStale = true;
 
+    /// <summary>
+    /// A second output (second screen): mailbox presentation where the surface offers it and no waiting for a free
+    /// swapchain image (the frame is skipped and the caller retries), so it never stalls the main screen's frame.
+    /// </summary>
+    public bool NonBlocking { get; }
+
+    /// <summary>Of <see cref="LastBlockedMs"/>: the fence wait + acquire, and the queue present.</summary>
+    public (double Acquire, double Present) LastBlockedSplit { get; private set; }
+
     /// <summary>Drops the surface while the window is gone (Android pause). Frames are skipped until <see cref="RecreateSurface"/>.</summary>
     public void ReleaseSurface()
     {
@@ -486,6 +496,15 @@ public sealed unsafe class VulkanPresenter : IDisposable
             throw new InvalidOperationException($"{ColorFormat} can't be a blit destination on this GPU.");
 
         PresentMode = VkPresentModeKHR.FifoKHR;
+        if (NonBlocking)
+        {
+            var modeCount = PhysicalDevice.GetSurfacePresentModesKHR_Count(_surface);
+            Span<VkPresentModeKHR> modes = stackalloc VkPresentModeKHR[modeCount];
+            PhysicalDevice.GetSurfacePresentModesKHR_Write(_surface, modes);
+            if (modes.Contains(VkPresentModeKHR.MailboxKHR))
+                PresentMode = VkPresentModeKHR.MailboxKHR;
+            HostLog.Write($"[Vulkan] second output present mode {PresentMode} (of {string.Join(", ", modes.ToArray())})");
+        }
 
         var extent = capabilities.CurrentExtent;
         if (extent.Width == -1)
@@ -734,7 +753,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
             Device.WaitForFences([_inFlight[slot]], true, NoTimeout);
             acquire = Device.AcquireNextImageKHR(
                 _swapchain,
-                AcquireTimeoutNs,
+                NonBlocking ? 0UL : AcquireTimeoutNs,
                 _imageAvailable[slot],
                 _acquireFence,
                 out imageIndex
@@ -745,6 +764,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
                 Device.ResetFences([_acquireFence]);
             }
             LastBlockedMs = System.Diagnostics.Stopwatch.GetElapsedTime(blockedFrom).TotalMilliseconds;
+            LastBlockedSplit = (LastBlockedMs, 0);
         }
         catch (VkResultError e) when (IsSwapchainGone(e))
         {
@@ -1077,7 +1097,9 @@ public sealed unsafe class VulkanPresenter : IDisposable
         {
             _swapchainStale = true;
         }
-        LastBlockedMs += System.Diagnostics.Stopwatch.GetElapsedTime(blockedFrom).TotalMilliseconds;
+        var presentMs = System.Diagnostics.Stopwatch.GetElapsedTime(blockedFrom).TotalMilliseconds;
+        LastBlockedMs += presentMs;
+        LastBlockedSplit = (LastBlockedSplit.Acquire, presentMs);
         return true;
     }
 

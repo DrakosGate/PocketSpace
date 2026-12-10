@@ -44,6 +44,9 @@ public sealed class GameHostOptions
     /// </summary>
     public Func<SdlWindow, ISecondScreen>? SecondScreen { get; init; }
 
+    /// <summary>Testing: turns the SECOND SCREEN setting on at startup (e.g. for a demo run with a scratch save).</summary>
+    public bool SecondScreenOn { get; init; }
+
     /// <summary>
     /// Testing: seeds the game and runs exactly one simulation step per rendered frame on a virtual clock, so
     /// runs (and their --capture frames) repeat exactly, e.g. to compare shader changes.
@@ -119,6 +122,8 @@ public static class GameHost
         }
         game.Saves = saves;
         game.LoadSave();
+        if (options.SecondScreenOn)
+            game.Settings.SecondScreen = true;
         if (options.Demo != null)
             game.ControlsHintEnabled = false; // the demo pilot doesn't read hints
         HostLog.Write(
@@ -400,6 +405,9 @@ public static class GameHost
                     $"[Spike] frame {iterationMs:F1} ms: sim {(drawFrom - simFrom) * 1000:F1} ms ({steps} steps), "
                         + $"draw+present cpu {cpuMs - (drawFrom - simFrom) * 1000:F1} ms, blocked {mainBlockedMs + (second?.LastBlockedMs ?? 0):F1} ms, "
                         + $"gpu {presenter.LastGpuMs ?? 0:F1} ms, gc {(gen0 != lastGen0 ? "yes" : "no")}, {game.Phase}{(game.Paused ? " paused" : "")}"
+                    + (second?.LastBlockedMs > 0 && second.Presenter is { } sp2
+                        ? $", 2nd screen acquire {sp2.LastBlockedSplit.Acquire:F1} / present {sp2.LastBlockedSplit.Present:F1} ms"
+                        : "")
                 );
             lastGen0 = gen0;
             perfFrames++;
