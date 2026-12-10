@@ -258,9 +258,9 @@ public class ContentTests
         Hold(game, 40, fire: false, each: () => near.Velocity = near.BaseVelocity = outer.Velocity = outer.BaseVelocity = Vector2.Zero);
         Assert.True(near.Hp < afterPulse, "the primed rock detonates");
         Assert.True(outer.Hp < 1000f, "the echo reaches past the pulse");
-        Assert.Empty(game.EchoFuses);
+        Assert.NotEmpty(game.EchoFuses); // level 4 already chains: the echo primes the outer rock
 
-        // Level 5 chains: the outer rock, primed by the echo, detonates in turn
+        // Level 5 chains deeper: the outer rock, primed by the echo, detonates in turn
         game = Started();
         Arm(game, "nova", "echo", level: 5);
         near = Rock(game, game.Ship.Position + new Vector2(70, 0));

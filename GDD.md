@@ -336,7 +336,7 @@ Evolutions are optional for v1 (stretch for Phase 3 polish). Implement the data 
 | Orbit Drones | **Ring**: 5-6 drones in a tight, fast ring | **Hunters**: 3-4 drones leave the orbit to chase rocks within 100-130 px (`hunt` px/s) |
 | Mine Layer | **Field**: 3-4 small mines per drop, up to 9-12 | **Charge**: one big mine (55-66 px) whose shockwave shoves rocks (`push`) |
 | Chain Arc | **Fork**: each jump splits to 2-3 rocks (`fork`) | **Overload**: fewer jumps, +60-100% damage per jump (`ramp`), whiter arcs |
-| Nova Pulse | **Repulsor**: 85-100 px, big push (150-190), 1 damage, a second wider ring | **Echo**: 4-5 damage, light push (20); every rock hit is primed and detonates `delay` 0.45 s later in a 26-32 px burst (`echoDamage` 2-3) that primes the rocks it hits, chaining `echoDepth` 1-2 deep. Never pulls rocks toward the ship (replaced Implosion, which dragged rocks into the player) |
+| Nova Pulse | **Repulsor**: 85-100 px, big push (150-190), 1 damage, a second wider ring | **Chain Nova** (id echo): 4-5 damage, light push (20); every rock hit is primed and detonates `delay` 0.45 s later in a 26-32 px burst (`echoDamage` 2-3) that primes the rocks it hits, chaining `echoDepth` 2-3 deep (chains from level 4). Never pulls rocks toward the ship (replaced Implosion, which dragged rocks into the player) |
 
 ### 8.2 Passive ship upgrades (in-round, stack to max level 5)
 

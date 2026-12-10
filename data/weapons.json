@@ -214,11 +214,11 @@
             { "radius": 85, "push": 150, "damage": 1, "cooldown": 3.0, "desc": "BIG PUSH" },
             { "radius": 100, "push": 190 }
           ] },
-        { "id": "echo", "name": "ECHO", "desc": "ROCKS HIT DETONATE AGAIN, CHAINING",
+        { "id": "echo", "name": "CHAIN NOVA", "desc": "HIT ROCKS EXPLODE, SETTING OFF MORE",
           "icon": [[6,6,10,6],[10,6,10,10],[10,10,6,10],[6,10,6,6],[8,7,8,9],[3,1,1,3],[13,1,15,3],[1,13,3,15],[15,13,13,15]],
           "levels": [
-            { "radius": 65, "damage": 4, "push": 20, "echo": 26, "echoDamage": 2, "echoDepth": 1, "delay": 0.45, "desc": "ECHO BURSTS" },
-            { "radius": 75, "damage": 5, "echo": 32, "echoDamage": 3, "echoDepth": 2, "desc": "CHAIN REACTION" }
+            { "radius": 65, "damage": 4, "push": 20, "echo": 26, "echoDamage": 2, "echoDepth": 2, "delay": 0.45, "desc": "CHAIN REACTION" },
+            { "radius": 75, "damage": 5, "echo": 32, "echoDamage": 3, "echoDepth": 3, "desc": "BIGGER, LONGER CHAINS" }
           ] }
       ]
     }
