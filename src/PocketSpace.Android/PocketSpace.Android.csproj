@@ -12,8 +12,8 @@
     <RootNamespace>PocketSpace.AndroidApp</RootNamespace>
     <ApplicationId>com.pocketspace.game</ApplicationId>
     <ApplicationTitle>Pocket Space</ApplicationTitle>
-    <ApplicationVersion>700</ApplicationVersion>
-    <ApplicationDisplayVersion>0.7</ApplicationDisplayVersion>
+    <ApplicationVersion>7100</ApplicationVersion>
+    <ApplicationDisplayVersion>0.71</ApplicationDisplayVersion>
     <!--
       Mono, the .NET Android default. PhysicsSandbox uses CoreCLR (-p:UseMonoRuntime=false also works here), but
       that is experimental in .NET 10 and warns (XA1040).
