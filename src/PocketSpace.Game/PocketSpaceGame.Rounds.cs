@@ -79,8 +79,8 @@ public sealed partial class PocketSpaceGame
     {
         foreach (var menu in new[] { _titleMenu, _pauseMenu, _hubPauseMenu, _summaryMenu })
         {
-            menu.ScreenWidth = Width;
-            menu.CentreY = Height / 2 + 15;
+            menu.ScreenWidth = UiWidth;
+            menu.CentreY = UiHeight / 2 + 15;
         }
     }
 
@@ -267,7 +267,7 @@ public sealed partial class PocketSpaceGame
             return;
         }
         if (Phase is GamePhase.Countdown or GamePhase.Playing
-            && (pausePressed || (input.Tap && PauseButton.Contains(input.TapPosition))))
+            && (pausePressed || (input.FieldTap && PauseButton.Contains(input.FieldTapPosition))))
         {
             Pause();
             return;

@@ -238,7 +238,7 @@ public sealed partial class PocketSpaceGame
             return;
         }
 
-        if (pausePressed || (input.Tap && PauseButton.Contains(input.TapPosition)))
+        if (pausePressed || (input.FieldTap && PauseButton.Contains(input.FieldTapPosition)))
         {
             Pause();
             return;

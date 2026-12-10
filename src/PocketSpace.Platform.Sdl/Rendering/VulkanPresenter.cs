@@ -32,16 +32,17 @@ public sealed unsafe class VulkanPresenter : IDisposable
     /// </summary>
     public const string GpuTimingVariable = "POCKETSPACE_GPU_TIMING";
 
-    private readonly VkFence _acquireFence;
+    private VkFence _acquireFence;
     private VkSurfaceTransformFlagsKHR _loggedTransform;
 
     private static int s_validationMessages;
 
     private readonly IVulkanSurfaceSource _window;
     private readonly Instance _instance;
+    private readonly bool _ownsDevice; // false: a second output on another presenter's instance and device
     private VkSurfaceKHR _surface;
     private readonly VkDebugUtilsMessengerEXT _messenger;
-    private readonly VkCommandPool _commandPool;
+    private VkCommandPool _commandPool;
     private readonly CommandBuffer[] _commandBuffers = new CommandBuffer[FramesInFlight];
     private readonly VkSemaphore[] _imageAvailable = new VkSemaphore[FramesInFlight];
     private readonly VkFence[] _inFlight = new VkFence[FramesInFlight];
@@ -55,11 +56,11 @@ public sealed unsafe class VulkanPresenter : IDisposable
     private CrtRenderer _crt;
 
     // GPU timing: two timestamps per frame slot around all of this frame's work
-    private readonly VkQueryPool _timestamps;
+    private VkQueryPool _timestamps;
     private const int QueriesPerSlot = 4; // start, end, after the canvas upload, after the bloom passes (CRT)
     private readonly double[] _splitMs = new double[3];
     private int _splitSamples;
-    private readonly float _timestampPeriodNs;
+    private float _timestampPeriodNs;
     private readonly bool[] _slotTimed = new bool[FramesInFlight];
     private readonly bool[] _slotCrt = new bool[FramesInFlight];
     private readonly double[] _gpuMsTotal = new double[2];
@@ -76,10 +77,38 @@ public sealed unsafe class VulkanPresenter : IDisposable
     private readonly record struct StagingBuffer(VkBuffer Buffer, VkDeviceMemory Memory, nint Mapped);
 
     public VulkanPresenter(IVulkanSurfaceSource window, int canvasWidth, int canvasHeight)
+        : this(window, canvasWidth, canvasHeight, null) { }
+
+    /// <summary>
+    /// A presenter for <paramref name="window"/>; with <paramref name="shared"/>, a second output (the second screen)
+    /// that uses that presenter's instance, GPU, device and queue but has its own surface, swapchain, canvas and CRT
+    /// targets. Dispose it before <paramref name="shared"/>.
+    /// </summary>
+    public VulkanPresenter(IVulkanSurfaceSource window, int canvasWidth, int canvasHeight, VulkanPresenter? shared)
     {
         _window = window;
         _canvasWidth = canvasWidth;
         _canvasHeight = canvasHeight;
+        _ownsDevice = shared == null;
+        if (shared != null)
+        {
+            _instance = shared._instance;
+            PhysicalDevice = shared.PhysicalDevice;
+            QueueFamily = shared.QueueFamily;
+            DeviceName = shared.DeviceName;
+            _memoryProperties = shared._memoryProperties;
+            Device = shared.Device;
+            GraphicsQueue = shared.GraphicsQueue;
+            ValidationEnabled = shared.ValidationEnabled;
+            _surface = window.CreateSurface(_instance);
+            if (!PhysicalDevice.GetSurfaceSupportKHR(QueueFamily, _surface))
+            {
+                window.DestroySurface(_instance, _surface);
+                throw new InvalidOperationException("The second screen can't be presented from this queue.");
+            }
+            CreateFrameResources();
+            return;
+        }
 
         var extensions = new HashSet<string>(window.InstanceExtensions);
         var flags = VkInstanceCreateFlags.None;
@@ -138,7 +167,12 @@ public sealed unsafe class VulkanPresenter : IDisposable
 
         SelectPhysicalDevice();
         CreateDevice();
+        CreateFrameResources();
+    }
 
+    // Command buffers, sync objects, canvas resources, timestamps and the swapchain (each presenter has its own)
+    private void CreateFrameResources()
+    {
         _commandPool = Device.CreateCommandPool(
             new VkCommandPoolCreateInfo
             {
@@ -528,7 +562,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         _gpuSamples[crt ? 1 : 0] > 0 ? _gpuMsTotal[crt ? 1 : 0] / _gpuSamples[crt ? 1 : 0] : null;
 
     /// <summary>GPU timestamps work on this device (else <see cref="LastGpuMs"/> stays null).</summary>
-    public bool GpuTimingSupported { get; }
+    public bool GpuTimingSupported { get; private set; }
 
     /// <summary>GPU time of the most recently completed frame (ms), from timestamps; null if unsupported or not yet measured.</summary>
     public double? LastGpuMs { get; private set; }
@@ -1122,6 +1156,13 @@ public sealed unsafe class VulkanPresenter : IDisposable
             Device.DestroyFence(_inFlight[i], null);
         }
         Device.DestroyCommandPool(_commandPool, null);
+        if (!_ownsDevice)
+        {
+            if (!_surface.IsNull())
+                _window.DestroySurface(_instance, _surface);
+            _surface = default;
+            return;
+        }
         Device.Dispose();
         if (!_surface.IsNull())
             _window.DestroySurface(_instance, _surface);

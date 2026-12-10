@@ -25,6 +25,9 @@ public enum SettingsRow
     Buttons,
     TextSize,
     Crt,
+
+    /// <summary>Second-screen mode; listed only while a second display is available.</summary>
+    SecondScreen,
     ShowFps,
     Parallax,
     ScreenShake,
@@ -215,6 +218,9 @@ public sealed partial class PocketSpaceGame
                 CrtActive = !CrtActive;
                 Settings.Crt = CrtActive;
                 break;
+            case SettingsRow.SecondScreen:
+                Settings.SecondScreen = !SecondScreenEnabled;
+                break;
             case SettingsRow.ShowFps:
                 Settings.ShowFps = !ShowFps;
                 break;
@@ -248,29 +254,73 @@ public sealed partial class PocketSpaceGame
     private int _settingsFirst;
     private int _buttonsFirst;
 
+    private readonly List<SettingsRow> _settingsRows = new();
+
+    /// <summary>
+    /// The Settings panel's rows in order: every <see cref="SettingsRow"/> except SECOND SCREEN while no second display
+    /// is available. Layout and taps index into this list.
+    /// </summary>
+    public IReadOnlyList<SettingsRow> SettingsRows
+    {
+        get
+        {
+            _settingsRows.Clear();
+            foreach (var row in Enum.GetValues<SettingsRow>())
+                if (row != SettingsRow.SecondScreen || SecondScreenAvailable)
+                    _settingsRows.Add(row);
+            return _settingsRows;
+        }
+    }
+
+    // The selection's index in SettingsRows (a hidden row falls back to the one before it)
+    private int SettingsIndex(IReadOnlyList<SettingsRow> rows)
+    {
+        var index = -1;
+        for (var i = 0; i < rows.Count; i++)
+            if (rows[i] <= SettingsSelection)
+                index = i;
+        return Math.Max(0, index);
+    }
+
     /// <summary>The Settings panel's rows (scrolled to keep the selection in view at big text sizes).</summary>
-    public RowListLayout SettingsLayout => ListLayout(Enum.GetValues<SettingsRow>().Length, (int)SettingsSelection, ref _settingsFirst);
+    public RowListLayout SettingsLayout
+    {
+        get
+        {
+            var rows = SettingsRows;
+            return ListLayout(rows.Count, SettingsIndex(rows), ref _settingsFirst);
+        }
+    }
 
     /// <summary>The controller buttons panel's rows.</summary>
     public RowListLayout ButtonsLayout => ListLayout(Enum.GetValues<ButtonsRow>().Length, (int)ButtonsSelection, ref _buttonsFirst);
 
-    /// <summary>Settings panel row rectangles (touch: tap the left half of a slider to lower it, the right to raise it).</summary>
-    public UiRect SettingsRowRect(int row) => SettingsLayout.Row(row);
+    /// <summary>A Settings row's rectangle, or an empty rect if it's hidden or scrolled out (touch: tap the left half of a slider to lower it, the right to raise it).</summary>
+    public UiRect SettingsRowRect(SettingsRow row)
+    {
+        var index = -1;
+        var rows = SettingsRows;
+        for (var i = 0; i < rows.Count; i++)
+            if (rows[i] == row)
+                index = i;
+        return index < 0 ? default : SettingsLayout.Row(index);
+    }
 
     private RowListLayout ListLayout(int count, int selected, ref int first)
     {
         var px = PixelFont.Scaled(1);
-        var w = Math.Min(260 * px, Width - 16);
+        var (width, height, safe) = (UiWidth, UiHeight, UiSafe);
+        var w = Math.Min(260 * px, width - 16);
         var rowH = PixelFont.Height() + 11; // 16 at normal size
         const int gap = 3;
         var headerH = PixelFont.Height(2) + 18; // title band above the rows (28 at normal size)
         var footerH = PixelFont.Height() + 7; // hint line below them
-        var avail = Height - Safe.Top - Safe.Bottom - 4 - headerH - footerH;
+        var avail = height - safe.Top - safe.Bottom - 4 - headerH - footerH;
         var visible = Math.Clamp((avail + gap) / (rowH + gap), 1, count);
         first = Math.Clamp(first, Math.Max(0, selected - visible + 1), Math.Max(0, Math.Min(selected, count - visible)));
         var total = headerH + visible * (rowH + gap) - gap + footerH;
-        var boxTop = Safe.Top + Math.Max(2, (Height - Safe.Top - Safe.Bottom - total) / 2);
-        return new RowListLayout((Width - w) / 2, w, rowH, gap, boxTop + headerH, first, visible, count, headerH, footerH);
+        var boxTop = safe.Top + Math.Max(2, (height - safe.Top - safe.Bottom - total) / 2);
+        return new RowListLayout((width - w) / 2, w, rowH, gap, boxTop + headerH, first, visible, count, headerH, footerH);
     }
 
     // ---------------------------------------------------------------- panels
@@ -348,14 +398,16 @@ public sealed partial class PocketSpaceGame
         }
 
         // Settings: up/down choose a row, left/right (or fire on a toggle) change it
-        var rows = Enum.GetValues<SettingsRow>().Length;
-        var view = SettingsLayout;
+        var list = SettingsRows;
+        var rows = list.Count;
+        SettingsSelection = list[SettingsIndex(list)]; // a row that was hidden meanwhile (display unplugged)
         var dy = _navY.Step(input.Vertical, dt);
         if (dy != 0)
         {
-            SettingsSelection = (SettingsRow)(((int)SettingsSelection + dy + rows) % rows);
+            SettingsSelection = list[(SettingsIndex(list) + dy + rows) % rows];
             Audio.Play(Sfx.MenuMove);
         }
+        var view = SettingsLayout;
         var dx = _navX.Step(input.Turn, dt);
         if (dx != 0 && SettingsSelection is not (SettingsRow.Back or SettingsRow.Buttons))
             AdjustSetting(SettingsSelection, dx);
@@ -368,7 +420,7 @@ public sealed partial class PocketSpaceGame
                 var r = view.Row(i);
                 if (!r.Contains(input.TapPosition))
                     continue;
-                SettingsSelection = (SettingsRow)i;
+                SettingsSelection = list[i];
                 if (SettingsSelection == SettingsRow.Back)
                     ClosePanel();
                 else if (SettingsSelection == SettingsRow.Buttons)
@@ -384,7 +436,7 @@ public sealed partial class PocketSpaceGame
                 ClosePanel();
             else if (SettingsSelection == SettingsRow.Buttons)
                 OpenPanel(HubPanel.Buttons);
-            else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.ShowFps or SettingsRow.Parallax
+            else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.SecondScreen or SettingsRow.ShowFps or SettingsRow.Parallax
                 or SettingsRow.ScreenShake or SettingsRow.Controls)
                 AdjustSetting(SettingsSelection, 1);
             else if (SettingsSelection == SettingsRow.TextSize)
@@ -557,9 +609,9 @@ public sealed partial class PocketSpaceGame
         {
             var branches = Config.Upgrades.Branches;
             var rows = branches.Count == 0 ? 1 : branches.Max(b => b.Nodes.Count);
-            if (_workshopLayout is not { } l || l.CanvasWidth != Width || l.CanvasHeight != Height
+            if (_workshopLayout is not { } l || l.CanvasWidth != UiWidth || l.CanvasHeight != UiHeight
                 || l.ColumnWidth * Math.Max(1, branches.Count) != l.Width || l.DetailY != l.GridY + rows * l.RowHeight + 3)
-                _workshopLayout = WorkshopLayout.For(Width, Height, branches.Count, rows);
+                _workshopLayout = WorkshopLayout.For(UiWidth, UiHeight, branches.Count, rows);
             return _workshopLayout;
         }
     }

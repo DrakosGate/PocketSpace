@@ -124,7 +124,7 @@ public class RoundTests
 
         // A tap on the touch pause button pauses too
         Run(game, 5, default);
-        game.Step(new InputState { Tap = true, TapPosition = new Vector2(game.PauseButton.X + 4, game.PauseButton.Y + 4) }, Dt);
+        game.Step(new InputState { FieldTap = true, FieldTapPosition = new Vector2(game.PauseButton.X + 4, game.PauseButton.Y + 4) }, Dt);
         Assert.True(game.Paused);
         // Tap RESUME
         var resume = game.PauseMenu.ItemRect(0);

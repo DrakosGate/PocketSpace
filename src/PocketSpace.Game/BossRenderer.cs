@@ -46,7 +46,8 @@ public static class BossRenderer
         }
     }
 
-    public static void DrawHud(PocketSpaceGame game, Canvas canvas)
+    /// <summary>The warning banner and entry marker, and the health bar unless <paramref name="bar"/> is false (split mode: it's on the second screen).</summary>
+    public static void DrawHud(PocketSpaceGame game, Canvas canvas, bool bar = true)
     {
         if (game.Phase != GamePhase.Playing)
             return;
@@ -61,7 +62,7 @@ public static class BossRenderer
             canvas.TextCentered($"ENTERING IN {GameRenderer.NumberText(Math.Max(0, left))}", bannerY + PixelFont.Height(2) + 4, GameRenderer.DimColor);
             DrawEntryMarker(game, canvas);
         }
-        if (game.Boss is { } boss)
+        if (bar && game.Boss is { } boss)
             DrawBar(game, canvas, boss);
     }
 
@@ -112,8 +113,14 @@ public static class BossRenderer
 
     private static void DrawBar(PocketSpaceGame game, Canvas canvas, BossState boss)
     {
-        var cfg = game.Config.Boss;
         var (x, y, w) = BarRect(game, canvas);
+        DrawBarAt(game, canvas, boss, x, y, w);
+    }
+
+    /// <summary>The boss bar with its top-left at (x, y), <paramref name="w"/> wide (also the second screen's HUD).</summary>
+    public static void DrawBarAt(PocketSpaceGame game, Canvas canvas, BossState boss, int x, int y, int w)
+    {
+        var cfg = game.Config.Boss;
         canvas.TextCentered(cfg.Name, y, boss.CoreExposed ? cfg.ExposedColorValue : GameRenderer.TextColor);
 
         // Segments: a block each, filled by its remaining HP in its rock's colour

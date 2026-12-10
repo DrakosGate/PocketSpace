@@ -17,13 +17,22 @@ public static class GameRenderer
     public static readonly uint WarningColor = Canvas.ParseHex("#ff5a5a");
     public static readonly uint FlashColor = Canvas.Rgb(255, 255, 255);
 
+    /// <summary>
+    /// Draws the main screen: the whole game, or in split mode (<see cref="PocketSpaceGame.SplitScreen"/>) only the
+    /// playfield (world, ship, effects, stars, in-world prompts and warnings), the rest going to
+    /// <see cref="SecondScreenRenderer"/>.
+    /// </summary>
     public static void Draw(PocketSpaceGame game, Canvas canvas)
     {
         game.ApplyTextSize();
         canvas.Clear(Background);
+        var split = game.SplitScreen;
         if (game.Phase == GamePhase.Summary)
         {
-            ScreenRenderer.DrawSummary(game, canvas);
+            if (split)
+                ScreenRenderer.DrawSummarySky(game, canvas);
+            else
+                ScreenRenderer.DrawSummary(game, canvas);
             JuiceRenderer.DrawWhite(game, canvas); // out of the warp home
             return;
         }
@@ -136,11 +145,16 @@ public static class GameRenderer
         }
 
         JuiceRenderer.DrawLevelUpPulse(game, canvas);
-        DrawHud(game, canvas);
+        if (split)
+            DrawFieldHud(game, canvas);
+        else
+            DrawHud(game, canvas);
         JuiceRenderer.DrawWarp(game, canvas);
         if (game.Phase == GamePhase.Playing && !game.Paused)
         {
-            if (game.Cards is { } cards)
+            if (game.Cards != null && split)
+                canvas.Dim(JuiceRenderer.CardBackdrop(game)); // the hand is on the second screen
+            else if (game.Cards is { } cards)
                 DrawCards(game, cards, canvas);
             else if (game.LevelUpStage == LevelUpStage.Outro)
                 canvas.Dim(JuiceRenderer.CardBackdrop(game)); // the backdrop lifts as the sim eases back up
@@ -330,7 +344,30 @@ public static class GameRenderer
             return;
         }
 
-        // Top-left: level, XP bar, lives
+        DrawRoundHud(game, canvas);
+        DrawFieldWarnings(game, canvas);
+    }
+
+    /// <summary>Split mode's main-screen HUD: only what belongs to the field (title logo, hub prompts, edge warnings).</summary>
+    private static void DrawFieldHud(PocketSpaceGame game, Canvas canvas)
+    {
+        switch (game.Phase)
+        {
+            case GamePhase.Title:
+                canvas.TextCentered("POCKET SPACE", (canvas.Height - PixelFont.Height(5)) / 2, TextColor, 5);
+                return;
+            case GamePhase.Home:
+                ScreenRenderer.DrawHubPrompts(game, canvas);
+                return;
+            default:
+                DrawFieldWarnings(game, canvas, bossBar: false);
+                return;
+        }
+    }
+
+    // Top-left: level, XP bar, lives; top-centre: the clock; top-right: cargo; bottom-left: the loadout
+    private static void DrawRoundHud(PocketSpaceGame game, Canvas canvas)
+    {
         var safe = game.Safe;
         canvas.Text($"LV {game.Level}", 6 + safe.Left, 6 + safe.Top, TextColor);
         const int barW = 90,
@@ -359,7 +396,11 @@ public static class GameRenderer
         DrawCargo(game, canvas, game.Cargo, canvas.Width - 6 - safe.Right - (game.TouchUi ? 22 : 0), 6 + safe.Top, rightAlign: true);
 
         DrawLoadout(game, canvas);
+    }
 
+    // Comet, Motherlode and swarm warnings on the field's edges, with their banners (the boss bar too unless split)
+    private static void DrawFieldWarnings(PocketSpaceGame game, Canvas canvas, bool bossBar = true)
+    {
         // Comet warning: a blinking icy chevron on the edge where it will enter
         if ((int)(game.Time * 8f) % 2 == 0)
             foreach (var a in game.Asteroids)
@@ -376,7 +417,7 @@ public static class GameRenderer
                 canvas.Line(m.X - side.X - dir.X * 4f, m.Y - side.Y - dir.Y * 4f, tip.X - dir.X * 4f, tip.Y - dir.Y * 4f, PocketSpaceGame.CometCore);
             }
 
-        BossRenderer.DrawHud(game, canvas);
+        BossRenderer.DrawHud(game, canvas, bossBar);
 
         // Swarm warning: blinking chevrons on the edge pointing inward, plus a banner
         if (game.SwarmMarkers.Count > 0 && (int)(game.Time * 6f) % 2 == 0)
@@ -711,7 +752,7 @@ public static class GameRenderer
         var subtitleY = oy + 22 + PixelFont.Height(3) + 5;
         var line = PixelFont.LineHeight();
         // Big text: the footer moves to the screen's bottom edge to give the cards the height
-        var bottomLimit = canvas.Height - PixelFont.Height() - 3 - game.Safe.Bottom;
+        var bottomLimit = canvas.Height - PixelFont.Height() - 3 - game.UiSafe.Bottom;
         var hint2Y = PixelFont.Size > TextSize.Normal ? bottomLimit : Math.Min(oy + 232, bottomLimit);
         var hint1Y = hint2Y - line - 2;
         var rerollY = hint1Y - line - 3;
@@ -727,7 +768,7 @@ public static class GameRenderer
     }
 
     // Big text the cards can't hold even without their icons steps down a size (never below normal)
-    private static void DrawCards(PocketSpaceGame game, IReadOnlyList<Card> cards, Canvas canvas)
+    internal static void DrawCards(PocketSpaceGame game, IReadOnlyList<Card> cards, Canvas canvas)
     {
         canvas.Dim(JuiceRenderer.CardBackdrop(game));
         if (game.LevelUpStage == LevelUpStage.Intro)
@@ -759,12 +800,14 @@ public static class GameRenderer
         var iconH = CardIconH + textH <= room || PixelFont.Size <= TextSize.Normal ? CardIconH : 8;
         var cardH = PixelFont.Size <= TextSize.Normal ? CardH : Math.Min(Math.Max(iconH + textH, 60), Math.Max(60, room));
 
+        game.CardRects.Clear();
         for (var i = 0; i < cards.Count; i++)
         {
             var card = cards[i];
             var selected = i == game.CardSelection;
             var x = left + i * (cardW + CardGap);
             var y = cardTop - (selected ? 4 : 0) + JuiceRenderer.CardSlide(game, i, cards.Count, canvas.Height - cardTop + 4);
+            game.CardRects.Add(new UiRect(x, cardTop, cardW, cardH)); // where it rests (split-mode taps hit-test these)
             canvas.FillRect(x, y, cardW, cardH, Background);
             canvas.Rect(x, y, cardW, cardH, selected ? HighlightColor : PanelColor);
             if (selected)
@@ -845,7 +888,7 @@ public static class GameRenderer
             canvas.Text(label, rx + w + 3, rerollY, HighlightColor);
         }
         canvas.TextCentered("LEFT-RIGHT CHOOSE   FIRE PICK", hint1Y, DimColor);
-        canvas.TextCentered("TOUCH: STICK CHOOSE  TAP RIGHT SIDE PICK", hint2Y, DimColor);
+        canvas.TextCentered(game.SplitScreen ? "TOUCH: TAP A CARD, TAP AGAIN TO PICK" : "TOUCH: STICK CHOOSE  TAP RIGHT SIDE PICK", hint2Y, DimColor);
     }
 
     /// <summary>Centred in [x, x + width), shrinking (never below 1x) if it doesn't fit.</summary>

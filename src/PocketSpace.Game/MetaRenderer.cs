@@ -15,7 +15,7 @@ public static class MetaRenderer
     {
         var l = game.WorkshopLayout;
         var tree = game.Config.Upgrades;
-        canvas.FillRect(0, 16 + game.Safe.Top, canvas.Width, canvas.Height - 16 - game.Safe.Top, Background); // the inventory strip stays visible above
+        canvas.FillRect(0, 16 + game.UiSafe.Top, canvas.Width, canvas.Height - 16 - game.UiSafe.Top, Background); // the inventory strip stays visible above
 
         canvas.Text("WORKSHOP", l.Left + 1, l.TitleY, HighlightColor, 2);
         var subtitle = "PERMANENT UPGRADES";
@@ -338,12 +338,13 @@ public static class MetaRenderer
     {
         var audio = game.EffectiveAudio;
         var l = game.SettingsLayout;
+        var rows = game.SettingsRows;
         var hintY = DrawListFrame(canvas, l, "SETTINGS");
-        for (var i = 0; i < l.Count; i++)
+        for (var i = 0; i < l.Count && i < rows.Count; i++)
         {
             if (!l.IsVisible(i))
                 continue;
-            var row = (SettingsRow)i;
+            var row = rows[i];
             var r = l.Row(i);
             var ty = RowListLayout.TextY(r);
             var selected = row == game.SettingsSelection;
@@ -356,6 +357,7 @@ public static class MetaRenderer
                 SettingsRow.Sfx => ("EFFECTS VOLUME", audio.Sfx),
                 SettingsRow.MusicMuted => ("MUSIC", null),
                 SettingsRow.Crt => ("CRT FILTER", null),
+                SettingsRow.SecondScreen => ("SECOND SCREEN", null),
                 SettingsRow.ShowFps => ("SHOW FPS", null),
                 SettingsRow.Parallax => ("PARALLAX", null),
                 SettingsRow.ScreenShake => ("SCREEN SHAKE", null),
@@ -413,6 +415,7 @@ public static class MetaRenderer
                     SettingsRow.ShowFps => game.ShowFps,
                     SettingsRow.Parallax => game.Parallax,
                     SettingsRow.ScreenShake => game.ScreenShake,
+                    SettingsRow.SecondScreen => game.SecondScreenEnabled,
                     _ => game.CrtActive,
                 };
                 var text = on ? "ON" : "OFF";

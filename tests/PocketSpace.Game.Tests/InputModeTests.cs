@@ -223,7 +223,7 @@ public class InputModeTests : IDisposable
         for (var i = 0; i < 60; i++)
             game.Step(default, 1 / 60f);
         Assert.Equal(HubPanel.Settings, game.Panel);
-        var row = game.SettingsRowRect((int)SettingsRow.ShowFps);
+        var row = game.SettingsRowRect(SettingsRow.ShowFps);
         game.Step(new InputState { Tap = true, TapPosition = new Vector2(row.X + row.W - 4, row.Y + 4) }, 1 / 60f);
         Assert.True(game.ShowFps);
     }

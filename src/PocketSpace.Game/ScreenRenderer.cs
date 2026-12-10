@@ -356,10 +356,32 @@ public static class ScreenRenderer
     /// <summary>Hub HUD: banked inventory across the top, the Interact prompt, stats and the Workshop panel.</summary>
     public static void DrawHubHud(PocketSpaceGame game, Canvas canvas)
     {
+        var safe = game.Safe;
+        var strip = DrawHubStrip(game, canvas);
+        canvas.TextCentered("HOME BASE", strip + 5 + safe.Top, DimColor);
+        if (game.LastResult is { } last && game.PhaseTime < 4f && last.Banked.Sum() > 0)
+            canvas.TextCentered($"+{last.Banked.Sum()} ORE BANKED", strip + 7 + PixelFont.LineHeight() + safe.Top, HighlightColor);
+
+        var bank = game.Bank;
+        canvas.TextCentered($"ROUNDS {bank.RoundsPlayed}  SURVIVED {bank.RoundsSurvived}  BEST LV {bank.BestLevel}",
+            canvas.Height - PixelFont.Height() - 4 - safe.Bottom, DimColor);
+
+        DrawHubPrompts(game, canvas);
+        if (game.Departing)
+            return; // streaks and the white-out into the sector: JuiceRenderer.DrawWarp
+        if (game.NearbyTarget == HubTarget.None && game.PhaseTime < 6f && !game.Paused)
+            canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 2 * PixelFont.Height() - 10, DimColor);
+        if (game.WorkshopOpen)
+            MetaRenderer.DrawWorkshop(game, canvas);
+    }
+
+    /// <summary>The hub's top strip: banked ore per type (UI canvas). Returns its height.</summary>
+    public static int DrawHubStrip(PocketSpaceGame game, Canvas canvas)
+    {
         var resources = game.Config.Resources.Resources;
         var amounts = game.Bank.Amounts;
-        var safe = game.Safe;
-        var right = (game.TouchUi ? 22 : 0) + safe.Right;
+        var safe = game.UiSafe;
+        var right = (game.TouchUi && !game.SplitScreen ? 22 : 0) + safe.Right;
         var slot = (canvas.Width - right - safe.Left) / Math.Max(1, resources.Count);
         var strip = PixelFont.Height() + 10; // 15 at normal text size
         canvas.FillRect(0, safe.Top, canvas.Width, strip, Panel);
@@ -373,22 +395,19 @@ public static class ScreenRenderer
             canvas.FillRect(x, 5 + (PixelFont.Height() - 3) / 2 + safe.Top, 3, 3, resources[i].ColorValue);
             canvas.Text(text, x + 5, 5 + safe.Top, resources[i].ColorValue);
         }
+        return strip;
+    }
 
-        canvas.TextCentered("HOME BASE", strip + 5 + safe.Top, DimColor);
-        if (game.LastResult is { } last && game.PhaseTime < 4f && last.Banked.Sum() > 0)
-            canvas.TextCentered($"+{last.Banked.Sum()} ORE BANKED", strip + 7 + PixelFont.LineHeight() + safe.Top, HighlightColor);
-
-        var bank = game.Bank;
-        canvas.TextCentered($"ROUNDS {bank.RoundsPlayed}  SURVIVED {bank.RoundsSurvived}  BEST LV {bank.BestLevel}",
-            canvas.Height - PixelFont.Height() - 4 - safe.Bottom, DimColor);
-
+    /// <summary>The hub's in-world text: the interact prompts by the hangar and wormholes, and the departure banner.</summary>
+    public static void DrawHubPrompts(PocketSpaceGame game, Canvas canvas)
+    {
         if (game.Departing)
         {
             var departing = game.DepartingWormhole is var d and >= 0 && d < game.Wormholes.Count ? game.Wormholes[d] : null;
             canvas.TextCentered(
                 departing != null ? $"WARPING TO {departing.Label} SECTOR" : "WARPING TO SECTOR",
                 canvas.Height / 2 - 60, departing?.ColorValue ?? HighlightColor, 2);
-            return; // streaks and the white-out into the sector: JuiceRenderer.DrawWarp
+            return;
         }
 
         switch (game.NearbyTarget)
@@ -406,17 +425,13 @@ public static class ScreenRenderer
                 InteractPrompt(game, canvas, at, "LAUNCH ", def.Label, def.ColorValue);
                 break;
             }
-            default:
-                if (game.PhaseTime < 6f && !game.Paused)
-                    canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 2 * PixelFont.Height() - 10, DimColor);
-                break;
         }
-
-        if (game.WorkshopOpen)
-            MetaRenderer.DrawWorkshop(game, canvas);
     }
 
     // ---------------------------------------------------------------- round summary
+
+    /// <summary>Split mode's main screen during the summary (the table is on the second screen).</summary>
+    public static void DrawSummarySky(PocketSpaceGame game, Canvas canvas) => Starfield(game, canvas);
 
     public static void DrawSummary(PocketSpaceGame game, Canvas canvas)
     {
@@ -502,7 +517,7 @@ public static class ScreenRenderer
 
         // The prompt at +236, or below the total if big text pushed it down (kept on screen)
         var promptY = Math.Max(oy + 236, y + 8);
-        Prompt(game, canvas, game.SummaryMenu, Math.Min(promptY, canvas.Height - PixelFont.Height(2) - 3 - game.Safe.Bottom));
+        Prompt(game, canvas, game.SummaryMenu, Math.Min(promptY, canvas.Height - PixelFont.Height(2) - 3 - game.UiSafe.Bottom));
     }
 
     // ---------------------------------------------------------------- in-round overlays
@@ -556,6 +571,8 @@ public static class ScreenRenderer
             DrawTouchInteractIcon(canvas, b.X + b.W / 2, b.Y + b.H / 2, b.W / 2 - 1, lit ? HighlightColor : DimColor);
         }
 
+        if (game.SplitScreen)
+            return; // the hint and the pause menu are on the second screen
         if (game.ControlsHintOpen && !game.Paused)
             DrawControlsHint(game, canvas);
         if (game.Paused)
@@ -563,7 +580,7 @@ public static class ScreenRenderer
     }
 
     /// <summary>The first-zone controls list (current bindings) with how to dismiss it.</summary>
-    private static void DrawControlsHint(PocketSpaceGame game, Canvas canvas)
+    internal static void DrawControlsHint(PocketSpaceGame game, Canvas canvas)
     {
         canvas.Dim(110);
         var box = game.ControlsHintBox;
@@ -605,7 +622,7 @@ public static class ScreenRenderer
             CenterText(canvas, game.ControlsHintFooter, box.X + 4, box.W - 8, box.Y + box.H - PixelFont.Height() - 9, DimColor);
     }
 
-    private static void DrawPause(PocketSpaceGame game, Canvas canvas)
+    internal static void DrawPause(PocketSpaceGame game, Canvas canvas)
     {
         canvas.Dim(90);
         switch (game.Panel)

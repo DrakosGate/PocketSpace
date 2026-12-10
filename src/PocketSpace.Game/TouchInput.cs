@@ -7,6 +7,8 @@ namespace PocketSpace.Game;
 /// the left half becomes a floating virtual stick: x = turn, up = thrust. Any finger on the right
 /// half fires while held, except the Interact button (bottom-right), which holds Interact and is never a
 /// fire press or a menu tap. Positions are kept in canvas pixels so the overlay can be drawn there.
+/// In split mode (<see cref="SplitUi"/>) the menus are on the second screen: main-screen fingers only steer, fire and
+/// tap the pause button, and second-screen fingers (<see cref="UiFingerDown"/>) only tap and point at the UI.
 /// </summary>
 public sealed class TouchInput
 {
@@ -19,18 +21,43 @@ public sealed class TouchInput
     private Vector2 _stickOrigin;
     private Vector2 _stickPosition;
     private Vector2? _pendingTap;
+    private Vector2? _pendingFieldTap;
+    private readonly List<(ulong Finger, Vector2 Position)> _uiHeld = new(); // second-screen fingers, oldest first
     private bool _pendingFire; // a press that lifts within the frame still counts once (no lost inputs)
     private bool _pendingInteract;
 
     /// <summary>A finger has touched the screen at least once (show touch UI such as the pause button).</summary>
     public bool Used { get; private set; }
 
+    /// <summary>The UI is on the second screen: main-screen touches no longer tap or point at it.</summary>
+    public bool SplitUi { get; set; }
+
     /// <summary>Drops the pending tap once a simulation step has seen it (taps are one-shot).</summary>
     public void ConsumeTap()
     {
         _pendingTap = null;
+        _pendingFieldTap = null;
         _pendingFire = _pendingInteract = false;
     }
+
+    /// <summary>A finger on the second screen (split mode), in its canvas pixels: a UI tap and pointer, never fire or the stick.</summary>
+    public void UiFingerDown(ulong finger, Vector2 uiPos, bool modeSwitch = false)
+    {
+        Used = true;
+        if (modeSwitch)
+            return; // like the main screen: the touch that switches to touch mode never taps
+        _pendingTap = uiPos;
+        _uiHeld.Add((finger, uiPos));
+    }
+
+    public void UiFingerMove(ulong finger, Vector2 uiPos)
+    {
+        var index = _uiHeld.FindIndex(h => h.Finger == finger);
+        if (index >= 0)
+            _uiHeld[index] = (finger, uiPos);
+    }
+
+    public void UiFingerUp(ulong finger) => _uiHeld.RemoveAll(h => h.Finger == finger);
 
     /// <param name="canvasPos">The finger in canvas pixels.</param>
     /// <param name="interactButton">The on-screen Interact button while it is shown, else null.</param>
@@ -56,8 +83,12 @@ public sealed class TouchInput
             _pendingInteract = true;
             return;
         }
-        _pendingTap = canvasPos; // menus and the pause button hit-test this
-        _held.Add((finger, canvasPos));
+        _pendingFieldTap = canvasPos; // the pause button hit-tests this
+        if (!SplitUi)
+        {
+            _pendingTap = canvasPos; // menus hit-test this
+            _held.Add((finger, canvasPos));
+        }
         if (_stickFinger == null && canvasPos.X < canvasWidth / 2f)
         {
             _stickFinger = finger;
@@ -99,7 +130,9 @@ public sealed class TouchInput
         _fireFingers.Clear();
         _interactFingers.Clear();
         _held.Clear();
+        _uiHeld.Clear();
         _pendingTap = null;
+        _pendingFieldTap = null;
         _pendingFire = _pendingInteract = false;
     }
 
@@ -114,9 +147,13 @@ public sealed class TouchInput
             Interact = _interactFingers.Count > 0 || _pendingInteract,
             Tap = _pendingTap.HasValue,
             TapPosition = _pendingTap ?? default,
-            Pointer = _held.Count > 0,
-            PointerPosition = _held.Count > 0 ? _held[^1].Position : default, // the newest finger (e.g. on the Buy button)
+            FieldTap = _pendingFieldTap.HasValue,
+            FieldTapPosition = _pendingFieldTap ?? default,
         };
+        // The newest finger on the UI's screen (e.g. on the Buy button)
+        var pointers = SplitUi ? _uiHeld : _held;
+        state.Pointer = pointers.Count > 0;
+        state.PointerPosition = pointers.Count > 0 ? pointers[^1].Position : default;
         if (_stickFinger != null)
         {
             var offset = (_stickPosition - _stickOrigin) / StickRadius;

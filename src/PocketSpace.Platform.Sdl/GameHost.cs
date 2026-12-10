@@ -39,6 +39,12 @@ public sealed class GameHostOptions
     public bool ForceTouchUi { get; init; }
 
     /// <summary>
+    /// Makes the second screen for split mode (HUD and menus on it): a second SDL window on desktop, an Android
+    /// Presentation on dual-screen handhelds. Null = no second screen.
+    /// </summary>
+    public Func<SdlWindow, ISecondScreen>? SecondScreen { get; init; }
+
+    /// <summary>
     /// Testing: seeds the game and runs exactly one simulation step per rendered frame on a virtual clock, so
     /// runs (and their --capture frames) repeat exactly, e.g. to compare shader changes.
     /// </summary>
@@ -148,6 +154,11 @@ public static class GameHost
         var lastMode = input.ActiveDevice;
         HostLog.Write($"[Input] start in {(input.TouchMode ? "touch" : "controller")} mode");
 
+        // Split mode's second screen (HUD and menus); shown while the SECOND SCREEN setting is on
+        var second = options.SecondScreen is { } makeSecond ? new SecondScreenOutput(makeSecond(window), presenter) : null;
+        var secondPresentsLogged = 0;
+        var secondFramesLogged = 0;
+
         // SDL finger positions are normalised to the window; map them through the letterbox to canvas pixels
         Vector2 ToCanvas(Vector2 normalised)
         {
@@ -175,6 +186,7 @@ public static class GameHost
                 game.SaveOnExit(); // a round banks nothing until it ends, so there's nothing new to save mid-round
                 ReportSaveWarnings();
                 audioOutput.SetPaused(true);
+                second?.Drop(game, input, "background");
                 presenter.ReleaseSurface();
                 HostLog.Write($"[Lifecycle] background ({game.Phase}{(game.Paused ? ", paused" : "")})");
             }
@@ -199,6 +211,8 @@ public static class GameHost
         // The Brutal logo splash (BRUTAL License 2.2) before anything else; the sim pre-warm runs while it holds
         if (!RunSplash(presenter, options, input, () => PrewarmSim(game, canvas), ev =>
             {
+                if (second?.ProcessEvent(ev) == true)
+                    return;
                 if (ev.type == SdlEventType.WindowPixelSizeChanged)
                     presenter.InvalidateSwapchain();
                 else if (ev.type is SdlEventType.WillEnterBackground or SdlEventType.DidEnterForeground)
@@ -234,6 +248,8 @@ public static class GameHost
             {
                 if (options.Mobile && (uint)ev.type is >= 0x100 and < 0x300 && Environment.GetEnvironmentVariable("POCKETSPACE_LOG_EVENTS") == "1")
                     HostLog.Write($"[Event] {ev.type}");
+                if (second?.ProcessEvent(ev) == true)
+                    continue; // the second window's own events (resize, close, clicks)
                 switch (ev.type)
                 {
                     case SdlEventType.WindowPixelSizeChanged:
@@ -318,6 +334,11 @@ public static class GameHost
                 continue;
             }
 
+            if (second != null)
+            {
+                second.Update(game, input, now);
+                second.ProcessTouches(input);
+            }
             game.TouchUi = input.TouchMode || options.ForceTouchUi;
             game.ActiveDevice = input.ActiveDevice;
             var state = input.Read();
@@ -348,6 +369,7 @@ public static class GameHost
                     Sdl.Video.DisableScreenSaver();
                 else
                     Sdl.Video.EnableScreenSaver();
+                second?.SetKeepScreenOn(keepOn);
             }
 
             var drawFrom = clock.Elapsed.TotalSeconds;
@@ -355,7 +377,8 @@ public static class GameHost
             if (input.TouchMode)
                 input.Touch.DrawOverlay(canvas);
             GameRenderer.DrawFps(game, canvas);
-            if (options.Capture?.Update(game, canvas, now) is { } shot && game.CrtActive)
+            var shot = options.Capture?.Update(game, canvas, now);
+            if (shot != null && game.CrtActive)
                 presenter.RequestOutputCapture(Path.ChangeExtension(shot, null) + "_out.png"); // the CRT frame, as shown
             ReportSaveWarnings();
             if (!presenter.Present(canvas.Pixels, game.CrtActive ? game.Config.Crt : null, game.Shockwaves, game.ShakeOffset))
@@ -365,7 +388,9 @@ public static class GameHost
             }
             // The frame's CPU work (events, sim, draw, upload, recording, submit) without the fence / acquire /
             // present waits; the FPS counter shows it or the GPU time, whichever bounds the frame
-            var cpuMs = (clock.Elapsed.TotalSeconds - now) * 1000.0 - presenter.LastBlockedMs;
+            var mainBlockedMs = presenter.LastBlockedMs;
+            second?.Render(game, shot); // the UI canvas; presented only when it changed
+            var cpuMs = (clock.Elapsed.TotalSeconds - now) * 1000.0 - mainBlockedMs - (second?.LastBlockedMs ?? 0);
             game.Fps.Tick(frameSeconds, Math.Max(cpuMs, presenter.LastGpuMs ?? 0));
             // A long frame: say where its time went (only with perf logging; formatting allocates, but only here)
             var gen0 = GC.CollectionCount(0);
@@ -373,13 +398,24 @@ public static class GameHost
             if (options.PerfLogSeconds > 0 && iterationMs > 25 && perfFrames > 0 && options.LockstepSeed == null)
                 HostLog.Write(
                     $"[Spike] frame {iterationMs:F1} ms: sim {(drawFrom - simFrom) * 1000:F1} ms ({steps} steps), "
-                        + $"draw+present cpu {cpuMs - (drawFrom - simFrom) * 1000:F1} ms, blocked {presenter.LastBlockedMs:F1} ms, "
+                        + $"draw+present cpu {cpuMs - (drawFrom - simFrom) * 1000:F1} ms, blocked {mainBlockedMs + (second?.LastBlockedMs ?? 0):F1} ms, "
                         + $"gpu {presenter.LastGpuMs ?? 0:F1} ms, gc {(gen0 != lastGen0 ? "yes" : "no")}, {game.Phase}{(game.Paused ? " paused" : "")}"
                 );
             lastGen0 = gen0;
             perfFrames++;
             if (perf.Add(now, frameSeconds, cpuMs, presenter, game.CrtActive, options.PerfLogSeconds) is { } line)
+            {
+                if (second?.Presenter is { } sp)
+                {
+                    // Second screen: how many of its frames needed presenting, and their GPU time
+                    var (gpuMs, gpuSamples) = sp.GpuTotals(game.CrtActive);
+                    line += $" | 2nd screen: {second.Presents - secondPresentsLogged}/{second.Frames - secondFramesLogged} frames presented"
+                        + (gpuSamples > 0 ? $", gpu {gpuMs / gpuSamples:F2} ms avg" : "");
+                }
+                secondPresentsLogged = second?.Presents ?? 0;
+                secondFramesLogged = second?.Frames ?? 0;
                 HostLog.Write(line);
+            }
         }
 
         // Out of a round this saves hub Iron and settings; quitting mid-round banks nothing (cargo only banks at round end)
@@ -404,6 +440,7 @@ public static class GameHost
         Sdl.Video.EnableScreenSaver();
         audioOutput.Dispose();
         input.Dispose();
+        second?.Dispose(); // before the presenter whose device it shares
         presenter.Dispose();
         window.Dispose();
         Sdl.Init.Quit();

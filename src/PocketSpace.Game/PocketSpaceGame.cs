@@ -740,6 +740,8 @@ public sealed partial class PocketSpaceGame
             }
         }
         _navDirection = direction;
+        if (_cardGuard <= 0f && TapCard(input))
+            return;
         // Fire picks, and so does the menu confirm button (gamepad A / Enter) when Shoot is rebound
         if (!input.Fire && !input.Confirm)
         {

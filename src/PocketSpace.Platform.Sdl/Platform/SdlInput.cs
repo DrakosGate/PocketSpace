@@ -118,6 +118,45 @@ public sealed unsafe class SdlInput : IDisposable
     }
 
     private bool _leftTriggerDown, _rightTriggerDown;
+    private System.Numerics.Vector2? _mouseTap;
+    private System.Numerics.Vector2? _mouseHeld;
+
+    /// <summary>
+    /// A touch (or, with <paramref name="mouse"/>, a desktop click) on the second screen, in its canvas pixels. Touches
+    /// switch to touch mode like the main screen; clicks tap the UI without changing modes.
+    /// </summary>
+    public void SecondScreenTouch(SecondScreenTouchKind kind, ulong finger, Vector2 uiPos, bool mouse)
+    {
+        if (mouse)
+        {
+            switch (kind)
+            {
+                case SecondScreenTouchKind.Down:
+                    _mouseTap = uiPos;
+                    _mouseHeld = uiPos;
+                    break;
+                case SecondScreenTouchKind.Move when _mouseHeld != null:
+                    _mouseHeld = uiPos;
+                    break;
+                case SecondScreenTouchKind.Up:
+                    _mouseHeld = null;
+                    break;
+            }
+            return;
+        }
+        switch (kind)
+        {
+            case SecondScreenTouchKind.Down:
+                Modes.UiFingerDown(finger, uiPos);
+                break;
+            case SecondScreenTouchKind.Move:
+                Modes.UiFingerMove(finger, uiPos);
+                break;
+            default:
+                Modes.UiFingerUp(finger);
+                break;
+        }
+    }
 
     // A trigger crossing the press threshold latches like a button, so a quick pull is still seen
     private void TriggerMotion(SdlGamepadAxis axis, short value)
@@ -193,6 +232,14 @@ public sealed unsafe class SdlInput : IDisposable
         };
         keyboard.Move = InputState.ClampLength(new System.Numerics.Vector2(keyboard.Turn, keyboard.Vertical)); // 8 directions
         var polled = InputState.Combine(InputState.Combine(keyboard, Gamepad.Read()), Modes.ReadTouch());
+        if (_mouseTap != null || _mouseHeld != null)
+            polled = InputState.Combine(polled, new InputState
+            {
+                Tap = _mouseTap.HasValue,
+                TapPosition = _mouseTap ?? default,
+                Pointer = _mouseHeld.HasValue,
+                PointerPosition = _mouseHeld ?? default,
+            });
         return _latch.Apply(polled);
     }
 
@@ -200,6 +247,7 @@ public sealed unsafe class SdlInput : IDisposable
     public void ConsumeOneShots()
     {
         Touch.ConsumeTap();
+        _mouseTap = null;
         _latch.Consume();
     }
 

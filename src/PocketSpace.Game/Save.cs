@@ -92,6 +92,9 @@ public sealed class GameSettings
     /// <summary>UI text size (hub Settings); Normal unless set.</summary>
     public TextSize? TextSize { get; set; }
 
+    /// <summary>Second-screen mode (HUD and menus on a second display; hub Settings, shown only when one exists); off unless set.</summary>
+    public bool? SecondScreen { get; set; }
+
     /// <summary>The first-zone controls hint was hidden for good (its "don't show again" button).</summary>
     public bool? HideControlsHint { get; set; }
 
@@ -112,7 +115,7 @@ public sealed class GameSettings
     public void Clear()
     {
         Master = Music = Sfx = null;
-        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = null;
+        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = SecondScreen = null;
         Controls = null;
         TextSize = null;
         HideControlsHint = null;
@@ -357,6 +360,7 @@ public sealed class SaveSystem(ISaveStorage storage)
             settings.ShowFps = Flag("showFps");
             settings.Parallax = Flag("parallax");
             settings.ScreenShake = Flag("screenShake");
+            settings.SecondScreen = Flag("secondScreen");
             settings.Controls = s["controls"] is JsonValue c && c.TryGetValue<string>(out var scheme)
                 && Enum.TryParse<ControlScheme>(scheme, ignoreCase: true, out var parsed)
                     ? parsed
@@ -433,6 +437,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("showFps", settings.ShowFps is { } fps ? fps : null);
         Set("parallax", settings.Parallax is { } parallax ? parallax : null);
         Set("screenShake", settings.ScreenShake is { } shake ? shake : null);
+        Set("secondScreen", settings.SecondScreen is { } second ? second : null);
         Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);
         Set("textSize", settings.TextSize is { } size ? size.ToString().ToLowerInvariant() : null);
         Set("hideControlsHint", settings.HideControlsHint is { } hide ? hide : null);

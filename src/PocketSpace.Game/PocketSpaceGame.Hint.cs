@@ -58,9 +58,9 @@ public sealed partial class PocketSpaceGame
             var h = PixelFont.Height(2) + 16 + lines.Count * line + 10 + PixelFont.Height() + 22;
             var widest = Math.Max(lines.Max(l => PixelFont.Measure(l.Keys) + PixelFont.Measure(l.Action)) + 40,
                 PixelFont.Measure(TouchUi ? "OK NEVER SHOW AGAIN" : ControlsHintFooter) + 40);
-            var w = Math.Min(Width - 12, Math.Max(240, widest));
-            h = Math.Min(h, Height - 8);
-            return new UiRect((Width - w) / 2, Math.Max(4, (Height - h) / 2), w, h);
+            var w = Math.Min(UiWidth - 12, Math.Max(240, widest));
+            h = Math.Min(h, UiHeight - 8);
+            return new UiRect((UiWidth - w) / 2, Math.Max(4, (UiHeight - h) / 2), w, h);
         }
     }
 

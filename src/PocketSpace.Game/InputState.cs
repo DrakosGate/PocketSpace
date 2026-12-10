@@ -40,9 +40,16 @@ public struct InputState
     /// <summary>Held back / cancel button (gamepad B, Backspace): closes the Workshop and hub panels.</summary>
     public bool Back;
 
-    /// <summary>A touch tap landed this tick at <see cref="TapPosition"/> (canvas pixels). One-shot.</summary>
+    /// <summary>
+    /// A touch tap on the UI landed this tick at <see cref="TapPosition"/> (UI canvas pixels: the second screen's in
+    /// split mode, else the main canvas). Menus, panels and cards hit-test this. One-shot.
+    /// </summary>
     public bool Tap;
     public Vector2 TapPosition;
+
+    /// <summary>A touch tap on the main screen at <see cref="FieldTapPosition"/> (main canvas pixels; the touch pause button). One-shot.</summary>
+    public bool FieldTap;
+    public Vector2 FieldTapPosition;
 
     /// <summary>A finger is held on the screen (not on the Interact button) at <see cref="PointerPosition"/> (canvas pixels).</summary>
     public bool Pointer;
@@ -75,6 +82,8 @@ public struct InputState
             Back = a.Back || b.Back,
             Tap = a.Tap || b.Tap,
             TapPosition = a.Tap ? a.TapPosition : b.TapPosition,
+            FieldTap = a.FieldTap || b.FieldTap,
+            FieldTapPosition = a.FieldTap ? a.FieldTapPosition : b.FieldTapPosition,
             Pointer = a.Pointer || b.Pointer,
             PointerPosition = a.Pointer ? a.PointerPosition : b.PointerPosition,
             PadButtons = a.PadButtons | b.PadButtons,

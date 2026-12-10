@@ -43,6 +43,20 @@ public sealed class InputModeSwitch(InputDevice initial)
         Touch.FingerDown(finger, canvasPos, canvasWidth, interactButton, modeSwitch: switching);
     }
 
+    /// <summary>A finger on the second screen (split mode), in its canvas pixels.</summary>
+    public void UiFingerDown(ulong finger, Vector2 uiPos)
+    {
+        var switching = !TouchMode;
+        if (switching)
+            Switches++;
+        Device = InputDevice.Touch;
+        Touch.UiFingerDown(finger, uiPos, modeSwitch: switching);
+    }
+
+    public void UiFingerMove(ulong finger, Vector2 uiPos) => Touch.UiFingerMove(finger, uiPos);
+
+    public void UiFingerUp(ulong finger) => Touch.UiFingerUp(finger);
+
     public void FingerMove(ulong finger, Vector2 canvasPos) => Touch.FingerMove(finger, canvasPos);
 
     public void FingerUp(ulong finger) => Touch.FingerUp(finger);

@@ -344,12 +344,12 @@ public class ControlsSettingsTests : IDisposable
 
         // Settings: every row reachable (scrolls into view), inside the canvas
         OpenSettings(game);
-        var rows = Enum.GetValues<SettingsRow>().Length;
+        var rows = game.SettingsRows.Count;
         for (var i = 0; i < rows; i++)
         {
             var layout = game.SettingsLayout;
-            var r = game.SettingsRowRect((int)game.SettingsSelection);
-            Assert.True(layout.IsVisible((int)game.SettingsSelection));
+            var r = game.SettingsRowRect(game.SettingsSelection);
+            Assert.True(layout.IsVisible(game.SettingsRows.ToList().IndexOf(game.SettingsSelection)));
             Assert.True(r.X >= 0 && r.Y >= 0 && r.X + r.W <= width && r.Y + r.H <= height, $"{game.SettingsSelection} at {size}");
             Assert.True(layout.Top - layout.HeaderH >= 0 && layout.Bottom + layout.FooterH <= height);
             Assert.True(r.H >= PixelFont.Height() + 4, "row text fits the row");

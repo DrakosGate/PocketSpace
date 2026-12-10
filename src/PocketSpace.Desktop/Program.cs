@@ -22,6 +22,8 @@ string? dumpAudio = null; // --dump-audio <dir>: writes every SFX and the music 
 (double At, int W, int H)? resizeAt = null; // --resize-at <s>:WxH: resizes the window mid-run (resize smoke test)
 CanvasCapture? capture = null; // --capture <dir>: PNGs of the canvas on phase changes and every few seconds
 var forceTouchUi = args.Contains("--touch-ui"); // shows the touch buttons without a touch screen
+// Second-screen mode as a second window: offered when there are two displays, or always with --second-screen
+var forceSecondScreen = args.Contains("--second-screen");
 int? lockstepSeed = null; // --lockstep <seed>: seeded game, one sim step per frame on a virtual clock (repeatable runs)
 var perfSeconds = 0.0; // --perf <seconds>: logs frame rate and CPU / GPU frame time every few seconds
 static (int, int)? ParseSize(string text)
@@ -105,6 +107,7 @@ return GameHost.Run(
         ResizeAt = resizeAt,
         Capture = capture,
         ForceTouchUi = forceTouchUi,
+        SecondScreen = window => new SdlSecondWindow(window, forceSecondScreen),
         LockstepSeed = lockstepSeed,
         PerfLogSeconds = perfSeconds,
     }

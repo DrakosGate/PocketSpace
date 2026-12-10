@@ -652,9 +652,9 @@ public class MetaTests : IDisposable
                 $"{u.Id} doesn't fit at {width}x{height}"
             );
         // Settings rows fit too
-        for (var i = 0; i < Enum.GetValues<SettingsRow>().Length; i++)
+        foreach (var row in game.SettingsRows.ToList())
         {
-            var r = game.SettingsRowRect(i);
+            var r = game.SettingsRowRect(row);
             Assert.True(r.X >= 0 && r.Y >= 30 && r.X + r.W <= width && r.Y + r.H <= height - 12);
         }
         GameRenderer.Draw(game, new Canvas(width, height)); // draws without throwing
