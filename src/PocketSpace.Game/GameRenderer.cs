@@ -528,6 +528,15 @@ public static class GameRenderer
                 }
             }
 
+        // Nova Echo: primed rocks wear a flickering ring that tightens as the fuse runs down
+        foreach (var f in game.EchoFuses)
+        {
+            var left = f.Delay > 0f ? Math.Clamp(f.Timer / f.Delay, 0f, 1f) : 0f;
+            var r = (f.Rock.Hp > 0f ? f.Rock.Radius : 3f) + 2f + 4f * left;
+            var c = ((int)(f.Timer * 24f) & 1) == 0 ? FlashColor : f.Color;
+            WrappedCircle(canvas, f.Position, r, c, 16);
+        }
+
         foreach (var e in game.Effects)
         {
             var t = 1f - e.Life / e.Duration; // 0 -> 1 over the effect's life
@@ -536,14 +545,6 @@ public static class GameRenderer
                 case EffectKind.Ring:
                     WrappedCircle(canvas, e.A, MathF.Max(1f, e.Radius * (0.4f + 0.6f * t)), e.Color, 24);
                     break;
-                case EffectKind.Implode:
-                {
-                    // Contracting rings onto the implosion centre
-                    var r = e.Radius * (1f - t);
-                    WrappedCircle(canvas, e.A, MathF.Max(1f, r), e.Color, 24);
-                    WrappedCircle(canvas, e.A, MathF.Max(1f, r * 0.55f), Scale(e.Color, 0.6f), 16);
-                    break;
-                }
                 case EffectKind.Crit:
                 {
                     // Critical: a white four-point star with a tinted cross that grows and fades

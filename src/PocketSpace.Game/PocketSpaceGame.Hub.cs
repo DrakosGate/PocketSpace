@@ -161,6 +161,7 @@ public sealed partial class PocketSpaceGame
         Pickups.Clear();
         Particles.Clear();
         Effects.Clear();
+        EchoFuses.Clear();
         Shockwaves.Clear();
         ResetTransitions();
         SpawnShip();
@@ -343,6 +344,7 @@ public sealed partial class PocketSpaceGame
         Pickups.Clear();
         Particles.Clear();
         Effects.Clear();
+        EchoFuses.Clear();
         Shockwaves.Clear();
         ResetTransitions();
         _trauma = 0f;

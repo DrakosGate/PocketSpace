@@ -98,9 +98,20 @@ public enum EffectKind
 
     /// <summary>Critical hit: a four-point star flash.</summary>
     Crit,
+}
 
-    /// <summary>Nova Implosion: a ring contracting onto its centre.</summary>
-    Implode,
+/// <summary>Nova Echo: a rock primed by a pulse; when <see cref="Timer"/> runs out it detonates a smaller burst.</summary>
+public struct EchoFuse
+{
+    public Asteroid Rock;
+    public Vector2 Position; // follows the rock; stays where it broke
+    public float Timer;
+    public float Delay;
+    public float Radius;
+    public float Damage;
+    public uint Color;
+    public int Depth; // 1 = primed by the nova itself, 2+ = by another echo
+    public int MaxDepth;
 }
 
 /// <summary>Short-lived weapon visuals (beam, lightning arcs, blast and nova rings).</summary>

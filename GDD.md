@@ -318,7 +318,7 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 | 2 | **Spread Cannon** | Shotgun cone of short-range pellets, auto | 3 pellets, 1 dmg, 1.1 s | +pellets, +range, L4 pellets pierce 1 | with Magnet -> **Scatter Storm** |
 | 3 | **Orbiting Drones** | 1+ drones circle the ship, contact damage | 1 drone, 1 dmg tick | +drones (to 4), +radius, +speed | with Phase Shield -> **Shield Halo** (blocks bullets/blasts) |
 | 4 | **Seeker Missiles** | Auto-targets nearest asteroid, homing, small AoE | 1 missile, 2 dmg, 2.0 s | +missiles, +AoE radius, +turn rate | with Overcharge -> **Swarm Rack** |
-| 5 | **Beam Laser** | Short continuous beam forward in a fixed arc; pierces everything in line | 0.4 s on / 1.2 s off | +duration, +width, +damage tick | with Cargo Hooks -> **Mining Beam**: killed rocks auto-collect ore |
+| 5 | **Beam Laser** | Short continuous beam forward in a fixed arc; pierces everything in line | 0.5 s on / 1.2 s off; swept hit test, full hit on contact then every 0.12 s | +duration, +width, +damage tick | with Cargo Hooks -> **Mining Beam**: killed rocks auto-collect ore |
 | 6 | **Mine Layer** | Drops a mine behind the ship; arms after 1 s, explodes on contact (AoE) | 1 mine / 3 s, 3 dmg AoE | +cooldown, +AoE, +count | with Magnet -> **Cluster Mines** |
 | 7 | **Chain Arc** | Lightning jumps between nearby asteroids from the target | 1 jump x 2 dmg, 1.5 s | +jumps, +range, +dmg | with Engine Tuning -> **Storm Coil** |
 | 8 | **Nova Pulse** | Periodic radial shockwave; pushes asteroids and damages | 0 push, 2 dmg, 4 s | +radius, +dmg, -cooldown | with Phase Shield -> **Supernova** |
@@ -336,7 +336,7 @@ Evolutions are optional for v1 (stretch for Phase 3 polish). Implement the data 
 | Orbit Drones | **Ring**: 5-6 drones in a tight, fast ring | **Hunters**: 3-4 drones leave the orbit to chase rocks within 100-130 px (`hunt` px/s) |
 | Mine Layer | **Field**: 3-4 small mines per drop, up to 9-12 | **Charge**: one big mine (55-66 px) whose shockwave shoves rocks (`push`) |
 | Chain Arc | **Fork**: each jump splits to 2-3 rocks (`fork`) | **Overload**: fewer jumps, +60-100% damage per jump (`ramp`), whiter arcs |
-| Nova Pulse | **Repulsor**: 85-100 px, big push (150-190), 1 damage, a second wider ring | **Implosion**: pulls rocks toward where it fired (`pull`) for `delay` 0.6 s, then detonates (5-7 damage) |
+| Nova Pulse | **Repulsor**: 85-100 px, big push (150-190), 1 damage, a second wider ring | **Echo**: 4-5 damage, light push (20); every rock hit is primed and detonates `delay` 0.45 s later in a 26-32 px burst (`echoDamage` 2-3) that primes the rocks it hits, chaining `echoDepth` 1-2 deep. Never pulls rocks toward the ship (replaced Implosion, which dragged rocks into the player) |
 
 ### 8.2 Passive ship upgrades (in-round, stack to max level 5)
 

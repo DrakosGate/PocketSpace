@@ -121,14 +121,19 @@ public sealed class WeaponInstance(WeaponDef def, int level = 1, int branch = -1
     public readonly System.Numerics.Vector2[] Drones = new System.Numerics.Vector2[MaxDrones];
     public int DroneCount;
 
-    /// <summary>Nova Implosion / Beam Sweep: the centre or heading captured when it fired.</summary>
+    /// <summary>Beam: the direction it pointed last frame (the swept hit test covers the arc since).</summary>
     public System.Numerics.Vector2 Anchor;
 
     public float Cooldown;
 
     /// <summary>Beam: seconds the beam stays on. Blaster: shots left in the current burst.</summary>
     public float Active;
+
+    /// <summary>Beam: seconds since it switched on.</summary>
     public float Timer;
+
+    /// <summary>Beam: per rock, the beam clock (<see cref="Timer"/>) at which it can be hit again.</summary>
+    internal readonly Dictionary<Asteroid, float> BeamNextHit = new();
 
     /// <summary>Drones: orbit angle.</summary>
     public float Phase;

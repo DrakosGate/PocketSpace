@@ -13,6 +13,7 @@ public sealed partial class PocketSpaceGame
 
     private void UpdateWeapons(bool firing, float dt)
     {
+        UpdateEchoFuses(dt);
         foreach (var w in Loadout.Weapons)
         {
             var s = w.Stats;
@@ -279,7 +280,10 @@ public sealed partial class PocketSpaceGame
         return (start, start + dir * w.Stats.Length);
     }
 
-    // Beam: on for `duration` (ticking damage), then on cooldown. Releasing fire cuts it. Sweep turns it around the ship.
+    // Beam: on for `duration`, then on cooldown. Releasing fire cuts it. Sweep turns it around the ship.
+    // Each frame it hits every rock in the area it swept since the last frame (both end lines and the arc between them),
+    // so a fast turn can't skip over a rock. A rock takes a full hit the moment the beam touches it, then one per `tick`
+    // while the beam stays on it.
     private void UpdateBeam(WeaponInstance w, WeaponStats s, bool firing, float dt)
     {
         if (!firing)
@@ -292,6 +296,8 @@ public sealed partial class PocketSpaceGame
             w.Active = s.Duration;
             w.Timer = 0f;
             w.Phase = 0f;
+            w.BeamNextHit.Clear();
+            w.Anchor = BeamDirection(w);
             w.Cooldown = s.Duration + s.Cooldown * Stats.Cooldown;
             Event?.Invoke(GameEvent.Shot, Ship.Position);
             Audio.Play(Sfx.Beam, Pan(Ship.Position));
@@ -300,71 +306,74 @@ public sealed partial class PocketSpaceGame
             return;
         w.Active -= dt;
         w.Phase += s.Sweep * dt;
-        w.Timer -= dt;
-        if (w.Timer > 0f)
-            return;
-        w.Timer = s.Tick;
+        var clock = w.Timer;
+        w.Timer += dt;
+        var from = w.Anchor; // where the beam pointed last frame
         var (start, _) = BeamSegment(w);
-        var forward = BeamDirection(w);
+        var to = BeamDirection(w);
+        w.Anchor = to;
         _targets.Clear();
         foreach (var a in Asteroids)
         {
-            if (!Hittable(a))
+            if (!Hittable(a) || !BeamSweepHits(WrappedDelta(start, a.Position), a.Radius, from, to, s.Length, s.Width / 2f))
                 continue;
-            var d = WrappedDelta(start, a.Position);
-            var along = Vector2.Dot(d, forward);
-            var across = MathF.Abs(d.X * forward.Y - d.Y * forward.X);
-            if (along >= -a.Radius && along <= s.Length + a.Radius && across <= s.Width / 2f + a.Radius)
-                _targets.Add(a);
+            var seen = w.BeamNextHit.TryGetValue(a, out var next);
+            if (seen && clock < next)
+                continue; // already hit this tick
+            // Steady cadence while held on a rock; a fresh contact (or one after a gap) restarts it
+            w.BeamNextHit[a] = seen && clock - next < s.Tick ? next + s.Tick : clock + s.Tick;
+            _targets.Add(a);
         }
         var damage = WeaponDamage(s);
         for (var i = 0; i < _targets.Count; i++)
-            WeaponHit(_targets[i], damage, forward * 40f, _targets[i].Position);
+        {
+            var a = _targets[i];
+            var rel = WrappedDelta(start, a.Position);
+            var distance = rel.Length();
+            var dir = distance > 0.01f ? rel / distance : to;
+            var at = Wrap(start + dir * Math.Clamp(distance - a.Radius * 0.5f, 0f, s.Length));
+            Burst(at, to * 60f, 3); // sparks where the beam bites
+            WeaponHit(a, damage, to * 40f, at);
+        }
     }
 
-    /// <summary>Nova Implosion in progress: its centre, 0..1 progress and pull reach, or null.</summary>
-    public (Vector2 Centre, float Progress, float Reach)? Implosion(WeaponInstance w) =>
-        w.Def.ParsedKind == WeaponKind.Nova && w.Active > 0f && w.Stats.Delay > 0f
-            ? (w.Anchor, 1f - w.Active / w.Stats.Delay, w.Stats.Radius * 1.8f)
-            : null;
+    /// <summary>
+    /// Swept beam test: does a rock at <paramref name="rel"/> from the beam's start (radius <paramref name="radius"/>)
+    /// touch the area the beam covered turning from <paramref name="from"/> to <paramref name="to"/> (unit directions,
+    /// the shorter way round)? Covers both end lines (<paramref name="length"/> long, <paramref name="halfWidth"/> either
+    /// side) and the arc between them.
+    /// </summary>
+    public static bool BeamSweepHits(Vector2 rel, float radius, Vector2 from, Vector2 to, float length, float halfWidth)
+    {
+        if (OnBeamLine(rel, radius, to, length, halfWidth) || OnBeamLine(rel, radius, from, length, halfWidth))
+            return true;
+        var turn = SignedAngle(from, to);
+        if (MathF.Abs(turn) < 1e-5f || rel.LengthSquared() > (length + radius) * (length + radius))
+            return false;
+        var at = SignedAngle(from, rel);
+        return turn > 0f ? at >= 0f && at <= turn : at <= 0f && at >= turn;
+    }
 
-    // Nova: a ring around the ship that damages and pushes. Implosion (pull + delay) first pulls rocks toward where it
-    // fired for `delay` seconds, then detonates there.
+    private static bool OnBeamLine(Vector2 rel, float radius, Vector2 dir, float length, float halfWidth)
+    {
+        var along = Vector2.Dot(rel, dir);
+        var across = MathF.Abs(rel.X * dir.Y - rel.Y * dir.X);
+        return along >= -radius && along <= length + radius && across <= halfWidth + radius;
+    }
+
+    private static float SignedAngle(Vector2 a, Vector2 b) => MathF.Atan2(a.X * b.Y - a.Y * b.X, Vector2.Dot(a, b));
+
+    /// <summary>Nova Echo: rocks primed by a pulse, each detonating a smaller burst when its fuse runs out.</summary>
+    public List<EchoFuse> EchoFuses { get; } = new();
+
+    private const int MaxEchoFuses = 48;
+    private readonly List<Asteroid> _echoHits = new();
+
+    // Nova: a ring around the ship that damages and pushes rocks outward (it never pulls anything toward the ship).
     private void UpdateNova(WeaponInstance w, WeaponStats s, bool firing, float dt)
     {
-        if (w.Active > 0f)
-        {
-            w.Active -= dt;
-            var reach = s.Radius * 1.8f;
-            foreach (var a in Asteroids)
-            {
-                if (!Hittable(a))
-                    continue;
-                var d = WrappedDelta(a.Position, w.Anchor);
-                var distance = d.Length();
-                if (distance > reach + a.Radius || distance < 0.5f)
-                    continue;
-                a.Position = Wrap(a.Position + d / distance * MathF.Min(distance, s.Pull * dt));
-            }
-            if (w.Active <= 0f)
-            {
-                w.Active = 0f;
-                NovaBlast(w.Anchor, s, w.Def.ColorValue, 0f);
-            }
-            return;
-        }
         if (!firing || w.Cooldown > 0f)
             return;
-        if (s.Pull > 0f && s.Delay > 0f)
-        {
-            w.Anchor = Ship.Position;
-            w.Active = s.Delay;
-            w.Cooldown = s.Delay + s.Cooldown * Stats.Cooldown;
-            AddEffect(EffectKind.Implode, w.Anchor, w.Anchor, s.Radius * 1.8f, s.Delay, w.Def.ColorValue);
-            Audio.Play(Sfx.Beam, Pan(Ship.Position), 0.05f);
-            Event?.Invoke(GameEvent.Shot, Ship.Position);
-            return;
-        }
         NovaBlast(Ship.Position, s, w.Def.ColorValue, s.Push);
         w.Cooldown = s.Cooldown * Stats.Cooldown;
         Event?.Invoke(GameEvent.Shot, Ship.Position);
@@ -389,11 +398,82 @@ public sealed partial class PocketSpaceGame
         AddEffect(EffectKind.Ring, centre, centre, s.Radius, 0.35f, color);
         if (push >= 100f)
             AddEffect(EffectKind.Ring, centre, centre, s.Radius * 1.25f, 0.5f, GameRenderer.Scale(color, 0.6f)); // Repulsor: a second, wider wave
-        RaiseShockwave(centre, s.Pull > 0f || push >= 100f ? ShockwaveSize.Large : ShockwaveSize.Medium, color, s.Radius);
+        RaiseShockwave(centre, push >= 100f ? ShockwaveSize.Large : ShockwaveSize.Medium, color, s.Radius);
         Audio.Play(Sfx.Nova, Pan(centre), 0.04f);
         var damage = WeaponDamage(s);
+        var echo = new EchoFuse
+        {
+            Radius = s.Echo,
+            Damage = s.EchoDamage * Stats.Damage,
+            Delay = s.Delay,
+            Color = color,
+            Depth = 1,
+            MaxDepth = Math.Max(1, (int)s.EchoDepth),
+        };
         for (var i = 0; i < _targets.Count; i++)
+        {
+            if (s.Echo > 0f)
+                PrimeEcho(_targets[i], echo);
             WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position);
+        }
+    }
+
+    // Nova Echo: marks a rock unstable; it detonates `delay` s later where the rock is (or where it broke)
+    private void PrimeEcho(Asteroid rock, EchoFuse echo)
+    {
+        if (EchoFuses.Count >= MaxEchoFuses)
+            return;
+        foreach (var f in EchoFuses)
+            if (ReferenceEquals(f.Rock, rock))
+                return; // already ticking
+        echo.Rock = rock;
+        echo.Position = rock.Position;
+        echo.Timer = MathF.Max(0.05f, echo.Delay);
+        EchoFuses.Add(echo);
+    }
+
+    private void UpdateEchoFuses(float dt)
+    {
+        for (var i = EchoFuses.Count - 1; i >= 0; i--)
+        {
+            if (i >= EchoFuses.Count)
+                continue;
+            var f = EchoFuses[i];
+            if (f.Rock.Hp > 0f)
+                f.Position = f.Rock.Position; // follows the rock; a broken rock's fuse goes off where it broke
+            f.Timer -= dt;
+            if (f.Timer > 0f)
+            {
+                EchoFuses[i] = f;
+                continue;
+            }
+            EchoFuses.RemoveAt(i);
+            EchoBurst(f);
+        }
+    }
+
+    private void EchoBurst(EchoFuse f)
+    {
+        var centre = f.Position;
+        _echoHits.Clear();
+        foreach (var a in Asteroids)
+        {
+            var reach = f.Radius + a.Radius;
+            if (Hittable(a) && WrappedDistanceSq(centre, a.Position) <= reach * reach)
+                _echoHits.Add(a);
+        }
+        AddEffect(EffectKind.Ring, centre, centre, f.Radius, 0.3f, f.Color);
+        AddEffect(EffectKind.Ring, centre, centre, f.Radius * 0.5f, 0.18f, GameRenderer.FlashColor);
+        RaiseShockwave(centre, ShockwaveSize.Small, f.Color, f.Radius);
+        Burst(centre, Vector2.Zero, 5);
+        Audio.Play(Sfx.Nova, Pan(centre), 0.12f);
+        var next = f with { Depth = f.Depth + 1 };
+        foreach (var a in _echoHits)
+        {
+            if (f.Depth < f.MaxDepth && !ReferenceEquals(a, f.Rock))
+                PrimeEcho(a, next); // chain reaction
+            WeaponHit(a, f.Damage, WrappedDelta(centre, a.Position), a.Position);
+        }
     }
 
     private void AddProjectile(ProjectileKind kind, WeaponInstance w, Vector2 position, Vector2 velocity, WeaponStats s)

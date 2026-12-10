@@ -7,7 +7,8 @@
   //   spread:  count pellets over `spread` degrees, life = range, pierce = extra rocks per pellet
   //   drones:  count drones orbiting at `radius`, speed = rad/s, cooldown = contact damage tick
   //   seeker:  count missiles, homing at turnRate rad/s, explode for damage in `radius`
-  //   beam:    on for `duration`, damage every `tick` to rocks within width/2 of a `length` line
+  //   beam:    on for `duration`; a rock touched by the `length` line (width/2 either side, swept between frames so a
+  //            fast turn can't skip it) takes `damage` at once, then again every `tick` while the beam stays on it
   //   mine:    drops `count` mines (max `maxActive`), arms after `arm`, explodes in `radius`
   //   chain:   strikes the nearest rock within `radius`, then jumps `count` times within `length`
   //   nova:    shockwave hitting everything within `radius`, pushing rocks out at `push` px/s
@@ -16,8 +17,8 @@
   // branches: two level-4 paths. When the weapon would reach the first branch level, the hand deals both as a pair of
   // cards; the pick is kept for the run and the branch's later levels improve it. Branch levels inherit from the last
   // base level. Branch-only stats: sweep (beam turns around the ship, rad/s), hunt (drones chase rocks within `length`
-  // at this px/s), fork (chain: extra rocks per jump), ramp (chain: +damage fraction per jump), pull + delay (nova
-  // implosion: pulls rocks in at px/s, then detonates), size (projectile px: heavy slugs, charged shots, torpedoes),
+  // at this px/s), fork (chain: extra rocks per jump), ramp (chain: +damage fraction per jump), echo + echoDamage
+  // + echoDepth + delay (nova echo: rocks hit detonate after `delay` s in an `echo` px burst, chaining `echoDepth` deep), size (projectile px: heavy slugs, charged shots, torpedoes),
   // push on mines (shockwave).
   "weapons": [
     {
@@ -130,8 +131,8 @@
       "desc": "PIERCING BEAM FROM THE NOSE",
       "icon": [[8,15,8,1],[7,15,7,4],[9,15,9,4],[5,12,11,12]],
       "levels": [
-        { "cooldown": 1.2, "duration": 0.4, "tick": 0.15, "damage": 1, "width": 3, "length": 140 },
-        { "duration": 0.55 },
+        { "cooldown": 1.2, "duration": 0.5, "tick": 0.12, "damage": 1, "width": 3, "length": 140 },
+        { "duration": 0.7 },
         { "width": 6 }
       ],
       "branches": [
@@ -213,11 +214,11 @@
             { "radius": 85, "push": 150, "damage": 1, "cooldown": 3.0, "desc": "BIG PUSH" },
             { "radius": 100, "push": 190 }
           ] },
-        { "id": "implosion", "name": "IMPLOSION", "desc": "PULLS ROCKS IN, THEN DETONATES",
-          "icon": [[2,2,6,6],[14,2,10,6],[2,14,6,10],[14,14,10,10],[6,6,4,6],[6,6,6,4],[10,10,12,10],[10,10,10,12],[7,8,9,8],[8,7,8,9]],
+        { "id": "echo", "name": "ECHO", "desc": "ROCKS HIT DETONATE AGAIN, CHAINING",
+          "icon": [[6,6,10,6],[10,6,10,10],[10,10,6,10],[6,10,6,6],[8,7,8,9],[3,1,1,3],[13,1,15,3],[1,13,3,15],[15,13,13,15]],
           "levels": [
-            { "radius": 65, "pull": 95, "delay": 0.6, "damage": 5, "push": 0, "desc": "PULL THEN BLAST" },
-            { "radius": 75, "pull": 120, "damage": 7 }
+            { "radius": 65, "damage": 4, "push": 20, "echo": 26, "echoDamage": 2, "echoDepth": 1, "delay": 0.45, "desc": "ECHO BURSTS" },
+            { "radius": 75, "damage": 5, "echo": 32, "echoDamage": 3, "echoDepth": 2, "desc": "CHAIN REACTION" }
           ] }
       ]
     }

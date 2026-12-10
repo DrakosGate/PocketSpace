@@ -136,7 +136,7 @@ public class ContentTests
     [InlineData("drones", "count", "hunt")]
     [InlineData("mines", "count", "push")]
     [InlineData("chain", "fork", "ramp")]
-    [InlineData("nova", "push", "pull")]
+    [InlineData("nova", "push", "echo")]
     public void EachBranchLeadsOnItsDistinguishingStat(string weapon, string statA, string statB)
     {
         var def = Config().FindWeapon(weapon)!;
@@ -243,23 +243,83 @@ public class ContentTests
     }
 
     [Fact]
-    public void NovaImplosionPullsInThenDetonatesAndRepulsorShoves()
+    public void NovaEchoPrimesRocksThatDetonateAndChainAndRepulsorShoves()
     {
         var game = Started();
-        Arm(game, "nova", "implosion");
-        var rock = Rock(game, game.Ship.Position + new Vector2(90, 0));
-        var start = Vector2.Distance(rock.Position, game.Ship.Position);
-        Hold(game, 6, each: () => rock.Velocity = rock.BaseVelocity = Vector2.Zero);
-        Assert.Equal(1000f, rock.Hp); // pulling, not yet detonated
-        Assert.True(Vector2.Distance(rock.Position, game.Ship.Position) < start - 5f);
-        Hold(game, 40, fire: false, each: () => rock.Velocity = rock.BaseVelocity = Vector2.Zero);
-        Assert.True(rock.Hp < 1000f, "implosion detonated");
+        Arm(game, "nova", "echo");
+        var near = Rock(game, game.Ship.Position + new Vector2(60, 0)); // inside the pulse
+        var outer = Rock(game, game.Ship.Position + new Vector2(92, 0)); // outside the pulse, inside near's echo
+        Hold(game, 1);
+        Assert.True(near.Hp < 1000f, "the pulse hits");
+        Assert.True(near.BaseVelocity.X > 0f, "pushed outward, never pulled toward the ship");
+        Assert.Equal(1000f, outer.Hp);
+        Assert.Single(game.EchoFuses);
+        var afterPulse = near.Hp;
+        Hold(game, 40, fire: false, each: () => near.Velocity = near.BaseVelocity = outer.Velocity = outer.BaseVelocity = Vector2.Zero);
+        Assert.True(near.Hp < afterPulse, "the primed rock detonates");
+        Assert.True(outer.Hp < 1000f, "the echo reaches past the pulse");
+        Assert.Empty(game.EchoFuses);
+
+        // Level 5 chains: the outer rock, primed by the echo, detonates in turn
+        game = Started();
+        Arm(game, "nova", "echo", level: 5);
+        near = Rock(game, game.Ship.Position + new Vector2(70, 0));
+        outer = Rock(game, game.Ship.Position + new Vector2(110, 0));
+        var far = Rock(game, game.Ship.Position + new Vector2(150, 0));
+        Hold(game, 1);
+        Hold(game, 60, fire: false, each: () =>
+        {
+            foreach (var r in new[] { near, outer, far })
+                r.Velocity = r.BaseVelocity = Vector2.Zero;
+        });
+        Assert.True(far.Hp < 1000f, "second-generation echo");
 
         game = Started();
         Arm(game, "nova", "repulsor");
-        rock = Rock(game, game.Ship.Position + new Vector2(60, 0));
+        var rock = Rock(game, game.Ship.Position + new Vector2(60, 0));
         Hold(game, 1);
         Assert.True(rock.BaseVelocity.X >= 150f);
+    }
+
+    [Fact]
+    public void BeamSweepTestCoversTheArcBetweenFrames()
+    {
+        var up = new Vector2(0, -1);
+        var right = new Vector2(1, 0);
+        var mid = Vector2.Normalize(new Vector2(1, -1));
+        // Between the two lines, missed by both: only the arc catches it
+        Assert.True(PocketSpaceGame.BeamSweepHits(mid * 70f, 4f, up, right, 140f, 1.5f));
+        Assert.True(PocketSpaceGame.BeamSweepHits(mid * 70f, 4f, right, up, 140f, 1.5f)); // either turn direction
+        Assert.False(PocketSpaceGame.BeamSweepHits(-mid * 70f, 4f, up, right, 140f, 1.5f)); // the other side
+        Assert.False(PocketSpaceGame.BeamSweepHits(mid * 200f, 4f, up, right, 140f, 1.5f)); // past the beam's end
+        Assert.False(PocketSpaceGame.BeamSweepHits(mid * 70f, 4f, up, up, 140f, 1.5f)); // no turn, off the line
+        Assert.True(PocketSpaceGame.BeamSweepHits(up * 70f + right * 4f, 4f, up, up, 140f, 1.5f)); // on the line
+    }
+
+    [Fact]
+    public void BeamSpunThroughARockHitsItAndAHeldBeamKeepsTicking()
+    {
+        // Spinning 0.6 rad a frame: the rock sits between two frames' beam lines (the old point sample missed it)
+        var game = Started();
+        Arm(game, "beam", null, level: 1);
+        var heading = 0f;
+        var rock = Rock(game, game.Ship.Position + new Vector2(MathF.Sin(0.3f), -MathF.Cos(0.3f)) * 80f, radius: 4f);
+        Hold(game, 2, each: () =>
+        {
+            game.Ship.Angle = heading;
+            heading += 0.6f;
+            rock.Velocity = rock.BaseVelocity = Vector2.Zero;
+        });
+        Assert.Equal(999f, rock.Hp);
+
+        // Held on target, the beam hits on contact and then every tick for its whole duration
+        game = Started();
+        var beam = Arm(game, "beam", null, level: 1);
+        rock = Rock(game, game.Ship.Position + new Vector2(0, -80));
+        var frames = (int)MathF.Round(beam.Stats.Duration / Dt);
+        Hold(game, frames, each: () => rock.Velocity = rock.BaseVelocity = Vector2.Zero);
+        var hits = 1000f - rock.Hp;
+        Assert.InRange(hits, MathF.Floor(beam.Stats.Duration / beam.Stats.Tick), MathF.Ceiling(beam.Stats.Duration / beam.Stats.Tick));
     }
 
     [Fact]

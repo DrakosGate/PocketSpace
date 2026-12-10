@@ -54,8 +54,11 @@ public sealed class WeaponLevelDef
     /// <summary>Chain Overload: damage grows by this fraction per jump.</summary>
     public float? Ramp { get; set; }
 
-    /// <summary>Nova Implosion: pull speed in px/s toward the centre before it detonates after `delay`.</summary>
-    public float? Pull { get; set; }
+    /// <summary>Nova Echo: rocks the pulse hits detonate after `delay` s in an `echo` px burst of `echoDamage`,
+    /// priming the rocks that burst hits too, up to `echoDepth` generations.</summary>
+    public float? Echo { get; set; }
+    public float? EchoDamage { get; set; }
+    public float? EchoDepth { get; set; }
     public float? Delay { get; set; }
 
     /// <summary>Projectile size in px (heavy slugs, charged shots, torpedoes): drawn bigger, hits from further.</summary>
@@ -90,7 +93,9 @@ public sealed record WeaponStats
     public float Hunt { get; init; }
     public float Fork { get; init; }
     public float Ramp { get; init; }
-    public float Pull { get; init; }
+    public float Echo { get; init; }
+    public float EchoDamage { get; init; }
+    public float EchoDepth { get; init; }
     public float Delay { get; init; }
     public float Size { get; init; }
     public string Desc { get; init; } = "";
@@ -120,7 +125,9 @@ public sealed record WeaponStats
             Hunt = l.Hunt ?? p.Hunt,
             Fork = l.Fork ?? p.Fork,
             Ramp = l.Ramp ?? p.Ramp,
-            Pull = l.Pull ?? p.Pull,
+            Echo = l.Echo ?? p.Echo,
+            EchoDamage = l.EchoDamage ?? p.EchoDamage,
+            EchoDepth = l.EchoDepth ?? p.EchoDepth,
             Delay = l.Delay ?? p.Delay,
             Size = l.Size ?? p.Size,
             Desc = l.Desc ?? "",
@@ -147,7 +154,9 @@ public sealed record WeaponStats
         ("HUNT", s => s.Hunt),
         ("FORK", s => s.Fork),
         ("RAMP", s => s.Ramp),
-        ("PULL", s => s.Pull),
+        ("ECHO", s => s.Echo),
+        ("ECHO DMG", s => s.EchoDamage),
+        ("CHAIN", s => s.EchoDepth),
         ("SIZE", s => s.Size),
     ];
 
