@@ -44,6 +44,13 @@ public static class ShipSteering
         return (turn, tilt * alignment);
     }
 
+    /// <summary>
+    /// Shapes an analog thrust (0..1) so small stick tilts accelerate gently and full tilt is unchanged:
+    /// thrust^<paramref name="curve"/> (ship.json thrustCurve; 1 = linear). Digital thrust (0 or 1) is unaffected.
+    /// </summary>
+    public static float ThrustResponse(float thrust, float curve) =>
+        curve <= 0f || curve == 1f ? thrust : MathF.Pow(Math.Clamp(thrust, 0f, 1f), curve);
+
     /// <summary>The input that points the ship along <paramref name="heading"/> (radians) with the given tilt.</summary>
     public static Vector2 Direction(float heading, float tilt = 1f) => new Vector2(MathF.Sin(heading), -MathF.Cos(heading)) * tilt;
 }

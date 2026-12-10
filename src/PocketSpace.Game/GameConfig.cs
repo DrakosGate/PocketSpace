@@ -13,6 +13,7 @@ public sealed class ShipConfig
 {
     public float TurnSpeed { get; set; } = 4.8f; // rad/s
     public float ThrustAccel { get; set; } = 230f; // px/s^2
+    public float ThrustCurve { get; set; } = 1.5f; // analog thrust response: thrust^curve (1 = linear, higher = gentler at small tilts)
     public float Drag { get; set; } = 0.55f; // exponential, per second
     public float MaxSpeed { get; set; } = 260f;
     public float Radius { get; set; } = 5f;

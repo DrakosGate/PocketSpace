@@ -137,4 +137,13 @@ public class SteeringTests : IDisposable
             game.Step(default, Dt); // past the arrival
         game.Ship.Velocity = Vector2.Zero;
     }
+
+    [Fact]
+    public void ThrustCurveSoftensSmallTiltsAndKeepsFullThrust()
+    {
+        Assert.Equal(0.25f, ShipSteering.ThrustResponse(0.5f, 2f), 3);
+        Assert.Equal(1f, ShipSteering.ThrustResponse(1f, 2f), 3);
+        Assert.Equal(0f, ShipSteering.ThrustResponse(0f, 2f), 3);
+        Assert.Equal(0.5f, ShipSteering.ThrustResponse(0.5f, 1f), 3);
+    }
 }

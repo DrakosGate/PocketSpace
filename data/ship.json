@@ -2,6 +2,7 @@
   // Handling, pickups, lives. Weapons (incl. the Pulse Blaster) are in weapons.json. Lengths/speeds are for the 480x270 playfield.
   "turnSpeed": 5.28,
   "thrustAccel": 230,
+  "thrustCurve": 1.5,     // analog stick thrust = tilt^curve: 1 = linear, 2 = half tilt gives 25% thrust; full tilt unchanged
   "drag": 0.55,
   "maxSpeed": 260,
   "radius": 5,

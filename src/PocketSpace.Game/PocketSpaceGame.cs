@@ -213,6 +213,7 @@ public sealed partial class PocketSpaceGame
         ship.Invulnerable = MathF.Max(0f, ship.Invulnerable - dt);
         var stats = Stats;
         var (turn, thrust) = ShipSteering.Steer(Controls, input, ship.Angle, stats.TurnSpeed, dt);
+        thrust = ShipSteering.ThrustResponse(thrust, cfg.ThrustCurve);
         ship.Angle += turn;
         ShipThrust = thrust;
         ship.Thrusting = thrust > 0.05f;
