@@ -618,7 +618,7 @@ Modifiers use a **stat pipeline**: base (JSON) -> permanent upgrades -> in-round
 - `save.json` (versioned: `"version": 1`) in the platform's per-user data directory (`SDL_GetPrefPath` equivalent). Content: resources banked, permanent upgrade levels, stats, settings.
 - Write **atomically** (write temp -> flush -> rename) and keep one `.bak`. Save at: round end/return, any purchase, settings change, and on Android `OnPause`.
 - Migration function per version bump; unknown keys preserved; corrupt file falls back to `.bak`, then new game with a warning.
-- In-round state is **not** saved in v1 (an interrupted round on Android = treated as "return early" on next launch, or simply resume; see 13.6).
+- In-round state is **not** saved in save.json (an interrupted round on Android = treated as "return early" on next launch, or simply resume; see 13.6). **Implemented (resume run):** backgrounding mid-round (countdown or playing) writes a separate `run.snapshot` (`RunSnapshot`: a versioned, checksummed binary payload in base64) with everything the sim reads: field, ship, loadout, level-up hand and queue, timers, cargo, XP, swarms and the Motherlode. Particles, shockwaves, shake and the controls hint are dropped. `System.Random` state can't be saved, so taking a snapshot reseeds the field and card RNGs from themselves; the live run and a restored copy then continue identically. The next launch offers it once on the title (RESUME RUN / ABANDON RUN); resuming lands on the pause menu, abandoning is quitting mid-round (nothing banked). It is deleted when used, when the app returns to the foreground, when the round ends and by `--reset-save`; a damaged or other-version snapshot is deleted with a warning.
 
 ### 13.6 Android considerations
 

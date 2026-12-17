@@ -153,10 +153,13 @@ public static class GameHost
             game.Settings.SecondScreen = true;
         if (options.Demo != null)
             game.ControlsHintEnabled = false; // the demo pilot doesn't read hints
+        else
+            game.OfferSavedRun(); // a round the OS closed the app on: the title offers RESUME RUN / ABANDON RUN
         HostLog.Write(
             $"[Save] {Path.Combine(saveDir, SaveSystem.FileName)}: "
                 + (saves.LoadedVersion < 0 ? "new game" : $"loaded (file v{saves.LoadedVersion}{(saves.RecoveredFromBackup ? ", from backup" : "")})")
                 + $", inventory [{string.Join(' ', game.Bank.Amounts)}], {game.Upgrades.All.Values.Sum()} upgrade levels"
+                + (game.RunOffered ? ", interrupted run offered" : "")
         );
         var savesReported = 0;
         void ReportSaveWarnings()
@@ -247,6 +250,8 @@ public static class GameHost
                 game.Pause();
                 input.ReleaseAll();
                 game.SaveOnExit(); // a round banks nothing until it ends, so there's nothing new to save mid-round
+                if (game.SaveRun())
+                    HostLog.Write($"[Save] run snapshot written ({RunSnapshot.FileName}), in case the app is closed in the background");
                 ReportSaveWarnings();
                 audioOutput.SetPaused(true);
                 second?.Drop(game, input, "background");
@@ -257,6 +262,8 @@ public static class GameHost
             {
                 inBackground = false;
                 input.ReleaseAll();
+                game.DiscardRun(); // play carries on: the run snapshot was only for a closed app
+                ReportSaveWarnings();
                 presenter.RecreateSurface();
                 surfaceScale = float.NaN; // the new surface starts at full size
                 limiter.Reset();

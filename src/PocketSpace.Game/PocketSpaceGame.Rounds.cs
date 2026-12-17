@@ -77,7 +77,7 @@ public sealed partial class PocketSpaceGame
 
     private void LayoutMenus()
     {
-        foreach (var menu in new[] { _titleMenu, _pauseMenu, _hubPauseMenu, _summaryMenu })
+        foreach (var menu in new[] { _titleMenu, _pauseMenu, _hubPauseMenu, _summaryMenu, _resumeMenu })
         {
             menu.ScreenWidth = UiWidth;
             menu.CentreY = UiHeight / 2 + 15;
@@ -95,7 +95,9 @@ public sealed partial class PocketSpaceGame
         {
             case GamePhase.Title:
                 StepAttract(dt);
-                if (UpdateMenu(_titleMenu, input, dt) >= 0)
+                if (RunOffered)
+                    StepRunOffer(input, dt); // RESUME RUN / ABANDON RUN first
+                else if (UpdateMenu(_titleMenu, input, dt) >= 0)
                     EnterHome();
                 break;
             case GamePhase.Home:
@@ -475,6 +477,7 @@ public sealed partial class PocketSpaceGame
         Bank.Add(LastResult);
         _hubLayoutStale = true; // the hub's structures move after every round
         Save(); // autosave the banked cargo before the warp-out (round end, never mid-round)
+        DiscardRun(); // no run snapshot outlives its round
 
         Phase = GamePhase.RoundEnd;
         PhaseTime = 0f;

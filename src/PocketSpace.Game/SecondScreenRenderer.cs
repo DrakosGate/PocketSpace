@@ -49,7 +49,9 @@ public static class SecondScreenRenderer
         canvas.TextCentered("POCKET SPACE", y, TextColor, 3);
         y += PixelFont.Height(3) + 6;
         canvas.TextCentered("SECOND SCREEN", y, DimColor);
-        if ((int)(game.Time * 2f) % 2 == 0)
+        if (game.RunOffered)
+            ScreenRenderer.DrawMenu(canvas, game.ResumeMenu);
+        else if ((int)(game.Time * 2f) % 2 == 0)
             canvas.TextCentered(game.TouchUi ? "TAP TO START" : "PRESS FIRE TO START", canvas.Height / 2 - PixelFont.Height(2) / 2, TextColor, 2);
 
         // Controls for the input in use, one per line (the narrow screen can't take the main title's long lines)

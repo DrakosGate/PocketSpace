@@ -246,10 +246,10 @@ public sealed class SaveSystem(ISaveStorage storage)
         }
     }
 
-    /// <summary>Deletes the save and its backup (--reset-save).</summary>
+    /// <summary>Deletes the save, its backup and any run snapshot (--reset-save).</summary>
     public void Reset()
     {
-        foreach (var name in new[] { FileName, BackupName, FileName + ".tmp", BackupName + ".tmp" })
+        foreach (var name in new[] { FileName, BackupName, FileName + ".tmp", BackupName + ".tmp", RunSnapshot.FileName })
             Storage.Delete(name);
         _raw = new JsonObject();
         _mainValid = false;

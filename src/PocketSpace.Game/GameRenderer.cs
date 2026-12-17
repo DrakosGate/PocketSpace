@@ -322,7 +322,9 @@ public static class GameRenderer
         {
             var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
             canvas.TextCentered("POCKET SPACE", oy + 90, TextColor, 5);
-            if ((int)(game.Time * 2f) % 2 == 0)
+            if (game.RunOffered)
+                ScreenRenderer.DrawMenu(canvas, game.ResumeMenu); // a run the OS closed the app on
+            else if ((int)(game.Time * 2f) % 2 == 0)
                 canvas.TextCentered(game.TouchUi ? "TAP TO START" : "PRESS FIRE TO START", oy + 150, TextColor, 2);
             // Controls for the input in use (last input wins: keyboard, gamepad or touch)
             var bottom = canvas.Height - game.Safe.Bottom;
