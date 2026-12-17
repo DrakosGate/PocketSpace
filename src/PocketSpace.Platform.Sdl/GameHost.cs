@@ -38,6 +38,9 @@ public sealed class GameHostOptions
     public CanvasCapture? Capture { get; init; }
     public bool ForceTouchUi { get; init; }
 
+    /// <summary>Testing: these safe-area insets and rounded-corner radius (canvas px) instead of the window's, with the corners masked black.</summary>
+    public (SafeInsets Insets, float Radius)? FakeSafeArea { get; init; }
+
     /// <summary>
     /// Makes the second screen for split mode (HUD and menus on it): a second SDL window on desktop, an Android
     /// Presentation on dual-screen handhelds. Null = no second screen.
@@ -375,7 +378,9 @@ public static class GameHost
                 presenter.ResizeCanvas(canvas.Width, canvas.Height);
                 HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{wanted.Scale})");
             }
-            var safe = SafeArea(window, canvas, presenter, options.DisplayCornerRadius?.Invoke(window) ?? 0f);
+            var safe = options.FakeSafeArea is { } fake
+                ? fake.Insets.ClearCorners(fake.Radius)
+                : SafeArea(window, canvas, presenter, options.DisplayCornerRadius?.Invoke(window) ?? 0f);
             if (safe != game.Safe)
                 HostLog.Write($"[Display] safe area insets (canvas px) L{safe.Left} T{safe.Top} R{safe.Right} B{safe.Bottom}");
             game.Safe = safe;
@@ -503,6 +508,8 @@ public static class GameHost
             if (input.TouchMode)
                 input.Touch.DrawOverlay(canvas);
             GameRenderer.DrawFps(game, canvas);
+            if (options.FakeSafeArea is { Radius: > 0f } corners)
+                MaskCorners(canvas, corners.Radius);
             var shot = options.Capture?.Update(game, canvas, now);
             if (shot != null && game.CrtActive)
                 presenter.RequestOutputCapture(Path.ChangeExtension(shot, null) + "_out.png"); // the CRT frame, as shown
@@ -722,6 +729,25 @@ public static class GameHost
         if (ids != null)
             Sdl.PInvoke.Free(ids);
         return count > 0;
+    }
+
+    private static readonly uint Black = Canvas.ParseHex("#000000");
+
+    // Testing (--safe-area): blacks out what a screen with corners rounded at radius (canvas px) wouldn't show
+    private static void MaskCorners(Canvas canvas, float radius)
+    {
+        var r = (int)MathF.Ceiling(radius);
+        for (var y = 0; y < r && y < canvas.Height; y++)
+        {
+            var dy = r - y - 0.5f;
+            var cut = (int)MathF.Round(r - MathF.Sqrt(MathF.Max(0f, radius * radius - dy * dy)));
+            if (cut <= 0)
+                continue;
+            canvas.FillRect(0, y, cut, 1, Black);
+            canvas.FillRect(canvas.Width - cut, y, cut, 1, Black);
+            canvas.FillRect(0, canvas.Height - 1 - y, cut, 1, Black);
+            canvas.FillRect(canvas.Width - cut, canvas.Height - 1 - y, cut, 1, Black);
+        }
     }
 
     // SDL's safe area (window coordinates) as insets in canvas pixels, through the letterbox, grown to clear rounded

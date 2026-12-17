@@ -11,6 +11,9 @@ public sealed class WorkshopLayout
 
     public int CanvasWidth { get; private init; }
     public int CanvasHeight { get; private init; }
+
+    /// <summary>The safe area and strip bottom it was laid out for (a change re-lays it out).</summary>
+    public (SafeInsets Safe, int StripBottom) Frame { get; private init; }
     public int Left { get; private init; }
     public int Width { get; private init; }
     public int ColumnWidth { get; private init; }
@@ -29,8 +32,16 @@ public sealed class WorkshopLayout
     public UiRect Node(int branch, int row) =>
         new(Left + branch * ColumnWidth + 1, GridY + row * RowHeight, ColumnWidth - 2, CellHeight);
 
-    public static WorkshopLayout For(int width, int height, int branches, int rows)
+    /// <param name="safe">Safe-area insets: everything but the full-screen backdrop stays inside them.</param>
+    /// <param name="stripBottom">The first row below the hub's inventory strip (16 with no safe area or touch UI).</param>
+    public static WorkshopLayout For(int width, int height, int branches, int rows, SafeInsets safe = default, int stripBottom = 16)
     {
+        var canvasWidth = width;
+        var canvasHeight = height;
+        width -= safe.Left + safe.Right;
+        height -= stripBottom - 16 + safe.Bottom; // the layout below is measured from a 16 px strip
+        var dx = safe.Left;
+        var dy = stripBottom - 16;
         branches = Math.Max(1, branches);
         rows = Math.Max(1, rows);
         var contentWidth = Math.Min(width - 8, 480);
@@ -47,20 +58,22 @@ public sealed class WorkshopLayout
         var buyWidth = Math.Min(170, contentWidth - 8);
         return new WorkshopLayout
         {
-            CanvasWidth = width,
-            CanvasHeight = height,
-            Left = (width - contentWidth) / 2,
+            CanvasWidth = canvasWidth,
+            CanvasHeight = canvasHeight,
+            Frame = (safe, stripBottom),
+            Left = dx + (width - contentWidth) / 2,
             Width = contentWidth,
             ColumnWidth = column,
-            TitleY = top + 2,
-            HeaderY = top + 16,
-            GridY = gridY,
+            TitleY = dy + top + 2,
+            HeaderY = dy + top + 16,
+            GridY = dy + gridY,
             RowHeight = rowHeight,
-            DetailY = detailY,
-            DetailBottom = detailBottom,
-            HintY = height - 10,
-            Buy = new UiRect((width - buyWidth) / 2, buyY, buyWidth, 17),
-            Close = new UiRect(width - 20, 0, 20, 16),
+            DetailY = dy + detailY,
+            DetailBottom = dy + detailBottom,
+            HintY = dy + height - 10,
+            Buy = new UiRect(dx + (width - buyWidth) / 2, dy + buyY, buyWidth, 17),
+            // Where the pause button is, inside the strip
+            Close = new UiRect(canvasWidth - 20 - safe.Right, Math.Max(safe.Top, stripBottom - 19), 18, 16),
         };
     }
 }

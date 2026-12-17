@@ -21,7 +21,10 @@ string? dumpAudio = null; // --dump-audio <dir>: writes every SFX and the music 
 (int W, int H)? windowPixels = null; // --window WxH: window size in pixels (tests canvas sizes / aspects)
 (double At, int W, int H)? resizeAt = null; // --resize-at <s>:WxH: resizes the window mid-run (resize smoke test)
 CanvasCapture? capture = null; // --capture <dir>: PNGs of the canvas on phase changes and every few seconds
-var forceTouchUi = args.Contains("--touch-ui"); // shows the touch buttons without a touch screen
+var forceTouchUi = args.Contains("--touch-ui");
+// --safe-area L,T,R,B,radius: pretend the screen has these insets and rounded corners (canvas px), masking the
+// corners black, to check the layout against a phone's screen (e.g. 0,0,0,15,24 for an iPhone in portrait)
+(SafeInsets Insets, float Radius)? fakeSafeArea = null; // shows the touch buttons without a touch screen
 // Second-screen mode as a second window: offered when there are two displays, or always with --second-screen
 var forceSecondScreen = args.Contains("--second-screen");
 int? lockstepSeed = null; // --lockstep <seed>: seeded game, one sim step per frame on a virtual clock (repeatable runs)
@@ -60,6 +63,10 @@ for (var i = 0; i < args.Length - 1; i++)
             break;
         case "--capture":
             capture = new CanvasCapture(args[i + 1], maxFrames: 240);
+            break;
+        case "--safe-area":
+            var v = args[i + 1].Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+            fakeSafeArea = (new SafeInsets((int)v[0], (int)v[1], (int)v[2], (int)v[3]), v.Length > 4 ? v[4] : 0f);
             break;
         case "--perf":
             perfSeconds = double.Parse(args[i + 1], CultureInfo.InvariantCulture);
@@ -107,6 +114,7 @@ return GameHost.Run(
         ResizeAt = resizeAt,
         Capture = capture,
         ForceTouchUi = forceTouchUi,
+        FakeSafeArea = fakeSafeArea,
         SecondScreen = window => new SdlSecondWindow(window, forceSecondScreen),
         LockstepSeed = lockstepSeed,
         PerfLogSeconds = perfSeconds,

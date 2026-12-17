@@ -15,7 +15,8 @@ public static class MetaRenderer
     {
         var l = game.WorkshopLayout;
         var tree = game.Config.Upgrades;
-        canvas.FillRect(0, 16 + game.UiSafe.Top, canvas.Width, canvas.Height - 16 - game.UiSafe.Top, Background); // the inventory strip stays visible above
+        var below = ScreenRenderer.HubStripHeight(game) + 1 + game.UiSafe.Top; // the inventory strip stays visible above
+        canvas.FillRect(0, below, canvas.Width, canvas.Height - below, Background);
 
         canvas.Text("WORKSHOP", l.Left + 1, l.TitleY, HighlightColor, 2);
         var subtitle = "PERMANENT UPGRADES";

@@ -370,12 +370,22 @@ public static class ScreenRenderer
         if (game.Departing)
             return; // streaks and the white-out into the sector: JuiceRenderer.DrawWarp
         if (game.NearbyTarget == HubTarget.None && game.PhaseTime < 6f && !game.Paused)
-            canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 2 * PixelFont.Height() - 10, DimColor);
+            canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 2 * PixelFont.Height() - 10 - safe.Bottom, DimColor);
         if (game.WorkshopOpen)
             MetaRenderer.DrawWorkshop(game, canvas);
     }
 
-    /// <summary>The hub's top strip: banked ore per type (UI canvas). Returns its height.</summary>
+    /// <summary>
+    /// The hub strip's height below the safe-area top: room for the text, and on the main screen in touch play for
+    /// the pause button too (2 px above and below it), so the button sits inside the strip rather than hanging off it.
+    /// </summary>
+    public static int HubStripHeight(PocketSpaceGame game)
+    {
+        var text = PixelFont.Height() + 10; // 15 at normal text size
+        return game.TouchUi && !game.SplitScreen ? Math.Max(text, game.PauseButton.H + 4) : text;
+    }
+
+    /// <summary>The hub's top strip: banked ore per type (UI canvas). Returns its height below the safe-area top.</summary>
     public static int DrawHubStrip(PocketSpaceGame game, Canvas canvas)
     {
         var resources = game.Config.Resources.Resources;
@@ -383,8 +393,9 @@ public static class ScreenRenderer
         var safe = game.UiSafe;
         var right = (game.TouchUi && !game.SplitScreen ? 22 : 0) + safe.Right;
         var slot = (canvas.Width - right - safe.Left) / Math.Max(1, resources.Count);
-        var strip = PixelFont.Height() + 10; // 15 at normal text size
-        canvas.FillRect(0, safe.Top, canvas.Width, strip, Panel);
+        var strip = HubStripHeight(game);
+        var textY = (strip - PixelFont.Height()) / 2 + safe.Top;
+        canvas.FillRect(0, 0, canvas.Width, strip + safe.Top, Panel); // up to the screen's edge, past the safe area
         canvas.FillRect(0, strip + safe.Top, canvas.Width, 1, PanelColor);
         for (var i = 0; i < resources.Count && i < amounts.Length; i++)
         {
@@ -392,8 +403,8 @@ public static class ScreenRenderer
                 ? $"{resources[i].Name} {amounts[i]}"
                 : amounts[i].ToString();
             var x = safe.Left + i * slot + (slot - 5 - PixelFont.Measure(text)) / 2;
-            canvas.FillRect(x, 5 + (PixelFont.Height() - 3) / 2 + safe.Top, 3, 3, resources[i].ColorValue);
-            canvas.Text(text, x + 5, 5 + safe.Top, resources[i].ColorValue);
+            canvas.FillRect(x, textY + (PixelFont.Height() - 3) / 2, 3, 3, resources[i].ColorValue);
+            canvas.Text(text, x + 5, textY, resources[i].ColorValue);
         }
         return strip;
     }

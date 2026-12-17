@@ -702,9 +702,10 @@ public sealed partial class PocketSpaceGame
         {
             var branches = Config.Upgrades.Branches;
             var rows = branches.Count == 0 ? 1 : branches.Max(b => b.Nodes.Count);
-            if (_workshopLayout is not { } l || l.CanvasWidth != UiWidth || l.CanvasHeight != UiHeight
+            var frame = (UiSafe, ScreenRenderer.HubStripHeight(this) + 1 + UiSafe.Top);
+            if (_workshopLayout is not { } l || l.CanvasWidth != UiWidth || l.CanvasHeight != UiHeight || l.Frame != frame
                 || l.ColumnWidth * Math.Max(1, branches.Count) != l.Width || l.DetailY != l.GridY + rows * l.RowHeight + 3)
-                _workshopLayout = WorkshopLayout.For(UiWidth, UiHeight, branches.Count, rows);
+                _workshopLayout = WorkshopLayout.For(UiWidth, UiHeight, branches.Count, rows, frame.UiSafe, frame.Item2);
             return _workshopLayout;
         }
     }
