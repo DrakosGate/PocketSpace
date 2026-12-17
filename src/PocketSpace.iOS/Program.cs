@@ -1,0 +1,135 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Brutal.SdlApi;
+using Brutal.VulkanApi;
+using PocketSpace.Game;
+using PocketSpace.Platform;
+
+namespace PocketSpace.IOSApp;
+
+/// <summary>
+/// iOS entry point. SDL_RunApp hands the process to UIKit (UIApplicationMain with SDL's scene delegate) and calls
+/// <see cref="SdlMain"/> once the app has launched; the shared <see cref="GameHost"/> loop then runs on the main
+/// thread, pumping UIKit's run loop through SDL_PollEvent. Returning from it ends the app.
+/// </summary>
+/// <remarks>
+/// Neither Brutal package supports iOS yet: tools/build-ios-natives.sh builds SDL3 (next to the assemblies, where
+/// the binding's "SDL3" import finds it) and fetches MoltenVK (linked as a framework), and
+/// <see cref="MoltenVkLoader"/> gives Brutal.Vulkan MoltenVK's vkGetInstanceProcAddr, since its loader search has
+/// no iOS case and reports "platform not supported".
+/// </remarks>
+public static unsafe class Program
+{
+    public static int Main(string[] args)
+    {
+        HostLog.Sink = Console.WriteLine; // stdout: Xcode's console, `simctl launch --console` and the device log
+        try
+        {
+            MoltenVkLoader.Install();
+        }
+        catch (Exception e)
+        {
+            HostLog.Write($"[Vulkan] {e}");
+            return 1;
+        }
+        return SDL_RunApp(0, 0, &SdlMain, 0);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int SdlMain(int argc, nint argv)
+    {
+        try
+        {
+            // The home indicator fades after a few seconds and a first swipe up only brings it back
+            Sdl.PInvoke.SetHint(Sdl.Constants.HintIosHideHomeIndicator, "2");
+            Sdl.PInvoke.SetHint(Sdl.Constants.HintVulkanLibrary, MoltenVkLoader.LibraryPath);
+            return GameHost.Run(
+                new GameHostOptions
+                {
+                    LoadConfig = LoadEmbeddedConfig,
+                    DataLabel = "embedded data/*.json",
+                    Mobile = true,
+                    PerfLogSeconds = 5,
+                    // Testing: SIMCTL_CHILD_POCKETSPACE_DEMO=1 / POCKETSPACE_DEMO=1 in the launch environment
+                    Demo = Environment.GetEnvironmentVariable("POCKETSPACE_DEMO") == "1" ? new DemoPilot { Shop = true } : null,
+                }
+            );
+        }
+        catch (Exception e)
+        {
+            HostLog.Write($"[Fatal] {e}");
+            return 1;
+        }
+    }
+
+    // data/*.json is embedded in this assembly (see the csproj)
+    private static GameConfig LoadEmbeddedConfig()
+    {
+        var assembly = typeof(Program).Assembly;
+        return GameConfig.Load(name =>
+        {
+            using var stream = assembly.GetManifestResourceStream("data/" + name);
+            if (stream == null)
+                return null;
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        });
+    }
+
+    // Not in the Brutal.Sdl bindings (SDL_main.h is left out); in libSDL3.dylib next to the assemblies
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int SDL_RunApp(int argc, nint argv, delegate* unmanaged[Cdecl]<int, nint, int> main, nint reserved);
+}
+
+/// <summary>
+/// Points Brutal.Vulkan at MoltenVK. Brutal.Vulkan resolves every command through the vkGetInstanceProcAddr its
+/// static constructor finds, and that search knows Windows, macOS, Linux and Android only. MoltenVK.framework is
+/// the whole Vulkan implementation on iOS (no loader), so its export replaces the missing one, written into the two
+/// private fields the constructor would have set. Remove this once Brutal.Vulkan looks for MoltenVK on iOS.
+/// </summary>
+internal static unsafe class MoltenVkLoader
+{
+    public static string LibraryPath =>
+        Path.Combine(Foundation.NSBundle.MainBundle.BundlePath, "Frameworks", "MoltenVK.framework", "MoltenVK");
+
+    // GlobalFunctionTable is internal, so the trimmer can't see the constructor Install calls by reflection
+    [DynamicDependency(
+        DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors,
+        "Brutal.VulkanApi.GlobalFunctionTable",
+        "Brutal.Vulkan"
+    )]
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Kept by the DynamicDependency above")]
+    public static void Install()
+    {
+        if (Vulkan.GetInstanceProcAddr.Invoke != null)
+            return; // a Brutal.Vulkan that knows iOS: nothing to patch
+
+        var library = NativeLibrary.Load(LibraryPath);
+        var export = NativeLibrary.GetExport(library, "vkGetInstanceProcAddr");
+        var getInstanceProcAddr = new VkGetInstanceProcAddr(
+            (delegate* unmanaged[Cdecl]<nint, byte*, delegate* unmanaged[Cdecl]<void>>)export
+        );
+
+        const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Static;
+        var vulkan = typeof(Vulkan);
+        var procAddrField = vulkan.GetField("<GetInstanceProcAddr>k__BackingField", Private);
+        var globalsField = vulkan.GetField("Globals", Private);
+        if (procAddrField == null || globalsField == null)
+            throw new MissingFieldException("Brutal.Vulkan's loader fields changed: update MoltenVkLoader.");
+        // GlobalFunctionTable is internal: build it through its (VkGetInstanceProcAddr) constructor
+        var globals = Activator.CreateInstance(
+            globalsField.FieldType,
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null,
+            [getInstanceProcAddr],
+            null
+        )!;
+        procAddrField.SetValue(null, getInstanceProcAddr);
+        globalsField.SetValue(null, globals);
+        if (Vulkan.GetInstanceProcAddr.Invoke == null)
+            throw new InvalidOperationException("Could not install MoltenVK's vkGetInstanceProcAddr in Brutal.Vulkan.");
+        HostLog.Write($"[Vulkan] MoltenVK: {LibraryPath}");
+    }
+}

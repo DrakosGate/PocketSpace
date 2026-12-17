@@ -329,7 +329,9 @@ public static class GameRenderer
                 InputDevice.Gamepad => (
                     $"STICK-DPAD TURN-THRUST  {PadBindings.Label(pad.Shoot)} FIRE  {PadBindings.Label(pad.Leave)} INTERACT",
                     "START PAUSE   B BACK", "BACK QUITS"),
-                InputDevice.Touch => ("LEFT SIDE: STICK   RIGHT SIDE: HOLD TO FIRE", "ACTION BUTTON INTERACTS   II PAUSES", "BACK QUITS"),
+                // iOS has no Back button, and apps there aren't quit from inside
+                InputDevice.Touch => ("LEFT SIDE: STICK   RIGHT SIDE: HOLD TO FIRE", "ACTION BUTTON INTERACTS   II PAUSES",
+                    OperatingSystem.IsIOS() ? "" : "BACK QUITS"),
                 _ => ("ARROWS-WASD TURN-THRUST  SPACE FIRE  R INTERACT", "GAMEPAD: STICK  A-RT FIRE  Y INTERACT  START PAUSE", "ESC-P PAUSE   ESC QUITS"),
             };
             var line = PixelFont.LineHeight() + 2;

@@ -728,7 +728,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         );
         // MoltenVK defers the real acquire (waiting for the next CAMetalDrawable, i.e. vsync) into the submit that
         // waits on the acquire semaphore, so there the submit's time is swapchain blocking, not work
-        if (OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS())
             LastBlockedMs += System.Diagnostics.Stopwatch.GetElapsedTime(submitFrom).TotalMilliseconds;
         if (capturePath != null)
             SaveOutputCapture(capturePath);

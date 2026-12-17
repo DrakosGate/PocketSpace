@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    iOS app head: SDL's UIKit app delegate running the shared GameHost loop (PocketSpace.Platform.Sdl), presenting
+    through MoltenVK. Not in PocketSpace.slnx, so desktop builds don't need the iOS workload. The Brutal packages
+    ship no iOS natives: run tools/build-ios-natives.sh first (SDL3 + MoltenVK into natives/). See Program.cs.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <!-- Keep in step with IOS_MIN in tools/build-ios-natives.sh -->
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <!-- Devices; -p:RuntimeIdentifier=iossimulator-arm64 builds for the simulator -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">ios-arm64</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PocketSpace.IOSApp</RootNamespace>
+    <!-- Override with -p:ApplicationId=... to sign under another team's App ID -->
+    <ApplicationId Condition="'$(ApplicationId)' == ''">nz.drake.pocketspace</ApplicationId>
+    <ApplicationTitle>Pocket Space</ApplicationTitle>
+    <ApplicationDisplayVersion>0.71</ApplicationDisplayVersion>
+    <!-- CFBundleVersion: raise it (-p:ApplicationVersion=N) for each build installed over an older one -->
+    <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">1</ApplicationVersion>
+    <!--
+      Everything is AOT-compiled; the interpreter only runs what Mono's AOT can't (e.g. Brutal.Sdl's PInvoke static
+      constructor, which otherwise fails with "Attempting to JIT compile ... while running in aot-only mode").
+    -->
+    <MtouchInterpreter>-all</MtouchInterpreter>
+    <!-- Program.Main calls SDL_RunApp instead of UIApplication.Main -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../PocketSpace.Game/PocketSpace.Game.csproj" />
+    <ProjectReference Include="../PocketSpace.Platform.Sdl/PocketSpace.Platform.Sdl.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="RocketWerkz.Brutal.Sdl" />
+    <PackageReference Include="RocketWerkz.Brutal.Vulkan" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Tuning ships inside the assembly, as on Android; Program reads it with GameConfig.Load -->
+    <EmbeddedResource Include="../../data/*.json" LogicalName="data/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      libSDL3.dylib sits next to the assemblies, where the binding's "SDL3" import finds it. RelativePath: without it
+      the iOS SDK (27.2.10029) re-identifies the dylib as @executable_path/Contents/MonoBundle/..., a macOS path.
+    -->
+    <NativeReference Include="natives/$(RuntimeIdentifier)/libSDL3.dylib" Kind="Dynamic" RelativePath="libSDL3.dylib" />
+    <NativeReference Include="natives/MoltenVK.xcframework" Kind="Framework" />
+  </ItemGroup>
+  <Target Name="CheckIOSNatives" BeforeTargets="Build">
+    <Error
+      Condition="!Exists('natives/$(RuntimeIdentifier)/libSDL3.dylib') or !Exists('natives/MoltenVK.xcframework')"
+      Text="iOS natives missing for $(RuntimeIdentifier): run tools/build-ios-natives.sh first."
+    />
+  </Target>
+</Project>
