@@ -68,6 +68,8 @@ public sealed class InputModeSwitch(InputDevice initial)
 
     public void FingerUp(ulong finger) => Touch.FingerUp(finger);
 
+    public void FingerCancel(ulong finger) => Touch.FingerCancel(finger);
+
     /// <summary>The touch controls' input (nothing in controller mode).</summary>
     public InputState ReadTouch() => TouchMode ? Touch.Read() : default;
 }

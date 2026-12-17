@@ -115,8 +115,10 @@ public sealed unsafe class SdlInput : IDisposable
                 Modes.FingerMove(ev.tfinger.fingerID, toCanvas(new Vector2(ev.tfinger.x, ev.tfinger.y)));
                 break;
             case SdlEventType.FingerUp when IsTouchScreen(ev.tfinger.touchID):
-            case SdlEventType.FingerCanceled when IsTouchScreen(ev.tfinger.touchID):
                 Modes.FingerUp(ev.tfinger.fingerID);
+                break;
+            case SdlEventType.FingerCanceled when IsTouchScreen(ev.tfinger.touchID):
+                Modes.FingerCancel(ev.tfinger.fingerID); // lets go without tapping
                 break;
         }
     }
@@ -252,6 +254,18 @@ public sealed unsafe class SdlInput : IDisposable
     {
         Touch.ConsumeTap();
         _mouseTap = null;
+        _latch.Consume();
+    }
+
+    /// <summary>
+    /// The app went to the background or came back: forget every finger (SDL may never send the lift of one held
+    /// across the gap), and any tap or latched press not yet seen, so nothing from before fires, steers or taps.
+    /// </summary>
+    public void ReleaseAll()
+    {
+        Touch.ReleaseAll();
+        _mouseTap = null;
+        _mouseHeld = null;
         _latch.Consume();
     }
 

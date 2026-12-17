@@ -195,6 +195,19 @@ public sealed class TouchInput
             LiftPointer(f);
     }
 
+    /// <summary>
+    /// The system took the finger away (SDL FingerCanceled: a system gesture, or the app going to the background):
+    /// it lets go like a lift, but never taps what was under it.
+    /// </summary>
+    public void FingerCancel(ulong finger)
+    {
+        if (!_fingers.Remove(finger, out var f))
+            return;
+        if (_stickFinger == finger)
+            _stickFinger = null;
+        _pointers.Remove(f);
+    }
+
     private void MovePointer(Finger f, Vector2 position)
     {
         if (f.Role != Role.Ui)
@@ -215,9 +228,9 @@ public sealed class TouchInput
     }
 
     /// <summary>
-    /// Controller input took over: drops every finger (no stuck stick, fire or Interact from a finger left on the
+    /// Controller input took over, or the app went to the background or came back: drops every finger (no stuck stick, fire or Interact from a finger left on the
     /// glass) and any unconsumed tap. Fingers still down stay ignored until lifted, since their moves and lifts
-    /// no longer match anything.
+    /// no longer match anything (and a finger held across the background may never get its lift).
     /// </summary>
     public void ReleaseAll()
     {

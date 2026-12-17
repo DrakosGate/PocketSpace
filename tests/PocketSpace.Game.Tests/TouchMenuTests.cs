@@ -101,6 +101,45 @@ public class TouchMenuTests
         Assert.Equal(1f, touch.Read().Turn, 3);
     }
 
+    [Fact]
+    public void ACancelledFingerLetsGoWithoutTapping()
+    {
+        var touch = new TouchInput { Flight = false };
+        touch.FingerDown(1, Right, Width, null);
+        touch.FingerCancel(1); // e.g. the app went to the background with the finger on a menu item
+        var s = touch.Read();
+        Assert.False(s.Tap);
+        Assert.False(s.Pointer);
+
+        touch.Flight = true;
+        touch.FingerDown(2, Left, Width, null);
+        Assert.True(touch.StickActive);
+        touch.FingerCancel(2);
+        Assert.False(touch.StickActive);
+    }
+
+    [Fact]
+    public void FingersHeldAcrossTheBackgroundNeitherFireNorTap()
+    {
+        var touch = new TouchInput();
+        touch.FingerDown(1, Left, Width, null); // the stick
+        touch.FingerDown(2, Right, Width, null); // fire
+        touch.ReleaseAll(); // backgrounded; SDL may never send these fingers' lifts
+        var s = touch.Read();
+        Assert.False(touch.StickActive);
+        Assert.False(s.Fire || s.FieldTap);
+
+        // A finger on a menu, released after coming back, taps nothing
+        touch.Flight = false;
+        touch.FingerDown(3, Right, Width, null);
+        touch.ReleaseAll();
+        touch.FingerUp(3);
+        touch.FingerMove(1, Left + new Vector2(28, 0));
+        s = touch.Read();
+        Assert.False(s.Tap || s.Pointer || s.Fire);
+        Assert.Equal(0f, s.Turn);
+    }
+
     // ---------------------------------------------------------------- the game
 
     private static PocketSpaceGame ToHub()
@@ -123,6 +162,119 @@ public class TouchMenuTests
     {
         for (var i = 0; i < steps; i++)
             game.Step(default, Dt);
+    }
+
+    // What the host does on WillEnterBackground (GameHost's Lifecycle), then one frame after coming back
+    private static void Background(PocketSpaceGame game, TouchInput touch)
+    {
+        game.Pause();
+        touch.ReleaseAll();
+    }
+
+    private static void Frame(PocketSpaceGame game, TouchInput touch)
+    {
+        touch.Flight = game.FlightControls;
+        game.Step(touch.Read(), Dt);
+        touch.ConsumeTap();
+    }
+
+    private static Vector2 Centre(UiRect r) => new(r.X + r.W / 2f, r.Y + r.H / 2f);
+
+    [Fact]
+    public void ComingBackFromTheBackgroundShowsThePauseMenuAndOnlyRESUMEResumes()
+    {
+        // Flying in a round, stick and fire held as the app goes to the background
+        var game = ToHub();
+        game.StartRound(seed: 1, countdown: false);
+        var touch = new TouchInput();
+        Run(game, 30);
+        touch.FingerDown(1, Left, Width, null);
+        touch.FingerDown(2, Right, Width, null);
+        Frame(game, touch);
+        Background(game, touch);
+        Assert.True(game.Paused);
+        touch.FingerUp(1); // the lifts arrive late, or never
+        touch.FingerUp(2);
+        for (var i = 0; i < 60; i++)
+            Frame(game, touch);
+        Assert.True(game.Paused);
+        Assert.False(touch.StickActive);
+
+        // A tap anywhere but RESUME doesn't resume; RESUME does
+        touch.FingerDown(3, new Vector2(4, 4), Width, null);
+        touch.FingerUp(3);
+        Frame(game, touch);
+        Assert.True(game.Paused);
+        touch.FingerDown(4, Centre(game.PauseMenu.ItemRect(0)), Width, null);
+        touch.FingerUp(4);
+        Frame(game, touch);
+        Assert.False(game.Paused);
+    }
+
+    [Fact]
+    public void AFingerOnACardWhenBackgroundedPicksNothing()
+    {
+        var game = ToHub();
+        game.StartRound(seed: 1, countdown: false);
+        game.AddXp(game.XpToNext);
+        for (var i = 0; i < 300 && !game.CardsReady; i++)
+            game.Step(default, Dt);
+        Run(game, 60); // past the input guard
+        GameRenderer.Draw(game, new Canvas(Width, 270)); // lays out the cards
+        var touch = new TouchInput { Flight = false };
+        touch.FingerDown(1, Centre(game.CardRects[game.CardSelection]), Width, null);
+        Background(game, touch);
+        touch.FingerUp(1);
+        Frame(game, touch);
+        Assert.True(game.Paused);
+        Assert.True(game.LevelUpOpen);
+
+        // RESUME goes back to the same hand, still unpicked
+        Run(game, 30);
+        touch.FingerDown(2, Centre(game.PauseMenu.ItemRect(0)), Width, null);
+        touch.FingerUp(2);
+        Frame(game, touch);
+        Assert.False(game.Paused);
+        Assert.True(game.LevelUpOpen);
+        Assert.Null(game.LastPicked);
+    }
+
+    [Fact]
+    public void BackgroundingTheWorkshopComesBackToTheHubPauseMenu()
+    {
+        var game = ToHub();
+        Run(game, 10);
+        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
+        HubTests.Interact(game);
+        Assert.True(game.WorkshopOpen);
+        var touch = new TouchInput { Flight = false };
+        touch.FingerDown(1, Right, Width, null); // e.g. holding BUY
+        Background(game, touch);
+        Assert.True(game.Paused);
+        Assert.False(game.WorkshopOpen);
+        touch.FingerUp(1);
+        for (var i = 0; i < 30; i++)
+            Frame(game, touch);
+        Assert.True(game.Paused);
+        Assert.Equal(HubPanel.None, game.Panel);
+    }
+
+    [Fact]
+    public void BackgroundingTheTitleLeavesItAsItWas()
+    {
+        // No pause menu on the title (nothing is running), and the held finger's late lift doesn't tap past it
+        var game = new PocketSpaceGame(Config(), 3) { Saves = new SaveSystem(new MemorySaveStorage()) };
+        game.LoadSave();
+        game.SetPlayfieldSize(Width, 270);
+        game.TouchUi = true;
+        Run(game, 60);
+        var touch = new TouchInput { Flight = false };
+        touch.FingerDown(1, Right, Width, null);
+        Background(game, touch);
+        Assert.False(game.Paused);
+        touch.FingerUp(1);
+        Frame(game, touch);
+        Assert.Equal(GamePhase.Title, game.Phase);
     }
 
     private static void Tap(PocketSpaceGame game, UiRect r) =>

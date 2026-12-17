@@ -237,6 +237,7 @@ public static class GameHost
 
         // Background: pause, autosave (hub / title / summary), silence audio and let go of the window's surface.
         // Foreground: a new surface on the new window, audio back, no catch-up for the time away.
+        // Both forget every finger and pending tap, so a touch from before the gap can't fire, steer or tap.
         void Lifecycle(SdlEventType type)
         {
             if (type == SdlEventType.WillEnterBackground && !inBackground)
@@ -244,6 +245,7 @@ public static class GameHost
                 inBackground = true;
                 rumble.Stop();
                 game.Pause();
+                input.ReleaseAll();
                 game.SaveOnExit(); // a round banks nothing until it ends, so there's nothing new to save mid-round
                 ReportSaveWarnings();
                 audioOutput.SetPaused(true);
@@ -254,6 +256,7 @@ public static class GameHost
             else if (type == SdlEventType.DidEnterForeground && inBackground)
             {
                 inBackground = false;
+                input.ReleaseAll();
                 presenter.RecreateSurface();
                 surfaceScale = float.NaN; // the new surface starts at full size
                 limiter.Reset();
