@@ -198,6 +198,7 @@ public class ControlsSettingsTests : IDisposable
         var game = NewGame(storage);
         game.Settings.TextSize = TextSize.ExtraLarge;
         game.Settings.StickSize = StickSize.Large;
+        game.Settings.PlayArea = PlayArea.Medium;
         game.Settings.HideControlsHint = true;
         game.Settings.Pad.Assign(PadAction.Shoot, PadButton.RB);
         game.Settings.Pad.Assign(PadAction.Thrust, PadButton.LT);
@@ -205,11 +206,13 @@ public class ControlsSettingsTests : IDisposable
         var settings = JsonNode.Parse(storage.Read(SaveSystem.FileName)!)!["settings"]!;
         Assert.Equal("extralarge", (string?)settings["textSize"]);
         Assert.Equal("large", (string?)settings["stickSize"]);
+        Assert.Equal("medium", (string?)settings["playArea"]);
         Assert.Equal("rb", (string?)settings["padBindings"]!["shoot"]);
 
         var reloaded = NewGame(storage);
         Assert.Equal(TextSize.ExtraLarge, reloaded.TextSize);
         Assert.Equal(StickSize.Large, reloaded.StickSize);
+        Assert.Equal(PlayArea.Medium, reloaded.PlayArea);
         Assert.True(reloaded.Settings.HideControlsHint);
         Assert.Equal(PadButton.RB, reloaded.PadBindings.Shoot);
         Assert.Equal(PadButton.LT, reloaded.PadBindings.Thrust);
@@ -226,11 +229,60 @@ public class ControlsSettingsTests : IDisposable
     {
         var storage = new MemorySaveStorage();
         storage.WriteAtomic(SaveSystem.FileName,
-            """{ "version": 1, "settings": { "padBindings": { "shoot": "y", "leave": "y" }, "textSize": "huge", "stickSize": "huge" } }""");
+            """{ "version": 1, "settings": { "padBindings": { "shoot": "y", "leave": "y" }, "textSize": "huge", "stickSize": "huge", "playArea": "tiny" } }""");
         var game = NewGame(storage);
         Assert.True(game.PadBindings.IsDefault);
         Assert.Equal(TextSize.Normal, game.TextSize);
         Assert.Equal(StickSize.Normal, game.StickSize);
+        Assert.Equal(PlayArea.Full, game.PlayArea);
+    }
+
+    [Fact]
+    public void PlayAreaKeepsTheThumbsRoomAlongTheLongSideAtTheSamePixelSize()
+    {
+        Assert.Equal(PlayMargins.None, PlayMargins.For(PlayArea.Full, 2002, 2849));
+
+        // Portrait (an iPhone Duo, x7): the room goes under the game; the width and the pixel scale stay
+        var portrait = PlayMargins.For(PlayArea.Medium, 2002, 2849);
+        Assert.Equal((0f, 0f, 0f), (portrait.Left, portrait.Top, portrait.Right));
+        Assert.Equal(0.2f, portrait.Bottom, 3);
+        var full = Resolution.Choose(2002, 2849);
+        var smaller = Resolution.Choose(2002, 2849, portrait);
+        Assert.Equal(full.Scale, smaller.Scale);
+        Assert.Equal(full.Width, smaller.Width);
+        Assert.Equal(portrait.Region(2002, 2849).Height / full.Scale, smaller.Height);
+        var box = Letterbox.Fit(2002, 2849, smaller.Width, smaller.Height, portrait);
+        Assert.InRange(box.Y, 0, full.Scale); // at the top (less than a pixel of remainder), the room below it
+        Assert.True(box.Y + box.Height <= 2849 * 0.8f + 1);
+
+        // Landscape: split left and right, centred
+        var landscape = PlayMargins.For(PlayArea.Small, 2849, 2002);
+        Assert.Equal(0.15f, landscape.Left, 3);
+        Assert.Equal(0.15f, landscape.Right, 3);
+        var wide = Resolution.Choose(2849, 2002, landscape);
+        Assert.Equal(Resolution.Choose(2849, 2002).Height, wide.Height); // the short side keeps its 270+ px
+        var lbox = Letterbox.Fit(2849, 2002, wide.Width, wide.Height, landscape);
+        Assert.InRange(lbox.X, (int)(2849 * 0.15f), (int)(2849 * 0.15f) + wide.Scale);
+        Assert.InRange(2849 - (lbox.X + lbox.Width) - lbox.X, -wide.Scale, wide.Scale);
+    }
+
+    [Fact]
+    public void PlayAreaSettingStepsDownToSeventyPercent()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        ToHub(game);
+        OpenSettings(game);
+        SelectSettingsRow(game, SettingsRow.PlayArea);
+        Assert.Equal(PlayArea.Full, game.PlayArea);
+        game.Step(new InputState { Turn = -1f }, Dt);
+        Assert.Equal(PlayArea.Full, game.PlayArea); // stops at Full
+        for (var i = 0; i < 5; i++)
+        {
+            game.Step(default, Dt);
+            game.Step(new InputState { Turn = 1f }, Dt);
+        }
+        Assert.Equal(PlayArea.Small, game.PlayArea);
+        Assert.Equal(0.7f, PlayMargins.Kept(game.PlayArea));
     }
 
     [Fact]

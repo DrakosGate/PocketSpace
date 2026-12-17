@@ -226,6 +226,9 @@ public sealed unsafe class VulkanPresenter : IDisposable
     /// Changes the canvas size (window resize picked a new internal resolution): waits for the GPU, then
     /// recreates the staging buffers, canvas image and the CRT renderer's bloom targets and framebuffers.
     /// </summary>
+    /// <summary>PLAY AREA: the canvas sits in what the margins leave of the output (the rest stays black).</summary>
+    public PlayArea PlayArea { get; set; }
+
     public void ResizeCanvas(int width, int height)
     {
         if (width == _canvasWidth && height == _canvasHeight)
@@ -684,7 +687,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
             Barrier(cb, _canvasImage, VkImageLayout.TransferDstOptimal, VkImageLayout.ShaderReadOnlyOptimal,
                 VkAccessFlags.TransferWriteBit, VkAccessFlags.ShaderReadBit,
                 VkPipelineStageFlags.TransferBit, VkPipelineStageFlags.FragmentShaderBit);
-            var crtBox = Letterbox.Fit(Extent.Width, Extent.Height, _canvasWidth, _canvasHeight);
+            var crtBox = Letterbox.Fit(Extent.Width, Extent.Height, _canvasWidth, _canvasHeight, PlayMargins.For(PlayArea, Extent.Width, Extent.Height));
             if (!_timestamps.IsNull())
                 cb.WriteTimestamp(VkPipelineStageFlags.TransferBit, _timestamps, slot * QueriesPerSlot + 2);
             _crt.Record(cb, slot, imageIndex, Extent, crtBox, crt!, shockwaves, shake, _timestamps, slot * QueriesPerSlot + 3);
@@ -1010,7 +1013,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         // canvas covers the whole image), then nearest-neighbour blit the canvas
         Barrier(cb, swapImage, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal,
             VkAccessFlags.None, VkAccessFlags.TransferWriteBit);
-        var box = Letterbox.Fit(Extent.Width, Extent.Height, _canvasWidth, _canvasHeight);
+        var box = Letterbox.Fit(Extent.Width, Extent.Height, _canvasWidth, _canvasHeight, PlayMargins.For(PlayArea, Extent.Width, Extent.Height));
         // Screen shake: shift the blit by whole output pixels, cropping whole canvas pixels that would leave the image
         var scale = Math.Max(1, box.Width / Math.Max(1, _canvasWidth));
         var (srcX0, srcX1, dstX0, dstX1) = ShakeSpan(box.X, _canvasWidth, scale, (int)MathF.Round(shake.X * scale), Extent.Width);

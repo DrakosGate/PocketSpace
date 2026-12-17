@@ -35,6 +35,19 @@ public readonly record struct Resolution(int Width, int Height, int Scale)
         return MathF.Min(1f, MathF.Max((Width * k + 0.5f) / windowWidth, (Height * k + 0.5f) / windowHeight));
     }
 
+    /// <summary>
+    /// The canvas for the window less PLAY AREA <paramref name="margins"/>: the pixel scale is still chosen from the
+    /// whole window, so a smaller play area shows less of the world at the same pixel size rather than shrinking it.
+    /// </summary>
+    public static Resolution Choose(int windowWidth, int windowHeight, PlayMargins margins)
+    {
+        var full = Choose(windowWidth, windowHeight);
+        if (margins == PlayMargins.None || Math.Min(windowWidth, windowHeight) < MinShort)
+            return full;
+        var (_, _, w, h) = margins.Region(windowWidth, windowHeight);
+        return full with { Width = Math.Min(full.Width, w / full.Scale), Height = Math.Min(full.Height, h / full.Scale) };
+    }
+
     public static Resolution Choose(int windowWidth, int windowHeight)
     {
         windowWidth = Math.Max(1, windowWidth);

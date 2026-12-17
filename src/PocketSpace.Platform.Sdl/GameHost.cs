@@ -126,11 +126,13 @@ public static class GameHost
         if (options.WindowPixels is { } requested)
             SetWindowPixels(requested.W, requested.H);
 
-        // Internal canvas size from the window's pixel size (GDD 14.4); re-chosen whenever the window resizes
+        // Internal canvas size from the window's pixel size (GDD 14.4) less the PLAY AREA margins; re-chosen whenever
+        // the window resizes or the setting changes
+        var playArea = PlayArea.Full;
         Resolution CurrentResolution()
         {
             Sdl.Video.GetWindowSizeInPixels(window, out var pw, out var ph);
-            return Resolution.Choose(pw, ph);
+            return Resolution.Choose(pw, ph, PlayMargins.For(playArea, pw, ph));
         }
         var resolution = CurrentResolution();
         var presenter = new VulkanPresenter(new SdlSurfaceSource(window), resolution.Width, resolution.Height);
@@ -205,6 +207,14 @@ public static class GameHost
         HostLog.Write($"[Display] {(game.CrtActive ? "CRT" : "plain")}" + (options.Mobile ? "" : " (F2 toggles)"));
         LogGameEvents(game);
 
+        // The saved PLAY AREA from the start, so the canvas (and the pre-warm on it) is the size it will be
+        playArea = game.PlayArea;
+        presenter.PlayArea = playArea;
+        if (CurrentResolution() is { Width: > 0, Height: > 0 } sized && sized != resolution)
+        {
+            resolution = sized;
+            presenter.ResizeCanvas(resolution.Width, resolution.Height);
+        }
         var canvas = new Canvas(resolution.Width, resolution.Height);
         game.SetPlayfieldSize(canvas.Width, canvas.Height);
         game.DefaultFrameRate = options.DefaultFrameRate;
@@ -227,7 +237,7 @@ public static class GameHost
         Vector2 ToCanvas(Vector2 normalised)
         {
             var extent = presenter.Extent;
-            var box = Letterbox.Fit(extent.Width, extent.Height, canvas.Width, canvas.Height);
+            var box = Letterbox.Fit(extent.Width, extent.Height, canvas.Width, canvas.Height, PlayMargins.For(playArea, extent.Width, extent.Height));
             return box.ToCanvas(normalised * new Vector2(extent.Width, extent.Height), canvas.Width, canvas.Height);
         }
 
@@ -369,7 +379,9 @@ public static class GameHost
                 lastMode = input.ActiveDevice;
             }
 
-            // Window resized or rotated: pick the canvas size again and rebuild the canvas-sized GPU resources
+            // Window resized or rotated, or PLAY AREA changed: pick the canvas size again and rebuild the canvas-sized GPU resources
+            playArea = game.PlayArea;
+            presenter.PlayArea = playArea;
             var wanted = CurrentResolution();
             if (wanted.Width > 0 && wanted.Height > 0 && (wanted.Width != canvas.Width || wanted.Height != canvas.Height))
             {
@@ -380,7 +392,7 @@ public static class GameHost
             }
             var safe = options.FakeSafeArea is { } fake
                 ? fake.Insets.ClearCorners(fake.Radius)
-                : SafeArea(window, canvas, presenter, options.DisplayCornerRadius?.Invoke(window) ?? 0f);
+                : SafeArea(window, canvas, presenter, options.DisplayCornerRadius?.Invoke(window) ?? 0f, playArea);
             if (safe != game.Safe)
                 HostLog.Write($"[Display] safe area insets (canvas px) L{safe.Left} T{safe.Top} R{safe.Right} B{safe.Bottom}");
             game.Safe = safe;
@@ -752,7 +764,8 @@ public static class GameHost
 
     // SDL's safe area (window coordinates) as insets in canvas pixels, through the letterbox, grown to clear rounded
     // screen corners of cornerRadius (window coordinates)
-    private static unsafe SafeInsets SafeArea(SdlWindow window, Canvas canvas, VulkanPresenter presenter, float cornerRadius)
+    // (an edge PLAY AREA keeps clear of the screen's edge is away from the corners, so only its cutout counts)
+    private static unsafe SafeInsets SafeArea(SdlWindow window, Canvas canvas, VulkanPresenter presenter, float cornerRadius, PlayArea playArea)
     {
         SdlRect rect;
         if (!Sdl.Video.GetWindowSafeArea(window, &rect))
@@ -761,18 +774,26 @@ public static class GameHost
         if (ww <= 0 || wh <= 0 || rect.w <= 0 || rect.h <= 0)
             return SafeInsets.None;
         var extent = presenter.Extent;
-        var box = Letterbox.Fit(extent.Width, extent.Height, canvas.Width, canvas.Height);
+        var margins = PlayMargins.For(playArea, extent.Width, extent.Height);
+        var box = Letterbox.Fit(extent.Width, extent.Height, canvas.Width, canvas.Height, margins);
         var scale = new Vector2(extent.Width / (float)ww, extent.Height / (float)wh);
         var topLeft = box.ToCanvas(new Vector2(rect.x, rect.y) * scale, canvas.Width, canvas.Height);
         var bottomRight = box.ToCanvas(new Vector2(rect.x + rect.w, rect.y + rect.h) * scale, canvas.Width, canvas.Height);
         var origin = box.ToCanvas(Vector2.Zero, canvas.Width, canvas.Height);
         var radius = box.ToCanvas(new Vector2(cornerRadius, 0f) * scale, canvas.Width, canvas.Height).X - origin.X;
-        return new SafeInsets(
+        var cutouts = new SafeInsets(
             Math.Max(0, (int)MathF.Ceiling(topLeft.X)),
             Math.Max(0, (int)MathF.Ceiling(topLeft.Y)),
             Math.Max(0, (int)MathF.Ceiling(canvas.Width - bottomRight.X)),
             Math.Max(0, (int)MathF.Ceiling(canvas.Height - bottomRight.Y))
-        ).ClearCorners(radius);
+        );
+        var cleared = cutouts.ClearCorners(radius);
+        return new SafeInsets(
+            margins.Left > 0f ? cutouts.Left : cleared.Left,
+            margins.Top > 0f ? cutouts.Top : cleared.Top,
+            margins.Right > 0f ? cutouts.Right : cleared.Right,
+            margins.Bottom > 0f ? cutouts.Bottom : cleared.Bottom
+        );
     }
 
     private static void LogGameEvents(PocketSpaceGame game) =>

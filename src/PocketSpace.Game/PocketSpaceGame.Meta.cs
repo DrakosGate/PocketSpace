@@ -25,6 +25,7 @@ public enum SettingsRow
     Buttons,
     TextSize,
     StickSize,
+    PlayArea,
     Crt,
     FrameRate,
 
@@ -210,6 +211,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>Virtual stick size in touch play (hub Settings, saved; Normal by default). The platform reads this.</summary>
     public StickSize StickSize => Settings.StickSize ?? StickSize.Normal;
 
+    /// <summary>How much of the screen the game uses (hub Settings, saved; Full by default). The platform reads this.</summary>
+    public PlayArea PlayArea => Settings.PlayArea ?? PlayArea.Full;
+
     /// <summary>
     /// The frame-rate cap when FRAME RATE hasn't been set, one of <see cref="FrameRates.Choices"/>; the platform picks it
     /// (60 on iOS, to save power, as the simulation runs at 60 Hz; <see cref="FrameRates.Max"/> elsewhere).
@@ -296,6 +300,14 @@ public sealed partial class PocketSpaceGame
                     return; // pre-defined sizes: stops at Small and Extra Large
                 Settings.TextSize = (TextSize)next;
                 ApplyTextSize();
+                break;
+            }
+            case SettingsRow.PlayArea:
+            {
+                var next = Math.Clamp((int)PlayArea + direction, 0, Enum.GetValues<PlayArea>().Length - 1);
+                if (next == (int)PlayArea)
+                    return; // stops at Full and Small
+                Settings.PlayArea = (PlayArea)next;
                 break;
             }
             case SettingsRow.StickSize:
@@ -530,6 +542,8 @@ public sealed partial class PocketSpaceGame
                 AdjustSetting(SettingsSelection, TextSize == TextSize.ExtraLarge ? -3 : 1); // fire cycles round
             else if (SettingsSelection == SettingsRow.StickSize)
                 AdjustSetting(SettingsSelection, StickSize == StickSize.Large ? -2 : 1);
+            else if (SettingsSelection == SettingsRow.PlayArea)
+                AdjustSetting(SettingsSelection, PlayArea == PlayArea.Small ? -3 : 1);
             else if (SettingsSelection == SettingsRow.FrameRate)
                 AdjustSetting(SettingsSelection, FrameRate == FrameRates.Choices[^1] ? 1 - FrameRates.Choices.Length : 1);
         }

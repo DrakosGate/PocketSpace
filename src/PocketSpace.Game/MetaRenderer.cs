@@ -369,6 +369,7 @@ public static class MetaRenderer
                 SettingsRow.Buttons => ("CONTROLLER BUTTONS", null),
                 SettingsRow.TextSize => ("TEXT SIZE", null),
                 SettingsRow.StickSize => ("STICK SIZE", null),
+                SettingsRow.PlayArea => ("PLAY AREA", null),
                 _ => ("BACK", null),
             };
             if (row == SettingsRow.Back)
@@ -410,6 +411,11 @@ public static class MetaRenderer
             else if (row == SettingsRow.TextSize)
             {
                 var text = TextSizeName(game.TextSize);
+                canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
+            }
+            else if (row == SettingsRow.PlayArea)
+            {
+                var text = game.PlayArea == PlayArea.Full ? "FULL" : $"{PlayMargins.Kept(game.PlayArea) * 100:0}%";
                 canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
             }
             else if (row == SettingsRow.StickSize)

@@ -101,6 +101,9 @@ public sealed class GameSettings
     /// <summary>Virtual stick size in touch play (hub Settings); Normal unless set.</summary>
     public StickSize? StickSize { get; set; }
 
+    /// <summary>How much of the screen the game uses (hub Settings); Full unless set.</summary>
+    public PlayArea? PlayArea { get; set; }
+
     /// <summary>Frame-rate cap in frames per second (hub Settings): 30, 60 or 0 for the display's own rate; the platform's default unless set.</summary>
     public int? FrameRate { get; set; }
 
@@ -131,6 +134,7 @@ public sealed class GameSettings
         Controls = null;
         TextSize = null;
         StickSize = null;
+        PlayArea = null;
         FrameRate = null;
         HideControlsHint = null;
         Pad.Reset();
@@ -389,6 +393,10 @@ public sealed class SaveSystem(ISaveStorage storage)
                 && Enum.TryParse<StickSize>(stick, ignoreCase: true, out var parsedStick) && Enum.IsDefined(parsedStick)
                     ? parsedStick
                     : null;
+            settings.PlayArea = s["playArea"] is JsonValue pa && pa.TryGetValue<string>(out var area)
+                && Enum.TryParse<PlayArea>(area, ignoreCase: true, out var parsedArea) && Enum.IsDefined(parsedArea)
+                    ? parsedArea
+                    : null;
             settings.FrameRate = Number(s["frameRate"]) is { } rate && FrameRates.Choices.Contains((int)rate) ? (int)rate : null;
             settings.HideControlsHint = Flag("hideControlsHint");
             if (s["padBindings"] is JsonObject pad)
@@ -464,6 +472,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);
         Set("textSize", settings.TextSize is { } size ? size.ToString().ToLowerInvariant() : null);
         Set("stickSize", settings.StickSize is { } stick ? stick.ToString().ToLowerInvariant() : null);
+        Set("playArea", settings.PlayArea is { } playArea ? playArea.ToString().ToLowerInvariant() : null);
         Set("frameRate", settings.FrameRate is { } rate ? rate : null);
         Set("hideControlsHint", settings.HideControlsHint is { } hide ? hide : null);
         JsonObject? padNode = null;
