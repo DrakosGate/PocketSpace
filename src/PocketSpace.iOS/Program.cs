@@ -44,6 +44,8 @@ public static unsafe class Program
         {
             // The home indicator fades after a few seconds and a first swipe up only brings it back
             Sdl.PInvoke.SetHint(Sdl.Constants.HintIosHideHomeIndicator, "2");
+            // SDL falls back to Playback when this is unset, which ignores the silent switch and stops the player's music
+            Sdl.PInvoke.SetHint(Sdl.Constants.HintAudioCategory, "ambient");
             Sdl.PInvoke.SetHint(Sdl.Constants.HintVulkanLibrary, MoltenVkLoader.LibraryPath);
             return GameHost.Run(
                 new GameHostOptions
