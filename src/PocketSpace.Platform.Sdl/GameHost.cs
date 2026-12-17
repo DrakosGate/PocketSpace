@@ -74,7 +74,7 @@ public sealed class GameHostOptions
     /// </summary>
     public Func<SdlWindow, float, bool>? SetSurfaceScale { get; init; }
 
-    /// <summary>The device's haptics (iOS); null = none, and Settings has no HAPTICS row.</summary>
+    /// <summary>The device's haptics (iOS); null = none, and Settings lists HAPTICS only while a gamepad (rumble) is connected.</summary>
     public IHaptics? Haptics { get; init; }
 
     /// <summary>
@@ -171,17 +171,22 @@ public static class GameHost
         game.Audio = audio;
         var inBackground = false;
         SdlInput? hapticInput = null; // created below; haptics follow touch play only, and not the pause on backgrounding
+        var hapticClock = Stopwatch.StartNew();
         if (options.Haptics is { } device)
         {
-            var hapticClock = Stopwatch.StartNew();
             var haptics = new HapticFeedback(
                 device,
                 () => game.Haptics && hapticInput?.TouchMode == true && !inBackground,
                 () => hapticClock.Elapsed.TotalSeconds);
-            game.Audio = new HapticGameAudio(audio, haptics);
+            game.Audio = new HapticGameAudio(game.Audio, haptics);
             game.Event += (e, _) => haptics.Event(e);
-            game.HapticsAvailable = true;
         }
+        // Gamepad rumble (every platform): the same moments while a gamepad is the device in use, never while paused
+        var rumble = new GamepadRumble((low, high, ms) => hapticInput?.Gamepad.Rumble(low, high, ms), () => hapticClock.Elapsed.TotalSeconds);
+        bool RumbleOn() => game.Haptics && hapticInput?.ActiveDevice == InputDevice.Gamepad && !game.Paused && !inBackground;
+        var rumbleFeedback = new HapticFeedback(rumble, RumbleOn, () => hapticClock.Elapsed.TotalSeconds);
+        game.Audio = new HapticGameAudio(game.Audio, rumbleFeedback);
+        game.Event += (e, _) => rumbleFeedback.Event(e);
         game.SettingsChanged += () => audio.SetVolumes(game.EffectiveAudio);
         HostLog.Write($"[Data] {options.DataLabel}" + (options.Mobile ? "" : " (F5 reloads)"));
         game.CrtActive = !options.ForcePlain && (game.Settings.Crt ?? game.Config.Crt.Enabled);
@@ -237,6 +242,7 @@ public static class GameHost
             if (type == SdlEventType.WillEnterBackground && !inBackground)
             {
                 inBackground = true;
+                rumble.Stop();
                 game.Pause();
                 game.SaveOnExit(); // a round banks nothing until it ends, so there's nothing new to save mid-round
                 ReportSaveWarnings();
@@ -439,6 +445,10 @@ public static class GameHost
             }
             game.TouchUi = input.TouchMode || options.ForceTouchUi;
             game.ActiveDevice = input.ActiveDevice;
+            // HAPTICS is listed with the device's haptics or a gamepad's rumble; a pulse stops on pausing or leaving the pad
+            game.HapticsAvailable = options.Haptics != null || input.Gamepad.Connected;
+            if (!RumbleOn())
+                rumble.Stop();
             var state = input.Read();
             var steps = 0;
             var simFrom = clock.Elapsed.TotalSeconds;

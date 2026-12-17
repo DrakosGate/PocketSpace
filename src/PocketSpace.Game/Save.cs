@@ -86,7 +86,7 @@ public sealed class GameSettings
     /// <summary>Screen shake on big events (hub Settings); on unless set.</summary>
     public bool? ScreenShake { get; set; }
 
-    /// <summary>Haptic feedback in touch play (hub Settings, shown where the device has haptics); on unless set.</summary>
+    /// <summary>Haptic feedback in touch play and gamepad rumble (hub Settings, shown where the device has haptics or a gamepad is connected); on unless set.</summary>
     public bool? Haptics { get; set; }
 
     /// <summary>Steering scheme (hub Settings); Classic unless set.</summary>

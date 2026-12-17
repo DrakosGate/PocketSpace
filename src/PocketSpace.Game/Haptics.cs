@@ -12,7 +12,7 @@ public enum HapticStrength
     Strong,
 }
 
-/// <summary>The device's haptics (iOS: the Taptic Engine). The platform implements it; null where there are none.</summary>
+/// <summary>The device's haptics (iOS: the Taptic Engine; a gamepad's rumble). The platform implements it; null where there are none.</summary>
 public interface IHaptics
 {
     void Play(HapticStrength strength);
@@ -79,6 +79,48 @@ public sealed class HapticFeedback(IHaptics device, Func<bool> enabled, Func<dou
         _lastAt = now;
         _last = strength;
         device.Play(strength);
+    }
+}
+
+/// <summary>
+/// A gamepad's rumble motors as <see cref="IHaptics"/>: each strength is a pulse on the low-frequency (heavy) and
+/// high-frequency (light) motors for a short time. A new rumble cancels the one playing, so a weaker pulse is dropped
+/// while a stronger one is still going (a tick mustn't cut the ship's explosion short).
+/// </summary>
+/// <param name="rumble">Starts a rumble: low and high motor (0..0xFFFF) and duration (ms); 0, 0, 0 stops it.</param>
+public sealed class GamepadRumble(Action<ushort, ushort, uint> rumble, Func<double> clock) : IHaptics
+{
+    private double _until = double.NegativeInfinity;
+    private HapticStrength _playing;
+
+    /// <summary>The motors' strengths and the duration (ms) a pulse plays at.</summary>
+    public static (ushort Low, ushort High, uint Ms) Pulse(HapticStrength strength) =>
+        strength switch
+        {
+            HapticStrength.Tick => (0, 0x3000, 30),
+            HapticStrength.Light => (0x1800, 0x5000, 70),
+            HapticStrength.Medium => (0x6000, 0x9000, 150),
+            _ => (0xC000, 0xFFFF, 350),
+        };
+
+    public void Play(HapticStrength strength)
+    {
+        var now = clock();
+        if (now < _until && strength < _playing)
+            return;
+        var (low, high, ms) = Pulse(strength);
+        rumble(low, high, ms);
+        _until = now + ms / 1000.0;
+        _playing = strength;
+    }
+
+    /// <summary>Stops the pulse playing, if any (pausing, backgrounding, switching away from the gamepad).</summary>
+    public void Stop()
+    {
+        if (clock() >= _until)
+            return;
+        rumble(0, 0, 0);
+        _until = double.NegativeInfinity;
     }
 }
 

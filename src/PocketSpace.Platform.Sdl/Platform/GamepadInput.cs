@@ -55,6 +55,24 @@ public sealed unsafe class GamepadInput : IDisposable
         return index == 0;
     }
 
+    /// <summary>
+    /// Rumbles the pad that drives the ship: low and high motor (0..0xFFFF) for a time (ms); 0, 0, 0 stops it. Pads
+    /// without rumble ignore it.
+    /// </summary>
+    public void Rumble(ushort low, ushort high, uint ms)
+    {
+        if (_open.Count == 0)
+            return;
+        try
+        {
+            Sdl.Gamepad.RumbleGamepad(_open[0].Pad, low, high, ms);
+        }
+        catch (SdlException)
+        {
+            // No rumble motors
+        }
+    }
+
     public PocketSpace.Game.InputState Read()
     {
         if (_open.Count == 0)

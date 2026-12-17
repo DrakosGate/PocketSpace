@@ -33,7 +33,7 @@ public enum SettingsRow
     Parallax,
     ScreenShake,
 
-    /// <summary>Haptic feedback; listed only where the device has haptics.</summary>
+    /// <summary>Haptic feedback and gamepad rumble; listed only where the device has haptics or a gamepad is connected.</summary>
     Haptics,
     Back,
 }
@@ -193,10 +193,10 @@ public sealed partial class PocketSpaceGame
     /// <summary>Background stars drift with the ship's velocity (hub Settings, saved; on by default).</summary>
     public bool Parallax => Settings.Parallax ?? true;
 
-    /// <summary>The device has haptics (the platform sets this): the Settings panel lists HAPTICS.</summary>
+    /// <summary>The device has haptics or a gamepad is connected (the platform sets this): the Settings panel lists HAPTICS.</summary>
     public bool HapticsAvailable { get; set; }
 
-    /// <summary>Haptic feedback in touch play (hub Settings, saved; on by default).</summary>
+    /// <summary>Haptic feedback in touch play and gamepad rumble (hub Settings, saved; on by default).</summary>
     public bool Haptics => Settings.Haptics ?? true;
 
     /// <summary>The steering scheme (hub Settings, saved; Classic by default).</summary>
@@ -305,7 +305,7 @@ public sealed partial class PocketSpaceGame
 
     /// <summary>
     /// The Settings panel's rows in order: every <see cref="SettingsRow"/> except SECOND SCREEN while no second display
-    /// is available and HAPTICS on devices without haptics. Layout and taps index into this list.
+    /// is available and HAPTICS without haptics or a gamepad. Layout and taps index into this list.
     /// </summary>
     public IReadOnlyList<SettingsRow> SettingsRows
     {

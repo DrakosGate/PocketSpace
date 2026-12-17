@@ -120,6 +120,52 @@ public class HapticsTests
     }
 
     [Fact]
+    public void RumbleGrowsWithStrength()
+    {
+        var pulses = Enum.GetValues<HapticStrength>().Select(GamepadRumble.Pulse).ToList();
+        for (var i = 1; i < pulses.Count; i++)
+        {
+            Assert.True(pulses[i].Low >= pulses[i - 1].Low && pulses[i].High > pulses[i - 1].High);
+            Assert.True(pulses[i].Ms > pulses[i - 1].Ms);
+        }
+        Assert.All(pulses, p => Assert.InRange(p.Ms, 1u, 500u)); // pulses, never a long buzz
+    }
+
+    [Fact]
+    public void RumbleDoesNotCutAStrongerPulseShort()
+    {
+        var played = new List<(ushort Low, ushort High, uint Ms)>();
+        var now = 0.0;
+        var rumble = new GamepadRumble((low, high, ms) => played.Add((low, high, ms)), () => now);
+        rumble.Play(HapticStrength.Strong);
+        now += 0.1;
+        rumble.Play(HapticStrength.Tick); // the explosion is still going: dropped
+        rumble.Play(HapticStrength.Strong); // as strong: restarts it
+        now += GamepadRumble.Pulse(HapticStrength.Strong).Ms / 1000.0;
+        rumble.Play(HapticStrength.Tick); // over: felt
+        Assert.Equal(
+            [GamepadRumble.Pulse(HapticStrength.Strong), GamepadRumble.Pulse(HapticStrength.Strong), GamepadRumble.Pulse(HapticStrength.Tick)],
+            played);
+    }
+
+    [Fact]
+    public void StoppingRumbleSilencesOnlyAPulseInProgress()
+    {
+        var played = new List<(ushort Low, ushort High, uint Ms)>();
+        var now = 0.0;
+        var rumble = new GamepadRumble((low, high, ms) => played.Add((low, high, ms)), () => now);
+        rumble.Stop(); // nothing playing: no call
+        Assert.Empty(played);
+        rumble.Play(HapticStrength.Medium);
+        now += 0.05;
+        rumble.Stop();
+        rumble.Stop();
+        Assert.Equal([GamepadRumble.Pulse(HapticStrength.Medium), ((ushort)0, (ushort)0, 0u)], played);
+        rumble.Play(HapticStrength.Tick); // after a stop any pulse plays
+        Assert.Equal(GamepadRumble.Pulse(HapticStrength.Tick), played[^1]);
+    }
+
+    [Fact]
     public void TheSettingIsListedOnlyWithHapticsAndIsSaved()
     {
         var storage = new MemorySaveStorage();
