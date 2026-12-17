@@ -52,6 +52,10 @@ public static unsafe class Program
                     DataLabel = "embedded data/*.json",
                     Mobile = true,
                     PerfLogSeconds = 5,
+                    // The simulation runs at 60 Hz: on a 120 Hz screen every other frame would repeat the last one
+                    DefaultFrameRate = 60,
+                    SetSurfaceScale = SetSurfaceScale,
+                    WaitInBackground = WaitInBackground,
                     // Testing: SIMCTL_CHILD_POCKETSPACE_DEMO=1 / POCKETSPACE_DEMO=1 in the launch environment
                     Demo = Environment.GetEnvironmentVariable("POCKETSPACE_DEMO") == "1" ? new DemoPilot { Shop = true } : null,
                 }
@@ -63,6 +67,34 @@ public static unsafe class Program
             return 1;
         }
     }
+
+    /// <summary>
+    /// Renders at <paramref name="fraction"/> of the screen's pixel density: SDL's Metal view sizes its drawable from
+    /// its content scale (on every layout), so a lower scale gives MoltenVK a smaller surface and Core Animation
+    /// scales it up to the screen. The window's pixel size (and so the canvas) stays the screen's.
+    /// </summary>
+    private static unsafe bool SetSurfaceScale(SdlWindow window, float fraction)
+    {
+        var props = Sdl.Video.GetWindowProperties(window);
+        var handle = (nint)Sdl.PInvoke.GetPointerProperty(props, Sdl.Constants.PropWindowUikitWindowPointer, null);
+        var tag = Sdl.PInvoke.GetNumberProperty(props, Sdl.Constants.PropWindowUikitMetalViewTagNumber, 0);
+        if (handle == 0 || tag == 0 || ObjCRuntime.Runtime.GetNSObject<UIKit.UIWindow>(handle) is not { } uiWindow)
+            return false;
+        var view = uiWindow.ViewWithTag((nint)tag);
+        if (view == null)
+            return false;
+        var scale = (nfloat)(uiWindow.Screen.NativeScale * fraction);
+        if (Math.Abs(view.ContentScaleFactor - scale) < 0.0001)
+            return false;
+        view.ContentScaleFactor = scale;
+        view.SetNeedsLayout();
+        view.LayoutIfNeeded(); // SDL's layoutSubviews sets the drawable size from the new scale
+        return true;
+    }
+
+    /// <summary>Sleeps in UIKit's run loop until it has something (e.g. coming back to the foreground) or the time is up.</summary>
+    private static void WaitInBackground(double seconds) =>
+        CoreFoundation.CFRunLoop.Current.RunInMode(CoreFoundation.CFRunLoop.ModeDefault, seconds, true);
 
     // data/*.json is embedded in this assembly (see the csproj)
     private static GameConfig LoadEmbeddedConfig()

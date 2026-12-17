@@ -80,6 +80,25 @@ public class HubTests
         Assert.True(w - box.Width < scale && h - box.Height < scale); // only the sub-scale remainder is letterboxed
     }
 
+    [Theory]
+    [InlineData(2752, 2064)] // iPad Pro 13" (x7)
+    [InlineData(2064, 2752)] // portrait
+    [InlineData(3840, 2160)] // x8
+    [InlineData(2560, 1440)] // x5
+    [InlineData(2622, 1206)] // iPhone (x4: already the CRT's density)
+    [InlineData(1920, 1080)]
+    public void CrtSurfaceIsFourPixelsPerCanvasPixel(int w, int h)
+    {
+        var r = Resolution.Choose(w, h);
+        var f = r.SurfaceFraction(crt: true, w, h);
+        var (sw, sh) = ((int)(w * f), (int)(h * f)); // the drawable size, truncated as MoltenVK does
+        var box = Letterbox.Fit(sw, sh, r.Width, r.Height);
+        Assert.Equal(r.Width * Math.Min(r.Scale, Resolution.CrtPixelsPerCanvasPixel), box.Width);
+        Assert.True(sw <= w && sh <= h);
+        Assert.True(sw - box.Width <= Resolution.CrtPixelsPerCanvasPixel && sh - box.Height <= Resolution.CrtPixelsPerCanvasPixel);
+        Assert.Equal(1f, r.SurfaceFraction(crt: false, w, h)); // plain output keeps every screen pixel
+    }
+
     [Fact]
     public void TinyWindowsKeepAUsableCanvas()
     {

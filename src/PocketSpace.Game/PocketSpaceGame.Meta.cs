@@ -25,6 +25,7 @@ public enum SettingsRow
     Buttons,
     TextSize,
     Crt,
+    FrameRate,
 
     /// <summary>Second-screen mode; listed only while a second display is available.</summary>
     SecondScreen,
@@ -63,6 +64,15 @@ public readonly record struct RowListLayout(int X, int W, int RowH, int Gap, int
 
     public bool ScrolledUp => First > 0;
     public bool MoreBelow => First + Visible < Count;
+}
+
+/// <summary>The FRAME RATE setting's choices, in frames per second; 0 = no cap (the display's own refresh rate).</summary>
+public static class FrameRates
+{
+    public const int Max = 0;
+
+    /// <summary>In the order the setting steps through them.</summary>
+    public static readonly int[] Choices = [30, 60, Max];
 }
 
 // Meta progression (GDD 10.2 / 13.5, Phase 5): Workshop upgrades applied at round start, save.json autosaves,
@@ -179,6 +189,15 @@ public sealed partial class PocketSpaceGame
     /// <summary>UI text size (hub Settings, saved; Normal by default).</summary>
     public TextSize TextSize => Settings.TextSize ?? TextSize.Normal;
 
+    /// <summary>
+    /// The frame-rate cap when FRAME RATE hasn't been set, one of <see cref="FrameRates.Choices"/>; the platform picks it
+    /// (60 on iOS, to save power, as the simulation runs at 60 Hz; <see cref="FrameRates.Max"/> elsewhere).
+    /// </summary>
+    public int DefaultFrameRate { get; set; } = FrameRates.Max;
+
+    /// <summary>Frames per second the platform presents at most (hub Settings, saved); <see cref="FrameRates.Max"/> = no cap.</summary>
+    public int FrameRate => Settings.FrameRate ?? DefaultFrameRate;
+
     /// <summary>Controller bindings for Thrust / Shoot / Leave (hub Settings, saved). The platform reads these.</summary>
     public PadBindings PadBindings => Settings.Pad;
 
@@ -233,6 +252,15 @@ public sealed partial class PocketSpaceGame
             case SettingsRow.Controls:
                 Settings.Controls = Controls == ControlScheme.Classic ? ControlScheme.Directional : ControlScheme.Classic;
                 break;
+            case SettingsRow.FrameRate:
+            {
+                var index = Array.IndexOf(FrameRates.Choices, FrameRate);
+                var next = Math.Clamp(index + direction, 0, FrameRates.Choices.Length - 1);
+                if (index >= 0 && next == index)
+                    return; // stops at 30 and MAX
+                Settings.FrameRate = FrameRates.Choices[next];
+                break;
+            }
             case SettingsRow.TextSize:
             {
                 var sizes = Enum.GetValues<TextSize>();
@@ -441,6 +469,8 @@ public sealed partial class PocketSpaceGame
                 AdjustSetting(SettingsSelection, 1);
             else if (SettingsSelection == SettingsRow.TextSize)
                 AdjustSetting(SettingsSelection, TextSize == TextSize.ExtraLarge ? -3 : 1); // fire cycles round
+            else if (SettingsSelection == SettingsRow.FrameRate)
+                AdjustSetting(SettingsSelection, FrameRate == FrameRates.Choices[^1] ? 1 - FrameRates.Choices.Length : 1);
         }
     }
 

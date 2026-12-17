@@ -14,6 +14,27 @@ public readonly record struct Resolution(int Width, int Height, int Scale)
     /// <summary>The canvas' long side is capped at this multiple of the short side (extreme aspects letterbox).</summary>
     public const float MaxAspect = 3f;
 
+    /// <summary>
+    /// Output pixels per canvas pixel the CRT frame needs: its finest details follow the canvas (scanlines are a
+    /// cosine across each canvas row; the sharp-bilinear pixel edges and the 3-stripe aperture grille are a few output
+    /// pixels wide), so past 4 the extra pixels only cost GPU time and power.
+    /// </summary>
+    public const int CrtPixelsPerCanvasPixel = 4;
+
+    /// <summary>
+    /// The fraction of the window's pixel size the output needs, for platforms that can render smaller and let the
+    /// compositor scale up (iOS): plain output needs every screen pixel for its sharp integer-scaled blocks, the CRT
+    /// frame only <see cref="CrtPixelsPerCanvasPixel"/> per canvas pixel. Half a pixel over, so rounding the surface
+    /// size never takes the letterbox down a scale.
+    /// </summary>
+    public float SurfaceFraction(bool crt, int windowWidth, int windowHeight)
+    {
+        if (!crt || Scale <= CrtPixelsPerCanvasPixel || windowWidth <= 0 || windowHeight <= 0)
+            return 1f;
+        const int k = CrtPixelsPerCanvasPixel;
+        return MathF.Min(1f, MathF.Max((Width * k + 0.5f) / windowWidth, (Height * k + 0.5f) / windowHeight));
+    }
+
     public static Resolution Choose(int windowWidth, int windowHeight)
     {
         windowWidth = Math.Max(1, windowWidth);

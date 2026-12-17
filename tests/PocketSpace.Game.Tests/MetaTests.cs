@@ -651,10 +651,14 @@ public class MetaTests : IDisposable
                 PixelFont.Measure(u.Name) <= layout.ColumnWidth - 13 || PixelFont.Measure(u.Short) <= layout.ColumnWidth - 13,
                 $"{u.Id} doesn't fit at {width}x{height}"
             );
-        // Settings rows fit too
-        foreach (var row in game.SettingsRows.ToList())
+        // Settings rows fit too (the list scrolls when they don't all fit: on 270-high canvases the last rows)
+        var settingsRows = game.SettingsRows.ToList();
+        Assert.True(game.SettingsLayout.Visible >= Math.Min(settingsRows.Count, 11));
+        foreach (var row in settingsRows)
         {
             var r = game.SettingsRowRect(row);
+            if (r.W == 0)
+                continue; // scrolled out of view
             Assert.True(r.X >= 0 && r.Y >= 30 && r.X + r.W <= width && r.Y + r.H <= height - 12);
         }
         GameRenderer.Draw(game, new Canvas(width, height)); // draws without throwing

@@ -55,6 +55,23 @@ public sealed class GameHostOptions
 
     /// <summary>Seconds between [Perf] log lines (frame rate, CPU and GPU ms); 0 = only at exit.</summary>
     public double PerfLogSeconds { get; init; }
+
+    /// <summary>The frame-rate cap until the player sets FRAME RATE (fps; <see cref="FrameRates.Max"/> = the display's rate).</summary>
+    public int DefaultFrameRate { get; init; } = FrameRates.Max;
+
+    /// <summary>
+    /// Renders the window's surface at this fraction of its pixel size (0..1], which the OS compositor scales up to
+    /// the screen, and returns true if the surface's size changed. GameHost asks for less than 1 only for the CRT
+    /// frame, whose detail is tied to the canvas, not the screen (see <see cref="Resolution.SurfaceFraction"/>).
+    /// Null = always the full pixel size (desktop, Android).
+    /// </summary>
+    public Func<SdlWindow, float, bool>? SetSurfaceScale { get; init; }
+
+    /// <summary>
+    /// Blocks while the app is in the background until the OS has something for it or the time (s) is up, so the
+    /// paused loop doesn't spin. Null = sleep 10 ms.
+    /// </summary>
+    public Action<double>? WaitInBackground { get; init; }
 }
 
 /// <summary>The SDL + Vulkan frame loop shared by the desktop and Android heads.</summary>
@@ -150,6 +167,7 @@ public static class GameHost
 
         var canvas = new Canvas(resolution.Width, resolution.Height);
         game.SetPlayfieldSize(canvas.Width, canvas.Height);
+        game.DefaultFrameRate = options.DefaultFrameRate;
         HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{resolution.Scale})");
         PrewarmGpu(game, canvas, presenter); // black frames: the screen is black until the splash fades in anyway
 
@@ -179,6 +197,15 @@ public static class GameHost
         var lastGen0 = GC.CollectionCount(0);
         var perfFrames = 0;
         Stopwatch clock = null!;
+        var surfaceScale = 1f; // what SetSurfaceScale last applied; NaN = apply again (a new surface)
+        var limiter = new FrameLimiter();
+        void BackgroundWait()
+        {
+            if (options.WaitInBackground is { } wait)
+                wait(0.5);
+            else
+                Thread.Sleep(10);
+        }
 
         // Background: pause, autosave (hub / title / summary), silence audio and let go of the window's surface.
         // Foreground: a new surface on the new window, audio back, no catch-up for the time away.
@@ -199,6 +226,8 @@ public static class GameHost
             {
                 inBackground = false;
                 presenter.RecreateSurface();
+                surfaceScale = float.NaN; // the new surface starts at full size
+                limiter.Reset();
                 audioOutput.SetPaused(false);
                 accumulator = 0;
                 previous = clock.Elapsed.TotalSeconds;
@@ -223,7 +252,7 @@ public static class GameHost
                 else if (ev.type is SdlEventType.WillEnterBackground or SdlEventType.DidEnterForeground)
                     Lifecycle(ev.type);
                 input.ProcessEvent(ev, ToCanvas, null, canvas.Width);
-            }, () => inBackground))
+            }, () => inBackground, BackgroundWait))
             input.ConsumeOneShots();
 
         clock.Restart();
@@ -234,6 +263,9 @@ public static class GameHost
 
         while (!input.QuitRequested)
         {
+            // FRAME RATE: wait out the rest of the frame before reading input, so the wait adds no latency
+            if (options.LockstepSeed == null && !inBackground)
+                limiter.Wait(game.FrameRate, window, clock);
             var now = options.LockstepSeed != null ? previous + Step / options.TimeScale : clock.Elapsed.TotalSeconds;
             var frameSeconds = now - previous;
             accumulator += Math.Min(frameSeconds, 0.25) * options.TimeScale;
@@ -335,8 +367,22 @@ public static class GameHost
 
             if (inBackground)
             {
-                Thread.Sleep(10);
+                BackgroundWait();
                 continue;
+            }
+
+            // The CRT frame at the pixel density its content needs (the compositor scales it to the screen)
+            if (options.SetSurfaceScale is { } setScale)
+            {
+                Sdl.Video.GetWindowSizeInPixels(window, out var pw, out var ph);
+                var wantScale = wanted.SurfaceFraction(game.CrtActive, pw, ph);
+                if (wantScale != surfaceScale && pw > 0 && ph > 0)
+                {
+                    surfaceScale = wantScale;
+                    if (setScale(window, wantScale))
+                        presenter.InvalidateSwapchain();
+                    HostLog.Write($"[Display] surface at {wantScale:F3} of {pw}x{ph} ({(game.CrtActive ? "CRT" : "plain")})");
+                }
             }
 
             if (second != null)
@@ -491,7 +537,7 @@ public static class GameHost
     /// </summary>
     private static bool RunSplash(
         VulkanPresenter presenter, GameHostOptions options, SdlInput input, Action whileShown, Action<SdlEvent> onEvent,
-        Func<bool> inBackground)
+        Func<bool> inBackground, Action backgroundWait)
     {
         var clock = Stopwatch.StartNew();
         SplashLogo logo;
@@ -532,7 +578,7 @@ public static class GameHost
             if (inBackground())
             {
                 previous = now;
-                Thread.Sleep(10);
+                backgroundWait();
                 continue;
             }
             splash.Update((float)(now - previous), pressed);
@@ -658,6 +704,51 @@ public static class GameHost
         var text = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)path) ?? "";
         Sdl.PInvoke.Free(path);
         return text;
+    }
+
+    /// <summary>
+    /// FRAME RATE: holds the loop to the cap by sleeping out the rest of each frame. Only when the display refreshes
+    /// faster than the cap (e.g. 60 on a 120 Hz screen); at or below it vsync paces the loop already, and sleeping
+    /// as well could miss a refresh.
+    /// </summary>
+    private sealed class FrameLimiter
+    {
+        private double _next = -1;
+        private double _refreshCheckedAt = double.NegativeInfinity;
+        private float _refresh;
+
+        public void Reset() => _next = -1;
+
+        public void Wait(int fps, SdlWindow window, Stopwatch clock)
+        {
+            var now = clock.Elapsed.TotalSeconds;
+            if (now - _refreshCheckedAt >= 1.0)
+            {
+                _refreshCheckedAt = now;
+                var refresh = RefreshRate(window);
+                if (refresh != _refresh)
+                    HostLog.Write($"[Display] refresh {refresh:F0} Hz");
+                _refresh = refresh;
+            }
+            if (fps <= 0 || (_refresh > 0 && _refresh <= fps * 1.05f))
+            {
+                _next = -1;
+                return;
+            }
+            var interval = 1.0 / fps;
+            if (_next < 0 || now - _next > interval)
+                _next = now; // the first frame, or far behind: start again rather than rush to catch up
+            var wait = _next - now;
+            if (wait > 0.0005)
+                Thread.Sleep(TimeSpan.FromSeconds(wait));
+            _next += interval;
+        }
+
+        private static unsafe float RefreshRate(SdlWindow window)
+        {
+            var mode = Sdl.PInvoke.GetCurrentDisplayMode(Sdl.Video.GetDisplayForWindow(window));
+            return mode != null ? mode->refresh_rate : 0f;
+        }
     }
 
     /// <summary>Frame timing over a log window: frame rate, frame ms (avg / worst), CPU ms and GPU ms.</summary>

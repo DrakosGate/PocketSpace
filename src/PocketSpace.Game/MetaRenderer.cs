@@ -357,6 +357,7 @@ public static class MetaRenderer
                 SettingsRow.Sfx => ("EFFECTS VOLUME", audio.Sfx),
                 SettingsRow.MusicMuted => ("MUSIC", null),
                 SettingsRow.Crt => ("CRT FILTER", null),
+                SettingsRow.FrameRate => ("FRAME RATE", null),
                 SettingsRow.SecondScreen => ("SECOND SCREEN", null),
                 SettingsRow.ShowFps => ("SHOW FPS", null),
                 SettingsRow.Parallax => ("PARALLAX", null),
@@ -397,6 +398,11 @@ public static class MetaRenderer
                 var text = game.Controls == ControlScheme.Directional ? "DIRECTIONAL" : "CLASSIC";
                 canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
             }
+            else if (row == SettingsRow.FrameRate)
+            {
+                var text = FrameRateName(game.FrameRate);
+                canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
+            }
             else if (row == SettingsRow.TextSize)
             {
                 var text = TextSizeName(game.TextSize);
@@ -425,6 +431,8 @@ public static class MetaRenderer
         var hint = game.TouchUi ? "TAP LEFT-RIGHT SIDE TO CHANGE" : "UP-DOWN CHOOSE   LEFT-RIGHT CHANGE   ESC BACK";
         canvas.TextCentered(hint, hintY, DimColor);
     }
+
+    public static string FrameRateName(int fps) => fps == FrameRates.Max ? "MAX" : $"{fps} FPS";
 
     public static string TextSizeName(TextSize size) =>
         size switch

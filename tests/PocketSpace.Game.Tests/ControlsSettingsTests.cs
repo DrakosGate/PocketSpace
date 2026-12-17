@@ -324,6 +324,48 @@ public class ControlsSettingsTests : IDisposable
         Assert.Equal(2, PixelFont.Scaled(3, TextSize.Small));
     }
 
+    // ---------------------------------------------------------------- frame rate
+
+    [Fact]
+    public void FrameRateSettingStepsFromThePlatformDefaultAndIsSaved()
+    {
+        var storage = new MemorySaveStorage();
+        var game = NewGame(storage);
+        game.DefaultFrameRate = 60;
+        Assert.Equal(60, game.FrameRate);
+        ToHub(game);
+        OpenSettings(game);
+        SelectSettingsRow(game, SettingsRow.FrameRate);
+        game.Step(new InputState { Turn = 1f }, Dt);
+        Assert.Equal(FrameRates.Max, game.FrameRate);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = 1f }, Dt); // stops at MAX
+        Assert.Equal(FrameRates.Max, game.FrameRate);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = -1f }, Dt);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = -1f }, Dt);
+        Assert.Equal(30, game.FrameRate);
+        game.Step(default, Dt);
+        game.Step(new InputState { Confirm = true }, Dt); // fire steps up and wraps round
+        Assert.Equal(60, game.FrameRate);
+
+        game.Save();
+        Assert.Equal(60, (int?)JsonNode.Parse(storage.Read(SaveSystem.FileName)!)!["settings"]!["frameRate"]);
+        var reloaded = NewGame(storage);
+        reloaded.DefaultFrameRate = FrameRates.Max;
+        Assert.Equal(60, reloaded.FrameRate);
+    }
+
+    [Fact]
+    public void UnknownSavedFrameRatesFallBackToTheDefault()
+    {
+        var storage = new MemorySaveStorage();
+        storage.WriteAtomic(SaveSystem.FileName, """{ "version": 1, "settings": { "frameRate": 45 } }""");
+        var game = NewGame(storage);
+        Assert.Null(game.Settings.FrameRate);
+    }
+
     public static IEnumerable<object[]> SizesAndCanvases() =>
         from size in Enum.GetValues<TextSize>()
         from canvas in new[] { (360, 360), (480, 270) }
