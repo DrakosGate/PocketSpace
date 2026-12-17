@@ -20,6 +20,8 @@ namespace PocketSpace.AndroidApp;
 [Activity(
     Name = "com.pocketspace.game.MainActivity",
     Label = "Pocket Space",
+    Icon = "@mipmap/ic_launcher",
+    RoundIcon = "@mipmap/ic_launcher",
     MainLauncher = true,
     Exported = true,
     Theme = "@android:style/Theme.NoTitleBar.Fullscreen",

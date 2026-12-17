@@ -105,8 +105,8 @@ mv "$C/MacOS/licenses" "$C/Resources/licenses"
 cp "$ROOT/tools/licenses/"*.txt "$C/Resources/licenses/"
 mkdir -p "$OUT/macOS/licenses" && cp "$C/Resources/licenses/"* "$OUT/macOS/licenses/"
 
-# icon from the game's ship art
-python3 "$ROOT/tools/make_icon.py" "$STAGE/icon.png"
+# icon: the logo (art/logo.png, see tools/make_icons.py)
+cp "$ROOT/art/logo.png" "$STAGE/icon.png"
 ICONSET="$STAGE/PocketSpace.iconset"
 mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
