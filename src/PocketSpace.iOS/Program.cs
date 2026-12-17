@@ -56,6 +56,7 @@ public static unsafe class Program
                     PerfLogSeconds = 5,
                     // The simulation runs at 60 Hz: on a 120 Hz screen every other frame would repeat the last one
                     DefaultFrameRate = 60,
+                    PowerSaving = PowerSaving,
                     SetSurfaceScale = SetSurfaceScale,
                     WaitInBackground = WaitInBackground,
                     Haptics = new TapticHaptics(),
@@ -93,6 +94,23 @@ public static unsafe class Program
         view.SetNeedsLayout();
         view.LayoutIfNeeded(); // SDL's layoutSubviews sets the drawable size from the new scale
         return true;
+    }
+
+    /// <summary>
+    /// Low Power Mode, or a thermal state of serious or critical (iOS is about to slow the phone down by itself,
+    /// unevenly): 30 fps saves the battery and the heat. Null = neither.
+    /// </summary>
+    private static string? PowerSaving()
+    {
+        var info = Foundation.NSProcessInfo.ProcessInfo;
+        if (info.LowPowerModeEnabled)
+            return "low power mode";
+        return info.ThermalState switch
+        {
+            Foundation.NSProcessInfoThermalState.Serious => "thermal state serious",
+            Foundation.NSProcessInfoThermalState.Critical => "thermal state critical",
+            _ => null,
+        };
     }
 
     /// <summary>Sleeps in UIKit's run loop until it has something (e.g. coming back to the foreground) or the time is up.</summary>

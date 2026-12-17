@@ -76,6 +76,13 @@ public static class FrameRates
 
     /// <summary>In the order the setting steps through them.</summary>
     public static readonly int[] Choices = [30, 60, Max];
+
+    /// <summary>The cap while the device saves power (iOS Low Power Mode or a hot phone).</summary>
+    public const int PowerSaving = 30;
+
+    /// <summary>The player's cap held to <see cref="PowerSaving"/> while saving power: never raised above their choice.</summary>
+    public static int Effective(int fps, bool powerSaving) =>
+        powerSaving && (fps == Max || fps > PowerSaving) ? PowerSaving : fps;
 }
 
 // Meta progression (GDD 10.2 / 13.5, Phase 5): Workshop upgrades applied at round start, save.json autosaves,

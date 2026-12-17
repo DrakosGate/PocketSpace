@@ -357,6 +357,17 @@ public class ControlsSettingsTests : IDisposable
         Assert.Equal(60, reloaded.FrameRate);
     }
 
+    [Theory]
+    [InlineData(FrameRates.Max, false, FrameRates.Max)]
+    [InlineData(60, false, 60)]
+    [InlineData(30, false, 30)]
+    [InlineData(FrameRates.Max, true, FrameRates.PowerSaving)]
+    [InlineData(60, true, FrameRates.PowerSaving)]
+    [InlineData(30, true, 30)]
+    [InlineData(20, true, 20)] // never raised above the player's choice
+    public void PowerSavingHoldsTheFrameRateTo30(int setting, bool powerSaving, int expected) =>
+        Assert.Equal(expected, FrameRates.Effective(setting, powerSaving));
+
     [Fact]
     public void UnknownSavedFrameRatesFallBackToTheDefault()
     {

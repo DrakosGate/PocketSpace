@@ -60,6 +60,13 @@ public sealed class GameHostOptions
     public int DefaultFrameRate { get; init; } = FrameRates.Max;
 
     /// <summary>
+    /// Polled about once a second: why the device wants to save power (e.g. "low power mode"), or null. While it
+    /// says so, the frame rate is held to <see cref="FrameRates.PowerSaving"/> (never raised; the setting is
+    /// untouched). Null = never (desktop, Android).
+    /// </summary>
+    public Func<string?>? PowerSaving { get; init; }
+
+    /// <summary>
     /// Renders the window's surface at this fraction of its pixel size (0..1], which the OS compositor scales up to
     /// the screen, and returns true if the surface's size changed. GameHost asks for less than 1 only for the CRT
     /// frame, whose detail is tied to the canvas, not the screen (see <see cref="Resolution.SurfaceFraction"/>).
@@ -276,12 +283,25 @@ public static class GameHost
         accumulator = 0;
         var resizeAt = options.ResizeAt;
         bool? screenKeptOn = null;
+        string? powerSaving = null;
+        var powerCheckedAt = double.NegativeInfinity;
 
         while (!input.QuitRequested)
         {
+            // Power saving (iOS Low Power Mode, a hot phone): checked once a second, cheap enough to poll
+            if (options.PowerSaving is { } checkPower && !inBackground && clock.Elapsed.TotalSeconds - powerCheckedAt >= 1.0)
+            {
+                powerCheckedAt = clock.Elapsed.TotalSeconds;
+                var reason = checkPower();
+                if (reason != powerSaving)
+                    HostLog.Write(reason != null
+                        ? $"[Power] {reason}: frame rate held to {FrameRates.PowerSaving} fps"
+                        : "[Power] normal: frame rate back to the setting");
+                powerSaving = reason;
+            }
             // FRAME RATE: wait out the rest of the frame before reading input, so the wait adds no latency
             if (options.LockstepSeed == null && !inBackground)
-                limiter.Wait(game.FrameRate, window, clock);
+                limiter.Wait(FrameRates.Effective(game.FrameRate, powerSaving != null), window, clock);
             var now = options.LockstepSeed != null ? previous + Step / options.TimeScale : clock.Elapsed.TotalSeconds;
             var frameSeconds = now - previous;
             accumulator += Math.Min(frameSeconds, 0.25) * options.TimeScale;
