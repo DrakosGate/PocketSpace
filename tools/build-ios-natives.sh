@@ -10,9 +10,9 @@
 # usage: tools/build-ios-natives.sh [--clean]
 set -euo pipefail
 
-# Pins: RocketWerkz.Brutal.Sdl 2026.11.1 (Directory.Packages.props) was built from this brutal.sdl commit and SDL
+# Pins: RocketWerkz.Brutal.Sdl 2026.12.0 (Directory.Packages.props) was built from this brutal.sdl commit and SDL
 # submodule (see its nuspec's <repository commit>); bump all three together.
-BRUTAL_SDL_COMMIT=835698552fac21bf348d5ba0f913eb991896fb1d
+BRUTAL_SDL_COMMIT=d34bc27f99200470e12e8299e826ef533074f7fe
 SDL_COMMIT=f87239e71e42da91ca317a12eefb82cfbf3393eb # release-3.4.12
 MOLTENVK_TAG=v1.4.2
 IOS_MIN=15.0 # keep in step with SupportedOSPlatformVersion in PocketSpace.iOS.csproj
@@ -55,7 +55,7 @@ fi
 
 # ---------------------------------------------------------------- SDL
 build_sdl() { # rid sysroot
-  local rid="$1" sysroot="$2" build="$CACHE/build-sdl-$1"
+  local rid="$1" sysroot="$2" build="$CACHE/build-sdl-$1-$BRUTAL_SDL_COMMIT" # per commit: CMake refuses a cache made from another source dir
   echo "== SDL3 ($rid)"
   "$CMAKE" -S "$SRC/src/Brutal.Sdl.Native" -B "$build" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sysroot" \
