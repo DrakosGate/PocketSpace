@@ -599,9 +599,13 @@ public sealed partial class PocketSpaceGame
                 Position = position,
                 Velocity = RandomDirection() * Rand(0.3f, 1f) * drops.ScatterSpeed,
                 Life = kind == PickupKind.Xp ? drops.XpLifetime : drops.OreLifetime,
+                Pull = kind == PickupKind.Ore ? _orePull : 0f,
             }
         );
     }
+
+    /// <summary>Mining Beam: set while its hits land, so ore from the rocks they break flies to the ship.</summary>
+    private float _orePull;
 
     private void UpdatePickups(float dt)
     {
@@ -635,11 +639,11 @@ public sealed partial class PocketSpaceGame
                     : cfg.MagnetRadius * Stats.Magnet * Stats.OreMagnet;
                 if (distance < magnet)
                     p.Velocity += delta / distance * (cfg.MagnetPull * dt);
-                else if (p.Kind == PickupKind.Ore && Phase == GamePhase.Playing && magnetised != null
+                else if (p.Kind == PickupKind.Ore && Phase == GamePhase.Playing && (magnetised != null || p.Pull > 0f)
                     && p.Life < Config.Asteroids.Drops.OreLifetime - MagnetisedDelay)
                 {
-                    // Magnetised mod: ore flies to the ship from anywhere after a brief scatter
-                    p.Velocity += delta / distance * (magnetised.Stats.Value * dt);
+                    // Magnetised mod / Mining Beam ore: flies to the ship from anywhere after a brief scatter
+                    p.Velocity += delta / distance * (MathF.Max(magnetised?.Stats.Value ?? 0f, p.Pull) * dt);
                     var speed = p.Velocity.Length();
                     if (speed > MagnetisedMaxSpeed)
                         p.Velocity *= MagnetisedMaxSpeed / speed;

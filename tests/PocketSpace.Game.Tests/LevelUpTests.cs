@@ -440,6 +440,11 @@ public class LevelUpTests
     [InlineData("mines")]
     [InlineData("chain")]
     [InlineData("nova")]
+    [InlineData("swarmrack")]
+    [InlineData("miningbeam")]
+    [InlineData("clustermines")]
+    [InlineData("stormcoil")]
+    [InlineData("supernova")]
     public void EachWeaponDamagesOnlyWhileFireIsHeld(string id)
     {
         foreach (var level in new[] { 1, 5 })

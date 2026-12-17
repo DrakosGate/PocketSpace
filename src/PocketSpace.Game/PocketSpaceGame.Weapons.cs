@@ -325,6 +325,7 @@ public sealed partial class PocketSpaceGame
             _targets.Add(a);
         }
         var damage = WeaponDamage(s);
+        _orePull = s.Collect; // Mining Beam: rocks these hits break send their ore to the ship
         for (var i = 0; i < _targets.Count; i++)
         {
             var a = _targets[i];
@@ -335,6 +336,7 @@ public sealed partial class PocketSpaceGame
             Burst(at, to * 60f, 3); // sparks where the beam bites
             WeaponHit(a, damage, to * 40f, at);
         }
+        _orePull = 0f;
     }
 
     /// <summary>
@@ -527,6 +529,14 @@ public sealed partial class PocketSpaceGame
                 case ProjectileKind.Mine:
                     b.Arm = MathF.Max(0f, b.Arm - dt);
                     b.Velocity *= MathF.Exp(-3f * dt);
+                    // Cluster Mines: once armed, drift onto the nearest rock within `length`
+                    if (b.Arm <= 0f && b.Source?.Stats is { Hunt: > 0f } ms
+                        && Nearest(b.Position, ms.Length, (List<Asteroid>?)null) is { } prey)
+                    {
+                        var to = WrappedDelta(b.Position, prey.Position);
+                        if (to.LengthSquared() > 0.01f)
+                            b.Velocity = Vector2.Normalize(to) * ms.Hunt;
+                    }
                     break;
             }
             b.Position = Wrap(b.Position + b.Velocity * dt);

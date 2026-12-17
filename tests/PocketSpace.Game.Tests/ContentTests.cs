@@ -362,6 +362,127 @@ public class ContentTests
         Assert.Equal(("gatling", -1), (loadout.Weapons[0].Def.Id, loadout.Weapons[0].Branch));
     }
 
+    // GDD 8.1 evolutions: weapon (maxed, either path) + passive -> result
+    [Theory]
+    [InlineData("blaster", "overcharge", "gatling")]
+    [InlineData("seeker", "overcharge", "swarmrack")]
+    [InlineData("beam", "hooks", "miningbeam")]
+    [InlineData("mines", "magnet", "clustermines")]
+    [InlineData("chain", "engine", "stormcoil")]
+    [InlineData("nova", "shield", "supernova")]
+    public void EachEvolutionIsOfferedOnEitherPathAndReplacesTheWeapon(string weapon, string passive, string result)
+    {
+        var config = Config();
+        var def = config.FindWeapon(weapon)!;
+        var evolved = config.FindWeapon(result)!;
+        Assert.Equal((passive, result), (def.Evolution!.RequiresPassive, def.Evolution.Result));
+        Assert.True(evolved.EvolutionOnly);
+        Assert.Equal(def.ParsedKind, evolved.ParsedKind);
+        Assert.NotEmpty(evolved.Icon);
+        Assert.DoesNotContain(config.Weapons.Weapons, w => w != evolved && w.ColorValue == evolved.ColorValue); // its own colour
+
+        var loadout = new Loadout();
+        foreach (var branch in def.Branches)
+        {
+            loadout.Reset(config);
+            loadout.Weapons.RemoveAll(x => x.Def == def); // the blaster starts owned
+            loadout.Weapons.Add(new WeaponInstance(def, 4, def.FindBranch(branch.Id)));
+            loadout.Passives.Add(new PassiveInstance(config.FindPassive(passive)!));
+            Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution && p.Card.Id == weapon); // not maxed
+            loadout.Weapons[^1] = new WeaponInstance(def, 5, def.FindBranch(branch.Id));
+            loadout.Passives.Clear();
+            Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution && p.Card.Id == weapon); // no passive
+            loadout.Passives.Add(new PassiveInstance(config.FindPassive(passive)!));
+            var card = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution && p.Card.Id == weapon).Card;
+            Assert.Equal(evolved.Name, card.Name);
+            CardRoller.Apply(card, loadout, config);
+            var w = loadout.Weapons.Single(x => x.Def == evolved);
+            Assert.Equal((1, -1), (w.Level, w.Branch));
+            Assert.Null(loadout.Weapon(weapon));
+            Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution && p.Card.Id == result);
+        }
+    }
+
+    // Each evolution out-damages its weapon at level 5 on either path, against the same frozen rocks
+    [Theory]
+    [InlineData("blaster", "gatling")]
+    [InlineData("seeker", "swarmrack")]
+    [InlineData("beam", "miningbeam")]
+    [InlineData("mines", "clustermines")]
+    [InlineData("chain", "stormcoil")]
+    [InlineData("nova", "supernova")]
+    public void EachEvolutionIsAPowerSpikeOverItsMaxedWeapon(string weapon, string result)
+    {
+        float Damage(string id, string? branch, int level)
+        {
+            var game = Started();
+            Arm(game, id, branch, level);
+            // A spread of rocks around the nose; mines get one behind, where they drop (a rock pinned that close would
+            // only make missiles circle it)
+            var behind = game.Config.FindWeapon(id)!.ParsedKind == WeaponKind.Mine ? new Vector2(0, 18) : new Vector2(-110, 60);
+            var spots = new[] { new Vector2(0, -50), new Vector2(0, -110), behind, new Vector2(-80, -30), new Vector2(80, -30), new Vector2(50, -90) };
+            var rocks = spots.Select(o => Rock(game, game.Ship.Position + o, hp: 1e5f, radius: 8f)).ToList();
+            Hold(game, 60 * 8, each: () =>
+            {
+                for (var i = 0; i < rocks.Count; i++)
+                {
+                    rocks[i].Position = game.Ship.Position + spots[i];
+                    rocks[i].Velocity = rocks[i].BaseVelocity = Vector2.Zero;
+                }
+                game.Ship.Velocity = Vector2.Zero;
+                game.Ship.Angle = 0f;
+            });
+            return rocks.Sum(r => 1e5f - r.Hp);
+        }
+        var evolved = Damage(result, null, 1);
+        var maxed = Config().FindWeapon(weapon)!.Branches.Select(b => (b.Id, Damage: Damage(weapon, b.Id, 5))).ToList();
+        Assert.True(maxed.All(m => evolved > m.Damage * 1.2f), $"{result} {evolved} vs {weapon} L5 {string.Join(", ", maxed)}");
+    }
+
+    [Fact]
+    public void MiningBeamOreFliesToTheShip()
+    {
+        int Collected(string id, string? branch, int level)
+        {
+            var game = Started();
+            Arm(game, id, branch, level);
+            game.Ship.Angle = MathF.PI / 2f; // pointing right, along the long axis
+            var rock = Rock(game, game.Ship.Position + new Vector2(150, 0), AsteroidSize.Small, hp: 0.5f, radius: 4f);
+            Hold(game, 20, each: () => rock.Velocity = rock.BaseVelocity = Vector2.Zero);
+            Assert.True(rock.Hp <= 0f, $"{id} broke the rock");
+            Assert.Equal(id == "miningbeam", game.Pickups.Any(p => p.Kind == PickupKind.Ore && p.Pull > 0f));
+            Assert.All(game.Pickups.Where(p => p.Kind == PickupKind.Xp), p => Assert.Equal(0f, p.Pull));
+            Hold(game, 150, fire: false);
+            return game.Cargo.Sum();
+        }
+        Assert.Equal(0, Collected("beam", "lance", 5)); // out of magnet range: stays put
+        Assert.True(Collected("miningbeam", null, 1) >= 2);
+
+        // Only the beam's own breaks: ore from a rock broken any other way stays put
+        var game = Started();
+        Arm(game, "miningbeam", null, 1);
+        var other = Rock(game, game.Ship.Position + new Vector2(150, 90), AsteroidSize.Small, hp: 0.5f, radius: 4f);
+        Call(game, "DamageAsteroid", other, 5f, Vector2.Zero, other.Position);
+        Assert.All(game.Pickups, p => Assert.Equal(0f, p.Pull));
+    }
+
+    [Fact]
+    public void ClusterMinesDriftOntoNearbyRocks()
+    {
+        float Hit(string id, string? branch, int level)
+        {
+            var game = Started();
+            Arm(game, id, branch, level);
+            Hold(game, 1);
+            var mine = game.Bullets.First(b => b.Kind == ProjectileKind.Mine);
+            var rock = Rock(game, mine.Position + new Vector2(55, 0), radius: 4f);
+            Hold(game, 150, fire: false, each: () => rock.Velocity = rock.BaseVelocity = Vector2.Zero);
+            return 1000f - rock.Hp;
+        }
+        Assert.Equal(0f, Hit("mines", "field", 5)); // ordinary mines sit still
+        Assert.True(Hit("clustermines", null, 1) > 0f);
+    }
+
     // ---------------------------------------------------------------- guaranteed card with branches and mods
 
     [Fact]

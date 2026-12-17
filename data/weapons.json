@@ -8,12 +8,15 @@
   //   drones:  count drones orbiting at `radius`, speed = rad/s, cooldown = contact damage tick
   //   seeker:  count missiles, homing at turnRate rad/s, explode for damage in `radius`
   //   beam:    on for `duration`; a rock touched by the `length` line (width/2 either side, swept between frames so a
-  //            fast turn can't skip it) takes `damage` at once, then again every `tick` while the beam stays on it
-  //   mine:    drops `count` mines (max `maxActive`), arms after `arm`, explodes in `radius`
+  //            fast turn can't skip it) takes `damage` at once, then again every `tick` while the beam stays on it;
+  //            collect (Mining Beam): ore from rocks the beam breaks flies to the ship (px/s^2 pull, from anywhere)
+  //   mine:    drops `count` mines (max `maxActive`), arms after `arm`, explodes in `radius`;
+  //            hunt (Cluster Mines): armed mines drift at this px/s toward the nearest rock within `length`
   //   chain:   strikes the nearest rock within `radius`, then jumps `count` times within `length`
   //   nova:    shockwave hitting everything within `radius`, pushing rocks out at `push` px/s
   // evolution: { requiresPassive, result, branches? } - at max level with that passive owned (and, if `branches` is
-  // given, on one of those level-4 paths), a card evolves the weapon into `result` (evolutionOnly: true).
+  // given, on one of those level-4 paths), a card evolves the weapon into `result` (evolutionOnly: true). Every
+  // evolution accepts either path: its result is one fixed weapon, a clear step up from both maxed paths.
   // branches: two level-4 paths. When the weapon would reach the first branch level, the hand deals both as a pair of
   // cards; the pick is kept for the run and the branch's later levels improve it. Branch levels inherit from the last
   // base level. Branch-only stats: sweep (beam turns around the ship, rad/s), hunt (drones chase rocks within `length`
@@ -105,6 +108,7 @@
     {
       "id": "seeker", "name": "SEEKER MISSILES", "kind": "seeker", "color": "#d94fc8", "weight": 1,
       "desc": "HOMING MISSILES WITH A SMALL BLAST",
+      "evolution": { "requiresPassive": "overcharge", "result": "swarmrack" },
       "icon": [[3,13,11,5],[11,5,13,3],[11,5,9,4],[11,5,12,7],[3,13,2,11],[3,13,5,14]],
       "levels": [
         { "cooldown": 2.0, "damage": 2, "count": 1, "speed": 150, "life": 2.5, "radius": 14, "turnRate": 3.5 },
@@ -127,8 +131,17 @@
       ]
     },
     {
+      "id": "swarmrack", "name": "SWARM RACK", "kind": "seeker", "color": "#ff7ad9", "evolutionOnly": true,
+      "desc": "RACKS OF 8 FAST HOMING MISSILES",
+      "icon": [[2,14,14,14],[3,12,3,5],[6,12,6,3],[10,12,10,3],[13,12,13,5],[2,6,3,4],[4,6,3,4],[5,4,6,2],[7,4,6,2],[9,4,10,2],[11,4,10,2],[12,6,13,4],[14,6,13,4]],
+      "levels": [
+        { "cooldown": 1.2, "damage": 2, "count": 8, "speed": 190, "life": 2.5, "radius": 18, "turnRate": 7 }
+      ]
+    },
+    {
       "id": "beam", "name": "BEAM LASER", "kind": "beam", "color": "#ff5a5a", "weight": 1,
       "desc": "PIERCING BEAM FROM THE NOSE",
+      "evolution": { "requiresPassive": "hooks", "result": "miningbeam" },
       "icon": [[8,15,8,1],[7,15,7,4],[9,15,9,4],[5,12,11,12]],
       "levels": [
         { "cooldown": 1.2, "duration": 0.5, "tick": 0.12, "damage": 1, "width": 3, "length": 140 },
@@ -151,8 +164,17 @@
       ]
     },
     {
+      "id": "miningbeam", "name": "MINING BEAM", "kind": "beam", "color": "#ffa83a", "evolutionOnly": true,
+      "desc": "ROCKS IT BREAKS SEND THEIR ORE TO YOU",
+      "icon": [[8,1,8,9],[7,1,7,7],[9,1,9,7],[8,10,11,12],[11,12,8,15],[8,15,5,12],[5,12,8,10],[3,3,3,9],[2,8,3,9],[4,8,3,9],[13,3,13,9],[12,8,13,9],[14,8,13,9]],
+      "levels": [
+        { "cooldown": 0.9, "duration": 1.2, "tick": 0.12, "damage": 4, "width": 7, "length": 200, "collect": 420 }
+      ]
+    },
+    {
       "id": "mines", "name": "MINE LAYER", "kind": "mine", "color": "#f2c94c", "weight": 1,
       "desc": "DROPS MINES THAT ARM AND EXPLODE",
+      "evolution": { "requiresPassive": "magnet", "result": "clustermines" },
       "icon": [[8,4,12,8],[12,8,8,12],[8,12,4,8],[4,8,8,4],[8,1,8,4],[8,12,8,15],[1,8,4,8],[12,8,15,8]],
       "levels": [
         { "cooldown": 3.0, "damage": 3, "count": 1, "radius": 20, "arm": 1.0, "life": 12, "maxActive": 3 },
@@ -175,8 +197,17 @@
       ]
     },
     {
+      "id": "clustermines", "name": "CLUSTER MINES", "kind": "mine", "color": "#b48cff", "evolutionOnly": true,
+      "desc": "5 MINES A DROP, DRAWN ONTO ROCKS",
+      "icon": [[8,5,11,8],[11,8,8,11],[8,11,5,8],[5,8,8,5],[2,2,4,2],[2,4,4,4],[12,2,14,2],[12,4,14,4],[2,12,4,12],[2,14,4,14],[12,12,14,12],[12,14,14,14],[5,5,4,4],[11,5,12,4],[5,11,4,12],[11,11,12,12]],
+      "levels": [
+        { "cooldown": 1.8, "damage": 5, "count": 5, "radius": 22, "arm": 0.8, "life": 12, "maxActive": 15, "hunt": 60, "length": 70 }
+      ]
+    },
+    {
       "id": "chain", "name": "CHAIN ARC", "kind": "chain", "color": "#b9d4ee", "weight": 1,
       "desc": "LIGHTNING JUMPS BETWEEN ROCKS",
+      "evolution": { "requiresPassive": "engine", "result": "stormcoil" },
       "icon": [[9,1,5,8],[5,8,10,8],[10,8,6,15]],
       "levels": [
         { "cooldown": 1.5, "damage": 2, "count": 1, "radius": 120, "length": 70 },
@@ -199,8 +230,17 @@
       ]
     },
     {
+      "id": "stormcoil", "name": "STORM COIL", "kind": "chain", "color": "#8ab4ff", "evolutionOnly": true,
+      "desc": "FAST FORKING LIGHTNING THAT BUILDS",
+      "icon": [[2,2,14,4],[14,4,2,6],[2,6,14,8],[14,8,2,10],[8,10,6,12],[6,12,10,12],[10,12,8,15]],
+      "levels": [
+        { "cooldown": 0.9, "damage": 4, "count": 4, "radius": 150, "length": 110, "fork": 1, "ramp": 0.25 }
+      ]
+    },
+    {
       "id": "nova", "name": "NOVA PULSE", "kind": "nova", "color": "#6cf06a", "weight": 1,
       "desc": "RADIAL SHOCKWAVE AROUND THE SHIP",
+      "evolution": { "requiresPassive": "shield", "result": "supernova" },
       "icon": [[8,2,12,4],[12,4,14,8],[14,8,12,12],[12,12,8,14],[8,14,4,12],[4,12,2,8],[2,8,4,4],[4,4,8,2],[7,8,9,8],[8,7,8,9]],
       "levels": [
         { "cooldown": 4.0, "damage": 2, "radius": 50, "push": 0 },
@@ -220,6 +260,14 @@
             { "radius": 65, "damage": 4, "push": 20, "echo": 26, "echoDamage": 2, "echoDepth": 2, "delay": 0.45, "desc": "CHAIN REACTION" },
             { "radius": 75, "damage": 5, "echo": 32, "echoDamage": 3, "echoDepth": 3, "desc": "BIGGER, LONGER CHAINS" }
           ] }
+      ]
+    },
+    {
+      "id": "supernova", "name": "SUPERNOVA", "kind": "nova", "color": "#e8ecf4", "evolutionOnly": true,
+      "desc": "HUGE PULSE. ROCKS IT HITS EXPLODE",
+      "icon": [[8,1,8,5],[8,11,8,15],[1,8,5,8],[11,8,15,8],[3,3,6,6],[13,3,10,6],[3,13,6,10],[13,13,10,10],[7,7,9,7],[9,7,9,9],[9,9,7,9],[7,9,7,7]],
+      "levels": [
+        { "cooldown": 2.8, "damage": 5, "radius": 100, "push": 110, "echo": 30, "echoDamage": 3, "echoDepth": 2, "delay": 0.4 }
       ]
     }
   ],

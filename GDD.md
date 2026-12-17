@@ -310,7 +310,7 @@ Implementation notes: the HUD's icon row shows owned weapons then slotted passiv
 
 ### 8.1 Weapons (starting blaster plus 7)
 
-Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each level lists only what changes). Damage is relative to the basic bullet (1). All weapons obey the firing rule in section 3: they fire only while Fire is held, each as soon as it is off cooldown. The blaster keeps the Phase 1 feel (0.16 s, 5-bullet cap at L1) rather than the 0.28 s in the table below. Gatling Pulse (Blaster + Overcharge) is implemented; other evolutions are data-ready.
+Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each level lists only what changes). Damage is relative to the basic bullet (1). All weapons obey the firing rule in section 3: they fire only while Fire is held, each as soon as it is off cooldown. The blaster keeps the Phase 1 feel (0.16 s, 5-bullet cap at L1) rather than the 0.28 s in the table below. Six evolutions are implemented (table below and "Evolutions" after it); Spread Cannon and Orbit Drones have none yet.
 
 | # | Weapon | Behaviour | L1 | Progression (per level) | Evolution idea (L5 + paired passive) |
 |---|---|---|---|---|---|
@@ -323,7 +323,16 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 | 7 | **Chain Arc** | Lightning jumps between nearby asteroids from the target | 1 jump x 2 dmg, 1.5 s | +jumps, +range, +dmg | with Engine Tuning -> **Storm Coil** |
 | 8 | **Nova Pulse** | Periodic radial shockwave; pushes asteroids and damages | 0 push, 2 dmg, 4 s | +radius, +dmg, -cooldown | with Phase Shield -> **Supernova** |
 
-Evolutions are optional for v1 (stretch for Phase 3 polish). Implement the data format to support `"evolution": {"requiresPassive": "...", "result": "..."}` from day one.
+**Evolutions (implemented).** `weapons.json` `"evolution": {"requiresPassive", "result", "branches"?}`; the result is an `evolutionOnly` weapon of the same kind with one level, its own colour and icon. All six accept either level-4 path (one fixed result, a clear step up from both maxed paths). Passive names map to `passives.json`: Magnet = Magnet Coil (`magnet`), Cargo Hooks = `hooks`, Engine Tuning = `engine`, Phase Shield = `shield`.
+
+| Weapon + passive | Evolution | Stats (vs level 5) |
+|---|---|---|
+| Pulse Blaster + Overcharge | **Gatling Pulse** | twin bolts in bursts of 3, 2 damage, 0.2 s |
+| Seeker Missiles + Overcharge | **Swarm Rack** | 8 missiles, 2 damage, 18 px blast, 1.2 s, turn 7 |
+| Beam Laser + Cargo Hooks | **Mining Beam** | forward beam 200 px x 7, 4 damage per 0.12 s, on 1.2 s / off 0.9 s; ore from rocks the beam breaks flies to the ship from anywhere (`collect` 420 px/s^2, like Magnetised) |
+| Mine Layer + Magnet Coil | **Cluster Mines** | 5 mines a drop (max 15), 5 damage, 22 px, 1.8 s; armed mines drift at 60 px/s onto the nearest rock within 70 px (`hunt` / `length`) |
+| Chain Arc + Engine Tuning | **Storm Coil** | 4 jumps, each forking to 2 rocks, 4 damage +25% per jump, 150 px reach, 0.9 s |
+| Nova Pulse + Phase Shield | **Supernova** | 100 px, 5 damage, push 110 (double ring), 2.8 s; rocks hit burst 0.4 s later (30 px, 3 damage, 2 deep) |
 
 **Level-4 branches (implemented).** Every weapon has base levels 1-3 and two `branches` in `weapons.json`; the level-4 card is the choice (above) and level 5 improves the chosen path (branch levels inherit from level 3). Evolutions take `"branches": [...]` to accept only some paths (default either; Gatling Pulse accepts both).
 

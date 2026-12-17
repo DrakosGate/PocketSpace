@@ -140,6 +140,7 @@ public struct Pickup
     public Vector2 Position;
     public Vector2 Velocity;
     public float Life;
+    public float Pull; // Mining Beam ore: flies to the ship from anywhere at this px/s^2 (0 = normal magnet only)
 }
 
 /// <summary>Explosion dust (Length 0) or spinning ship-wreck line segments.</summary>

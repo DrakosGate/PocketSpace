@@ -64,6 +64,9 @@ public sealed class WeaponLevelDef
     /// <summary>Projectile size in px (heavy slugs, charged shots, torpedoes): drawn bigger, hits from further.</summary>
     public float? Size { get; set; }
 
+    /// <summary>Mining Beam: ore from rocks the beam breaks flies to the ship at this pull (px/s^2), from anywhere.</summary>
+    public float? Collect { get; set; }
+
     /// <summary>Optional card text for reaching this level (otherwise the stat delta is shown).</summary>
     public string? Desc { get; set; }
 }
@@ -98,6 +101,7 @@ public sealed record WeaponStats
     public float EchoDepth { get; init; }
     public float Delay { get; init; }
     public float Size { get; init; }
+    public float Collect { get; init; }
     public string Desc { get; init; } = "";
 
     internal static WeaponStats Apply(WeaponStats p, WeaponLevelDef l) =>
@@ -130,6 +134,7 @@ public sealed record WeaponStats
             EchoDepth = l.EchoDepth ?? p.EchoDepth,
             Delay = l.Delay ?? p.Delay,
             Size = l.Size ?? p.Size,
+            Collect = l.Collect ?? p.Collect,
             Desc = l.Desc ?? "",
         };
 

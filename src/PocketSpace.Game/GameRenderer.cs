@@ -80,10 +80,10 @@ public static class GameRenderer
             {
                 // 2x2 ore chunk in the resource colour; Magnetised ore streaks toward the ship
                 var color = game.Config.Resources.Resources[p.Resource].ColorValue;
-                if (magnetColor != 0u && p.Velocity.LengthSquared() > 900f && game.Phase == GamePhase.Playing)
+                if ((magnetColor != 0u || p.Pull > 0f) && p.Velocity.LengthSquared() > 900f && game.Phase == GamePhase.Playing)
                 {
                     var tail = p.Position - p.Velocity * 0.035f;
-                    canvas.Line(tail.X, tail.Y, p.Position.X, p.Position.Y, Scale(magnetColor, 0.75f), wrap: true);
+                    canvas.Line(tail.X, tail.Y, p.Position.X, p.Position.Y, Scale(magnetColor != 0u ? magnetColor : color, 0.75f), wrap: true);
                 }
                 canvas.PlotWrapped(x, y, color);
                 canvas.PlotWrapped(x + 1, y, color);
