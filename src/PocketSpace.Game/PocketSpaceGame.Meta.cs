@@ -24,6 +24,7 @@ public enum SettingsRow
     Controls,
     Buttons,
     TextSize,
+    StickSize,
     Crt,
     FrameRate,
 
@@ -205,6 +206,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>UI text size (hub Settings, saved; Normal by default).</summary>
     public TextSize TextSize => Settings.TextSize ?? TextSize.Normal;
 
+    /// <summary>Virtual stick size in touch play (hub Settings, saved; Normal by default). The platform reads this.</summary>
+    public StickSize StickSize => Settings.StickSize ?? StickSize.Normal;
+
     /// <summary>
     /// The frame-rate cap when FRAME RATE hasn't been set, one of <see cref="FrameRates.Choices"/>; the platform picks it
     /// (60 on iOS, to save power, as the simulation runs at 60 Hz; <see cref="FrameRates.Max"/> elsewhere).
@@ -288,6 +292,14 @@ public sealed partial class PocketSpaceGame
                     return; // pre-defined sizes: stops at Small and Extra Large
                 Settings.TextSize = (TextSize)next;
                 ApplyTextSize();
+                break;
+            }
+            case SettingsRow.StickSize:
+            {
+                var next = Math.Clamp((int)StickSize + direction, 0, Enum.GetValues<StickSize>().Length - 1);
+                if (next == (int)StickSize)
+                    return; // stops at Small and Large
+                Settings.StickSize = (StickSize)next;
                 break;
             }
             default:
@@ -512,6 +524,8 @@ public sealed partial class PocketSpaceGame
                 AdjustSetting(SettingsSelection, 1);
             else if (SettingsSelection == SettingsRow.TextSize)
                 AdjustSetting(SettingsSelection, TextSize == TextSize.ExtraLarge ? -3 : 1); // fire cycles round
+            else if (SettingsSelection == SettingsRow.StickSize)
+                AdjustSetting(SettingsSelection, StickSize == StickSize.Large ? -2 : 1);
             else if (SettingsSelection == SettingsRow.FrameRate)
                 AdjustSetting(SettingsSelection, FrameRate == FrameRates.Choices[^1] ? 1 - FrameRates.Choices.Length : 1);
         }

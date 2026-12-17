@@ -444,6 +444,7 @@ public static class GameHost
                 second.ProcessTouches(input);
             }
             game.TouchUi = input.TouchMode || options.ForceTouchUi;
+            input.Touch.StickRadius = TouchInput.RadiusFor(game.StickSize);
             game.ActiveDevice = input.ActiveDevice;
             // HAPTICS is listed with the device's haptics or a gamepad's rumble; a pulse stops on pausing or leaving the pad
             game.HapticsAvailable = options.Haptics != null || input.Gamepad.Connected;

@@ -95,6 +95,9 @@ public sealed class GameSettings
     /// <summary>UI text size (hub Settings); Normal unless set.</summary>
     public TextSize? TextSize { get; set; }
 
+    /// <summary>Virtual stick size in touch play (hub Settings); Normal unless set.</summary>
+    public StickSize? StickSize { get; set; }
+
     /// <summary>Frame-rate cap in frames per second (hub Settings): 30, 60 or 0 for the display's own rate; the platform's default unless set.</summary>
     public int? FrameRate { get; set; }
 
@@ -124,6 +127,7 @@ public sealed class GameSettings
         MusicMuted = Crt = ShowFps = Parallax = ScreenShake = SecondScreen = Haptics = null;
         Controls = null;
         TextSize = null;
+        StickSize = null;
         FrameRate = null;
         HideControlsHint = null;
         Pad.Reset();
@@ -377,6 +381,10 @@ public sealed class SaveSystem(ISaveStorage storage)
                 && Enum.TryParse<TextSize>(size, ignoreCase: true, out var parsedSize) && Enum.IsDefined(parsedSize)
                     ? parsedSize
                     : null;
+            settings.StickSize = s["stickSize"] is JsonValue k && k.TryGetValue<string>(out var stick)
+                && Enum.TryParse<StickSize>(stick, ignoreCase: true, out var parsedStick) && Enum.IsDefined(parsedStick)
+                    ? parsedStick
+                    : null;
             settings.FrameRate = Number(s["frameRate"]) is { } rate && FrameRates.Choices.Contains((int)rate) ? (int)rate : null;
             settings.HideControlsHint = Flag("hideControlsHint");
             if (s["padBindings"] is JsonObject pad)
@@ -450,6 +458,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("secondScreen", settings.SecondScreen is { } second ? second : null);
         Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);
         Set("textSize", settings.TextSize is { } size ? size.ToString().ToLowerInvariant() : null);
+        Set("stickSize", settings.StickSize is { } stick ? stick.ToString().ToLowerInvariant() : null);
         Set("frameRate", settings.FrameRate is { } rate ? rate : null);
         Set("hideControlsHint", settings.HideControlsHint is { } hide ? hide : null);
         JsonObject? padNode = null;

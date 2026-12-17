@@ -366,6 +366,7 @@ public static class MetaRenderer
                 SettingsRow.Controls => ("CONTROLS", null),
                 SettingsRow.Buttons => ("CONTROLLER BUTTONS", null),
                 SettingsRow.TextSize => ("TEXT SIZE", null),
+                SettingsRow.StickSize => ("STICK SIZE", null),
                 _ => ("BACK", null),
             };
             if (row == SettingsRow.Back)
@@ -407,6 +408,11 @@ public static class MetaRenderer
             else if (row == SettingsRow.TextSize)
             {
                 var text = TextSizeName(game.TextSize);
+                canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
+            }
+            else if (row == SettingsRow.StickSize)
+            {
+                var text = game.StickSize.ToString().ToUpperInvariant();
                 canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
             }
             else if (row == SettingsRow.Buttons)

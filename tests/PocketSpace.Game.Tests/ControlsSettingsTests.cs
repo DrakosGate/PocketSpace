@@ -197,16 +197,19 @@ public class ControlsSettingsTests : IDisposable
         var storage = new MemorySaveStorage();
         var game = NewGame(storage);
         game.Settings.TextSize = TextSize.ExtraLarge;
+        game.Settings.StickSize = StickSize.Large;
         game.Settings.HideControlsHint = true;
         game.Settings.Pad.Assign(PadAction.Shoot, PadButton.RB);
         game.Settings.Pad.Assign(PadAction.Thrust, PadButton.LT);
         Assert.True(game.Save());
         var settings = JsonNode.Parse(storage.Read(SaveSystem.FileName)!)!["settings"]!;
         Assert.Equal("extralarge", (string?)settings["textSize"]);
+        Assert.Equal("large", (string?)settings["stickSize"]);
         Assert.Equal("rb", (string?)settings["padBindings"]!["shoot"]);
 
         var reloaded = NewGame(storage);
         Assert.Equal(TextSize.ExtraLarge, reloaded.TextSize);
+        Assert.Equal(StickSize.Large, reloaded.StickSize);
         Assert.True(reloaded.Settings.HideControlsHint);
         Assert.Equal(PadButton.RB, reloaded.PadBindings.Shoot);
         Assert.Equal(PadButton.LT, reloaded.PadBindings.Thrust);
@@ -223,10 +226,11 @@ public class ControlsSettingsTests : IDisposable
     {
         var storage = new MemorySaveStorage();
         storage.WriteAtomic(SaveSystem.FileName,
-            """{ "version": 1, "settings": { "padBindings": { "shoot": "y", "leave": "y" }, "textSize": "huge" } }""");
+            """{ "version": 1, "settings": { "padBindings": { "shoot": "y", "leave": "y" }, "textSize": "huge", "stickSize": "huge" } }""");
         var game = NewGame(storage);
         Assert.True(game.PadBindings.IsDefault);
         Assert.Equal(TextSize.Normal, game.TextSize);
+        Assert.Equal(StickSize.Normal, game.StickSize);
     }
 
     [Fact]
@@ -322,6 +326,26 @@ public class ControlsSettingsTests : IDisposable
         Assert.Equal(3, PixelFont.Scaled(1, TextSize.ExtraLarge));
         Assert.Equal(1, PixelFont.Scaled(1, TextSize.Small));
         Assert.Equal(2, PixelFont.Scaled(3, TextSize.Small));
+    }
+
+    [Fact]
+    public void StickSizeSettingStepsThroughThePresets()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        ToHub(game);
+        OpenSettings(game);
+        SelectSettingsRow(game, SettingsRow.StickSize);
+        Assert.Equal(StickSize.Normal, game.StickSize);
+        game.Step(new InputState { Turn = 1f }, Dt);
+        Assert.Equal(StickSize.Large, game.StickSize);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = 1f }, Dt); // stops at the end
+        Assert.Equal(StickSize.Large, game.StickSize);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = -1f }, Dt);
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = -1f }, Dt);
+        Assert.Equal(StickSize.Small, game.StickSize);
     }
 
     // ---------------------------------------------------------------- frame rate

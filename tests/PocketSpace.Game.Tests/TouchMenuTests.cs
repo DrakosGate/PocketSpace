@@ -83,6 +83,24 @@ public class TouchMenuTests
         Assert.False(s.Tap || s.Fire);
     }
 
+    [Fact]
+    public void StickSizeSetsHowFarTheFingerMovesForFullDeflection()
+    {
+        Assert.Equal(22f, TouchInput.RadiusFor(StickSize.Small));
+        Assert.Equal(28f, TouchInput.RadiusFor(StickSize.Normal));
+        Assert.Equal(36f, TouchInput.RadiusFor(StickSize.Large));
+        Assert.True(TouchInput.RadiusFor(StickSize.Large) * 2 < 270 / 2); // fits a 270 px short side with room to spare
+
+        var touch = new TouchInput { StickRadius = TouchInput.RadiusFor(StickSize.Large) };
+        touch.FingerDown(1, Left, Width, null);
+        touch.FingerMove(1, Left + new Vector2(18f, 0f)); // half of Large
+        Assert.Equal(0.5f, touch.Read().Turn, 3);
+
+        touch.StickRadius = TouchInput.RadiusFor(StickSize.Small);
+        touch.FingerMove(1, Left + new Vector2(22f, 0f)); // all of Small
+        Assert.Equal(1f, touch.Read().Turn, 3);
+    }
+
     // ---------------------------------------------------------------- the game
 
     private static PocketSpaceGame ToHub()

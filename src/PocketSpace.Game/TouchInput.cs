@@ -2,6 +2,14 @@ using System.Numerics;
 
 namespace PocketSpace.Game;
 
+/// <summary>Size of the virtual stick (hub Settings "STICK SIZE", saved).</summary>
+public enum StickSize
+{
+    Small,
+    Normal,
+    Large,
+}
+
 /// <summary>
 /// Touch controls (iOS, Android and desktop touch screens). While the ship is flying (<see cref="Flight"/>) a finger
 /// that lands on the left half becomes a floating virtual stick (x = turn, up = thrust) and any finger on the right
@@ -13,7 +21,17 @@ namespace PocketSpace.Game;
 /// </summary>
 public sealed class TouchInput
 {
-    private const float StickRadius = 28f; // canvas pixels
+    /// <summary>The virtual stick's radius in canvas pixels: full deflection this far from where the finger landed.</summary>
+    public float StickRadius { get; set; } = RadiusFor(StickSize.Normal);
+
+    /// <summary>The stick radius (canvas pixels) for a STICK SIZE; Large still fits a 270 px short side.</summary>
+    public static float RadiusFor(StickSize size) =>
+        size switch
+        {
+            StickSize.Small => 22f,
+            StickSize.Large => 36f,
+            _ => 28f,
+        };
 
     /// <summary>A UI finger that moves further than this (canvas pixels) is a drag, and lifting it taps nothing.</summary>
     public const float TapSlop = 6f;
