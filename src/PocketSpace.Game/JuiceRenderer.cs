@@ -7,7 +7,10 @@ public static class JuiceRenderer
 {
     private const uint CardDim = 90; // the open hand's backdrop (Canvas.Dim factor)
 
-    /// <summary>Rings leaving the ship as the level-up starts (the CRT adds a shockwave in the same colour).</summary>
+    /// <summary>
+    /// Rings leaving the ship as the level-up starts (the CRT adds a shockwave in the same colour); without the white
+    /// flash ring at their centre when Reduce Flashes is on.
+    /// </summary>
     public static void DrawLevelUpPulse(PocketSpaceGame game, Canvas canvas)
     {
         var t = game.LevelUpPulse;
@@ -20,7 +23,7 @@ public static class JuiceRenderer
         var centre = game.Ship.Position;
         GameRenderer.WrappedCircle(canvas, centre, 6f + ease * max, GameRenderer.Scale(color, fade), 40);
         GameRenderer.WrappedCircle(canvas, centre, 4f + ease * max * 0.62f, GameRenderer.Scale(color, fade * 0.6f), 32);
-        if (t < 0.25f)
+        if (t < 0.25f && !game.ReduceFlashes)
             GameRenderer.WrappedCircle(canvas, centre, 3f + t * 24f, GameRenderer.Scale(GameRenderer.FlashColor, 1f - t * 4f), 16);
     }
 
@@ -88,7 +91,10 @@ public static class JuiceRenderer
         DrawWhite(game, canvas);
     }
 
-    /// <summary>The white-out at the end of a warp, and the white clearing after one.</summary>
+    /// <summary>
+    /// The white-out at the end of a warp, and the white clearing after one. With Reduce Flashes on it fades to the
+    /// background instead (dark, never a full-screen white).
+    /// </summary>
     public static void DrawWhite(PocketSpaceGame game, Canvas canvas)
     {
         var white = game.WhiteOut;
@@ -98,7 +104,7 @@ public static class JuiceRenderer
             white = MathF.Max(white, Math.Clamp(game.Config.Juice.Warp.WhiteOut, 0f, 1f) * k * k * k);
         }
         if (white > 0.004f)
-            canvas.FadeTo(GameRenderer.FlashColor, white);
+            canvas.FadeTo(game.ReduceFlashes ? GameRenderer.Background : GameRenderer.FlashColor, white);
     }
 
     // Radial pixel streaks around a centre. Inward: they converge on it (pulled in); outward: they fly from it

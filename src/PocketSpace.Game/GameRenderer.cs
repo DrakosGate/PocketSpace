@@ -17,6 +17,9 @@ public static class GameRenderer
     public static readonly uint WarningColor = Canvas.ParseHex("#ff5a5a");
     public static readonly uint FlashColor = Canvas.Rgb(255, 255, 255);
 
+    /// <summary>A hit flash on <paramref name="color"/>: white, or only part way there with Reduce Flashes on.</summary>
+    public static uint HitFlash(uint color, bool reduce) => reduce ? Lerp(color, FlashColor, PocketSpaceGame.ReducedFlash) : FlashColor;
+
     /// <summary>
     /// Draws the main screen: the whole game, or in split mode (<see cref="PocketSpaceGame.SplitScreen"/>) only the
     /// playfield (world, ship, effects, stars, in-world prompts and warnings), the rest going to
@@ -47,7 +50,7 @@ public static class GameRenderer
         var burnColor = game.ModOf(ModKind.Incendiary)?.Def.ColorValue ?? WarningColor;
         var bossEntering = game.Boss is { Entering: true };
         foreach (var a in game.Asteroids)
-            DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor, wrap: !(bossEntering && a.BossPart != BossPart.None));
+            DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor, game.ReduceFlashes, wrap: !(bossEntering && a.BossPart != BossPart.None));
         if (game.Boss is { } boss)
             BossRenderer.DrawCore(game, canvas, boss, fade);
         var magnetColor = game.ModOf(ModKind.Magnetised)?.Def.ColorValue ?? 0u;
@@ -227,7 +230,7 @@ public static class GameRenderer
 
     private static readonly uint ShieldColorFallback = Canvas.ParseHex("#5aa0ff");
 
-    private static void DrawAsteroid(Canvas canvas, Asteroid a, float time, float fade, uint chillColor, uint burnColor, bool wrap = true)
+    private static void DrawAsteroid(Canvas canvas, Asteroid a, float time, float fade, uint chillColor, uint burnColor, bool reduceFlashes, bool wrap = true)
     {
         var type = a.Type;
         var seed = a.GetHashCode() & 0xff;
@@ -239,7 +242,7 @@ public static class GameRenderer
             baseColor = Lerp(baseColor, chillColor, 0.7f);
         if (a.Burn > 0f)
             baseColor = Lerp(baseColor, burnColor, 0.45f + 0.35f * MathF.Sin(time * 23f + seed));
-        var color = Scale(a.Flash > 0f ? FlashColor : baseColor, fade);
+        var color = Scale(a.Flash > 0f ? HitFlash(baseColor, reduceFlashes) : baseColor, fade);
         var shape = a.Shape;
         var comet = type.Comet;
         if (comet)
@@ -278,7 +281,7 @@ public static class GameRenderer
                 // Icy head: a bright white core and a cyan inner ring (the tail is particles)
                 int cx = (int)a.Position.X,
                     cy = (int)a.Position.Y;
-                var core = Scale(a.Flash > 0f ? FlashColor : PocketSpaceGame.CometCore, fade);
+                var core = Scale(a.Flash > 0f ? HitFlash(PocketSpaceGame.CometCore, reduceFlashes) : PocketSpaceGame.CometCore, fade);
                 canvas.Plot(cx, cy, core);
                 canvas.Plot(cx + 1, cy, core);
                 canvas.Plot(cx, cy + 1, core);
@@ -587,12 +590,12 @@ public static class GameRenderer
                 }
             }
 
-        // Nova Echo: primed rocks wear a flickering ring that tightens as the fuse runs down
+        // Nova Echo: primed rocks wear a flickering ring that tightens as the fuse runs down (steady with Reduce Flashes)
         foreach (var f in game.EchoFuses)
         {
             var left = f.Delay > 0f ? Math.Clamp(f.Timer / f.Delay, 0f, 1f) : 0f;
             var r = (f.Rock.Hp > 0f ? f.Rock.Radius : 3f) + 2f + 4f * left;
-            var c = ((int)(f.Timer * 24f) & 1) == 0 ? FlashColor : f.Color;
+            var c = !game.ReduceFlashes && ((int)(f.Timer * 24f) & 1) == 0 ? FlashColor : f.Color;
             WrappedCircle(canvas, f.Position, r, c, 16);
         }
 

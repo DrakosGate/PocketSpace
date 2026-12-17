@@ -36,7 +36,7 @@ public static class BossRenderer
         // Exposed: a hot pulsing heart that beats faster as it weakens, and glowing cracks out to the rim
         var weakness = 1f - Math.Clamp(core.Hp / MathF.Max(1f, boss.CoreHpMax), 0f, 1f);
         var pulse = 0.5f + 0.5f * MathF.Sin(game.Time * (6f + 10f * weakness));
-        var hot = GameRenderer.Scale(core.Flash > 0f ? GameRenderer.FlashColor : cfg.ExposedColorValue, fade);
+        var hot = GameRenderer.Scale(core.Flash > 0f ? GameRenderer.HitFlash(cfg.ExposedColorValue, game.ReduceFlashes) : cfg.ExposedColorValue, fade);
         GameRenderer.WrappedCircle(canvas, core.Position, r * (0.22f + 0.12f * pulse), hot, 10, wrap);
         GameRenderer.WrappedCircle(canvas, core.Position, r * (0.42f + 0.06f * pulse), GameRenderer.Scale(cfg.ExposedColorValue, (0.45f + 0.4f * pulse) * fade), 12, wrap);
         for (var i = 0; i + 2 < Cracks.Length; i += 3)
@@ -138,7 +138,7 @@ public static class BossRenderer
             if (attached)
             {
                 var fill = (int)MathF.Ceiling(block * Math.Clamp(s.Hp / MathF.Max(1f, boss.SegmentHpMax), 0f, 1f));
-                canvas.FillRect(sx, SegmentsY(y), fill, 3, s.Flash > 0f ? GameRenderer.FlashColor : s.Type.ColorValue);
+                canvas.FillRect(sx, SegmentsY(y), fill, 3, s.Flash > 0f ? GameRenderer.HitFlash(s.Type.ColorValue, game.ReduceFlashes) : s.Type.ColorValue);
             }
         }
 
@@ -146,7 +146,7 @@ public static class BossRenderer
         var coreFill = (int)MathF.Ceiling(rowW * Math.Clamp(boss.Core.Hp / MathF.Max(1f, boss.CoreHpMax), 0f, 1f));
         canvas.FillRect(bx, CoreY(y), rowW, 3, GameRenderer.PanelColor);
         var coreColor = boss.CoreExposed
-            ? (boss.Core.Flash > 0f ? GameRenderer.FlashColor : cfg.ExposedColorValue)
+            ? (boss.Core.Flash > 0f ? GameRenderer.HitFlash(cfg.ExposedColorValue, game.ReduceFlashes) : cfg.ExposedColorValue)
             : GameRenderer.Scale(boss.Core.Type.ColorValue, 0.5f);
         canvas.FillRect(bx, CoreY(y), coreFill, 3, coreColor);
 

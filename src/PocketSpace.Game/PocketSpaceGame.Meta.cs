@@ -33,6 +33,7 @@ public enum SettingsRow
     ShowFps,
     Parallax,
     ScreenShake,
+    ReduceFlashes,
 
     /// <summary>Haptic feedback and gamepad rumble; listed only where the device has haptics or a gamepad is connected.</summary>
     Haptics,
@@ -268,6 +269,9 @@ public sealed partial class PocketSpaceGame
                 break;
             case SettingsRow.ScreenShake:
                 Settings.ScreenShake = !ScreenShake;
+                break;
+            case SettingsRow.ReduceFlashes:
+                Settings.ReduceFlashes = !ReduceFlashes;
                 break;
             case SettingsRow.Haptics:
                 Settings.Haptics = !Haptics;
@@ -520,7 +524,7 @@ public sealed partial class PocketSpaceGame
             else if (SettingsSelection == SettingsRow.Buttons)
                 OpenPanel(HubPanel.Buttons);
             else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.SecondScreen or SettingsRow.ShowFps or SettingsRow.Parallax
-                or SettingsRow.ScreenShake or SettingsRow.Haptics or SettingsRow.Controls)
+                or SettingsRow.ScreenShake or SettingsRow.ReduceFlashes or SettingsRow.Haptics or SettingsRow.Controls)
                 AdjustSetting(SettingsSelection, 1);
             else if (SettingsSelection == SettingsRow.TextSize)
                 AdjustSetting(SettingsSelection, TextSize == TextSize.ExtraLarge ? -3 : 1); // fire cycles round

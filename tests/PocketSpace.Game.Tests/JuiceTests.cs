@@ -4,7 +4,7 @@ using PocketSpace.Game.Audio;
 
 namespace PocketSpace.Game.Tests;
 
-/// <summary>Phase 6b juice: hit-stop, the level-up transition, screen shake (setting, determinism), prewarm.</summary>
+/// <summary>Phase 6b juice: hit-stop, the level-up transition, screen shake (setting, determinism), reduce flashes, prewarm.</summary>
 public class JuiceTests : IDisposable
 {
     private const float Dt = 1 / 60f;
@@ -388,6 +388,107 @@ public class JuiceTests : IDisposable
         for (var i = 0; i < 60; i++)
             game.Step(default, Dt);
         Assert.Equal(-1f, game.ArriveProgress);
+    }
+
+    // ---------------------------------------------------------------- reduce flashes
+
+    [Fact]
+    public void ReduceFlashesSettingDefaultsOffAndPersists()
+    {
+        var config = Data();
+        var game = new PocketSpaceGame(config, 1) { Saves = new SaveSystem(new FileSaveStorage(_dir)) };
+        game.LoadSave();
+        Assert.False(game.ReduceFlashes);
+        Assert.Null(game.Settings.ReduceFlashes);
+        game.Settings.ReduceFlashes = true;
+        Assert.True(game.Save());
+        Assert.Contains("\"reduceFlashes\": true", File.ReadAllText(Path.Combine(_dir, "save.json")));
+
+        var relaunched = new PocketSpaceGame(config, 1) { Saves = new SaveSystem(new FileSaveStorage(_dir)) };
+        relaunched.LoadSave();
+        Assert.True(relaunched.ReduceFlashes);
+        relaunched.Settings.ReduceFlashes = false;
+        Assert.True(relaunched.Save());
+        var again = new PocketSpaceGame(config, 1) { Saves = new SaveSystem(new FileSaveStorage(_dir)) };
+        again.LoadSave();
+        Assert.False(again.ReduceFlashes);
+        Assert.Contains(SettingsRow.ReduceFlashes, Enum.GetValues<SettingsRow>());
+    }
+
+    // Mean of the brightest channel over the whole canvas (0..255)
+    private static double MeanBrightness(Canvas canvas) =>
+        canvas.Pixels.Average(p => (double)Math.Max(p & 0xFF, Math.Max((p >> 8) & 0xFF, (p >> 16) & 0xFF)));
+
+    [Fact]
+    public void ReduceFlashesWarpsFadeToDarkInsteadOfWhite()
+    {
+        var game = Started();
+        game.ReturnEarly();
+        for (var i = 0; i < 600 && game.Phase == GamePhase.RoundEnd && game.WhiteOut < 0.8f; i++)
+            game.Step(default, Dt);
+        Assert.True(game.WhiteOut >= 0.8f);
+
+        var white = new Canvas(480, 270);
+        GameRenderer.Draw(game, white);
+        game.Settings.ReduceFlashes = true;
+        var dark = new Canvas(480, 270);
+        GameRenderer.Draw(game, dark);
+        Assert.True(MeanBrightness(white) > 180);
+        Assert.True(MeanBrightness(dark) < 40);
+    }
+
+    [Fact]
+    public void ReduceFlashesDimsHitFlashes()
+    {
+        var color = Canvas.ParseHex("#4080c0");
+        Assert.Equal(GameRenderer.FlashColor, GameRenderer.HitFlash(color, reduce: false));
+        Assert.NotEqual(GameRenderer.FlashColor, GameRenderer.HitFlash(color, reduce: true));
+
+        // A rock flashing from a hit: white outlines with the setting off, none with it on
+        var game = Started();
+        Rock(game, AsteroidSize.Large, new Vector2(200, 120)).Flash = 1f;
+        int WhitePixels()
+        {
+            var canvas = new Canvas(480, 270);
+            GameRenderer.Draw(game, canvas);
+            return canvas.Pixels.Count(p => (p & 0xFFFFFF) == (GameRenderer.FlashColor & 0xFFFFFF));
+        }
+        var off = WhitePixels();
+        game.Settings.ReduceFlashes = true;
+        Assert.True(WhitePixels() < off);
+    }
+
+    [Fact]
+    public void ReduceFlashesNeverChangesTheSimulation()
+    {
+        string Run(bool reduce)
+        {
+            var game = new PocketSpaceGame(Data(), 23);
+            game.Settings.ReduceFlashes = reduce;
+            game.StartRound(seed: 23, countdown: false);
+            var pilot = new DemoPilot();
+            var canvas = new Canvas(480, 270);
+            var sb = new System.Text.StringBuilder();
+            for (var tick = 0; tick < 60 * 30; tick++)
+            {
+                if (tick % 200 == 0)
+                    game.AddXp(game.XpToNext);
+                game.Step(pilot.Read(game), Dt);
+                if (tick % 10 == 0)
+                    GameRenderer.Draw(game, canvas);
+                if (game.Phase != GamePhase.Playing)
+                    break;
+                if (tick % 60 == 0)
+                {
+                    sb.Append($"{game.RoundTime:R} {game.Ship.Position} {game.Level} {game.AsteroidsBroken};");
+                    foreach (var a in game.Asteroids)
+                        sb.Append(a.Position).Append(a.Hp);
+                }
+            }
+            sb.Append(game.Phase).Append(string.Join(',', game.Cargo));
+            return sb.ToString();
+        }
+        Assert.Equal(Run(reduce: false), Run(reduce: true));
     }
 
     [Fact]

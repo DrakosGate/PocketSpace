@@ -86,6 +86,9 @@ public sealed class GameSettings
     /// <summary>Screen shake on big events (hub Settings); on unless set.</summary>
     public bool? ScreenShake { get; set; }
 
+    /// <summary>Toned-down flashes: no white-outs, dimmer hit flashes and glows (hub Settings); off unless set.</summary>
+    public bool? ReduceFlashes { get; set; }
+
     /// <summary>Haptic feedback in touch play and gamepad rumble (hub Settings, shown where the device has haptics or a gamepad is connected); on unless set.</summary>
     public bool? Haptics { get; set; }
 
@@ -124,7 +127,7 @@ public sealed class GameSettings
     public void Clear()
     {
         Master = Music = Sfx = null;
-        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = SecondScreen = Haptics = null;
+        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = ReduceFlashes = SecondScreen = Haptics = null;
         Controls = null;
         TextSize = null;
         StickSize = null;
@@ -371,6 +374,7 @@ public sealed class SaveSystem(ISaveStorage storage)
             settings.ShowFps = Flag("showFps");
             settings.Parallax = Flag("parallax");
             settings.ScreenShake = Flag("screenShake");
+            settings.ReduceFlashes = Flag("reduceFlashes");
             settings.Haptics = Flag("haptics");
             settings.SecondScreen = Flag("secondScreen");
             settings.Controls = s["controls"] is JsonValue c && c.TryGetValue<string>(out var scheme)
@@ -454,6 +458,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("showFps", settings.ShowFps is { } fps ? fps : null);
         Set("parallax", settings.Parallax is { } parallax ? parallax : null);
         Set("screenShake", settings.ScreenShake is { } shake ? shake : null);
+        Set("reduceFlashes", settings.ReduceFlashes is { } flashes ? flashes : null);
         Set("haptics", settings.Haptics is { } haptics ? haptics : null);
         Set("secondScreen", settings.SecondScreen is { } second ? second : null);
         Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);

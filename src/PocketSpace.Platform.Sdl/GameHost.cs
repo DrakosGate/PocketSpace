@@ -491,6 +491,7 @@ public static class GameHost
             if (shot != null && game.CrtActive)
                 presenter.RequestOutputCapture(Path.ChangeExtension(shot, null) + "_out.png"); // the CRT frame, as shown
             ReportSaveWarnings();
+            game.Shockwaves.Glow = game.ReduceFlashes ? PocketSpaceGame.ReducedFlash : 1f;
             if (!presenter.Present(canvas.Pixels, game.CrtActive ? game.Config.Crt : null, game.Shockwaves, game.ShakeOffset))
             {
                 Thread.Sleep(10);

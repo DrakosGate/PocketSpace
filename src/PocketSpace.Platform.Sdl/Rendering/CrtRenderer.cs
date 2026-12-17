@@ -294,6 +294,7 @@ public sealed unsafe class CrtRenderer : IDisposable
         if (waves == null || !settings.Enabled)
             return 0;
         var h = (float)_canvasHeight;
+        var glow = Math.Clamp(waves.Glow, 0f, 1f);
         var n = 0;
         foreach (ref readonly var w in waves.Slots)
         {
@@ -308,8 +309,8 @@ public sealed unsafe class CrtRenderer : IDisposable
             u[o + 2] = state.Radius / h;
             u[o + 3] = state.Thickness / h;
             u[o + 4] = state.Amplitude / h;
-            u[o + 5] = MathF.Max(0f, settings.RingBlackLift) * state.Fade;
-            u[o + 6] = MathF.Max(0f, settings.RimIntensity) * state.Fade;
+            u[o + 5] = MathF.Max(0f, settings.RingBlackLift) * state.Fade * glow;
+            u[o + 6] = MathF.Max(0f, settings.RimIntensity) * state.Fade * glow;
             u[o + 7] = Math.Clamp(settings.RimWidth, 0.25f, state.Thickness) / h;
             u[o + 8] = (w.Color & 0xFF) / 255f; // canvas colours are 0xAABBGGRR
             u[o + 9] = ((w.Color >> 8) & 0xFF) / 255f;

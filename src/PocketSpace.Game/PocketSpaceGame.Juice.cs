@@ -20,6 +20,15 @@ public sealed partial class PocketSpaceGame
     /// <summary>Screen shake is on (hub Settings, saved; on by default).</summary>
     public bool ScreenShake => Settings.ScreenShake ?? true;
 
+    /// <summary>
+    /// Reduce Flashes is on (hub Settings, saved; off by default): warps fade to dark instead of white, and hit
+    /// flashes, strobes and shockwave glows are toned down. Presentation only.
+    /// </summary>
+    public bool ReduceFlashes => Settings.ReduceFlashes ?? false;
+
+    /// <summary>With Reduce Flashes on: how far hit flashes go toward white, and the shockwave glow's strength.</summary>
+    public const float ReducedFlash = 0.35f;
+
     /// <summary>Current shake trauma (0..1); decays over time. Tracked even with the setting off.</summary>
     public float Trauma => _trauma;
 

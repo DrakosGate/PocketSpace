@@ -37,6 +37,9 @@ public sealed class ShockwaveBuffer
     private readonly Shockwave[] _waves = new Shockwave[Capacity];
     private uint _serial;
 
+    /// <summary>Scales the rims' glow and the rings' black lift (Reduce Flashes dims them); the ripple is unchanged.</summary>
+    public float Glow { get; set; } = 1f;
+
     /// <summary>All slots, active or not (check <see cref="Shockwave.Active"/>).</summary>
     public ReadOnlySpan<Shockwave> Slots => _waves;
 
