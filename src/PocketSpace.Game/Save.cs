@@ -86,6 +86,9 @@ public sealed class GameSettings
     /// <summary>Screen shake on big events (hub Settings); on unless set.</summary>
     public bool? ScreenShake { get; set; }
 
+    /// <summary>Haptic feedback in touch play (hub Settings, shown where the device has haptics); on unless set.</summary>
+    public bool? Haptics { get; set; }
+
     /// <summary>Steering scheme (hub Settings); Classic unless set.</summary>
     public ControlScheme? Controls { get; set; }
 
@@ -118,7 +121,7 @@ public sealed class GameSettings
     public void Clear()
     {
         Master = Music = Sfx = null;
-        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = SecondScreen = null;
+        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = SecondScreen = Haptics = null;
         Controls = null;
         TextSize = null;
         FrameRate = null;
@@ -364,6 +367,7 @@ public sealed class SaveSystem(ISaveStorage storage)
             settings.ShowFps = Flag("showFps");
             settings.Parallax = Flag("parallax");
             settings.ScreenShake = Flag("screenShake");
+            settings.Haptics = Flag("haptics");
             settings.SecondScreen = Flag("secondScreen");
             settings.Controls = s["controls"] is JsonValue c && c.TryGetValue<string>(out var scheme)
                 && Enum.TryParse<ControlScheme>(scheme, ignoreCase: true, out var parsed)
@@ -442,6 +446,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("showFps", settings.ShowFps is { } fps ? fps : null);
         Set("parallax", settings.Parallax is { } parallax ? parallax : null);
         Set("screenShake", settings.ScreenShake is { } shake ? shake : null);
+        Set("haptics", settings.Haptics is { } haptics ? haptics : null);
         Set("secondScreen", settings.SecondScreen is { } second ? second : null);
         Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);
         Set("textSize", settings.TextSize is { } size ? size.ToString().ToLowerInvariant() : null);

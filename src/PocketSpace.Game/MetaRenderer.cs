@@ -362,6 +362,7 @@ public static class MetaRenderer
                 SettingsRow.ShowFps => ("SHOW FPS", null),
                 SettingsRow.Parallax => ("PARALLAX", null),
                 SettingsRow.ScreenShake => ("SCREEN SHAKE", null),
+                SettingsRow.Haptics => ("HAPTICS", null),
                 SettingsRow.Controls => ("CONTROLS", null),
                 SettingsRow.Buttons => ("CONTROLLER BUTTONS", null),
                 SettingsRow.TextSize => ("TEXT SIZE", null),
@@ -421,6 +422,7 @@ public static class MetaRenderer
                     SettingsRow.ShowFps => game.ShowFps,
                     SettingsRow.Parallax => game.Parallax,
                     SettingsRow.ScreenShake => game.ScreenShake,
+                    SettingsRow.Haptics => game.Haptics,
                     SettingsRow.SecondScreen => game.SecondScreenEnabled,
                     _ => game.CrtActive,
                 };

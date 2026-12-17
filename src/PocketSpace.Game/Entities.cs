@@ -187,4 +187,7 @@ public enum GameEvent
     /// <summary>Enough segments are gone: the boss's core can be damaged.</summary>
     BossCoreExposed,
     BossDefeated,
+
+    /// <summary>A big blaster bolt was fired (size above 1: the Charged branch), in place of <see cref="Shot"/>.</summary>
+    HeavyShot,
 }

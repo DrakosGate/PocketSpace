@@ -32,6 +32,9 @@ public enum SettingsRow
     ShowFps,
     Parallax,
     ScreenShake,
+
+    /// <summary>Haptic feedback; listed only where the device has haptics.</summary>
+    Haptics,
     Back,
 }
 
@@ -183,6 +186,12 @@ public sealed partial class PocketSpaceGame
     /// <summary>Background stars drift with the ship's velocity (hub Settings, saved; on by default).</summary>
     public bool Parallax => Settings.Parallax ?? true;
 
+    /// <summary>The device has haptics (the platform sets this): the Settings panel lists HAPTICS.</summary>
+    public bool HapticsAvailable { get; set; }
+
+    /// <summary>Haptic feedback in touch play (hub Settings, saved; on by default).</summary>
+    public bool Haptics => Settings.Haptics ?? true;
+
     /// <summary>The steering scheme (hub Settings, saved; Classic by default).</summary>
     public ControlScheme Controls => Settings.Controls ?? ControlScheme.Classic;
 
@@ -249,6 +258,9 @@ public sealed partial class PocketSpaceGame
             case SettingsRow.ScreenShake:
                 Settings.ScreenShake = !ScreenShake;
                 break;
+            case SettingsRow.Haptics:
+                Settings.Haptics = !Haptics;
+                break;
             case SettingsRow.Controls:
                 Settings.Controls = Controls == ControlScheme.Classic ? ControlScheme.Directional : ControlScheme.Classic;
                 break;
@@ -286,7 +298,7 @@ public sealed partial class PocketSpaceGame
 
     /// <summary>
     /// The Settings panel's rows in order: every <see cref="SettingsRow"/> except SECOND SCREEN while no second display
-    /// is available. Layout and taps index into this list.
+    /// is available and HAPTICS on devices without haptics. Layout and taps index into this list.
     /// </summary>
     public IReadOnlyList<SettingsRow> SettingsRows
     {
@@ -294,7 +306,7 @@ public sealed partial class PocketSpaceGame
         {
             _settingsRows.Clear();
             foreach (var row in Enum.GetValues<SettingsRow>())
-                if (row != SettingsRow.SecondScreen || SecondScreenAvailable)
+                if ((row != SettingsRow.SecondScreen || SecondScreenAvailable) && (row != SettingsRow.Haptics || HapticsAvailable))
                     _settingsRows.Add(row);
             return _settingsRows;
         }
@@ -489,7 +501,7 @@ public sealed partial class PocketSpaceGame
             else if (SettingsSelection == SettingsRow.Buttons)
                 OpenPanel(HubPanel.Buttons);
             else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.SecondScreen or SettingsRow.ShowFps or SettingsRow.Parallax
-                or SettingsRow.ScreenShake or SettingsRow.Controls)
+                or SettingsRow.ScreenShake or SettingsRow.Haptics or SettingsRow.Controls)
                 AdjustSetting(SettingsSelection, 1);
             else if (SettingsSelection == SettingsRow.TextSize)
                 AdjustSetting(SettingsSelection, TextSize == TextSize.ExtraLarge ? -3 : 1); // fire cycles round

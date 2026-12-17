@@ -67,6 +67,9 @@ public sealed class GameHostOptions
     /// </summary>
     public Func<SdlWindow, float, bool>? SetSurfaceScale { get; init; }
 
+    /// <summary>The device's haptics (iOS); null = none, and Settings has no HAPTICS row.</summary>
+    public IHaptics? Haptics { get; init; }
+
     /// <summary>
     /// Blocks while the app is in the background until the OS has something for it or the time (s) is up, so the
     /// paused loop doesn't spin. Null = sleep 10 ms.
@@ -159,6 +162,19 @@ public static class GameHost
         var audio = new AudioEngine(game.EffectiveAudio, game.Config.Music) { PickupCombo = game.Config.Juice.PickupCombo };
         var audioOutput = SdlAudioOutput.Open(audio);
         game.Audio = audio;
+        var inBackground = false;
+        SdlInput? hapticInput = null; // created below; haptics follow touch play only, and not the pause on backgrounding
+        if (options.Haptics is { } device)
+        {
+            var hapticClock = Stopwatch.StartNew();
+            var haptics = new HapticFeedback(
+                device,
+                () => game.Haptics && hapticInput?.TouchMode == true && !inBackground,
+                () => hapticClock.Elapsed.TotalSeconds);
+            game.Audio = new HapticGameAudio(audio, haptics);
+            game.Event += (e, _) => haptics.Event(e);
+            game.HapticsAvailable = true;
+        }
         game.SettingsChanged += () => audio.SetVolumes(game.EffectiveAudio);
         HostLog.Write($"[Data] {options.DataLabel}" + (options.Mobile ? "" : " (F5 reloads)"));
         game.CrtActive = !options.ForcePlain && (game.Settings.Crt ?? game.Config.Crt.Enabled);
@@ -173,6 +189,7 @@ public static class GameHost
 
         // Android starts in touch mode unless a gamepad (e.g. built-in controls) is attached; desktop in keyboard mode
         var input = new SdlInput(options.Mobile && !HasGamepad() ? InputDevice.Touch : InputDevice.Keyboard) { LogButtons = options.Mobile };
+        hapticInput = input;
         input.Gamepad.Bindings = game.PadBindings; // the settings' own object: rebinding in Settings applies at once
         var lastMode = input.ActiveDevice;
         HostLog.Write($"[Input] start in {(input.TouchMode ? "touch" : "controller")} mode");
@@ -192,7 +209,6 @@ public static class GameHost
 
         var previous = 0.0;
         var accumulator = 0.0;
-        var inBackground = false;
         var perf = new PerfWindow();
         var lastGen0 = GC.CollectionCount(0);
         var perfFrames = 0;

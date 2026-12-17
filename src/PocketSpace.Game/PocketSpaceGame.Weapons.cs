@@ -195,7 +195,7 @@ public sealed partial class PocketSpaceGame
             var offset = (i - (n - 1) / 2f) * 5f;
             AddProjectile(ProjectileKind.Bullet, w, ship.Position + forward * 7f + side * offset, ship.Velocity + forward * s.Speed, s);
         }
-        Event?.Invoke(GameEvent.Shot, ship.Position);
+        Event?.Invoke(s.Size > 1f ? GameEvent.HeavyShot : GameEvent.Shot, ship.Position);
         Audio.Play(Sfx.Laser, Pan(ship.Position), 0.05f);
     }
 

@@ -56,6 +56,7 @@ public static unsafe class Program
                     DefaultFrameRate = 60,
                     SetSurfaceScale = SetSurfaceScale,
                     WaitInBackground = WaitInBackground,
+                    Haptics = new TapticHaptics(),
                     // Testing: SIMCTL_CHILD_POCKETSPACE_DEMO=1 / POCKETSPACE_DEMO=1 in the launch environment
                     Demo = Environment.GetEnvironmentVariable("POCKETSPACE_DEMO") == "1" ? new DemoPilot { Shop = true } : null,
                 }
@@ -113,6 +114,41 @@ public static unsafe class Program
     // Not in the Brutal.Sdl bindings (SDL_main.h is left out); in libSDL3.dylib next to the assemblies
     [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)]
     private static extern int SDL_RunApp(int argc, nint argv, delegate* unmanaged[Cdecl]<int, nint, int> main, nint reserved);
+}
+
+/// <summary>
+/// The Taptic Engine through UIKit's feedback generators (main thread only, like the game loop). iOS skips them when
+/// the player has turned System Haptics off.
+/// </summary>
+internal sealed class TapticHaptics : IHaptics
+{
+    private readonly UIKit.UISelectionFeedbackGenerator _tick = new();
+    private readonly UIKit.UIImpactFeedbackGenerator _light = new(UIKit.UIImpactFeedbackStyle.Light);
+    private readonly UIKit.UIImpactFeedbackGenerator _medium = new(UIKit.UIImpactFeedbackStyle.Medium);
+    private readonly UIKit.UIImpactFeedbackGenerator _strong = new(UIKit.UIImpactFeedbackStyle.Heavy);
+
+    public void Play(HapticStrength strength)
+    {
+        switch (strength)
+        {
+            case HapticStrength.Tick:
+                _tick.SelectionChanged();
+                _tick.Prepare(); // keeps the engine warm for the next one, so it isn't late
+                break;
+            case HapticStrength.Light:
+                _light.ImpactOccurred();
+                _light.Prepare();
+                break;
+            case HapticStrength.Medium:
+                _medium.ImpactOccurred();
+                _medium.Prepare();
+                break;
+            default:
+                _strong.ImpactOccurred();
+                _strong.Prepare();
+                break;
+        }
+    }
 }
 
 /// <summary>

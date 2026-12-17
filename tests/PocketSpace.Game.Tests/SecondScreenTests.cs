@@ -86,7 +86,7 @@ public class SecondScreenTests : IDisposable
         Assert.DoesNotContain(SettingsRow.SecondScreen, game.SettingsRows);
         game.SecondScreenAvailable = true;
         Assert.Contains(SettingsRow.SecondScreen, game.SettingsRows);
-        Assert.Equal(Enum.GetValues<SettingsRow>().Length, game.SettingsRows.Count);
+        Assert.Equal(Enum.GetValues<SettingsRow>().Length - 1, game.SettingsRows.Count); // all but HAPTICS (no haptics here)
 
         OpenSettings(game);
         for (var i = 0; i < 20 && game.SettingsSelection != SettingsRow.SecondScreen; i++)
