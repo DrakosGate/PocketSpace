@@ -428,7 +428,7 @@ public static class MetaRenderer
                 canvas.Text(text, right - PixelFont.Measure(text), ty, on ? GoColor : WarningColor);
             }
         }
-        var hint = game.TouchUi ? "TAP LEFT-RIGHT SIDE TO CHANGE" : "UP-DOWN CHOOSE   LEFT-RIGHT CHANGE   ESC BACK";
+        var hint = game.TouchUi ? TouchListHint(l) : "UP-DOWN CHOOSE   LEFT-RIGHT CHANGE   ESC BACK";
         canvas.TextCentered(hint, hintY, DimColor);
     }
 
@@ -504,7 +504,7 @@ public static class MetaRenderer
         else if (game.ListeningFor != null)
             hint = $"PRESS THE NEW BUTTON   START CANCELS   {(int)MathF.Ceiling(game.ListenRemaining)}";
         else if (game.TouchUi)
-            hint = "TAP LEFT-RIGHT SIDE TO CHANGE";
+            hint = TouchListHint(l);
         else if (game.ActiveDevice == InputDevice.Gamepad)
             hint = "A REBIND   LEFT-RIGHT CHANGE   B BACK";
         else
@@ -513,6 +513,9 @@ public static class MetaRenderer
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static string TouchListHint(RowListLayout l) =>
+        l.ScrolledUp || l.MoreBelow ? "TAP A SIDE TO CHANGE   DRAG TO SCROLL" : "TAP LEFT-RIGHT SIDE TO CHANGE";
 
     /// <summary>The full name if it fits, else the short one, else the short one truncated.</summary>
     private static string Fit(string name, string shortName, int width, bool fixedSize = false)

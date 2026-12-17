@@ -202,20 +202,24 @@ public class SecondScreenTests : IDisposable
         Assert.Equal(new Vector2(400, 100), s.FieldTapPosition);
         modes.Touch.ConsumeTap();
         modes.FingerUp(1);
-        // Second screen: a UI tap and pointer, no fire or stick
+        // Second screen: a UI pointer, and a tap when it lifts; no fire or stick
         modes.UiFingerDown(2, new Vector2(50, 60));
         s = modes.ReadTouch();
-        Assert.True(s.Tap && s.Pointer && !s.Fire && !s.FieldTap && s.Move == Vector2.Zero);
-        Assert.Equal(new Vector2(50, 60), s.TapPosition);
+        Assert.True(s.Pointer && !s.Tap && !s.Fire && !s.FieldTap && s.Move == Vector2.Zero);
         modes.UiFingerUp(2);
-        Assert.False(modes.ReadTouch().Pointer);
+        s = modes.ReadTouch();
+        Assert.True(s.Tap && !s.Pointer);
+        Assert.Equal(new Vector2(50, 60), s.TapPosition);
 
-        // Single-screen: a main-screen touch taps both (menus and the pause button)
+        // Single-screen menus (not flying): a main-screen touch is a UI pointer that taps on release, never fire
         modes.Touch.SplitUi = false;
+        modes.Touch.Flight = false;
         modes.Touch.ConsumeTap();
         modes.FingerDown(3, new Vector2(400, 100), 480, null);
         s = modes.ReadTouch();
-        Assert.True(s.Tap && s.FieldTap && s.Pointer);
+        Assert.True(s.Pointer && !s.Tap && !s.Fire && !s.FieldTap);
+        modes.FingerUp(3);
+        Assert.True(modes.ReadTouch().Tap);
     }
 
     [Fact]
@@ -227,7 +231,9 @@ public class SecondScreenTests : IDisposable
         Assert.True(modes.TouchMode);
         Assert.False(modes.ReadTouch().Tap); // the switching touch is inert
         modes.UiFingerUp(1);
+        Assert.False(modes.ReadTouch().Tap);
         modes.UiFingerDown(2, new Vector2(10, 10));
+        modes.UiFingerUp(2);
         Assert.True(modes.ReadTouch().Tap);
     }
 

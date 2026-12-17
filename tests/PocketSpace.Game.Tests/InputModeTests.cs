@@ -40,11 +40,11 @@ public class InputModeTests : IDisposable
         Assert.False(state.Tap); // nor a tap that could pick a card or a menu item
         Assert.False(state.Pointer);
 
-        // The next touch is a normal one: fires immediately
+        // The next touch is a normal one: fires immediately (in flight it's a fire press, never a UI tap)
         modes.FingerDown(2, Right + new Vector2(10, 0), Width, interactButton: null);
         state = modes.ReadTouch();
         Assert.True(state.Fire);
-        Assert.True(state.Tap);
+        Assert.False(state.Tap);
         modes.FingerUp(2);
         modes.Touch.ConsumeTap(); // a step saw the press
         Assert.False(modes.ReadTouch().Fire);

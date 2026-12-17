@@ -48,23 +48,29 @@ public sealed partial class PocketSpaceGame
         return true;
     }
 
-    /// <summary>The level-up cards as last drawn (UI canvas pixels); split-mode taps pick from these.</summary>
+    /// <summary>The level-up cards as last drawn (UI canvas pixels); touch taps pick from these.</summary>
     public List<UiRect> CardRects { get; } = new();
 
-    // Split mode: a tap on a card selects it, a tap on the selected card picks it. Returns true if the tap was used.
+    /// <summary>The touch REROLL button on the level-up cards as last drawn (UI canvas pixels); empty when not shown.</summary>
+    public UiRect RerollButton { get; set; }
+
+    private object? _tappedHand; // the hand whose CardSelection a tap chose (the highlight a hand opens with doesn't count)
+
+    // Touch: a tap on a card selects it, a second tap on it picks it. Returns true if the tap was used.
     private bool TapCard(in InputState input)
     {
-        if (!SplitScreen || !input.Tap)
+        if (!input.Tap)
             return false;
         for (var i = 0; i < CardRects.Count && _cards != null && i < _cards.Count; i++)
         {
             if (!CardRects[i].Contains(input.TapPosition))
                 continue;
-            if (i == CardSelection)
+            if (i == CardSelection && _tappedHand == _cards)
                 ChooseCard(i);
             else
             {
                 CardSelection = i;
+                _tappedHand = _cards;
                 Audio.Play(Sfx.CardMove, 0f, 0.03f);
             }
             return true;

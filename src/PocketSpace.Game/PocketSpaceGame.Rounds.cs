@@ -266,8 +266,10 @@ public sealed partial class PocketSpaceGame
                 Resume();
             return;
         }
+        // The touch pause button: pressed while flying, tapped over the level-up cards (no flight controls there)
         if (Phase is GamePhase.Countdown or GamePhase.Playing
-            && (pausePressed || (input.FieldTap && PauseButton.Contains(input.FieldTapPosition))))
+            && (pausePressed || (input.FieldTap && PauseButton.Contains(input.FieldTapPosition))
+                || (input.Tap && !SplitScreen && _cards != null && PauseButton.Contains(input.TapPosition))))
         {
             Pause();
             return;
@@ -334,6 +336,8 @@ public sealed partial class PocketSpaceGame
             _previousFire = input.Fire;
             // (not when Leave shares the confirm button: then that press picks)
             if (input.Interact && !_previousInteract && !input.Confirm && CanReroll && CardsReady)
+                Reroll();
+            else if (input.Tap && RerollButton.W > 0 && RerollButton.Contains(input.TapPosition) && CanReroll && CardsReady)
                 Reroll();
             else
                 UpdateCards(input, dt);

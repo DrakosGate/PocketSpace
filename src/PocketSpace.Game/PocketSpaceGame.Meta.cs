@@ -334,6 +334,25 @@ public sealed partial class PocketSpaceGame
         return index < 0 ? default : SettingsLayout.Row(index);
     }
 
+    private float _listDrag; // touch drag (canvas px) not yet worth a whole row
+
+    // Touch: dragging the list scrolls it a row at a time (finger up = later rows); ListLayout clamps the result
+    private void ScrollList(ref int first, float dragY)
+    {
+        var step = PixelFont.Height() + 11 + 3; // a row and its gap, as in ListLayout
+        _listDrag -= dragY;
+        while (_listDrag >= step)
+        {
+            first++;
+            _listDrag -= step;
+        }
+        while (_listDrag <= -step)
+        {
+            first--;
+            _listDrag += step;
+        }
+    }
+
     private RowListLayout ListLayout(int count, int selected, ref int first)
     {
         var px = PixelFont.Scaled(1);
@@ -345,7 +364,9 @@ public sealed partial class PocketSpaceGame
         var footerH = PixelFont.Height() + 7; // hint line below them
         var avail = height - safe.Top - safe.Bottom - 4 - headerH - footerH;
         var visible = Math.Clamp((avail + gap) / (rowH + gap), 1, count);
-        first = Math.Clamp(first, Math.Max(0, selected - visible + 1), Math.Max(0, Math.Min(selected, count - visible)));
+        first = TouchUi
+            ? Math.Clamp(first, 0, Math.Max(0, count - visible)) // dragged freely; rows are tapped, not stepped through
+            : Math.Clamp(first, Math.Max(0, selected - visible + 1), Math.Max(0, Math.Min(selected, count - visible)));
         var total = headerH + visible * (rowH + gap) - gap + footerH;
         var boxTop = safe.Top + Math.Max(2, (height - safe.Top - safe.Bottom - total) / 2);
         return new RowListLayout((width - w) / 2, w, rowH, gap, boxTop + headerH, first, visible, count, headerH, footerH);
@@ -356,6 +377,7 @@ public sealed partial class PocketSpaceGame
     private void OpenPanel(HubPanel panel)
     {
         Panel = panel;
+        _listDrag = 0f;
         _panelArmed = false;
         _previousPanelPress = true;
         _previousBack = true;
@@ -425,7 +447,9 @@ public sealed partial class PocketSpaceGame
             return;
         }
 
-        // Settings: up/down choose a row, left/right (or fire on a toggle) change it
+        // Settings: up/down choose a row, left/right (or fire on a toggle) change it; touch taps a row's sides and drags
+        if (input.DragY != 0f)
+            ScrollList(ref _settingsFirst, input.DragY);
         var list = SettingsRows;
         var rows = list.Count;
         SettingsSelection = list[SettingsIndex(list)]; // a row that was hidden meanwhile (display unplugged)
@@ -565,6 +589,8 @@ public sealed partial class PocketSpaceGame
 
     private void StepButtonsPanel(in InputState input, float dt, bool pressed)
     {
+        if (input.DragY != 0f)
+            ScrollList(ref _buttonsFirst, input.DragY);
         var rows = Enum.GetValues<ButtonsRow>().Length;
         var dy = _navY.Step(input.Vertical, dt);
         if (dy != 0)

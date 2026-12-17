@@ -3,28 +3,55 @@ using System.Numerics;
 namespace PocketSpace.Game;
 
 /// <summary>
-/// Touch controls (Android and desktop touch screens). A finger that lands on
-/// the left half becomes a floating virtual stick: x = turn, up = thrust. Any finger on the right
-/// half fires while held, except the Interact button (bottom-right), which holds Interact and is never a
-/// fire press or a menu tap. Positions are kept in canvas pixels so the overlay can be drawn there.
-/// In split mode (<see cref="SplitUi"/>) the menus are on the second screen: main-screen fingers only steer, fire and
-/// tap the pause button, and second-screen fingers (<see cref="UiFingerDown"/>) only tap and point at the UI.
+/// Touch controls (iOS, Android and desktop touch screens). While the ship is flying (<see cref="Flight"/>) a finger
+/// that lands on the left half becomes a floating virtual stick (x = turn, up = thrust) and any finger on the right
+/// half fires while held, except the Interact button (bottom-right), which holds Interact. Otherwise (menus, panels,
+/// level-up cards) a finger is only a pointer: it taps what it lifts off without moving far (<see cref="TapSlop"/>)
+/// and drags to scroll, and never steers or fires. Positions are kept in canvas pixels so the overlay can be drawn
+/// there. In split mode (<see cref="SplitUi"/>) the menus are on the second screen: main-screen fingers only steer,
+/// fire and tap the pause button, and second-screen fingers (<see cref="UiFingerDown"/>) only tap, point and drag.
 /// </summary>
 public sealed class TouchInput
 {
     private const float StickRadius = 28f; // canvas pixels
 
-    private readonly Dictionary<ulong, Vector2> _fireFingers = new();
-    private readonly HashSet<ulong> _interactFingers = new();
-    private readonly List<(ulong Finger, Vector2 Position)> _held = new(); // every finger off the Interact button, oldest first
+    /// <summary>A UI finger that moves further than this (canvas pixels) is a drag, and lifting it taps nothing.</summary>
+    public const float TapSlop = 6f;
+
+    private enum Role
+    {
+        Stick,
+        Fire,
+        Interact,
+
+        /// <summary>A pointer on the UI (taps on release, drags).</summary>
+        Ui,
+
+        /// <summary>Ignored until lifted: the controls it belonged to went away, or it switched modes.</summary>
+        Inert,
+    }
+
+    private sealed class Finger(Role role, Vector2 down, bool secondScreen)
+    {
+        public Role Role = role;
+        public readonly Vector2 Down = down;
+        public Vector2 Position = down;
+        public bool Moved; // past the tap slop: a drag
+        public readonly bool SecondScreen = secondScreen;
+    }
+
+    private readonly Dictionary<ulong, Finger> _fingers = new(); // main-screen fingers
+    private readonly Dictionary<ulong, Finger> _uiFingers = new(); // second-screen fingers (split mode)
+    private readonly List<Finger> _pointers = new(); // UI fingers down, oldest first
     private ulong? _stickFinger;
     private Vector2 _stickOrigin;
     private Vector2 _stickPosition;
     private Vector2? _pendingTap;
     private Vector2? _pendingFieldTap;
-    private readonly List<(ulong Finger, Vector2 Position)> _uiHeld = new(); // second-screen fingers, oldest first
+    private float _dragY;
     private bool _pendingFire; // a press that lifts within the frame still counts once (no lost inputs)
     private bool _pendingInteract;
+    private bool _flight = true;
 
     /// <summary>A finger has touched the screen at least once (show touch UI such as the pause button).</summary>
     public bool Used { get; private set; }
@@ -32,32 +59,61 @@ public sealed class TouchInput
     /// <summary>The UI is on the second screen: main-screen touches no longer tap or point at it.</summary>
     public bool SplitUi { get; set; }
 
-    /// <summary>Drops the pending tap once a simulation step has seen it (taps are one-shot).</summary>
+    /// <summary>
+    /// The ship is flying (<see cref="PocketSpaceGame.FlightControls"/>): fingers steer, fire and press Interact.
+    /// Off, they only tap, point and drag. Fingers down when this changes are ignored until lifted, so a finger on
+    /// the stick can't pick a level-up card and a finger on a menu can't fire.
+    /// </summary>
+    public bool Flight
+    {
+        get => _flight;
+        set
+        {
+            if (_flight == value)
+                return;
+            _flight = value;
+            foreach (var finger in _fingers.Values.Concat(_uiFingers.Values))
+                finger.Role = Role.Inert;
+            _pointers.Clear();
+            _stickFinger = null;
+            _pendingTap = null;
+            _pendingFieldTap = null;
+            _dragY = 0f;
+            _pendingFire = _pendingInteract = false;
+        }
+    }
+
+    /// <summary>Drops the pending tap, drag and quick presses once a simulation step has seen them (one-shot).</summary>
     public void ConsumeTap()
     {
         _pendingTap = null;
         _pendingFieldTap = null;
+        _dragY = 0f;
         _pendingFire = _pendingInteract = false;
     }
 
-    /// <summary>A finger on the second screen (split mode), in its canvas pixels: a UI tap and pointer, never fire or the stick.</summary>
+    /// <summary>A finger on the second screen (split mode), in its canvas pixels: a UI pointer, never fire or the stick.</summary>
     public void UiFingerDown(ulong finger, Vector2 uiPos, bool modeSwitch = false)
     {
         Used = true;
-        if (modeSwitch)
-            return; // like the main screen: the touch that switches to touch mode never taps
-        _pendingTap = uiPos;
-        _uiHeld.Add((finger, uiPos));
+        // Like the main screen: the touch that switches to touch mode never taps
+        var f = new Finger(modeSwitch ? Role.Inert : Role.Ui, uiPos, secondScreen: true);
+        _uiFingers[finger] = f;
+        if (f.Role == Role.Ui)
+            _pointers.Add(f);
     }
 
     public void UiFingerMove(ulong finger, Vector2 uiPos)
     {
-        var index = _uiHeld.FindIndex(h => h.Finger == finger);
-        if (index >= 0)
-            _uiHeld[index] = (finger, uiPos);
+        if (_uiFingers.TryGetValue(finger, out var f))
+            MovePointer(f, uiPos);
     }
 
-    public void UiFingerUp(ulong finger) => _uiHeld.RemoveAll(h => h.Finger == finger);
+    public void UiFingerUp(ulong finger)
+    {
+        if (_uiFingers.Remove(finger, out var f))
+            LiftPointer(f);
+    }
 
     /// <param name="canvasPos">The finger in canvas pixels.</param>
     /// <param name="interactButton">The on-screen Interact button while it is shown, else null.</param>
@@ -68,55 +124,76 @@ public sealed class TouchInput
     public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton, bool modeSwitch = false)
     {
         Used = true;
-        if (modeSwitch)
+        var role = Role.Inert;
+        if (_flight)
         {
             if (_stickFinger == null && canvasPos.X < canvasWidth / 2f)
             {
+                role = Role.Stick;
                 _stickFinger = finger;
                 _stickOrigin = _stickPosition = canvasPos;
             }
-            return; // otherwise inert until lifted
+            else if (modeSwitch)
+                role = Role.Inert;
+            else if (interactButton is { } button && button.Contains(canvasPos))
+            {
+                role = Role.Interact; // not a fire press, not a tap
+                _pendingInteract = true;
+            }
+            else
+            {
+                role = Role.Fire;
+                _pendingFire = true;
+            }
+            if (!modeSwitch && role != Role.Interact)
+                _pendingFieldTap = canvasPos; // the pause button hit-tests this
         }
-        if (interactButton is { } button && button.Contains(canvasPos))
-        {
-            _interactFingers.Add(finger); // not a fire press, not a tap
-            _pendingInteract = true;
-            return;
-        }
-        _pendingFieldTap = canvasPos; // the pause button hit-tests this
-        if (!SplitUi)
-        {
-            _pendingTap = canvasPos; // menus hit-test this
-            _held.Add((finger, canvasPos));
-        }
-        if (_stickFinger == null && canvasPos.X < canvasWidth / 2f)
-        {
-            _stickFinger = finger;
-            _stickOrigin = _stickPosition = canvasPos;
-        }
-        else
-        {
-            _fireFingers[finger] = canvasPos;
-            _pendingFire = true;
-        }
+        else if (!modeSwitch && !SplitUi)
+            role = Role.Ui; // menus are on this screen
+        var f = new Finger(role, canvasPos, secondScreen: false);
+        _fingers[finger] = f;
+        if (role == Role.Ui)
+            _pointers.Add(f);
     }
 
     public void FingerMove(ulong finger, Vector2 canvasPos)
     {
-        if (_stickFinger == finger)
+        if (!_fingers.TryGetValue(finger, out var f))
+            return;
+        if (f.Role == Role.Stick)
             _stickPosition = canvasPos;
-        var index = _held.FindIndex(h => h.Finger == finger);
-        if (index >= 0)
-            _held[index] = (finger, canvasPos);
+        else if (f.Role == Role.Ui)
+            MovePointer(f, canvasPos);
+        f.Position = canvasPos;
     }
 
     public void FingerUp(ulong finger)
     {
+        if (!_fingers.Remove(finger, out var f))
+            return;
         if (_stickFinger == finger)
             _stickFinger = null;
-        _fireFingers.Remove(finger);
-        _interactFingers.Remove(finger);
-        _held.RemoveAll(h => h.Finger == finger);
+        if (f.Role == Role.Ui)
+            LiftPointer(f);
+    }
+
+    private void MovePointer(Finger f, Vector2 position)
+    {
+        if (f.Role != Role.Ui)
+            return;
+        // The newest finger drags (two fingers down don't scroll twice as fast)
+        if (_pointers.Count > 0 && _pointers[^1] == f)
+            _dragY += position.Y - f.Position.Y;
+        f.Position = position;
+        if (Vector2.Distance(position, f.Down) > TapSlop)
+            f.Moved = true;
+    }
+
+    private void LiftPointer(Finger f)
+    {
+        _pointers.Remove(f);
+        if (f.Role == Role.Ui && !f.Moved)
+            _pendingTap = f.Down; // a tap lands where the finger went down (what was under it then)
     }
 
     /// <summary>
@@ -126,13 +203,13 @@ public sealed class TouchInput
     /// </summary>
     public void ReleaseAll()
     {
+        _fingers.Clear();
+        _uiFingers.Clear();
+        _pointers.Clear();
         _stickFinger = null;
-        _fireFingers.Clear();
-        _interactFingers.Clear();
-        _held.Clear();
-        _uiHeld.Clear();
         _pendingTap = null;
         _pendingFieldTap = null;
+        _dragY = 0f;
         _pendingFire = _pendingInteract = false;
     }
 
@@ -141,19 +218,26 @@ public sealed class TouchInput
 
     public InputState Read()
     {
+        var firing = false;
+        var interacting = false;
+        foreach (var f in _fingers.Values)
+        {
+            firing |= f.Role == Role.Fire;
+            interacting |= f.Role == Role.Interact;
+        }
         var state = new InputState
         {
-            Fire = _fireFingers.Count > 0 || _pendingFire,
-            Interact = _interactFingers.Count > 0 || _pendingInteract,
+            Fire = firing || _pendingFire,
+            Interact = interacting || _pendingInteract,
             Tap = _pendingTap.HasValue,
             TapPosition = _pendingTap ?? default,
             FieldTap = _pendingFieldTap.HasValue,
             FieldTapPosition = _pendingFieldTap ?? default,
+            DragY = _dragY,
         };
-        // The newest finger on the UI's screen (e.g. on the Buy button)
-        var pointers = SplitUi ? _uiHeld : _held;
-        state.Pointer = pointers.Count > 0;
-        state.PointerPosition = pointers.Count > 0 ? pointers[^1].Position : default;
+        // The newest finger on the UI (e.g. holding the Buy button)
+        state.Pointer = _pointers.Count > 0;
+        state.PointerPosition = _pointers.Count > 0 ? _pointers[^1].Position : default;
         if (_stickFinger != null)
         {
             var offset = (_stickPosition - _stickOrigin) / StickRadius;

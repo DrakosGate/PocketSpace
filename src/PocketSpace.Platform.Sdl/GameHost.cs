@@ -279,6 +279,9 @@ public static class GameHost
                 HostLog.Write($"[Display] resizing window to {resize.W}x{resize.H}");
             }
 
+            // Touch steers and fires only while the ship is flying; in menus it taps and drags
+            input.Touch.Flight = game.FlightControls;
+
             // On Android SDL blocks in here while the activity is paused, so the background / foreground events
             // arrive around the gap
             while (Sdl.Events.PollEvent(out var ev))
@@ -405,6 +408,7 @@ public static class GameHost
                 accumulator -= Step;
                 // Taps and latched presses are one-shot: only the first step of the frame sees them
                 state.Tap = false;
+                state.DragY = 0f;
                 input.ConsumeOneShots();
                 state = options.Demo == null ? input.Read() : state;
             }

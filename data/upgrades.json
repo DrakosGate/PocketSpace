@@ -93,7 +93,7 @@
     },
     {
       "id": "levelUpReroll", "branch": "mining", "name": "LEVEL-UP REROLL", "short": "REROLL", "maxLevel": 3,
-      "desc": "+1 LEVEL-UP REROLL PER ROUND (PRESS INTERACT ON THE CARDS)", "cost": { "silver": 30, "gold": 10 },
+      "desc": "+1 LEVEL-UP REROLL PER ROUND (ON THE LEVEL-UP CARDS)", "cost": { "silver": 30, "gold": 10 },
       "prereq": "prospectorLens", "prereqLevel": 2,
       "effects": [ { "stat": "rerolls", "op": "add", "value": 1 } ]
     },

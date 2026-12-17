@@ -122,10 +122,19 @@ public sealed partial class PocketSpaceGame
     /// <summary>Touch Interact button (bottom-right), canvas pixels.</summary>
     public UiRect InteractButton => new(Width - 30 - Safe.Right, Height - 30 - Safe.Bottom, 26, 26);
 
-    /// <summary>The touch Interact button is on screen (hub flight and rounds).</summary>
+    /// <summary>The touch Interact button is on screen (hub flight and rounds; the cards have their own REROLL button).</summary>
     public bool InteractButtonVisible =>
         TouchUi && !Paused && Panel == HubPanel.None && !Departing
-        && (Phase == GamePhase.Home || (Phase == GamePhase.Playing && (_cards == null || CanReroll)));
+        && (Phase == GamePhase.Home || (Phase == GamePhase.Playing && _cards == null));
+
+    /// <summary>
+    /// The ship is under the player's control: the hub with no panel open, the countdown and the round, with no
+    /// pause menu, level-up cards or controls hint over them. Only then are the touch stick and fire live
+    /// (<see cref="TouchInput.Flight"/>); everywhere else touch is taps and drags on the UI.
+    /// </summary>
+    public bool FlightControls =>
+        !Paused && !ControlsHintOpen && Panel == HubPanel.None
+        && (Phase == GamePhase.Countdown || (Phase == GamePhase.Playing && _cards == null) || (Phase == GamePhase.Home && !Departing));
 
     /// <summary>Enters the hub (from the title or the summary) with the ship at the centre and a fresh rock field.</summary>
     private void EnterHome()

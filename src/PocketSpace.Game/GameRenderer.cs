@@ -809,7 +809,7 @@ public static class GameRenderer
             var selected = i == game.CardSelection;
             var x = left + i * (cardW + CardGap);
             var y = cardTop - (selected ? 4 : 0) + JuiceRenderer.CardSlide(game, i, cards.Count, canvas.Height - cardTop + 4);
-            game.CardRects.Add(new UiRect(x, cardTop, cardW, cardH)); // where it rests (split-mode taps hit-test these)
+            game.CardRects.Add(new UiRect(x, cardTop, cardW, cardH)); // where it rests (touch taps hit-test these)
             canvas.FillRect(x, y, cardW, cardH, Background);
             canvas.Rect(x, y, cardW, cardH, selected ? HighlightColor : PanelColor);
             if (selected)
@@ -881,16 +881,32 @@ public static class GameRenderer
             canvas.TextFixed("OR", gx, gy, HighlightColor, orPx);
         }
 
+        game.RerollButton = default;
         if (game.CanReroll)
         {
-            // Level-Up Reroll (Workshop): Interact (or the touch Interact button) deals a new hand
+            // Level-Up Reroll (Workshop): Interact deals a new hand; on touch, a button over the two lines below the cards
             var label = $"REROLL ({game.RerollsLeft} LEFT)";
-            var rx = (canvas.Width - 14 - PixelFont.Measure(label)) / 2;
-            var w = ScreenRenderer.DrawInteractGlyph(game, canvas, rx, rerollY + (PixelFont.Height() - 5) / 2);
-            canvas.Text(label, rx + w + 3, rerollY, HighlightColor);
+            if (game.TouchUi)
+            {
+                var bw = PixelFont.Measure(label) + 20;
+                var top = rerollY - 4;
+                var button = new UiRect((canvas.Width - bw) / 2, top, bw, hint1Y + PixelFont.Height() + 2 - top);
+                game.RerollButton = button;
+                canvas.FillRect(button.X, button.Y, button.W, button.H, Background);
+                canvas.Rect(button.X, button.Y, button.W, button.H, HighlightColor);
+                CenterText(canvas, label, button.X, button.W, button.Y + (button.H - PixelFont.Height()) / 2, HighlightColor);
+            }
+            else
+            {
+                var rx = (canvas.Width - 14 - PixelFont.Measure(label)) / 2;
+                var w = ScreenRenderer.DrawInteractGlyph(game, canvas, rx, rerollY + (PixelFont.Height() - 5) / 2);
+                canvas.Text(label, rx + w + 3, rerollY, HighlightColor);
+            }
         }
-        canvas.TextCentered("LEFT-RIGHT CHOOSE   FIRE PICK", hint1Y, DimColor);
-        canvas.TextCentered(game.SplitScreen ? "TOUCH: TAP A CARD, TAP AGAIN TO PICK" : "TOUCH: STICK CHOOSE  TAP RIGHT SIDE PICK", hint2Y, DimColor);
+        if (game.TouchUi)
+            canvas.TextCentered("TAP A CARD, TAP AGAIN TO PICK", hint2Y, DimColor);
+        else
+            canvas.TextCentered("LEFT-RIGHT CHOOSE   FIRE PICK", hint2Y, DimColor);
     }
 
     /// <summary>Centred in [x, x + width), shrinking (never below 1x) if it doesn't fit.</summary>

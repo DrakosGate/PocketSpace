@@ -51,7 +51,13 @@ public struct InputState
     public bool FieldTap;
     public Vector2 FieldTapPosition;
 
-    /// <summary>A finger is held on the screen (not on the Interact button) at <see cref="PointerPosition"/> (canvas pixels).</summary>
+    /// <summary>
+    /// Touch drag on the UI this tick: how far (UI canvas pixels, + = down) the pointer finger moved, for scrolling
+    /// lists. One-shot.
+    /// </summary>
+    public float DragY;
+
+    /// <summary>A finger is held on the UI (outside flight) at <see cref="PointerPosition"/> (canvas pixels).</summary>
     public bool Pointer;
     public Vector2 PointerPosition;
 
@@ -86,6 +92,7 @@ public struct InputState
             FieldTapPosition = a.FieldTap ? a.FieldTapPosition : b.FieldTapPosition,
             Pointer = a.Pointer || b.Pointer,
             PointerPosition = a.Pointer ? a.PointerPosition : b.PointerPosition,
+            DragY = a.DragY + b.DragY,
             PadButtons = a.PadButtons | b.PadButtons,
         };
 }
