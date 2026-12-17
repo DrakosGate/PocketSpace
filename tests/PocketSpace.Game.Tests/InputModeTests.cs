@@ -252,4 +252,18 @@ public class InputModeTests : IDisposable
         game.Step(new InputState { Tap = true, TapPosition = new Vector2(row.X + row.W - 4, row.Y + 4) }, 1 / 60f);
         Assert.True(game.ShowFps);
     }
+
+    [Fact]
+    public void RoundedCornersGrowTheInsetsUntilACornerBoxClearsTheCurve()
+    {
+        Assert.Equal(SafeInsets.None, SafeInsets.None.ClearCorners(0f));
+
+        // r = 24 canvas px: a box at (d, d) clears the curve when d >= 24 (1 - 1/sqrt 2) = 7.03
+        var cleared = new SafeInsets(0, 0, 0, 15).ClearCorners(24f);
+        Assert.Equal(new SafeInsets(8, 8, 8, 15), cleared); // the home-indicator inset is already wider
+        var d = cleared.Left;
+        var centre = new Vector2(24f, 24f);
+        Assert.True(Vector2.Distance(new Vector2(d, d), centre) <= 24f);
+        Assert.True(Vector2.Distance(new Vector2(d - 1, d - 1), centre) > 24f); // and no wider than it needs to be
+    }
 }

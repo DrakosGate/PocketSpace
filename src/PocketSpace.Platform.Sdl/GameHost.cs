@@ -74,6 +74,12 @@ public sealed class GameHostOptions
     /// </summary>
     public Func<SdlWindow, float, bool>? SetSurfaceScale { get; init; }
 
+    /// <summary>
+    /// The radius of the screen's rounded corners in window coordinates (iOS points), or 0. The OS safe area leaves
+    /// the corners out, so the insets grow until a box tucked into any corner clears the curve. Null = square corners.
+    /// </summary>
+    public Func<SdlWindow, float>? DisplayCornerRadius { get; init; }
+
     /// <summary>The device's haptics (iOS); null = none, and Settings lists HAPTICS only while a gamepad (rumble) is connected.</summary>
     public IHaptics? Haptics { get; init; }
 
@@ -369,7 +375,7 @@ public static class GameHost
                 presenter.ResizeCanvas(canvas.Width, canvas.Height);
                 HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{wanted.Scale})");
             }
-            var safe = SafeArea(window, canvas, presenter);
+            var safe = SafeArea(window, canvas, presenter, options.DisplayCornerRadius?.Invoke(window) ?? 0f);
             if (safe != game.Safe)
                 HostLog.Write($"[Display] safe area insets (canvas px) L{safe.Left} T{safe.Top} R{safe.Right} B{safe.Bottom}");
             game.Safe = safe;
@@ -718,8 +724,9 @@ public static class GameHost
         return count > 0;
     }
 
-    // SDL's safe area (window coordinates) as insets in canvas pixels, through the letterbox
-    private static unsafe SafeInsets SafeArea(SdlWindow window, Canvas canvas, VulkanPresenter presenter)
+    // SDL's safe area (window coordinates) as insets in canvas pixels, through the letterbox, grown to clear rounded
+    // screen corners of cornerRadius (window coordinates)
+    private static unsafe SafeInsets SafeArea(SdlWindow window, Canvas canvas, VulkanPresenter presenter, float cornerRadius)
     {
         SdlRect rect;
         if (!Sdl.Video.GetWindowSafeArea(window, &rect))
@@ -732,12 +739,14 @@ public static class GameHost
         var scale = new Vector2(extent.Width / (float)ww, extent.Height / (float)wh);
         var topLeft = box.ToCanvas(new Vector2(rect.x, rect.y) * scale, canvas.Width, canvas.Height);
         var bottomRight = box.ToCanvas(new Vector2(rect.x + rect.w, rect.y + rect.h) * scale, canvas.Width, canvas.Height);
+        var origin = box.ToCanvas(Vector2.Zero, canvas.Width, canvas.Height);
+        var radius = box.ToCanvas(new Vector2(cornerRadius, 0f) * scale, canvas.Width, canvas.Height).X - origin.X;
         return new SafeInsets(
             Math.Max(0, (int)MathF.Ceiling(topLeft.X)),
             Math.Max(0, (int)MathF.Ceiling(topLeft.Y)),
             Math.Max(0, (int)MathF.Ceiling(canvas.Width - bottomRight.X)),
             Math.Max(0, (int)MathF.Ceiling(canvas.Height - bottomRight.Y))
-        );
+        ).ClearCorners(radius);
     }
 
     private static void LogGameEvents(PocketSpaceGame game) =>

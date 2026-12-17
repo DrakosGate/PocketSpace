@@ -133,4 +133,17 @@ public sealed class FpsCounter
 public readonly record struct SafeInsets(int Left, int Top, int Right, int Bottom)
 {
     public static SafeInsets None => default;
+
+    /// <summary>
+    /// Grows every inset so that a box whose corner sits on the insets clears screen corners rounded at
+    /// <paramref name="radius"/> canvas px: the box corner (d, d) is inside the curve when d >= r (1 - 1/sqrt 2).
+    /// An edge's inset counts for both corners it touches, so a corner already cleared by its cutout stays as it is.
+    /// </summary>
+    public SafeInsets ClearCorners(float radius)
+    {
+        if (radius <= 0f)
+            return this;
+        var d = (int)MathF.Ceiling(radius * (1f - 1f / MathF.Sqrt(2f)));
+        return new SafeInsets(Math.Max(Left, d), Math.Max(Top, d), Math.Max(Right, d), Math.Max(Bottom, d));
+    }
 }

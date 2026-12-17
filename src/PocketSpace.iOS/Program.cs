@@ -58,6 +58,7 @@ public static unsafe class Program
                     DefaultFrameRate = 60,
                     PowerSaving = PowerSaving,
                     SetSurfaceScale = SetSurfaceScale,
+                    DisplayCornerRadius = DisplayCornerRadius,
                     WaitInBackground = WaitInBackground,
                     Haptics = new TapticHaptics(),
                     // Testing: SIMCTL_CHILD_POCKETSPACE_DEMO=1 / POCKETSPACE_DEMO=1 in the launch environment
@@ -95,6 +96,39 @@ public static unsafe class Program
         view.LayoutIfNeeded(); // SDL's layoutSubviews sets the drawable size from the new scale
         return true;
     }
+
+    /// <summary>
+    /// The screen's corner radius in points. UIKit has no public API for it; UIScreen's _displayCornerRadius is what
+    /// the system uses. If that ever goes away, a device with a home indicator (bottom safe inset) has rounded
+    /// corners, so assume a typical radius rather than none.
+    /// </summary>
+    private static unsafe float DisplayCornerRadius(SdlWindow window)
+    {
+        if (s_cornerRadius is { } known)
+            return known;
+        var screen = UIKit.UIScreen.MainScreen;
+        float radius;
+        try
+        {
+            radius = screen.ValueForKey(new Foundation.NSString("_displayCornerRadius")) is Foundation.NSNumber n ? n.FloatValue : 0f;
+        }
+        catch (Exception)
+        {
+            radius = 0f;
+        }
+        if (radius <= 0f)
+        {
+            var props = Sdl.Video.GetWindowProperties(window);
+            var handle = (nint)Sdl.PInvoke.GetPointerProperty(props, Sdl.Constants.PropWindowUikitWindowPointer, null);
+            var home = handle != 0 && ObjCRuntime.Runtime.GetNSObject<UIKit.UIWindow>(handle) is { } w && w.SafeAreaInsets.Bottom > 0;
+            radius = home ? 44f : 0f;
+        }
+        HostLog.Write($"[Display] corner radius {radius:0.#} pt");
+        s_cornerRadius = radius;
+        return radius;
+    }
+
+    private static float? s_cornerRadius;
 
     /// <summary>
     /// Low Power Mode, or a thermal state of serious or critical (iOS is about to slow the phone down by itself,
