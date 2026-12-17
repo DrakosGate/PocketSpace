@@ -379,11 +379,12 @@ public static class GameRenderer
         canvas.FillRect(barX, barY, barW, barH, PanelColor);
         var fill = (int)(barW * Math.Clamp(game.Xp / (float)game.XpToNext, 0f, 1f));
         canvas.FillRect(barX, barY, fill, barH, game.Config.Xp.OrbColorValue);
+        var lifeColor = LifeIconColor(game);
         for (var i = 0; i < Math.Min(game.Lives, 10); i++)
         {
             var pos = new Vector2(12 + safe.Left + i * 12, LivesY(game));
             foreach (var (a, b) in PocketSpaceGame.ShipSegments())
-                DrawSegment(canvas, pos, 0f, a, b, ShipColor);
+                DrawSegment(canvas, pos, 0f, a, b, lifeColor);
         }
 
         // Top-centre: round timer counting down; warns in the last 30 s
@@ -399,6 +400,10 @@ public static class GameRenderer
 
         DrawLoadout(game, canvas);
     }
+
+    /// <summary>The HUD's life icons: ship white, blinking warning red on the last life (also on the second screen).</summary>
+    public static uint LifeIconColor(PocketSpaceGame game) =>
+        game.OnLastLife && (int)(game.Time * 3f) % 2 == 0 ? WarningColor : ShipColor;
 
     // Comet, Motherlode and swarm warnings on the field's edges, with their banners (the boss bar too unless split)
     private static void DrawFieldWarnings(PocketSpaceGame game, Canvas canvas, bool bossBar = true)

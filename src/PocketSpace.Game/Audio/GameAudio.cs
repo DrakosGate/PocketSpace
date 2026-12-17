@@ -54,6 +54,9 @@ public enum Sfx
 
     /// <summary>Its core breaks: a huge rumbling boom under a rising major chord.</summary>
     BossDefeated,
+
+    /// <summary>The ship flies on its last life: a soft, low two-beat heartbeat, once (after the respawn shimmer).</summary>
+    LastLife,
 }
 
 public enum MusicMode

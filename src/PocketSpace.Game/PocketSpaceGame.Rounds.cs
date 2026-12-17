@@ -220,6 +220,7 @@ public sealed partial class PocketSpaceGame
         ShieldCharges = Stats.Shield;
         _shieldTimer = 0f;
         _respawnTimer = 0f;
+        _lastLifeWarned = false;
         _spawnCooldown = 0f;
         _endTimer = 0f;
         _nextSwarm = Config.Difficulty.Swarms.Count(sw => sw.Time - Config.Difficulty.SwarmWarning < RoundStartTime);
@@ -374,6 +375,7 @@ public sealed partial class PocketSpaceGame
         if (Phase != GamePhase.Playing)
             return;
         UpdateRespawn(dt);
+        UpdateLastLife();
 
         // Exactly 5:00 (roundSeconds): auto-return with the completion bonus
         if (_roundClock >= Config.Difficulty.RoundSeconds - 1e-6)

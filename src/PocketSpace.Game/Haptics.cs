@@ -42,6 +42,7 @@ public sealed class HapticFeedback(IHaptics device, Func<bool> enabled, Func<dou
             Sfx.Nova => HapticStrength.Medium,
             Sfx.ExplodeLarge or Sfx.CardSelect or Sfx.Purchase or Sfx.SwarmSiren or Sfx.BossSiren => HapticStrength.Light,
             Sfx.Spread or Sfx.Seeker or Sfx.Chain or Sfx.Beam => HapticStrength.Light,
+            Sfx.LastLife => HapticStrength.Light,
             Sfx.MenuMove or Sfx.MenuConfirm or Sfx.CardMove => HapticStrength.Tick,
             Sfx.Mine or Sfx.DroneHit => HapticStrength.Tick,
             _ => null,

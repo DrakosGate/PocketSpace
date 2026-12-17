@@ -125,6 +125,10 @@ public sealed partial class PocketSpaceGame
     public List<Pickup> Pickups { get; } = new();
     public List<Particle> Particles { get; } = new();
     public int Lives { get; private set; }
+
+    /// <summary>In a round with one life left: the HUD's life icon blinks, and a soft heartbeat plays once the ship flies on it.</summary>
+    public bool OnLastLife => Lives == 1 && Phase is GamePhase.Countdown or GamePhase.Playing;
+    private bool _lastLifeWarned;
     public float Time { get; private set; }
 
     /// <summary>Seconds of play in the current round (drives escalation). Kept in double so 5:00 is exact.</summary>
@@ -875,6 +879,18 @@ public sealed partial class PocketSpaceGame
 
         if (Lives <= 0)
             EndRound(RoundOutcome.Died); // out of lives: keeps deathCargoKeep of each ore (GDD 9.1)
+    }
+
+    // The last-life heartbeat, once per drop to one life (again after an Extra Life is lost), when the ship is flying
+    private void UpdateLastLife()
+    {
+        if (!OnLastLife)
+            _lastLifeWarned = false;
+        else if (Ship.Alive && !_lastLifeWarned)
+        {
+            _lastLifeWarned = true;
+            Audio.Play(Sfx.LastLife);
+        }
     }
 
     private void UpdateRespawn(float dt)

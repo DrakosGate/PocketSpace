@@ -155,6 +155,14 @@ public static class SfxBank
             new Tone { Wave = Wave.Triangle, Delay = 0.08f, Freq = 1318.5f, FreqEnd = 2637f, Attack = 0.05f, Sustain = 0.3f, Decay = 0.3f, Volume = 0.35f },
             new Tone { Wave = Wave.Noise, Freq = 5000, Attack = 0.15f, Sustain = 0.3f, Decay = 0.35f, LowPass = 1200, LowPassEnd = 4000, Resonance = 0.4f, Volume = 0.3f }
         );
+        // Last life: a quiet lub-dub heartbeat, pitched high enough for phone speakers, after the respawn shimmer
+        Set(
+            Sfx.LastLife, 0.3f, 1,
+            new Tone { Wave = Wave.Sine, Delay = 0.45f, Freq = 120f, FreqEnd = 80f, Attack = 0.005f, Sustain = 0.03f, Decay = 0.16f },
+            new Tone { Wave = Wave.Triangle, Delay = 0.45f, Freq = 240f, FreqEnd = 160f, Attack = 0.005f, Sustain = 0.02f, Decay = 0.1f, LowPass = 900, Volume = 0.35f },
+            new Tone { Wave = Wave.Sine, Delay = 0.68f, Freq = 105f, FreqEnd = 70f, Attack = 0.005f, Sustain = 0.03f, Decay = 0.22f, Volume = 0.75f },
+            new Tone { Wave = Wave.Triangle, Delay = 0.68f, Freq = 210f, FreqEnd = 140f, Attack = 0.005f, Sustain = 0.02f, Decay = 0.12f, LowPass = 900, Volume = 0.25f }
+        );
 
         // Cards and menus: crisp UI ticks and two-note confirms
         Set(Sfx.CardMove, 0.3f, 2, new Tone { Wave = Wave.Triangle, Freq = 1100, Attack = 0.001f, Sustain = 0.012f, Decay = 0.03f });

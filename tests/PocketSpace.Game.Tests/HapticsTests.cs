@@ -35,6 +35,7 @@ public class HapticsTests
     [InlineData(Sfx.Beam, HapticStrength.Light)]
     [InlineData(Sfx.Mine, HapticStrength.Tick)]
     [InlineData(Sfx.DroneHit, HapticStrength.Tick)]
+    [InlineData(Sfx.LastLife, HapticStrength.Light)]
     public void MomentsAreFeltAtTheirStrength(Sfx sfx, HapticStrength strength) => Assert.Equal(strength, HapticFeedback.For(sfx));
 
     [Theory]
