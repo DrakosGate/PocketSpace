@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Cuts a Pocket Space release on GitHub (origin) for Obtainium and direct downloads.
 #   1. sets the Android versionName (ApplicationDisplayVersion) to <version> and the versionCode (ApplicationVersion)
-#      to major*10000 + minor*100 + patch (0.7 -> 700, 1.2.3 -> 10203); it must rise every release
+#      to major*10000 + minor*100 + patch, reading the minor as a decimal (two digits: 0.7 = 0.70 -> 7000,
+#      0.71 -> 7100, 0.8 -> 8000, 1.2.3 -> 12003); it must rise every release
 #   2. commits "Release v<version>" and tags v<version> (Obtainium compares the tag with the installed versionName)
 #   3. builds everything with tools/package.sh (APK signed with the release keystore)
 #   4. pushes master + the tag and creates the GitHub release with the APK and desktop archives attached
@@ -28,10 +29,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "usage: tools/release.sh <major.minor[.patch]> [--notes text] [--prerelease] [--dry-run]" >&2; exit 1; }
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]{1,2}(\.[0-9]+)?$ ]] || { echo "usage: tools/release.sh <major.minor[.patch]> [--notes text] [--prerelease] [--dry-run]" >&2; exit 1; }
 TAG="v$VERSION"
 IFS=. read -r MAJ MIN PAT <<< "$VERSION"
-CODE=$(( MAJ * 10000 + MIN * 100 + ${PAT:-0} ))
+[ ${#MIN} = 1 ] && MIN="${MIN}0" # 0.8 is 0.80, after 0.71
+CODE=$(( MAJ * 10000 + 10#$MIN * 100 + ${PAT:-0} ))
 
 cd "$ROOT"
 CUR_CODE="$(sed -n 's:.*<ApplicationVersion>\(.*\)</ApplicationVersion>.*:\1:p' "$CSPROJ")"
