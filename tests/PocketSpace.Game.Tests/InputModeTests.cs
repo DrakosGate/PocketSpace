@@ -29,6 +29,31 @@ public class InputModeTests : IDisposable
     }
 
     [Fact]
+    public void LosingThePadInUsePausesButAnIdlePadDroppingDoesNot()
+    {
+        var modes = new InputModeSwitch(InputDevice.Gamepad);
+        Assert.True(modes.PadRemoved(drivingPad: true)); // Bluetooth dropout or flat battery mid-play
+        Assert.False(modes.PadRemoved(drivingPad: false)); // a second pad that wasn't driving the ship
+
+        // Playing on touch or keyboard: a connected but idle pad dropping changes nothing
+        modes.FingerDown(1, Right, Width, interactButton: null);
+        Assert.False(modes.PadRemoved(drivingPad: true));
+        modes.ControllerInput(InputDevice.Keyboard);
+        Assert.False(modes.PadRemoved(drivingPad: true));
+    }
+
+    [Fact]
+    public void PausingOnALostPadOnlyPausesARoundOrTheHub()
+    {
+        var game = new PocketSpaceGame(GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data")), 1);
+        game.Pause(); // on the title
+        Assert.False(game.Paused);
+        game.StartRound(countdown: false);
+        game.Pause();
+        Assert.True(game.Paused);
+    }
+
+    [Fact]
     public void ATouchSwitchesToTouchModeWithoutFiringOrTapping()
     {
         var modes = new InputModeSwitch(InputDevice.Gamepad);

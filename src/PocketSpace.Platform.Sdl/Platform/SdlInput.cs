@@ -47,6 +47,9 @@ public sealed unsafe class SdlInput : IDisposable
     /// <summary>Esc or Android Back was pressed (not a repeat). The loop quits if the game is on the title.</summary>
     public bool EscapePressed { get; set; }
 
+    /// <summary>The gamepad being played with was disconnected (dropout, flat battery): the loop pauses the game.</summary>
+    public bool PadLost { get; set; }
+
     /// <summary>The device used most recently (prompt glyphs).</summary>
     public InputDevice ActiveDevice => Modes.Device;
 
@@ -102,7 +105,8 @@ public sealed unsafe class SdlInput : IDisposable
                 Gamepad.Open(ev.gdevice.which);
                 break;
             case SdlEventType.GamepadRemoved:
-                Gamepad.Close(ev.gdevice.which);
+                if (Modes.PadRemoved(drivingPad: Gamepad.Close(ev.gdevice.which)))
+                    PadLost = true;
                 break;
             case SdlEventType.FingerDown when IsTouchScreen(ev.tfinger.touchID):
                 Modes.FingerDown(ev.tfinger.fingerID, toCanvas(new Vector2(ev.tfinger.x, ev.tfinger.y)), canvasWidth, interactButton);

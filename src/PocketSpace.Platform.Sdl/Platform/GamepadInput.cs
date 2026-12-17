@@ -43,14 +43,16 @@ public sealed unsafe class GamepadInput : IDisposable
         }
     }
 
-    public void Close(uint id)
+    /// <returns>True if it was the pad driving the ship (the first connected).</returns>
+    public bool Close(uint id)
     {
         var index = _open.FindIndex(e => e.Id == id);
         if (index < 0)
-            return;
+            return false;
         _open[index].Pad.Dispose();
         _open.RemoveAt(index);
         HostLog.Write("[Gamepad] Disconnected");
+        return index == 0;
     }
 
     public PocketSpace.Game.InputState Read()

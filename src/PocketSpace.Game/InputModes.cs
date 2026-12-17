@@ -34,6 +34,13 @@ public sealed class InputModeSwitch(InputDevice initial)
         Device = device;
     }
 
+    /// <summary>
+    /// A gamepad was disconnected. True if it was the one being played with (the pad driving the ship, in controller
+    /// mode with the gamepad last used), so the game should pause; an idle pad dropping while on touch or keyboard
+    /// changes nothing.
+    /// </summary>
+    public bool PadRemoved(bool drivingPad) => drivingPad && Device == InputDevice.Gamepad;
+
     public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton)
     {
         var switching = !TouchMode;

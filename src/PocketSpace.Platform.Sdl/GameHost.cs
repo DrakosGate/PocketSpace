@@ -384,6 +384,14 @@ public static class GameHost
                     break;
             }
 
+            // The controller in use dropped out mid-round or in the hub: pause rather than let the ship drift
+            if (input.PadLost)
+            {
+                input.PadLost = false;
+                game.Pause();
+                HostLog.Write($"[Input] controller lost ({game.Phase}{(game.Paused ? ", paused" : "")})");
+            }
+
             if (inBackground)
             {
                 BackgroundWait();
