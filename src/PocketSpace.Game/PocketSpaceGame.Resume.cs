@@ -206,6 +206,7 @@ public sealed partial class PocketSpaceGame
         XpToNext = s.Int(XpToNext);
         _xpRemainder = s.Float(_xpRemainder);
         Lives = s.Int(Lives);
+        _lastLifeWarned = s.Bool(_lastLifeWarned); // the heartbeat already played: don't replay it on resume
         ShieldCharges = s.Int(ShieldCharges);
         _shieldTimer = s.Float(_shieldTimer);
         _respawnTimer = s.Float(_respawnTimer);
@@ -475,6 +476,7 @@ public sealed partial class PocketSpaceGame
             p.Position = s.Vector(p.Position);
             p.Velocity = s.Vector(p.Velocity);
             p.Life = s.Float(p.Life);
+            p.Pull = s.Float(p.Pull);
         });
         Sync(s, Effects, (ref Effect e) =>
         {
