@@ -56,6 +56,12 @@ public sealed partial class PocketSpaceGame
 
     private object? _tappedHand; // the hand whose CardSelection a tap chose (the highlight a hand opens with doesn't count)
 
+    /// <summary>
+    /// The card drawn highlighted. With the touch UI no card is highlighted until one is tapped (a highlight the hand
+    /// opens with would look picked, yet still need two taps); a controller always has one to move.
+    /// </summary>
+    public bool CardHighlighted(int index) => index == CardSelection && (!TouchUi || _tappedHand == _cards);
+
     // Touch: a tap on a card selects it, a second tap on it picks it. Returns true if the tap was used.
     private bool TapCard(in InputState input)
     {

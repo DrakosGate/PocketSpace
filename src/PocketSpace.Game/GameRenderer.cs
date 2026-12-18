@@ -816,7 +816,7 @@ public static class GameRenderer
         for (var i = 0; i < cards.Count; i++)
         {
             var card = cards[i];
-            var selected = i == game.CardSelection;
+            var selected = game.CardHighlighted(i);
             var x = left + i * (cardW + CardGap);
             var y = cardTop - (selected ? 4 : 0) + JuiceRenderer.CardSlide(game, i, cards.Count, canvas.Height - cardTop + 4);
             game.CardRects.Add(new UiRect(x, cardTop, cardW, cardH)); // where it rests (touch taps hit-test these)

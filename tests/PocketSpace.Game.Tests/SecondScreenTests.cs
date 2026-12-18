@@ -272,6 +272,36 @@ public class SecondScreenTests : IDisposable
     }
 
     [Fact]
+    public void WithTouchNoCardIsHighlightedUntilOneIsTapped()
+    {
+        var game = NewGame();
+        game.StartRound(countdown: false);
+        game.Step(default, Dt);
+        game.AddXp(game.XpToNext);
+        for (var i = 0; i < 240 && !game.CardsReady; i++)
+            game.Step(default, Dt);
+        Run(game, 30); // past the input guard
+        var cards = game.Cards!.Count;
+        Assert.True(game.CardHighlighted(game.CardSelection)); // a controller has a highlight to move
+
+        game.TouchUi = true;
+        GameRenderer.Draw(game, new Canvas(480, 270));
+        for (var i = 0; i < cards; i++)
+            Assert.False(game.CardHighlighted(i)); // nothing looks picked yet
+
+        // The middle card (where a controller's highlight starts) takes a tap to select and one to pick, like the rest
+        var middle = game.CardSelection;
+        var rect = game.CardRects[middle];
+        var tap = new Vector2(rect.X + rect.W / 2, rect.Y + rect.H / 2);
+        game.Step(new InputState { Tap = true, TapPosition = tap }, Dt);
+        Assert.True(game.LevelUpOpen);
+        Assert.True(game.CardHighlighted(middle));
+        var picked = game.Cards![middle];
+        game.Step(new InputState { Tap = true, TapPosition = tap }, Dt);
+        Assert.Same(picked, game.LastPicked);
+    }
+
+    [Fact]
     public void SplitMainScreenDrawsNoHudAndTheSecondScreenDoes()
     {
         var game = NewGame();
