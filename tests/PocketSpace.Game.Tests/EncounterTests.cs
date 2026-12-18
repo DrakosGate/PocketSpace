@@ -179,7 +179,7 @@ public class EncounterTests
         Assert.Equal(aim * g.Config.Difficulty.Combat.ShotSpeed, shot.Velocity);
         g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position, Boss = true });
         g.Step(default, Dt);
-        Assert.True(g.ArmorHp < g.Config.Ship.ArmorHp);
+        Assert.True(g.HullHp < g.Stats.Hull);
         var resumed = Arena();
         resumed.SetPlayfieldSize(286, 407);
         g.Pause();
@@ -220,14 +220,13 @@ public class EncounterTests
     public void LargeRocksKillEveryHullButGunfireDoesNot(string hull)
     {
         var g = Arena(hull: hull);
-        var lives = g.Lives;
         g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position, Boss = true });
         g.Step(default, Dt);
-        Assert.Equal(lives, g.Lives);
+        Assert.True(g.Ship.Alive);
         Assert.Equal(0, g.ShieldHp);
         Rock(g, g.Ship.Position, AsteroidSize.Large, 1);
         g.Step(default, Dt);
-        Assert.Equal(lives - 1, g.Lives);
+        Assert.Equal(RoundOutcome.Died, g.LastResult!.Outcome);
         Assert.False(g.Ship.Alive);
     }
 
@@ -237,10 +236,9 @@ public class EncounterTests
     public void SmallRockRequiresAProtectionCharge(string hull, int lost)
     {
         var g = Arena(hull: hull);
-        var lives = g.Lives;
         Rock(g, g.Ship.Position, AsteroidSize.Small);
         g.Step(default, Dt);
-        Assert.Equal(lives - lost, g.Lives);
+        Assert.Equal(lost == 0, g.Ship.Alive);
         Assert.Equal(0, g.ArmorPlates);
     }
 
@@ -254,9 +252,9 @@ public class EncounterTests
         g.Loadout.Weapons.Add(new WeaponInstance(w, w.MaxLevel, w.FindBranch("torpedo")));
         g.Loadout.Passives.Add(new PassiveInstance(p, p.MaxLevel));
         g.Config.LevelUp.HandSize = 40;
-        var before = CardRoller.Roll(g.Loadout, g.Config, new Random(1), g.Lives, 59.99f);
+        var before = CardRoller.Roll(g.Loadout, g.Config, new Random(1), false, 59.99f);
         Assert.DoesNotContain(before, c => c.Kind == CardKind.Evolution);
-        var after = CardRoller.Roll(g.Loadout, g.Config, new Random(1), g.Lives, 60);
+        var after = CardRoller.Roll(g.Loadout, g.Config, new Random(1), false, 60);
         var card = Assert.Single(after, c => c.Kind == CardKind.Evolution);
         g.Loadout.Passives.Clear();
         Assert.Throws<InvalidOperationException>(() => CardRoller.Apply(card, g.Loadout, g.Config));
@@ -266,6 +264,16 @@ public class EncounterTests
     public void GunsWearDownShieldThenPlatingThenHullAndOnlyTheShieldRegenerates()
     {
         var g = Arena();
+        g.Upgrades["phaseShieldCore"] = 1;
+        g.StartRound(42, false, "hard");
+        g.Ship.Invulnerable = 0;
+        g.Config.Passives.Passives.ForEach(p => p.Weight = p.Id == "spare" ? 1 : 0);
+        g.Config.Weapons.Weapons.ForEach(w => w.Weight = 0);
+        g.Config.Weapons.Mods.ForEach(m => m.Weight = 0);
+        g.AddXp(g.XpToNext);
+        g.ChooseCard(g.Cards!.ToList().FindIndex(c => c.Id == "spare"));
+        Assert.Equal(24, g.ShieldHp);
+        Assert.Equal(20, g.ArmorHp);
         void Hit()
         {
             g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position });
@@ -284,15 +292,14 @@ public class EncounterTests
         Assert.Equal(24, g.ShieldHp);
         Assert.Equal(0, g.ArmorHp);
         Assert.Equal(96, g.HullHp);
-        var lives = g.Lives;
         for (int i = 0; i < 5; i++)
             Hit();
-        Assert.Equal(lives - 1, g.Lives);
+        Assert.Equal(RoundOutcome.Died, g.LastResult!.Outcome);
         Assert.False(g.Ship.Alive);
         for (int i = 0; i < 120; i++)
             g.Step(default, Dt);
-        Assert.Equal(100, g.HullHp);
-        Assert.Equal(20, g.ArmorHp);
+        Assert.Equal(0, g.HullHp);
+        Assert.False(g.Ship.Alive);
     }
 
     [Fact]
@@ -305,7 +312,7 @@ public class EncounterTests
         g.Step(default, Dt);
         Assert.Empty(g.EnemyShots);
         Assert.Empty(g.Bullets);
-        Assert.Equal(g.Config.Ship.ShieldHp, g.ShieldHp);
+        Assert.Equal(g.Stats.Hull, g.HullHp);
     }
 
     [Theory]

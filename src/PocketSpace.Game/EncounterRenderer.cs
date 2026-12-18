@@ -17,13 +17,38 @@ internal static class EncounterRenderer
             canvas.FillRect(x, y, Math.Clamp((int)MathF.Ceiling(width * hp / max), 1, width), 2, color);
     }
 
-    public static void ShipBars(PocketSpaceGame game, Canvas canvas, int x, int y, int width)
+    // Screen-aligned arcs stay legible while the ship spins. Leave the nose, trail
+    // and coil pips clear, and wrap each pixel when the hull crosses an edge.
+    public static void ShipVitals(PocketSpaceGame game, Canvas canvas)
     {
-        var cfg = game.Config.Ship;
-        canvas.FillRect(x - 1, y - 1, width + 2, 10, Background);
-        Meter(canvas, x, y, width, game.ShieldHp, cfg.ShieldHp, PocketSpaceGame.ShieldColor);
-        Meter(canvas, x, y + 3, width, game.ArmorHp, cfg.ArmorHp, HighlightColor);
-        Meter(canvas, x, y + 6, width, game.HullHp, cfg.HullHp, game.HullHp < cfg.HullHp / 3 ? WarningColor : Hull);
+        var p = game.Ship.Position;
+        var radius = MathF.Max(11f, game.Config.Ship.Extent + 4f);
+        Arc(-1, radius, game.HullHp, game.Stats.Hull, game.HullCritical ? WarningColor : Hull);
+        Arc(1, radius, game.ShieldHp, game.MaxShieldHp, PocketSpaceGame.ShieldColor);
+        Arc(-1, radius + 3, game.ArmorHp, game.MaxArmorHp, HighlightColor);
+
+        void Arc(int side, float r, float hp, float max, uint color)
+        {
+            if (max <= 0)
+                return;
+            if (hp >= max)
+            {
+                canvas.PlotWrapped((int)MathF.Round(p.X + side * r), (int)MathF.Round(p.Y), Scale(color, 0.78f));
+                return;
+            }
+            if (game.DamageDisplay <= 0)
+                return;
+            var opacity = MathF.Min(1f, game.DamageDisplay / 0.55f);
+            var steps = (int)MathF.Ceiling(r * 2);
+            var fill = (int)MathF.Ceiling(steps * hp / max);
+            for (var i = 0; i <= steps; i++)
+            {
+                var angle = 0.79f - i * 1.58f / steps;
+                var x = (int)MathF.Round(p.X + side * r * MathF.Cos(angle));
+                var y = (int)MathF.Round(p.Y + r * MathF.Sin(angle));
+                canvas.PlotWrapped(x, y, Scale(i < fill ? color : PanelColor, opacity));
+            }
+        }
     }
 
     public static void Field(PocketSpaceGame game, Canvas canvas)

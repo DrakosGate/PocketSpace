@@ -516,7 +516,7 @@ public class ContentTests
             loadout.Reset(config);
             loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5, 0);
             loadout.Weapons.Add(new WeaponInstance(config.FindWeapon("spread")!, 3));
-            var hand = CardRoller.Roll(loadout, config, new Random(seed), 3);
+            var hand = CardRoller.Roll(loadout, config, new Random(seed), damaged: true);
             Assert.Equal(3, hand.Count);
             var at = hand.FindIndex(c => c.Kind == CardKind.WeaponBranch);
             Assert.True(at is 0 or 1, $"seed {seed}");
@@ -526,7 +526,7 @@ public class ContentTests
             // Only owned upgrade: a mod level
             loadout.Weapons.RemoveAt(1);
             loadout.Mods.Add(new ModInstance(config.FindMod("cryo")!));
-            hand = CardRoller.Roll(loadout, config, new Random(seed), 3);
+            hand = CardRoller.Roll(loadout, config, new Random(seed), damaged: true);
             Assert.Contains(hand, c => c.Kind == CardKind.ModUpgrade && c.Id == "cryo" && c.Level == 2);
         }
     }

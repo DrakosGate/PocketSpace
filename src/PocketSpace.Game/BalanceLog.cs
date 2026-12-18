@@ -61,6 +61,10 @@ public sealed class BalanceLog
     public float Seconds { get; private set; }
     public int Level { get; private set; }
     public int Broken { get; private set; }
+    [JsonInclude] public int HoldOverflow { get; internal set; }
+    public int BaseOverflow { get; private set; }
+    public int HoldCapacity { get; init; }
+    public int BaseCapacity { get; init; }
     [JsonInclude] public int MarkedHits { get; internal set; } // missile contacts and Hunter hits while the target is marked
     public int[] Collected { get; private set; } = [];
     public int[] Banked { get; private set; } = [];
@@ -94,6 +98,8 @@ public sealed class BalanceLog
     {
         if (game.RecordCheckpoint != null)
             RunId = Guid.NewGuid().ToString("N");
+        HoldCapacity = game.HoldCapacity;
+        BaseCapacity = game.Stats.BaseCapacity;
         Seed = game.RoundSeed;
         SeedSelected = game.SeedSelected;
         Ship = game.CurrentShip.Id;
@@ -197,6 +203,7 @@ public sealed class BalanceLog
         Broken = result.AsteroidsBroken;
         Collected = result.Collected;
         Banked = result.Banked;
+        BaseOverflow = result.Overflow;
     }
 }
 

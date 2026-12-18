@@ -152,8 +152,6 @@ public static class GameRenderer
                 var hull = game.Config.Ship;
                 foreach (var (a, b) in game.ShipSegments)
                     DrawSegment(canvas, ship.Position, ship.Angle, a, b, game.HullColor);
-                if (game.ShieldCharges > 0)
-                    WrappedCircle(canvas, ship.Position, MathF.Max(10f, hull.Extent + 3f), PocketSpaceGame.ShieldColor, 16);
                 if (ship.Thrusting && (int)(game.Time * 30f) % 2 == 0)
                     foreach (var nozzle in hull.Nozzles)
                     {
@@ -167,6 +165,8 @@ public static class GameRenderer
         }
 
         EncounterRenderer.Field(game, canvas);
+        if (game.Phase == GamePhase.Playing && ship.Alive)
+            EncounterRenderer.ShipVitals(game, canvas);
 
         // Keep the charge in the pilot's line of sight, including on the split-screen field.
         if (coil && game.Ship.Alive)
@@ -408,7 +408,7 @@ public static class GameRenderer
         }
     }
 
-    // Top-left: level, XP bar, lives; top-centre: the clock; top-right: cargo; bottom-left: the loadout
+    // Top-left: level and XP bar; top-centre: the clock; top-right: cargo; bottom-left: the loadout
     private static void DrawRoundHud(PocketSpaceGame game, Canvas canvas)
     {
         var safe = game.Safe;
@@ -420,16 +420,6 @@ public static class GameRenderer
         canvas.FillRect(barX, barY, barW, barH, PanelColor);
         var fill = (int)(barW * Math.Clamp(game.Xp / (float)game.XpToNext, 0f, 1f));
         canvas.FillRect(barX, barY, fill, barH, game.Config.Xp.OrbColorValue);
-        var lifeColor = LifeIconColor(game);
-        var lives = Math.Min(game.Lives, 10);
-        for (var i = 0; i < lives; i++)
-            DrawShipIcon(canvas, game.Config.Ship, new Vector2(12 + safe.Left + i * 12, LivesY(game)), lifeColor);
-        // Armour plates left this life: small bars after the lives
-        for (var i = 0; i < game.Stats.Armor && game.Phase is GamePhase.Countdown or GamePhase.Playing; i++)
-            canvas.FillRect(7 + safe.Left + lives * 12 + i * 4, LivesY(game) - 3, 3, 6,
-                i < game.ArmorPlates ? game.HullColor : PanelColor);
-
-        EncounterRenderer.ShipBars(game, canvas, barX, LivesY(game) + 8, 66);
 
         // Top-centre: round timer counting down; warns in the last 30 s
         var remaining = game.RoundRemaining;
@@ -445,11 +435,7 @@ public static class GameRenderer
         DrawLoadout(game, canvas);
     }
 
-    /// <summary>The HUD's life icons: ship white, blinking warning red on the last life (also on the second screen).</summary>
-    public static uint LifeIconColor(PocketSpaceGame game) =>
-        game.OnLastLife && (int)(game.Time * 3f) % 2 == 0 ? WarningColor : game.HullColor;
-
-    /// <summary>A ship's outline at rest (nose up), scaled to fit about 12 px (HUD lives, the Workshop).</summary>
+    /// <summary>A ship's outline at rest (nose up), scaled to fit about 12 px (the Workshop).</summary>
     internal static void DrawShipIcon(Canvas canvas, ShipConfig ship, Vector2 at, uint color, float size = 6f, bool wrap = true)
     {
         var k = MathF.Min(1f, size / MathF.Max(1f, ship.Extent - 1f));
@@ -498,8 +484,8 @@ public static class GameRenderer
     /// <summary>The HUD's XP bar, under the level text (13 at normal text size).</summary>
     internal static int XpBarY(PocketSpaceGame game) => 6 + PixelFont.Height() + 2 + game.Safe.Top;
 
-    /// <summary>Centre line of the HUD's lives row, under the XP bar.</summary>
-    internal static int LivesY(PocketSpaceGame game) => XpBarY(game) + 14;
+    /// <summary>Vertical anchor below the XP bar.</summary>
+    internal static int StatusY(PocketSpaceGame game) => XpBarY(game) + 14;
 
     private static bool UsedByAnyType(List<AsteroidTypeDef> types, int resource)
     {
@@ -525,6 +511,8 @@ public static class GameRenderer
             if (amounts[i] == 0 && !UsedByAnyType(game.Config.Asteroids.Types, i))
                 continue;
             var text = showNames ? $"{resources[i].Name} {amounts[i]}" : NumberText(amounts[i]);
+            if (amounts == game.Cargo && amounts[i] >= game.HoldCapacity)
+                text += " FULL";
             var width = 5 + PixelFont.Measure(text);
             var left = rightAlign ? x - width : x;
             canvas.FillRect(left, y + (PixelFont.Height() - 3) / 2, 3, 3, resources[i].ColorValue);

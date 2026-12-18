@@ -435,18 +435,19 @@ public enum Stat
     ShieldRecharge,
 
     /// <summary>Instant: granted when the card is picked, not part of the pipeline.</summary>
-    Lives,
 
     // Permanent (Workshop) stats, GDD 10.2. Applied at round start through the same pipeline.
 
-    /// <summary>Lives added to ship.json lives at round start (Spare Parts).</summary>
-    ExtraLives,
+    Hull,
+    HoldCapacity,
+    BaseCapacity,
+    RefitDiscount,
 
-    /// <summary>Respawn invulnerability in seconds (base ship.json invulnerability).</summary>
+    /// <summary>Launch protection in seconds.</summary>
     Invulnerability,
 
-    /// <summary>Added to difficulty.json deathCargoKeep, capped by upgrades.json maxDeathKeep (Emergency Beacon).</summary>
-    DeathKeep,
+    /// <summary>Seconds removed from the time needed to warp home.</summary>
+    WarpReduction,
 
     /// <summary>Level-up rerolls per round.</summary>
     Rerolls,
@@ -460,7 +461,7 @@ public enum Stat
     /// <summary>Starting Cache level: 1 = random weapon, 2 = at level 2, 3 = choose one of two.</summary>
     StartingCache,
 
-    /// <summary>Extra hits each life can take (base ship.json armor); the plates are whole again on respawn.</summary>
+    /// <summary>Collision plates at launch.</summary>
     Armor,
 
     /// <summary>Drones added to every drone weapon (Drone Bay).</summary>
@@ -538,7 +539,7 @@ public sealed class FallbackDef
     public string Name { get; set; } = "";
     public string Desc { get; set; } = "";
     public string Color { get; set; } = "#e8ecf4";
-    public int Lives { get; set; }
+    public int Repair { get; set; }
     public Dictionary<string, int> Ore { get; set; } = new();
     public float[][] Icon { get; set; } = [];
 
@@ -562,7 +563,6 @@ public sealed class LevelUpConfig
     public int NewWeaponBoostUntil { get; set; } = 2;
     public float EvolutionTime { get; set; } = 60;
     public float EvolutionWeight { get; set; } = 4f;
-    public int MaxLives { get; set; } = 9;
 
     /// <summary>Seconds after the cards appear before fire can pick (stops accidental picks while firing).</summary>
     public float InputGuard { get; set; } = 0.35f;

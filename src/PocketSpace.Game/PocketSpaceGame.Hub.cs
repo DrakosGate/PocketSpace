@@ -143,6 +143,8 @@ public sealed partial class PocketSpaceGame
     private void EnterHome()
     {
         var fromSummary = Phase == GamePhase.Summary;
+        if (Bank.LostHulls.Contains(CurrentShip.Id))
+            SelectShip(Ships[0].Id);
         Phase = GamePhase.Home;
         if (_hubLayoutStale)
         {

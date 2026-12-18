@@ -6,8 +6,8 @@
   //   "name", "desc"
   //   "ship":           overrides of ship.json (any of its keys; the rest comes from ship.json), plus
   //                     "shape" (outline segments [x0,y0,x1,y1], nose up toward -y), "flames" (nozzles [x,y]),
-  //                     "color" (hull), "armor" (extra hits per life, whole again on respawn), "shield" (built-in
-  //                     Phase Shield charges), "turnAccel" (turn inertia, rad/s^2; 0 = instant), "hull" (collision
+  //                     "color" (hull), "cargoMultiplier" (per ore), "replacementIron" (base price),
+  //                     "turnAccel" (turn inertia, rad/s^2; 0 = instant), "hull" (collision
   //                     circles [x,y,r] for long hulls), "guns" (mounts [x,y,angle] blasters and spreads fire from),
   //                     "anchored" (rounds: can't move, only turn), "minSpeed" (rounds: never slower than this),
   //                     "ramArc" / "ramDamage" (rocks met within ramArc degrees of the nose take the ram instead)

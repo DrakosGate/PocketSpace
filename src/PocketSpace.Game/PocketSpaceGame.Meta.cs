@@ -110,6 +110,8 @@ public sealed partial class PocketSpaceGame
     private int _wsBranch;
     private int _wsRow;
     private float _buyHold;
+    private bool _pointerDown, _holdingButton;
+    private UpgradeDef? _heldNode;
     private bool _buyLatched; // fire / Buy must be released after opening, a purchase or a refusal
     private float _deniedFlash;
     private float _boughtFlash;
@@ -162,13 +164,6 @@ public sealed partial class PocketSpaceGame
     public bool ResetFailed { get; private set; }
 
     public SettingsRow SettingsSelection { get; private set; }
-
-    /// <summary>Fraction of each ore kept on death this round: base + Emergency Beacon, capped (GDD 9.1).</summary>
-    public float DeathKeep =>
-        MathF.Max(
-            Config.Difficulty.DeathCargoKeep,
-            MathF.Min(Config.Upgrades.MaxDeathKeep, Config.Difficulty.DeathCargoKeep + Stats.DeathKeep)
-        );
 
     // ---------------------------------------------------------------- saving
 
@@ -511,6 +506,7 @@ public sealed partial class PocketSpaceGame
 
     private void ClosePanel()
     {
+        _replacement = null;
         if (Panel is HubPanel.Buttons or HubPanel.ResetProgress)
         {
             var row = Panel == HubPanel.Buttons ? SettingsRow.Buttons : SettingsRow.ResetProgress;
@@ -671,7 +667,6 @@ public sealed partial class PocketSpaceGame
         Level = 1;
         Xp = AsteroidsBroken = CriticalHits = 0;
         XpToNext = Config.Xp.ToNext(1);
-        Lives = Config.Ship.Lives;
         ResetEncounters();
         EnterHome();
     }
@@ -1011,6 +1006,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Highlights the page tabs.</summary>
     public void SelectWorkshopTabs()
     {
+        _replacement = null;
         _wsRow = TabsRow;
         _buyHold = 0f;
     }
@@ -1018,6 +1014,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Moves the Workshop highlight (also used by tests and the demo pilot).</summary>
     public void SelectWorkshopNode(int branch, int row)
     {
+        _replacement = null;
         var branches = WorkshopTree.Branches;
         if (branches.Count == 0)
             return;
@@ -1029,6 +1026,8 @@ public sealed partial class PocketSpaceGame
     private void OpenWorkshop()
     {
         OpenPanel(HubPanel.Workshop);
+        _pointerDown = false;
+        _heldNode = null;
         _buyHold = 0f;
         _buyLatched = true;
         _deniedFlash = _boughtFlash = 0f;
@@ -1067,6 +1066,13 @@ public sealed partial class PocketSpaceGame
     private void StepWorkshop(in InputState input, float dt, bool pausePressed, bool interactPressed)
     {
         var layout = WorkshopLayout;
+        var pressed = input.Pointer && !_pointerDown;
+        _pointerDown = input.Pointer;
+        if (!input.Pointer)
+        {
+            _heldNode = null;
+            _holdingButton = false;
+        }
         var backPressed = input.Back && !_previousBack;
         _previousBack = input.Back;
         _deniedFlash = MathF.Max(0f, _deniedFlash - dt);
@@ -1103,15 +1109,30 @@ public sealed partial class PocketSpaceGame
         if (branches.Count == 0)
             return;
 
-        // Touch: tap a node to select it
-        if (input.Tap)
+        // Tap arrives on lift. Start a hold at first contact and never transfer its
+        // charge to a different tile or the button when a finger slides.
+        if (pressed)
+        {
+            _buyLatched = false;
+            _buyHold = 0f;
+            _holdingButton = layout.Buy.Contains(input.PointerPosition);
+        }
+        if (pressed || input.Tap)
+        {
+            var point = pressed ? input.PointerPosition : input.TapPosition;
             for (var b = 0; b < branches.Count; b++)
                 for (var r = 0; r < branches[b].Nodes.Count; r++)
-                    if (layout.Node(b, r).Contains(input.TapPosition) && (b != _wsBranch || r != _wsRow))
+                    if (layout.Node(b, r).Contains(point))
                     {
-                        SelectWorkshopNode(b, r);
-                        Audio.Play(Sfx.MenuMove);
+                        if (b != _wsBranch || r != _wsRow)
+                        {
+                            SelectWorkshopNode(b, r);
+                            Audio.Play(Sfx.MenuMove);
+                        }
+                        if (pressed)
+                            _heldNode = WorkshopSelected;
                     }
+        }
 
         // Stick / D-pad / arrows: left-right between branches, up-down within one (hold to repeat). Up from the top
         // row reaches the page tabs (left-right change page), then the ship picker (left-right change ship).
@@ -1162,12 +1183,24 @@ public sealed partial class PocketSpaceGame
             Audio.Play(Sfx.MenuMove);
         }
 
-        // Hold fire (or press and hold the touch Buy button) to buy. A finger anywhere else never buys.
-        var holding = input.Pointer ? layout.Buy.Contains(input.PointerPosition) : input.Fire || input.Confirm;
+        if (_heldNode != null && (_heldNode != WorkshopSelected || !layout.Node(_wsBranch, _wsRow).Contains(input.PointerPosition)))
+            _heldNode = null;
+        _holdingButton &= layout.Buy.Contains(input.PointerPosition);
+        var holding = input.Pointer ? _heldNode != null || _holdingButton : input.Fire || input.Confirm;
         if (!holding)
         {
             _buyLatched = false;
             _buyHold = 0f;
+            return;
+        }
+        if (WorkshopShipRow && _replacement is { } lost)
+        {
+            if (!_buyLatched && (_buyHold += dt) >= WorkshopTree.HoldSeconds - 1e-4f)
+            {
+                _buyLatched = true;
+                _buyHold = 0;
+                ReplaceHull(lost);
+            }
             return;
         }
         if (_wsRow < 0)
@@ -1186,25 +1219,18 @@ public sealed partial class PocketSpaceGame
         }
         if (_buyLatched || WorkshopSelected is not { } def)
             return;
-        if (IsPaint(def) && Upgrades[def.Id] > 0)
-        {
-            Wear(def); // owned paint: a press wears it or takes it off
-            _buyLatched = true;
+        // Preserve immediate button feedback for owned paint and denied purchases.
+        // On a tile any short touch is inspection only.
+        var wear = IsPaint(def) && Upgrades[def.Id] > 0;
+        var needsHold = _heldNode != null || (!wear && WorkshopStatus(def) == PurchaseStatus.Ok);
+        if (needsHold && (_buyHold += dt) < WorkshopTree.HoldSeconds - 1e-4f)
             return;
-        }
-        if (WorkshopStatus(def) != PurchaseStatus.Ok)
-        {
-            Buy(def); // refused: the denied sound and flash
-            _buyLatched = true;
-            return;
-        }
-        _buyHold += dt;
-        if (_buyHold >= WorkshopTree.HoldSeconds - 1e-4f)
-        {
-            _buyHold = 0f;
-            _buyLatched = true;
+        _buyHold = 0f;
+        _buyLatched = true;
+        if (wear)
+            Wear(def);
+        else
             Buy(def);
-        }
     }
 
     // ---------------------------------------------------------------- round start effects

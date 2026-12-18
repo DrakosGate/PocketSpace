@@ -1,5 +1,5 @@
 {
-  // Handling, pickups, lives. Weapons (incl. the Pulse Blaster) are in weapons.json. Lengths/speeds are for the 480x270 playfield.
+  // Handling, pickups and hull. Weapons (incl. the Pulse Blaster) are in weapons.json. Lengths/speeds are for the 480x270 playfield.
   "turnSpeed": 5.28,
   "thrustAccel": 230,
   "thrustCurve": 1.5,     // analog stick thrust = tilt^curve: 1 = linear, 2 = half tilt gives 25% thrust; full tilt unchanged
@@ -10,14 +10,10 @@
   "xpMagnetRadius": 54,
   "magnetPull": 320,
   "pickupRadius": 4,
-  "lives": 3,
-  // Weapon damage depletes the screen, plating and hull. Rock impacts use collision charges.
+  // Shield HP per earned charge and armour HP per earned plate. Hull is the only starting layer.
   "hullHp": 100, "shieldHp": 24, "armorHp": 20,
   "shieldDelay": 6, "shieldRate": 4,
-  "respawnDelay": 1.5,
   "invulnerability": 2.0,
-  "respawnClearRadius": 60,
-  "respawnMaxWait": 3,
   "shieldRecharge": 30,
   "shieldInvulnerability": 0.75
 }

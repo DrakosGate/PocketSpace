@@ -57,21 +57,21 @@ public class LevelUpTests
         var rng = new Random(1234);
         var loadout = new Loadout();
         loadout.Reset(config);
-        var lives = 3;
+        var damaged = true;
         for (var draw = 0; draw < 10_000; draw++)
         {
             if (draw % 40 == 0)
             {
                 loadout.Reset(config);
-                lives = 3;
+                damaged = true;
             }
-            var hand = CardRoller.Roll(loadout, config, rng, lives);
+            var hand = CardRoller.Roll(loadout, config, rng, damaged);
             var real = hand.Where(c => c.Kind != CardKind.Fallback).ToList();
             var pool = CardRoller.Pool(loadout, config);
 
             // Exactly handSize cards whenever the pool + fallbacks allow it; real cards first
             // A level-4 branch pair that doesn't fit the last slot is skipped, so a hand can be one real card short
-            var fallbacks = rules.Fallbacks.Count(f => f.Lives == 0 || lives < rules.MaxLives);
+            var fallbacks = rules.Fallbacks.Count(f => f.Repair == 0 || damaged);
             Assert.InRange(hand.Count, Math.Min(rules.HandSize, pool.Count + fallbacks) - 1, Math.Min(rules.HandSize, pool.Count + fallbacks));
             Assert.InRange(real.Count, Math.Min(rules.HandSize, pool.Count) - 1, Math.Min(rules.HandSize, pool.Count));
             Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id, c.Branch)).Distinct().Count());
@@ -123,7 +123,8 @@ public class LevelUpTests
             if (hand.Count == 0)
                 continue;
             var pick = hand[rng.Next(hand.Count)];
-            lives += CardRoller.Apply(pick, loadout, config);
+            if (CardRoller.Apply(pick, loadout, config) > 0)
+                damaged = false;
             Assert.True(loadout.Weapons.Count <= rules.MaxWeapons);
             Assert.True(loadout.PassiveSlotsUsed <= rules.MaxPassives);
             Assert.All(loadout.Weapons, w => Assert.InRange(w.Level, 1, w.Def.MaxLevel));
@@ -162,11 +163,11 @@ public class LevelUpTests
             CardRoller.Apply(CardRoller.Pool(loadout, config)[0].Card, loadout, config);
         Assert.Empty(CardRoller.Pool(loadout, config));
 
-        var hand = CardRoller.Roll(loadout, config, rng, lives: 3);
-        Assert.Equal(new[] { "extraLife", "salvage" }, hand.Select(c => c.Id));
+        var hand = CardRoller.Roll(loadout, config, rng, damaged: true);
+        Assert.Equal(new[] { "repair", "salvage" }, hand.Select(c => c.Id));
         Assert.All(hand, c => Assert.Equal(CardKind.Fallback, c.Kind));
 
-        var capped = CardRoller.Roll(loadout, config, rng, lives: config.LevelUp.MaxLives);
+        var capped = CardRoller.Roll(loadout, config, rng, damaged: false);
         Assert.Equal(new[] { "salvage" }, capped.Select(c => c.Id));
     }
 
@@ -325,7 +326,7 @@ public class LevelUpTests
     }
 
     [Fact]
-    public void SparePartGrantsALifeAndShieldAbsorbsAHit()
+    public void SparePlateGrantsArmourAndShieldAbsorbsAHit()
     {
         var config = Config();
         foreach (var w in config.Weapons.Weapons)
@@ -336,12 +337,12 @@ public class LevelUpTests
             m.Weight = 0f;
         var game = new PocketSpaceGame(config, 4);
         game.StartRound(countdown: false);
-        var lives = game.Lives;
+        var plates = game.ArmorPlates;
 
         game.AddXp(game.XpToNext);
         Assert.True(game.LevelUpOpen);
         game.ChooseCard(game.Cards!.ToList().FindIndex(c => c.Id == "spare"));
-        Assert.Equal(lives + 1, game.Lives);
+        Assert.Equal(plates + 1, game.ArmorPlates);
 
         game.AddXp(game.XpToNext);
         game.ChooseCard(game.Cards!.ToList().FindIndex(c => c.Id == "shield"));
@@ -363,7 +364,7 @@ public class LevelUpTests
         game.Step(default, 1 / 60f);
         Assert.True(game.Ship.Alive);
         Assert.Equal(0, game.ShieldCharges);
-        Assert.Equal(lives + 1, game.Lives);
+        Assert.Equal(plates + 1, game.ArmorPlates);
     }
 
     [Fact]
@@ -564,15 +565,15 @@ public class LevelUpTests
         var rng = new Random(99);
         var loadout = new Loadout();
         var positions = new int[config.LevelUp.HandSize];
-        var lives = 3;
+        var damaged = true;
         for (var draw = 0; draw < 5_000; draw++)
         {
             if (draw % 30 == 0)
             {
                 loadout.Reset(config);
-                lives = 3;
+                damaged = true;
             }
-            var hand = CardRoller.Roll(loadout, config, rng, lives);
+            var hand = CardRoller.Roll(loadout, config, rng, damaged);
             Assert.Equal(hand.Count, hand.Select(c => (c.Kind, c.Id, c.Branch)).Distinct().Count());
             AssertBranchPairs(hand, loadout);
             var upgradable = CardRoller.Pool(loadout, config).Any(p => CardRoller.IsOwnedUpgrade(p.Card));
@@ -586,7 +587,8 @@ public class LevelUpTests
             }
             else
                 Assert.DoesNotContain(hand, CardRoller.IsOwnedUpgrade);
-            lives += CardRoller.Apply(hand[rng.Next(hand.Count)], loadout, config);
+            if (CardRoller.Apply(hand[rng.Next(hand.Count)], loadout, config) > 0)
+                damaged = false;
         }
         // The guaranteed card's position is shuffled
         Assert.All(positions, n => Assert.True(n > 100, $"positions {string.Join(",", positions)}"));
@@ -605,7 +607,7 @@ public class LevelUpTests
             loadout.Reset(config);
             loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5); // maxed, no evolution passive
             loadout.Passives.Add(new PassiveInstance(config.FindPassive("engine")!));
-            var hand = CardRoller.Roll(loadout, config, new Random(seed), 3);
+            var hand = CardRoller.Roll(loadout, config, new Random(seed), damaged: true);
             Assert.Equal(config.LevelUp.HandSize, hand.Count);
             Assert.Contains(hand, c => c.Kind == CardKind.PassiveUpgrade && c.Id == "engine" && c.Level == 2);
             Assert.DoesNotContain(hand, c => c.Id == "blaster");
@@ -623,7 +625,7 @@ public class LevelUpTests
             loadout.Reset(config);
             loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5); // maxed, no Overcharge
             Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => CardRoller.IsOwnedUpgrade(p.Card));
-            var hand = CardRoller.Roll(loadout, config, new Random(seed), 3);
+            var hand = CardRoller.Roll(loadout, config, new Random(seed), damaged: true);
             Assert.Equal(config.LevelUp.HandSize, hand.Count);
             Assert.All(hand, c => Assert.True(c.Kind is CardKind.NewWeapon or CardKind.NewPassive or CardKind.NewMod));
             Assert.Equal(hand.Count, hand.Select(c => c.Id).Distinct().Count());

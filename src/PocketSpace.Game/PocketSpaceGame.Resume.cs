@@ -193,13 +193,16 @@ public sealed partial class PocketSpaceGame
     private void Restore(SavedRun run)
     {
         SnapshotStream.Read(run.Payload, s => SyncRun(s, run.Version));
+        // Older builds could be closed between death and respawn. Finish that pending spawn once.
+        if (!Ship.Alive)
+            SpawnShip();
         _balance = null;
         if (RecordBalance != null && RecordCheckpoint != null)
         {
             // Old saves have no reliable record of offers, even at 0:00 (Starting Cache).
             // Keep every subsequent decision but exclude this fragment from win rates.
             _balance = run.History ?? new BalanceLog(this) { MissingOpening = true };
-            var active = _balance.Elites.Where(e => e.Defeated == null).GetEnumerator();
+            using var active = _balance.Elites.Where(e => e.Defeated == null).GetEnumerator();
             foreach (var rock in Asteroids)
                 if (rock.Elite != null && active.MoveNext())
                     rock.Elite.Log = active.Current;
@@ -263,12 +266,12 @@ public sealed partial class PocketSpaceGame
         Xp = s.Int(Xp);
         XpToNext = s.Int(XpToNext);
         _xpRemainder = s.Float(_xpRemainder);
-        Lives = s.Int(Lives);
-        _lastLifeWarned = s.Bool(_lastLifeWarned); // the heartbeat already played: don't replay it on resume
+        s.Int(1); // reserved for the life count in v3-v6 saves
+        _hullWarned = s.Bool(_hullWarned); // the heartbeat already played: don't replay it on resume
         ShieldCharges = s.Int(ShieldCharges);
         ArmorPlates = s.Int(ArmorPlates);
         _shieldTimer = s.Float(_shieldTimer);
-        _respawnTimer = s.Float(_respawnTimer);
+        s.Float(0); // former respawn timer
         _spawnCooldown = s.Float(_spawnCooldown);
         RerollsLeft = s.Int(RerollsLeft);
         AsteroidsBroken = s.Int(AsteroidsBroken);
@@ -331,6 +334,16 @@ public sealed partial class PocketSpaceGame
             // A hand saved under the old evolution requirement may no longer be legal.
             if (_cards?.Any(c => c.Kind == CardKind.Evolution && (RoundTime < Config.LevelUp.EvolutionTime || !CardRoller.CanEvolve(c, Loadout, Config))) == true)
                 OpenCards();
+        }
+
+        if (s.Reading)
+        {
+            // Older rounds could start with free defences. Only restore earned layers.
+            ShieldCharges = Math.Min(ShieldCharges, Stats.Shield);
+            ArmorPlates = Math.Min(ArmorPlates, Stats.Armor);
+            ShieldHp = Math.Min(ShieldHp, ShieldCharges * Config.Ship.ShieldHp);
+            ArmorHp = Math.Min(ArmorHp, ArmorPlates * Config.Ship.ArmorHp);
+            DamageDisplay = 0;
         }
 
         var markers = s.Count(_swarmMarkers.Count);

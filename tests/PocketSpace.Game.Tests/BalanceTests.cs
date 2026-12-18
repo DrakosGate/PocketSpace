@@ -4,7 +4,7 @@ namespace PocketSpace.Game.Tests;
 
 /// <summary>
 /// Balance pass #1 (GDD 15 Phase 5, 14.1): the demo pilot plays three full rounds from the hub with fixed seeds;
-/// after them a typical player should afford at least 5 first-level Workshop upgrades.
+/// three successful trips should fund at least five starter upgrades. Losses return nothing.
 /// </summary>
 public class BalanceTests(ITestOutputHelper output)
 {
@@ -39,7 +39,7 @@ public class BalanceTests(ITestOutputHelper output)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ThreeDemoRoundsAffordFiveFirstLevelUpgrades(bool survivor)
+    public void OnlySuccessfulTripsFundTheWorkshop(bool survivor)
     {
         var config = GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data"));
         var names = config.Resources.Resources.Select(r => r.Name[..2]).ToArray();
@@ -56,10 +56,13 @@ public class BalanceTests(ITestOutputHelper output)
                 $"seed {seed}: bank after 3 rounds [{string.Join(' ', sim.Bank.Select((a, i) => $"{names[i]} {a}"))}] -> "
                     + $"{sim.Affordable} first-level upgrades ({string.Join(", ", sim.Bought)})"
             );
+            foreach (var loss in sim.Rounds.Where(r => r.Outcome == RoundOutcome.Died))
+                Assert.All(loss.Banked, amount => Assert.Equal(0, amount));
             affordable.Add(sim.Affordable);
         }
         affordable.Sort();
         output.WriteLine($"affordable after 3 rounds: {string.Join(' ', affordable)} (median {affordable[2]})");
-        Assert.True(affordable[2] >= 5, $"median {affordable[2]} first-level upgrades after 3 rounds; target is 5");
+        if (survivor)
+            Assert.True(affordable[2] >= 5, $"median {affordable[2]} first-level upgrades after 3 rounds; target is 5");
     }
 }

@@ -161,14 +161,9 @@ public static class SecondScreenRenderer
         var fill = (int)(barW * Math.Clamp(game.Xp / (float)Math.Max(1, game.XpToNext), 0f, 1f));
         canvas.FillRect(pad, l.XpBarY, fill, SecondScreenLayout.XpBarH, game.Config.Xp.OrbColorValue);
 
-        // Lives (ship icons), shield charges, and the sector on the right
-        var rowMid = l.LivesY + Math.Max(12, line) / 2;
+        // Hull, shield charges, and the sector on the right
+        var rowMid = l.StatusY + Math.Max(12, line) / 2;
         var x = pad + 6;
-        var lifeColor = LifeIconColor(game);
-        for (var i = 0; i < Math.Min(game.Lives, 8); i++, x += 12)
-            DrawShipIcon(canvas, game.Config.Ship, new Vector2(x, rowMid + 1), lifeColor, wrap: false);
-        if (game.Lives > 8)
-            canvas.Text($"+{game.Lives - 8}", x - 4, rowMid - PixelFont.Height() / 2, DimColor);
         if (game.ShieldCharges > 0)
         {
             x += 4;
@@ -176,14 +171,11 @@ public static class SecondScreenRenderer
             canvas.Text($"X{game.ShieldCharges}", x + 11, rowMid - PixelFont.Height() / 2, PocketSpaceGame.ShieldColor);
         }
         var sector = game.Sector;
-        var bars = Math.Min(64, canvas.Width - pad - PixelFont.Measure(sector.Label) - x - 44);
-        if (bars >= 16)
-            EncounterRenderer.ShipBars(game, canvas, x + 36, rowMid - 4, bars);
         canvas.Text(sector.Label, canvas.Width - pad - PixelFont.Measure(sector.Label), rowMid - PixelFont.Height() / 2, sector.ColorValue);
         canvas.FillRect(pad, l.CargoTitleY - 4, barW, 1, PanelColor);
 
         // Cargo hold: every ore type in a grid, with names
-        canvas.Text("CARGO", pad, l.CargoTitleY, DimColor);
+        canvas.Text($"CARGO  {game.HoldCapacity} PER ORE", pad, l.CargoTitleY, DimColor);
         var total = NumberText(game.Cargo.Sum());
         canvas.Text(total, canvas.Width - pad - PixelFont.Measure(total), l.CargoTitleY, DimColor);
         var resources = game.Config.Resources.Resources;

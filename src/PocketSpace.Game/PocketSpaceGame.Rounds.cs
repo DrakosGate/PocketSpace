@@ -48,11 +48,12 @@ public sealed partial class PocketSpaceGame
     public float RoundRemaining => MathF.Max(0f, RoundDuration - RoundTime);
 
     /// <summary>0..1 of the hold-Interact flee charge (0 when not charging).</summary>
-    public float FleeProgress => Math.Clamp(_fleeTimer / MathF.Max(0.01f, Config.Difficulty.FleeHoldSeconds), 0f, 1f);
+    public float FleeProgress => Math.Clamp(_fleeTimer / MathF.Max(0.01f, WarpSeconds), 0f, 1f);
 
     /// <summary>Seconds of holding left until the flee warp triggers.</summary>
-    public float FleeRemaining => MathF.Max(0f, Config.Difficulty.FleeHoldSeconds - _fleeTimer);
+    public float FleeRemaining => MathF.Max(0f, WarpSeconds - _fleeTimer);
 
+    public float WarpSeconds => Math.Max(1f, Config.Difficulty.FleeHoldSeconds - Stats[Stat.WarpReduction]);
     public bool FleeCharging => _fleeTimer > 0f;
 
     /// <summary>0..1 fade of the field during the warp-out (0 otherwise).</summary>
@@ -200,6 +201,8 @@ public sealed partial class PocketSpaceGame
     /// </summary>
     public void StartRound(int? seed = null, bool countdown = true, string? sector = null)
     {
+        if (NeedsReplacement(CurrentShip))
+            return;
         if (sector != null)
             _sectorId = sector;
         CancelLaunchHold();
@@ -238,13 +241,11 @@ public sealed partial class PocketSpaceGame
         Loadout.Reset(Config);
         ApplyPermanent();
         Stats = Loadout.BuildStats(Config.Ship);
-        Lives = Config.Ship.Lives + Stats.ExtraLives;
         RerollsLeft = Stats.Rerolls;
         ShieldCharges = Stats.Shield;
         ArmorPlates = Stats.Armor;
         _shieldTimer = 0f;
-        _respawnTimer = 0f;
-        _lastLifeWarned = false;
+        _hullWarned = false;
         _spawnCooldown = 0f;
         _endTimer = 0f;
         _nextSwarm = Config.Difficulty.Swarms.Count(sw => sw.Time - Config.Difficulty.SwarmWarning < StageTime);
@@ -404,12 +405,11 @@ public sealed partial class PocketSpaceGame
 
         Collide();
         if (Phase != GamePhase.Playing)
-            return; // out of lives
+            return; // hull destroyed
         ResolveBlasts();
         if (Phase != GamePhase.Playing)
             return;
-        UpdateRespawn(dt);
-        UpdateLastLife();
+        UpdateHullWarning();
 
         // End of the last stage: auto-return with the completion bonus
         if (_roundClock >= RoundDuration - 1e-6)
@@ -423,7 +423,7 @@ public sealed partial class PocketSpaceGame
         if (input.Interact && !_fleeLatched && Ship.Alive)
         {
             _fleeTimer += dt;
-            if (_fleeTimer >= Config.Difficulty.FleeHoldSeconds - 1e-4f)
+            if (_fleeTimer >= WarpSeconds - 1e-4f)
             {
                 EndRound(RoundOutcome.ReturnedEarly);
                 return;
@@ -439,6 +439,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Volatile blasts queued this tick: ring, chip rocks in range (may chain), lethal to the ship.</summary>
     private void ResolveBlasts()
     {
+        var hit = false;
         for (var guard = 0; _pendingBlasts.Count > 0 && guard < 128; guard++)
         {
             var (position, radius, damage, color) = _pendingBlasts[^1];
@@ -460,12 +461,12 @@ public sealed partial class PocketSpaceGame
             foreach (var a in _blastTargets)
                 DamageAsteroid(a, damage, WrappedDelta(position, a.Position), a.Position, "volatile");
 
-            if (Ship.Alive && ShipTouches(position, radius))
-                HitShip("blast");
-            if (Phase != GamePhase.Playing)
-                break;
+            hit |= Ship.Alive && ShipTouches(position, radius);
         }
         _pendingBlasts.Clear();
+        // Finish the chain before a fatal hit commits the round and clears pending blasts.
+        if (hit)
+            HitShip("blast");
     }
 
     /// <summary>Banks the cargo for the outcome (GDD 9.1) at once, then plays the warp-out or death beat.</summary>
@@ -475,8 +476,7 @@ public sealed partial class PocketSpaceGame
             return;
         var diff = Config.Difficulty;
         var collected = (int[])Cargo.Clone();
-        var keep = DeathKeep;
-        var banked = CargoRules.Bank(collected, outcome, diff, keep);
+        var banked = CargoRules.Bank(collected, outcome, diff);
         var chest = -1;
         var chestAmount = 0;
         if (outcome == RoundOutcome.Survived && diff.SurvivorChest > 0)
@@ -490,6 +490,15 @@ public sealed partial class PocketSpaceGame
             else
                 chest = -1;
         }
+        var overflow = 0;
+        for (var i = 0; i < banked.Length; i++)
+        {
+            var accepted = Math.Min(banked[i], Math.Max(0, Stats.BaseCapacity - Bank.Amounts[i]));
+            overflow += banked[i] - accepted;
+            if (i == chest)
+                chestAmount = Math.Max(0, chestAmount - (banked[i] - accepted));
+            banked[i] = accepted;
+        }
         LastResult = new RoundResult
         {
             Outcome = outcome,
@@ -502,12 +511,14 @@ public sealed partial class PocketSpaceGame
             Banked = banked,
             ChestResource = chest,
             ChestAmount = chestAmount,
-            DeathKeep = keep,
+            Overflow = overflow,
             MotherlodesCracked = MotherlodesCrackedThisRound,
             Boss = Sector.Boss,
             Ship = CurrentShip.Id,
         };
         Bank.Add(LastResult);
+        if (outcome == RoundOutcome.Died)
+            LoseHull();
         LastResult.UnlockedShip = UnlockAfter(LastResult); // a win with the newest ship unlocks the next
         _hubLayoutStale = true; // the hub's structures move after every round
         Save(); // autosave the banked cargo before the warp-out (round end, never mid-round)

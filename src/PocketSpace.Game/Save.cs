@@ -413,6 +413,10 @@ public sealed class SaveSystem(ISaveStorage storage)
             // How many are unlocked and which one is flown (a ship that's gone or locked falls back to the first)
             bank.ShipsUnlocked = (int)Math.Clamp(Number(ships["unlocked"]) ?? 1, 1, 1000);
             bank.SelectedShip = ships["selected"] is JsonValue sel && sel.TryGetValue<string>(out var id) ? id : "";
+            if (ships["lostHulls"] is JsonArray lost)
+                foreach (var node in lost)
+                    if (node is JsonValue value && value.TryGetValue<string>(out var hull) && hull != config.Ships.Ships[0].Id)
+                        bank.LostHulls.Add(hull);
             bank.Wearing.Clear();
             if (ships["paint"] is JsonObject paint)
                 foreach (var (ship, value) in paint)
@@ -527,6 +531,10 @@ public sealed class SaveSystem(ISaveStorage storage)
         var ships = root["ships"] as JsonObject ?? new JsonObject();
         ships["unlocked"] = Math.Max(1, bank.ShipsUnlocked);
         ships["selected"] = bank.SelectedShip;
+        var lost = new JsonArray();
+        foreach (var id in bank.LostHulls.Order(StringComparer.Ordinal))
+            lost.Add((JsonNode?)JsonValue.Create(id));
+        ships["lostHulls"] = lost;
         var paintWorn = new JsonObject();
         foreach (var (ship, worn) in bank.Wearing.OrderBy(p => p.Key, StringComparer.Ordinal))
         {

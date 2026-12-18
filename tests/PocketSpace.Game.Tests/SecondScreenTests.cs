@@ -171,7 +171,7 @@ public class SecondScreenTests : IDisposable
         foreach (var boss in new[] { false, true })
         {
             var l = SecondScreenLayout.For(w, h, resources: 6, weapons: 6, passives: 4, hasMods: true, boss);
-            Assert.True(l.XpBarY > l.HeaderY && l.LivesY > l.XpBarY && l.CargoTitleY > l.LivesY);
+            Assert.True(l.XpBarY > l.HeaderY && l.StatusY > l.XpBarY && l.CargoTitleY > l.StatusY);
             for (var i = 0; i < 6; i++)
                 AssertInside(l.Cargo(i), w, l.LoadoutTitleY);
             for (var i = 0; i < 6; i++)

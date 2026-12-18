@@ -76,14 +76,14 @@ public class ProgressionTests
     }
 
     [Fact]
-    public void DeathKeepsHalfOfEachOreRoundedDown()
+    public void DeathLosesAllUnbankedOre()
     {
         var game = new PocketSpaceGame(GameConfig.LoadDirectory(DataDir), seed: 3);
         game.StartRound(countdown: false);
         game.Cargo[0] = 7;
         game.Cargo[1] = 4;
         game.Cargo[3] = 1;
-        // Sit still until all lives are lost
+        // Sit still until the hull is lost
         for (var i = 0; i < 60 * 600 && game.Phase == GamePhase.Playing; i++)
         {
             game.Step(default, 1 / 60f);
@@ -93,8 +93,8 @@ public class ProgressionTests
         Assert.Equal(GamePhase.RoundEnd, game.Phase);
         var result = game.LastResult!;
         Assert.Equal(RoundOutcome.Died, result.Outcome);
-        Assert.True(result.Banked[0] >= 3); // at least floor(7 * 0.5); pickups collected may add more
-        Assert.Equal(result.Collected.Select(c => c / 2), result.Banked);
+        Assert.True(result.Collected[0] >= 7);
+        Assert.All(result.Banked, value => Assert.Equal(0, value));
         Assert.Equal(result.Banked, game.Bank.Amounts);
     }
 }

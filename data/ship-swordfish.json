@@ -1,10 +1,11 @@
 {
   // The Swordfish (ships.json): long and sharp. In rounds it never stops (minSpeed): it keeps going along its heading,
   // and a rock it meets head on (within ramArc of the nose) takes ramDamage instead of killing it. Only a rock that
-  // survives the ram, or one that hits it side on, costs a life.
+  // survives the ram, or one that hits it side on, can destroy the hull.
   "name": "SWORDFISH",
   "desc": "LONG AND SHARP. NEVER STOPS MOVING, AND SLICES SMALL AND MID ROCKS HEAD ON",
   "ship": {
+    "cargoMultiplier": 1, "replacementIron": 90,
     "color": "#ff8a3a",
     "turnSpeed": 4.0,
     "thrustAccel": 260,
@@ -14,7 +15,6 @@
     "radius": 3.5,
     "ramArc": 45,
     "ramDamage": 16,
-    "armor": 1,
     "magnetRadius": 34,
     "xpMagnetRadius": 52,
     "shape": [
@@ -76,9 +76,8 @@
     "costGrowth": 1.5,
     "costScale": 2.4,
     "holdSeconds": 0.6,
-    "maxDeathKeep": 0.8,
     // Masteries (GDD 10.3): open once every node above is maxed; each level costs masteryGrowth times the last
-    "masteryGrowth": 1.3,
+    "masteryGrowth": 1.32,
     "masteries": [
       { "id": "sfmSpeed", "branch": "speed", "name": "SPEED MASTERY", "short": "MASTERY", "maxLevel": 15,
         "desc": "+1% THRUST AND MAX SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
@@ -90,7 +89,7 @@
         "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
       { "id": "sfmSurvival", "branch": "survival", "name": "SURVIVAL MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+0.05 S RESPAWN INVULNERABILITY PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+0.05 S LAUNCH SHIELD PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] }
     ],
     "branches": [
@@ -125,14 +124,14 @@
         "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "sfBarbs", "prereqLevel": 3,
         "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
       { "id": "sfScales", "branch": "survival", "name": "SCALES", "maxLevel": 3,
-        "desc": "+0.4 S RESPAWN INVULNERABILITY", "cost": { "iron": 40, "copper": 20 },
+        "desc": "+0.4 S LAUNCH SHIELD", "cost": { "iron": 40, "copper": 20 },
         "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.4 } ] },
-      { "id": "sfRoe", "branch": "survival", "name": "ROE", "maxLevel": 2,
-        "desc": "+1 STARTING LIFE", "cost": { "iron": 50, "copper": 15 },
-        "effects": [ { "stat": "extraLives", "op": "add", "value": 1 } ] },
-      { "id": "sfShoal", "branch": "survival", "name": "SHOAL", "maxLevel": 3,
-        "desc": "+10% CARGO KEPT WHEN THE SHIP IS LOST", "cost": { "gold": 30, "copper": 50 }, "prereq": "sfScales", "prereqLevel": 2,
-        "effects": [ { "stat": "deathKeep", "op": "add", "value": 0.1 } ] }
+      { "id": "sfRoe", "branch": "survival", "name": "BULKHEADS", "maxLevel": 2,
+        "desc": "+20 HULL HP", "cost": { "iron": 50, "copper": 15 },
+        "effects": [ { "stat": "hull", "op": "add", "value": 20 } ] },
+      { "id": "sfShoal", "branch": "survival", "name": "WARP RELAY", "maxLevel": 3,
+        "desc": "-0.5 S WARP TIME", "cost": { "gold": 30, "copper": 50 }, "prereq": "sfScales", "prereqLevel": 2,
+        "effects": [ { "stat": "warpReduction", "op": "add", "value": 0.5 } ] }
     ]
   }
 }

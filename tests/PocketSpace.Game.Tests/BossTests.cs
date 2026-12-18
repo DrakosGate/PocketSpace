@@ -157,12 +157,11 @@ public sealed class BossTests : IDisposable
     {
         var game = WithBoss();
         var segment = game.Boss!.Segments[0];
-        var lives = game.Lives;
         game.Boss.Entering = false; // as if fully on screen
         game.Ship.Invulnerable = 0f;
         game.Ship.Position = segment.Position;
         Call(game, "Collide");
-        Assert.Equal(lives - 1, game.Lives);
+        Assert.Equal(RoundOutcome.Died, game.LastResult!.Outcome);
         Assert.Contains(segment, game.Asteroids);
         Assert.Contains(segment, game.Boss.Segments);
     }

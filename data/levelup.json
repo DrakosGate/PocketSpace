@@ -9,11 +9,10 @@
   "newWeaponBoostUntil": 2,  // ... until this many weapons are owned
   "evolutionWeight": 4,
   "evolutionTime": 60,       // also requires max weapon and max matching support
-  "maxLives": 9,             // the Extra Life fallback stops at this many lives
   "inputGuard": 0.35,        // seconds before fire can pick a card
   "fallbacks": [
     {
-      "id": "extraLife", "name": "EXTRA LIFE", "desc": "+1 LIFE", "color": "#e8ecf4", "lives": 1,
+      "id": "repair", "name": "REPAIR", "desc": "REPAIR 35 HULL", "color": "#e8ecf4", "repair": 35,
       "icon": [[8,2,13,13],[13,13,3,13],[3,13,8,2]]
     },
     {

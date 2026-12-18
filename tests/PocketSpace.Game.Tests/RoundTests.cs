@@ -46,11 +46,7 @@ public class RoundTests
         Assert.Equal(new[] { 110, 6, 1 }, CargoRules.Bank([100, 5, 1], RoundOutcome.Survived, diff)); // 0.5 rounds up
         // Return early: exactly 100%
         Assert.Equal(cargo, CargoRules.Bank(cargo, RoundOutcome.ReturnedEarly, diff));
-        // Death: 50% of each ore, rounded down
-        Assert.Equal(new[] { 3, 2, 0, 0, 7, 1 }, CargoRules.Bank(cargo, RoundOutcome.Died, diff));
-        // A raised keep fraction (Emergency Beacon later) doesn't lose units to float error
-        diff.DeathCargoKeep = 0.7f;
-        Assert.Equal(new[] { 7 }, CargoRules.Bank([10], RoundOutcome.Died, diff));
+        Assert.Equal(new int[cargo.Length], CargoRules.Bank(cargo, RoundOutcome.Died, diff));
     }
 
     [Fact]
@@ -197,7 +193,7 @@ public class RoundTests
     {
         var sb = new StringBuilder();
         var c = CultureInfo.InvariantCulture;
-        sb.Append(c, $"{g.Phase} lives{g.Lives} lv{g.Level} xp{g.Xp}/{g.XpToNext} pend{g.PendingLevelUps} cards{g.LevelUpOpen} ");
+        sb.Append(c, $"{g.Phase} hull{g.HullHp} lv{g.Level} xp{g.Xp}/{g.XpToNext} pend{g.PendingLevelUps} cards{g.LevelUpOpen} ");
         sb.Append(c, $"t{g.RoundTime:R} spd{g.SpeedMultiplier:R} threat{g.ThreatTarget:R}/{g.ThreatCurrent:R} shield{g.ShieldCharges} ");
         sb.Append(c, $"cargo[{string.Join(',', g.Cargo)}] broken{g.AsteroidsBroken} swarms{g.SwarmsSpawned}/{g.SwarmMarkers.Count} ");
         sb.Append(c, $"bullets{g.Bullets.Count} pickups{g.Pickups.Count} effects{g.Effects.Count} paused{g.Paused} ");
@@ -285,7 +281,7 @@ public class RoundTests
         Assert.Equal(1, game.Level);
         Assert.Equal(0, game.Xp);
         Assert.Equal(0f, game.RoundTime);
-        Assert.Equal(game.Config.Ship.Lives, game.Lives);
+        Assert.Equal(game.Stats.Hull, game.HullHp);
         Assert.Equal(new[] { game.Config.LevelUp.StartingWeapon }, game.Loadout.Weapons.Select(w => w.Def.Id));
         Assert.Equal(1, game.Loadout.Weapons[0].Level);
         Assert.Empty(game.Loadout.Passives);
@@ -471,7 +467,6 @@ public class RoundTests
     {
         var game = Arena();
         var ship = game.Ship.Position;
-        var shieldless = game.Lives;
         game.Ship.Invulnerable = 0f;
         var volatileRock = Rock(game, "volatile", AsteroidSize.Large, ship + new Vector2(25, 0), 0.5f);
         var chained = Rock(game, "volatile", AsteroidSize.Small, ship + new Vector2(50, 0), 0.5f);
@@ -494,7 +489,7 @@ public class RoundTests
         }
         Assert.True(explosions >= 2, $"{explosions} explosions"); // the blast chained into the second volatile
         Assert.True(bystander.Hp < 50f); // chipped
-        Assert.Equal(shieldless - 1, game.Lives); // the blast destroyed the ship
+        Assert.Equal(RoundOutcome.Died, game.LastResult!.Outcome); // the blast destroyed the ship
         Assert.False(game.Ship.Alive);
     }
 

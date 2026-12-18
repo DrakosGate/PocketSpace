@@ -72,11 +72,10 @@ public sealed class UpgradesConfig
     /// <summary>Global cost multiplier for balance passes.</summary>
     public float CostScale { get; set; } = 1f;
 
-    /// <summary>Seconds fire (or the touch Buy button) must be held to buy.</summary>
+    /// <summary>Seconds to hold the upgrade, Buy button or fire control for one purchase.</summary>
     public float HoldSeconds { get; set; } = 0.6f;
 
     /// <summary>Cap on cargo kept at death after Emergency Beacon (GDD 9.1: up to 80%).</summary>
-    public float MaxDeathKeep { get; set; } = 0.8f;
     public List<BranchDef> Branches { get; set; } = [];
     public List<UpgradeDef> Upgrades { get; set; } = [];
 

@@ -25,9 +25,11 @@ public sealed class ShipStats
     public float OreYield => this[Stat.OreYield];
     public int Shield => (int)MathF.Round(this[Stat.Shield]);
     public float ShieldRecharge => this[Stat.ShieldRecharge];
-    public int ExtraLives => (int)MathF.Round(this[Stat.ExtraLives]);
+    public float Hull => this[Stat.Hull];
+    public int BaseCapacity => (int)this[Stat.BaseCapacity];
+    public int HoldCapacity(ShipConfig ship) => (int)MathF.Round(this[Stat.HoldCapacity] * ship.CargoMultiplier, MidpointRounding.AwayFromZero);
+    public float RefitDiscount => Math.Clamp(this[Stat.RefitDiscount], 0f, 0.30f);
     public float Invulnerability => this[Stat.Invulnerability];
-    public float DeathKeep => this[Stat.DeathKeep];
     public int Rerolls => (int)MathF.Round(this[Stat.Rerolls]);
     public int WeaponSlots => (int)MathF.Round(this[Stat.WeaponSlots]);
     public float RareWeight => this[Stat.RareWeight];
@@ -47,7 +49,10 @@ public sealed class ShipStats
             Stat.Shield => ship.Shield,
             Stat.Armor => ship.Armor,
             Stat.Drones => 0f,
-            Stat.OreYield or Stat.Lives or Stat.ExtraLives or Stat.DeathKeep or Stat.Rerolls
+            Stat.Hull => ship.HullHp,
+            Stat.BaseCapacity => 999,
+            Stat.HoldCapacity => 99,
+            Stat.OreYield or Stat.RefitDiscount or Stat.WarpReduction or Stat.Rerolls
                 or Stat.WeaponSlots or Stat.StartingCache => 0f,
             _ => 1f, // multipliers
         };
@@ -91,14 +96,13 @@ public sealed class ShipStats
         var stats = new ShipStats();
         for (var i = 0; i < StatCount; i++)
             stats._values[i] = (Base(ship, (Stat)i) + add[i]) * MathF.Max(0f, 1f + pct[i]) * mul[i];
-        stats._values[(int)Stat.Lives] = 0f; // instant, not a running stat
         return stats;
     }
 
     /// <summary>Stats shown as percentages on cards.</summary>
     public static bool IsPercent(Stat stat) =>
         stat is Stat.BrakeDrag or Stat.FireRate or Stat.Damage or Stat.Ram or Stat.Magnet or Stat.OreMagnet or Stat.XpGain
-            or Stat.OreYield or Stat.DeathKeep or Stat.RareWeight;
+            or Stat.OreYield or Stat.RefitDiscount or Stat.RareWeight;
 
     public static string Format(Stat stat, float value) =>
         IsPercent(stat)

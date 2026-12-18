@@ -9,7 +9,7 @@ namespace PocketSpace.Game;
 // All tuning lives in data/*.json (GDD 13.4). The defaults below only cover missing keys or files.
 // Lengths/speeds are for the 480x270 playfield (GDD's 320x180 numbers x1.5).
 
-/// <summary>ship.json: handling, pickup magnet, lives/respawn, shield base. Weapons are in weapons.json.</summary>
+/// <summary>ship.json: handling, pickup magnet, hull, shield base. Weapons are in weapons.json.</summary>
 public sealed class ShipConfig
 {
     public float TurnSpeed { get; set; } = 4.8f; // rad/s
@@ -22,16 +22,14 @@ public sealed class ShipConfig
     public float XpMagnetRadius { get; set; } = 54f;
     public float MagnetPull { get; set; } = 320f; // px/s^2 toward the ship
     public float PickupRadius { get; set; } = 4f; // added to ship radius
-    public int Lives { get; set; } = 3;
+    public float CargoMultiplier { get; set; } = 1;
+    public int ReplacementIron { get; set; } = 80;
     public float HullHp { get; set; } = 100;
     public float ShieldHp { get; set; } = 24;
     public float ArmorHp { get; set; } = 20;
     public float ShieldDelay { get; set; } = 6;
     public float ShieldRate { get; set; } = 4;
-    public float RespawnDelay { get; set; } = 1.5f;
     public float Invulnerability { get; set; } = 2f;
-    public float RespawnClearRadius { get; set; } = 60f;
-    public float RespawnMaxWait { get; set; } = 3f;
 
     /// <summary>Phase Shield base recharge, seconds (the passive scales it).</summary>
     public float ShieldRecharge { get; set; } = 30f;
@@ -43,12 +41,12 @@ public sealed class ShipConfig
     public int Shield { get; set; }
 
     /// <summary>
-    /// Armour: extra hits each life can take. A hit with armour left costs one plate (a short invulnerability, like the
-    /// shield) instead of the life; the plates are whole again on every respawn.
+    /// Armour: extra hits the ship can take. A hit with armour left costs one plate (a short invulnerability, like the
+    /// shield) instead of the hull.
     /// </summary>
     public int Armor { get; set; }
 
-    /// <summary>Hull colour (lines of the ship, its HUD life icons and its wreck).</summary>
+    /// <summary>Hull colour (lines of the ship, its HUD icons and its wreck).</summary>
     public string Color { get; set; } = "#e8ecf4";
 
     /// <summary>Hull outline in local space (nose up, toward -y), as segments [x0, y0, x1, y1]. Empty = the Pocket's chevron.</summary>
@@ -102,7 +100,7 @@ public sealed class ShipConfig
     [JsonIgnore]
     public System.Numerics.Vector2[] Nozzles { get; internal set; } = [new(0f, 4f)];
 
-    /// <summary>How far the outline reaches from the centre (fits the HUD life icons).</summary>
+    /// <summary>How far the outline reaches from the centre (fits the HUD icons).</summary>
     [JsonIgnore]
     public float Extent { get; internal set; } = 7f;
 
@@ -165,8 +163,8 @@ public sealed class ShipConfig
         Extent = 0f;
         foreach (var (a, b) in Segments)
             Extent = MathF.Max(Extent, MathF.Max(a.Length(), b.Length()));
-        if (HullHp <= 0 || ShieldHp < 0 || ArmorHp < 0 || ShieldDelay < 0 || ShieldRate < 0 || Radius <= 0f || Lives < 1 || Armor < 0 || Shield < 0)
-            throw new InvalidDataException($"{file}: radius must be > 0, lives >= 1, armor and shield >= 0.");
+        if (HullHp <= 0 || ShieldHp < 0 || ArmorHp < 0 || ShieldDelay < 0 || ShieldRate < 0 || Radius <= 0f || CargoMultiplier < 1 || ReplacementIron <= 0 || Armor < 0 || Shield < 0)
+            throw new InvalidDataException($"{file}: radius must be > 0, positive hull and cargo, armor and shield >= 0.");
     }
 }
 
@@ -413,7 +411,6 @@ public sealed class DifficultyConfig
     public int MaxAsteroids { get; set; } = 150;
     public int MaxPickups { get; set; } = 300;
     public int MaxParticles { get; set; } = 400;
-    public float DeathCargoKeep { get; set; } = 0.5f;
 
     /// <summary>Surviving the full round banks cargo plus this fraction (rounded), GDD 7.1 / 9.1.</summary>
     public float SurviveBonus { get; set; } = 0.1f;
@@ -812,9 +809,8 @@ public sealed class GameConfig
         var mastery = new UpgradesConfig
         {
             CostGrowth = tree.MasteryGrowth,
-            CostScale = tree.CostScale,
+            CostScale = 1, // mastery has a shared price curve so even rank 15 fits the expanded base
             HoldSeconds = tree.HoldSeconds,
-            MaxDeathKeep = tree.MaxDeathKeep,
             Branches = tree.Branches.Select(b => new BranchDef { Id = b.Id, Name = b.Name, Color = b.Color }).ToList(),
             Upgrades = tree.Masteries,
             RequiresMaxed = tree,
@@ -847,7 +843,6 @@ public sealed class GameConfig
             CostGrowth = Paint.CostGrowth,
             CostScale = Paint.CostScale,
             HoldSeconds = Paint.HoldSeconds,
-            MaxDeathKeep = Paint.MaxDeathKeep,
         };
         foreach (var b in Paint.Branches)
         {

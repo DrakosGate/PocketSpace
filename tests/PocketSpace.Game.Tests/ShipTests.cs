@@ -101,17 +101,17 @@ public sealed class ShipTests
         var interceptor = ships[2].Handling;
         var carrier = ships[3].Handling;
         Assert.True(hauler.MaxSpeed < pocket.MaxSpeed && hauler.TurnSpeed < pocket.TurnSpeed && hauler.Radius > pocket.Radius);
-        Assert.Equal(1, hauler.Armor);
+        Assert.Equal(0, hauler.Armor);
         Assert.True(interceptor.MaxSpeed > pocket.MaxSpeed && interceptor.TurnSpeed > pocket.TurnSpeed && interceptor.Radius < pocket.Radius);
-        Assert.True(interceptor.Lives < pocket.Lives);
-        Assert.Equal(1, carrier.Shield);
+        Assert.True(interceptor.ReplacementIron < hauler.ReplacementIron);
+        Assert.Equal(0, carrier.Shield);
         Assert.True(carrier.TurnSpeed < pocket.TurnSpeed);
         // Every outline and colour differs; unspecified handling comes from ship.json
         Assert.Equal(ships.Count, ships.Select(s => s.Handling.Color).Distinct().Count());
         for (var i = 0; i < ships.Count; i++)
             for (var j = i + 1; j < ships.Count; j++)
                 Assert.False(ships[i].Handling.Segments.SequenceEqual(ships[j].Handling.Segments), $"{ships[i].Id} and {ships[j].Id} share an outline");
-        Assert.Equal(pocket.RespawnDelay, hauler.RespawnDelay);
+        Assert.Equal(2, hauler.CargoMultiplier);
         Assert.Equal(2, carrier.Nozzles.Length);
     }
 
@@ -264,37 +264,36 @@ public sealed class ShipTests
         Assert.NotNull(game.Config.Upgrades.Find("cvLaunchBay"));
         Assert.Equal(game.Config.Ship.Segments, game.ShipSegments.ToArray());
 
-        // Round start: the ship's lives and built-in shield
+        // Round start: the ship's hull and built-in shield
         game.StartRound(countdown: false, sector: "standard");
-        Assert.Equal(game.Config.Ship.Lives, game.Lives);
-        Assert.Equal(1, game.ShieldCharges);
+        Assert.Equal(game.Stats.Hull, game.HullHp);
+        Assert.Equal(0, game.ShieldCharges);
         Assert.False(game.SelectShip("pocket"), "no switching mid-round");
     }
 
     [Fact]
-    public void ArmourTakesAHitInsteadOfTheLifeAndIsWholeAgainOnRespawn()
+    public void ArmourTakesOneHitThenTheRoundEnds()
     {
         var game = new PocketSpaceGame(Config(), 6);
         game.Bank.ShipsUnlocked = 2;
         Assert.True(game.SelectShip("hauler"));
+        game.Upgrades["hlPlates"] = 1;
         game.StartRound(countdown: false, sector: "calm");
         game.Asteroids.Clear();
-        var lives = game.Lives;
+        var hull = game.HullHp;
         Assert.Equal(1, game.ArmorPlates);
         var hit = typeof(PocketSpaceGame).GetMethod("HitShip", BindingFlags.NonPublic | BindingFlags.Instance)!;
         game.Ship.Invulnerable = 0f;
         hit.Invoke(game, ["test"]);
-        Assert.Equal(lives, game.Lives);
+        Assert.Equal(hull, game.HullHp);
         Assert.Equal(0, game.ArmorPlates);
         Assert.True(game.Ship.Alive && game.Ship.Invulnerable > 0f);
         game.Ship.Invulnerable = 0f;
         hit.Invoke(game, ["test"]);
-        Assert.Equal(lives - 1, game.Lives);
+        Assert.Equal(RoundOutcome.Died, game.LastResult!.Outcome);
         Assert.False(game.Ship.Alive);
-        for (var i = 0; i < 60 * 6 && !game.Ship.Alive; i++)
-            game.Step(default, Dt);
-        Assert.True(game.Ship.Alive);
-        Assert.Equal(1, game.ArmorPlates);
+        Assert.Equal(GamePhase.RoundEnd, game.Phase);
+        Assert.True(game.NeedsReplacement(game.CurrentShip));
     }
 
     [Fact]
@@ -449,13 +448,13 @@ public sealed class ShipTests
     public void TheSwordfishSlicesThroughRocksHeadOnButNotSideOn()
     {
         var game = Flying("swordfish");
-        var lives = game.Lives;
+        var hull = game.HullHp;
         game.Ship.Angle = 0f;
         var ahead = Rock(game, game.Ship.Position + new Vector2(0, -20f), hp: 5f);
         game.Step(default, Dt);
         Assert.DoesNotContain(ahead, game.Asteroids);
-        Assert.Equal(lives, game.Lives);
-        Assert.Equal(1, game.ArmorPlates); // not even the armour plate
+        Assert.Equal(hull, game.HullHp);
+        Assert.Equal(0, game.ArmorPlates);
         Assert.True(game.Ship.Alive);
 
         // A rock tougher than the ram: the ship is hit
@@ -463,14 +462,14 @@ public sealed class ShipTests
         tough.Ship.Angle = 0f;
         Rock(tough, tough.Ship.Position + new Vector2(0, -20f), hp: 1000f);
         tough.Step(default, Dt);
-        Assert.Equal(0, tough.ArmorPlates); // hit: the armour plate takes it
+        Assert.False(tough.Ship.Alive);
 
         // Side on: hit, however weak the rock
         var side = Flying("swordfish");
         side.Ship.Angle = 0f;
         Rock(side, side.Ship.Position + new Vector2(6f, 1f), hp: 1f, radius: 4f);
         side.Step(default, Dt);
-        Assert.Equal(0, side.ArmorPlates);
+        Assert.False(side.Ship.Alive);
     }
 
     [Fact]
@@ -639,7 +638,7 @@ public sealed class ShipTests
         Assert.Equal(first + 0.01f, game.Stats.Damage, 3); // +1% damage a level (additive with the tree's)
         // Each level costs masteryGrowth times the last
         var tree = game.TreeOf(mastery);
-        Assert.Equal(Math.Round(80 * 1.3 * 1.3), UpgradeRules.NextCost(tree, mastery, game.Upgrades)[0]);
+        Assert.Equal(Math.Round(80 * 1.32 * 1.32), UpgradeRules.NextCost(tree, mastery, game.Upgrades)[0]);
         for (var i = 2; i < mastery.MaxLevel; i++)
             Assert.Equal(PurchaseStatus.Ok, game.Buy(mastery));
         Assert.Equal(PurchaseStatus.Maxed, game.WorkshopStatus(mastery));
@@ -733,7 +732,7 @@ public sealed class ShipTests
         Assert.Equal("hauler", loaded.CurrentShip.Id);
         Assert.Equal(1, loaded.Bank.WinsByShip["pocket"]);
         Assert.Equal(1, loaded.Upgrades["hlPlates"]);
-        Assert.Equal(2, loaded.Stats.Armor); // the Hauler's own armour plus the Workshop plate
+        Assert.Equal(1, loaded.Stats.Armor); // only the purchased plate
         // The Pocket's levels are kept apart from the Hauler's tree
         Assert.DoesNotContain(loaded.Loadout.Permanent, p => loaded.Ships[0].View.Upgrades.Find(p.Def.Id) != null);
     }

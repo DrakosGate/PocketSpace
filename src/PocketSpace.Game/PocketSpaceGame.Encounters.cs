@@ -68,6 +68,9 @@ public sealed partial class PocketSpaceGame
     public float HullHp { get; private set; }
     public float ShieldHp { get; private set; }
     public float ArmorHp { get; private set; }
+    public float MaxShieldHp => Stats.Shield * Config.Ship.ShieldHp;
+    public float MaxArmorHp => Stats.Armor * Config.Ship.ArmorHp;
+    public float DamageDisplay { get; private set; }
     private float _screenDelay, _gunGrace;
     private int _pendingEliteCards;
     public bool EliteHand { get; private set; }
@@ -75,9 +78,10 @@ public sealed partial class PocketSpaceGame
 
     private void RestoreHull()
     {
-        HullHp = Config.Ship.HullHp;
-        ArmorHp = Config.Ship.ArmorHp;
-        ShieldHp = Config.Ship.ShieldHp;
+        HullHp = Stats.Hull;
+        ArmorHp = MaxArmorHp;
+        ShieldHp = MaxShieldHp;
+        DamageDisplay = 0;
         _screenDelay = _gunGrace = 0;
     }
 
@@ -122,9 +126,10 @@ public sealed partial class PocketSpaceGame
     {
         var cfg = Config.Difficulty.Combat;
         _gunGrace = MathF.Max(0, _gunGrace - dt);
+        DamageDisplay = MathF.Max(0, DamageDisplay - dt);
         _screenDelay = MathF.Max(0, _screenDelay - dt);
         if (Ship.Alive && _screenDelay == 0)
-            ShieldHp = MathF.Min(Config.Ship.ShieldHp, ShieldHp + dt * Config.Ship.ShieldRate);
+            ShieldHp = MathF.Min(ShieldCharges * Config.Ship.ShieldHp, ShieldHp + dt * Config.Ship.ShieldRate);
         // At most two hunters can share a small playfield.
         if (_nextElite < cfg.EliteTimes.Length && StageTime >= cfg.EliteTimes[_nextElite])
         {
@@ -266,6 +271,7 @@ public sealed partial class PocketSpaceGame
     {
         if (!Ship.Alive || Ship.Invulnerable > 0 || _gunGrace > 0)
             return;
+        DamageDisplay = 2.5f;
         _gunGrace = 0.45f; // a bolt can never grant immunity to an asteroid
         _screenDelay = Config.Ship.ShieldDelay;
         var shield = MathF.Min(ShieldHp, damage);
@@ -273,6 +279,8 @@ public sealed partial class PocketSpaceGame
         damage -= shield;
         var plate = MathF.Min(ArmorHp, damage);
         ArmorHp -= plate;
+        if (plate > 0)
+            ArmorPlates = (int)MathF.Ceiling(ArmorHp / Config.Ship.ArmorHp);
         damage -= plate;
         HullHp = MathF.Max(0, HullHp - damage);
         _balance?.Hit(this, cause, HullHp <= 0 ? "life" : damage > 0 ? "hull" : plate > 0 ? "armour" : "shield");

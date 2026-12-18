@@ -50,14 +50,14 @@ public static class MetaRenderer
 
         var hint = game.ActiveDevice switch
         {
-            InputDevice.Touch => "TAP AN UPGRADE   HOLD BUY   X CLOSES",
+            InputDevice.Touch => "TAP TO INSPECT   HOLD UPGRADE TO BUY   X CLOSES",
             InputDevice.Gamepad => $"STICK MOVE   HOLD A TO BUY   {PadBindings.Label(game.PadBindings.Leave)}-B CLOSE",
             _ => "ARROWS MOVE   HOLD SPACE TO BUY   R-ESC CLOSE",
         };
         if (game.TouchUi && game.ActiveDevice != InputDevice.Touch)
-            hint = "TAP AN UPGRADE  HOLD BUY  " + hint;
+            hint = "HOLD UPGRADE TO BUY  " + hint;
         if (PixelFont.Measure(hint) > canvas.Width - 4)
-            hint = game.ActiveDevice == InputDevice.Touch ? "TAP  HOLD BUY  X CLOSES" : "MOVE  HOLD FIRE BUY  R-ESC CLOSE";
+            hint = game.ActiveDevice == InputDevice.Touch ? "HOLD UPGRADE TO BUY   X CLOSES" : "MOVE  HOLD FIRE BUY  R-ESC CLOSE";
         canvas.TextCentered(hint, l.HintY, DimColor);
     }
 
@@ -65,7 +65,7 @@ public static class MetaRenderer
     private static void DrawShipPicker(PocketSpaceGame game, Canvas canvas, WorkshopLayout l)
     {
         var r = l.Ship;
-        var ship = game.CurrentShip;
+        var ship = game.PickerShip;
         var focused = game.WorkshopShipRow;
         canvas.FillRect(r.X, r.Y, r.W, r.H, focused ? Panel : Background);
         canvas.Rect(r.X, r.Y, r.W, r.H, focused ? HighlightColor : PanelColor);
@@ -118,11 +118,11 @@ public static class MetaRenderer
                     : $"OPENS WHEN EVERY {ship} UPGRADE IS MAXED ({done}/{tree.Upgrades.Count} DONE)";
             }
             case WorkshopPage.Fleet:
-                return $"MOTHERSHIP UPGRADES: THEY HELP EVERY SHIP. PAID FROM THE {ship} HOLD";
+                return $"PERMANENT FLEET RESEARCH. BASE HOLDS {game.Stats.BaseCapacity} PER ORE FOR EACH SHIP";
             case WorkshopPage.Paint:
                 return "LOOKS ONLY. EACH SHIP BUYS ITS OWN PAINT. PRESS ONE IT OWNS TO WEAR IT OR TAKE IT OFF";
             default:
-                return $"THE {ship} UPGRADES, PAID FROM ITS OWN HOLD";
+                return $"THE {ship} LOSES ITS UPGRADES AND PAINT ON DESTRUCTION";
         }
     }
 
@@ -169,8 +169,8 @@ public static class MetaRenderer
     {
         var line = PixelFont.LineHeight();
         var maxChars = Math.Max(10, PixelFont.CharsFitting(l.Width - 12));
-        var desc = Math.Min(2, WrapText(game.CurrentShip.Desc, maxChars).Count());
-        var specs = Math.Min(3, Pack(ShipSpecs(game.CurrentShip.Handling), maxChars).Count());
+        var desc = Math.Min(2, WrapText(game.PickerShip.Desc, maxChars).Count());
+        var specs = Math.Min(3, Pack(ShipSpecs(game.PickerShip.Handling, game.Stats), maxChars).Count());
         var unlock = Math.Min(2, WrapText(UnlockText(game), maxChars).Count());
         var h = PixelFont.Height(2) + 9 + desc * line + 2 + specs * line + 2 + unlock * line;
         return l.DetailY + 5 + h <= l.Buy.Y - 2;
@@ -178,7 +178,7 @@ public static class MetaRenderer
 
     private static void DrawShipDetails(PocketSpaceGame game, Canvas canvas, WorkshopLayout l)
     {
-        var ship = game.CurrentShip;
+        var ship = game.PickerShip;
         int x = l.Left,
             w = l.Width,
             y = l.DetailY;
@@ -199,12 +199,28 @@ public static class MetaRenderer
             y += lineH;
         }
         y += 2;
-        foreach (var line in Pack(ShipSpecs(ship.Handling), maxChars).Take(3))
+        foreach (var line in Pack(ShipSpecs(ship.Handling, game.Stats), maxChars).Take(3))
         {
             canvas.Text(line, x + 6, y, HighlightColor);
             y += lineH;
         }
         y += 2;
+        var buy = l.Buy;
+        if (game.NeedsReplacement(ship))
+        {
+            var price = game.HullPrice(ship);
+            var funds = game.ReplacementFunds(ship);
+            var color = funds >= price ? GoColor : WarningColor;
+            canvas.Text($"{funds} IRON AVAILABLE", x + 6, y, color);
+            canvas.Text("POCKET PAYS ANY SHORTFALL", x + 6, y + lineH, DimColor);
+            canvas.FillRect(buy.X, buy.Y, buy.W, buy.H, Background);
+            if (funds >= price)
+                canvas.FillRect(buy.X + 1, buy.Y + 1, (int)((buy.W - 2) * game.BuyProgress), buy.H - 2, Scale(GoColor, 0.45f));
+            canvas.Rect(buy.X, buy.Y, buy.W, buy.H, color);
+            var action = funds >= price ? "HOLD TO REPLACE" : "REPLACEMENT";
+            CenterText(canvas, $"{action}  {price} IRON", buy.X + 2, buy.W - 4, buy.Y + (buy.H - PixelFont.Height()) / 2, color);
+            return;
+        }
         foreach (var line in WrapText(UnlockText(game), maxChars).Take(2))
         {
             canvas.Text(line, x + 6, y, game.NextLockedShip != null ? DimColor : GoColor);
@@ -212,7 +228,6 @@ public static class MetaRenderer
         }
 
         // The button flies the next unlocked ship
-        var buy = l.Buy;
         var many = game.ShipsUnlocked > 1;
         canvas.FillRect(buy.X, buy.Y, buy.W, buy.H, Background);
         canvas.Rect(buy.X, buy.Y, buy.W, buy.H, many ? GoColor : PanelColor);
@@ -229,14 +244,16 @@ public static class MetaRenderer
     }
 
     /// <summary>"SPEED 260" style lines for a ship's handling.</summary>
-    public static List<string> ShipSpecs(ShipConfig ship)
+    public static List<string> ShipSpecs(ShipConfig ship, ShipStats? stats = null)
     {
         var lines = new List<string>
         {
+            $"HOLD {stats?.HoldCapacity(ship) ?? (int)MathF.Round(99 * ship.CargoMultiplier, MidpointRounding.AwayFromZero)} PER ORE",
+            $"HULL {ship.HullHp}",
             $"SPEED {WeaponStats.Format(ship.MaxSpeed)}",
             $"THRUST {WeaponStats.Format(ship.ThrustAccel)}",
             $"TURN {WeaponStats.Format(ship.TurnSpeed)}",
-            $"LIVES {ship.Lives}",
+
         };
         if (ship.Armor > 0)
             lines.Add($"ARMOUR {ship.Armor}");
@@ -266,6 +283,8 @@ public static class MetaRenderer
         var level = Math.Min(game.Upgrades[def.Id], def.MaxLevel);
         var status = game.WorkshopStatus(def);
         canvas.FillRect(r.X, r.Y, r.W, r.H, selected ? Panel : Background);
+        if (selected && game.BuyProgress > 0f && (status == PurchaseStatus.Ok || game.IsPaint(def) && level > 0))
+            canvas.FillRect(r.X + 1, r.Y + 1, (int)((r.W - 2) * game.BuyProgress), r.H - 2, Scale(GoColor, 0.5f));
         var border = selected ? HighlightColor : status == PurchaseStatus.Locked ? PanelColor : Scale(branch.ColorValue, 0.5f);
         canvas.Rect(r.X, r.Y, r.W, r.H, border);
         var textColor = status switch
@@ -408,7 +427,7 @@ public static class MetaRenderer
             {
                 PurchaseStatus.Ok => game.ActiveDevice switch
                 {
-                    InputDevice.Touch => "HOLD TO BUY",
+                    InputDevice.Touch => "HOLD UPGRADE TO BUY",
                     InputDevice.Gamepad => "HOLD A TO BUY",
                     _ => "HOLD SPACE TO BUY",
                 },
@@ -421,7 +440,7 @@ public static class MetaRenderer
         CenterText(canvas, label, buy.X + 2, buy.W - 4, buy.Y + (buy.H - PixelFont.Height()) / 2, labelColor);
     }
 
-    /// <summary>"LIVES 3>4" style lines: what the next level changes (stat pipeline before / after).</summary>
+    /// <summary>Preview the next level using the same stats as flight.</summary>
     public static List<string> Preview(PocketSpaceGame game, UpgradeDef def)
     {
         var config = game.Config;
@@ -438,19 +457,16 @@ public static class MetaRenderer
             string a, b;
             switch (stat)
             {
-                case Stat.ExtraLives:
-                    (a, b) = ($"{config.Ship.Lives + before.ExtraLives}", $"{config.Ship.Lives + after.ExtraLives}");
+                case Stat.HoldCapacity:
+                    (a, b) = ($"{before.HoldCapacity(config.Ship)}", $"{after.HoldCapacity(config.Ship)}");
                     break;
                 case Stat.WeaponSlots:
                     (a, b) = ($"{config.LevelUp.MaxWeapons + before.WeaponSlots}", $"{config.LevelUp.MaxWeapons + after.WeaponSlots}");
                     break;
-                case Stat.DeathKeep:
-                {
-                    var keep = config.Difficulty.DeathCargoKeep;
-                    float Keep(float bonus) => MathF.Max(keep, MathF.Min(config.Upgrades.MaxDeathKeep, keep + bonus));
-                    (a, b) = (ShipStats.Format(stat, Keep(before.DeathKeep)), ShipStats.Format(stat, Keep(after.DeathKeep)));
+                case Stat.RefitDiscount:
+                    (a, b) = ($"{before.RefitDiscount:P0}", $"{after.RefitDiscount:P0}");
                     break;
-                }
+                case Stat.WarpReduction:
                 case Stat.Invulnerability:
                 case Stat.ShieldRecharge:
                     (a, b) = ($"{ShipStats.Format(stat, before[stat])}S", $"{ShipStats.Format(stat, after[stat])}S");

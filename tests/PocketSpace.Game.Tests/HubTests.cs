@@ -197,7 +197,7 @@ public class HubTests
     }
 
     [Fact]
-    public void DyingCancelsTheFleeUntilInteractIsPressedAgain()
+    public void DestructionDuringWarpEndsTheRound()
     {
         var game = new PocketSpaceGame(Config(), 9);
         game.StartRound(countdown: false);
@@ -213,16 +213,8 @@ public class HubTests
         game.Step(hold, Dt);
         Assert.False(game.Ship.Alive);
         Assert.False(game.FleeCharging);
-        // Still holding: nothing builds (dead, then latched until released)
-        for (var i = 0; i < 60 * 8 && game.Phase == GamePhase.Playing; i++)
-        {
-            game.Step(hold, Dt);
-            Assert.False(game.FleeCharging);
-            if (game.Ship.Alive)
-                game.Ship.Invulnerable = 1e6f;
-        }
-        Assert.Equal(GamePhase.Playing, game.Phase);
-        Assert.True(game.Ship.Alive);
+        Assert.Equal(GamePhase.RoundEnd, game.Phase);
+        Assert.Equal(RoundOutcome.Died, game.LastResult!.Outcome);
     }
 
     [Fact]
@@ -249,7 +241,7 @@ public class HubTests
         Assert.All(game.Asteroids, a => Assert.Equal(hub.RockType, a.Type.Id));
         var iron = game.Config.Resources.Resources.FindIndex(r => r.Id == "iron");
         var before = game.Bank.Amounts[iron];
-        var lives = game.Lives;
+        var hull = game.HullHp;
 
         // A rock sitting on the ship does nothing
         var rock = game.Asteroids[0];
@@ -258,7 +250,7 @@ public class HubTests
         Run(game, 60, god: false);
         Assert.True(game.Ship.Alive);
         Assert.Equal(GamePhase.Home, game.Phase);
-        Assert.Equal(lives, game.Lives);
+        Assert.Equal(hull, game.HullHp);
         Assert.Contains(rock, game.Asteroids);
 
         // Shoot it to pieces (fire held, ship pointing at it), then sweep up the ore
@@ -311,7 +303,7 @@ public class HubTests
 
         LaunchFromWormhole(game);
         Assert.Equal(GamePhase.Countdown, game.Phase);
-        Assert.Equal(game.Config.Ship.Lives, game.Lives);
+        Assert.Equal(game.Stats.Hull, game.HullHp);
         Assert.Equal(1, game.Level);
         Assert.Equal(0, game.Xp);
         Assert.All(game.Cargo, c => Assert.Equal(0, c));

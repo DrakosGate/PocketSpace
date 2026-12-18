@@ -8,7 +8,7 @@ public enum RoundOutcome
     /// <summary>Held Interact for fleeHoldSeconds and warped home (100% cargo, no bonus).</summary>
     ReturnedEarly,
 
-    /// <summary>Lost the last life.</summary>
+    /// <summary>The hull was destroyed.</summary>
     Died,
 }
 
@@ -34,8 +34,7 @@ public sealed class RoundResult
     public int ChestResource { get; init; } = -1;
     public int ChestAmount { get; init; }
 
-    /// <summary>Fraction of each ore kept on death this round (base plus Emergency Beacon).</summary>
-    public float DeathKeep { get; init; } = 0.5f;
+    public int Overflow { get; init; }
 
     /// <summary>Motherlode bosses cracked this round.</summary>
     public int MotherlodesCracked { get; init; }
@@ -54,11 +53,7 @@ public sealed class RoundResult
 public static class CargoRules
 {
     /// <summary>Ore banked from <paramref name="cargo"/> for an outcome, before the Survivor chest.</summary>
-    public static int[] Bank(int[] cargo, RoundOutcome outcome, DifficultyConfig difficulty) =>
-        Bank(cargo, outcome, difficulty, difficulty.DeathCargoKeep);
-
-    /// <param name="deathKeep">Fraction kept on death (difficulty.json deathCargoKeep plus Emergency Beacon).</param>
-    public static int[] Bank(int[] cargo, RoundOutcome outcome, DifficultyConfig difficulty, float deathKeep)
+    public static int[] Bank(int[] cargo, RoundOutcome outcome, DifficultyConfig difficulty)
     {
         var banked = new int[cargo.Length];
         for (var i = 0; i < cargo.Length; i++)
@@ -68,8 +63,7 @@ public static class CargoRules
                 RoundOutcome.Survived => cargo[i]
                     + (int)Math.Round(cargo[i] * (double)difficulty.SurviveBonus, MidpointRounding.AwayFromZero),
                 RoundOutcome.ReturnedEarly => cargo[i],
-                // Each ore rounded down; the epsilon guards against 0.7f * 10 = 6.9999
-                _ => (int)Math.Floor(cargo[i] * (double)deathKeep + 1e-6),
+                _ => 0,
             };
         return banked;
     }
@@ -146,6 +140,9 @@ public sealed class Inventory
     /// <summary>Ships unlocked (the first n of ships.json); at least 1.</summary>
     public int ShipsUnlocked { get; set; } = 1;
 
+    // Unlocks are permanent. Only a lost non-starter hull needs replacing.
+    public HashSet<string> LostHulls { get; } = [];
+
     /// <summary>Id of the ship picked in the Workshop ("" = the first).</summary>
     public string SelectedShip { get; set; } = "";
 
@@ -156,10 +153,11 @@ public sealed class Inventory
     public Dictionary<string, Dictionary<string, string>> Wearing { get; } = new();
 
     /// <summary>Banks ore directly (hub pickups); doesn't count as a round.</summary>
-    public void Deposit(int resource, int amount)
+    public void Deposit(int resource, int amount, int capacity = 999)
     {
         if ((uint)resource >= (uint)Amounts.Length || amount <= 0)
             return;
+        amount = Math.Min(amount, Math.Max(0, capacity - Amounts[resource]));
         Amounts[resource] += amount;
         LifetimeOre[resource] += amount;
         TotalOre += amount;
@@ -196,6 +194,7 @@ public sealed class Inventory
     /// <summary>Back to a new game (loading a save starts from here).</summary>
     public void Clear()
     {
+        LostHulls.Clear();
         foreach (var id in _banks.Keys.ToList())
             if (id != BankShip)
                 _banks.Remove(id);

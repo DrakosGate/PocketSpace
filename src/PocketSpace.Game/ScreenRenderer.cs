@@ -433,6 +433,8 @@ public static class ScreenRenderer
             var x = safe.Left + i * slot + (slot - 5 - PixelFont.Measure(text)) / 2;
             canvas.FillRect(x, textY + (PixelFont.Height() - 3) / 2, 3, 3, resources[i].ColorValue);
             canvas.Text(text, x + 5, textY, resources[i].ColorValue);
+            if (amounts[i] >= game.Stats.BaseCapacity)
+                canvas.FillRect(x, textY + PixelFont.Height() + 1, PixelFont.Measure(text) + 5, 1, HighlightColor);
         }
         return strip;
     }
@@ -478,14 +480,15 @@ public static class ScreenRenderer
         if (game.LastResult is not { } r)
             return;
         var diff = game.Config.Difficulty;
-        var keep = (int)MathF.Round(r.DeathKeep * 100f);
         var (title, color, note) = r.Outcome switch
         {
             RoundOutcome.Survived => ("ROUND COMPLETE", HighlightColor,
                 $"FULL SURVIVE  CARGO +{(int)MathF.Round(diff.SurviveBonus * 100f)}% BONUS"),
-            RoundOutcome.ReturnedEarly => ("RETURNED TO BASE", TextColor, "WARPED HOME EARLY  100% CARGO BANKED"),
-            _ => ("SHIP LOST", WarningColor, $"OUT OF LIVES  {keep}% OF CARGO KEPT"),
+            RoundOutcome.ReturnedEarly => ("RETURNED TO BASE", TextColor, "WARPED HOME EARLY"),
+            _ => ("SHIP LOST", WarningColor, "HULL, UPGRADES, PAINT AND CARGO LOST"),
         };
+        if (r.Overflow > 0)
+            note = $"BASE FULL  {r.Overflow} ORE LEFT BEHIND";
         var noteColor = DimColor;
         if (PocketSpaceGame.IsWin(r))
         {
@@ -557,7 +560,7 @@ public static class ScreenRenderer
             canvas.TextCentered("NO ORE THIS ROUND", y, DimColor);
             y += line + 2;
         }
-        if (r.ChestResource >= 0 && r.ChestResource < resources.Count)
+        if (r.ChestAmount > 0 && r.ChestResource >= 0 && r.ChestResource < resources.Count)
         {
             y += 4;
             var res = resources[r.ChestResource];
@@ -763,7 +766,7 @@ public static class ScreenRenderer
         else
         {
             var remaining = (int)MathF.Ceiling(game.RoundRemaining);
-            canvas.TextCentered($"{remaining / 60}:{remaining % 60:00} LEFT   CARGO {game.Cargo.Sum()}", subY, DimColor);
+            canvas.TextCentered($"{remaining / 60}:{remaining % 60:00} LEFT   CARGO {game.Cargo.Sum()}  MAX {game.HoldCapacity} EACH", subY, DimColor);
             if (showSeed)
                 canvas.TextCentered($"SEED {game.RoundSeed}", top - PixelFont.Height() - 3, HighlightColor);
             var hold = game.ActiveDevice switch
@@ -772,7 +775,7 @@ public static class ScreenRenderer
                 InputDevice.Touch => "THE ACTION BUTTON",
                 _ => "R",
             };
-            note = $"HOLD {hold} FOR {diff.FleeHoldSeconds:0} S TO WARP HOME WITH ALL CARGO";
+            note = $"HOLD {hold} FOR {game.WarpSeconds:0.#} S TO BANK CARGO";
         }
         DrawMenu(canvas, menu);
         canvas.TextCentered(note, bottom + 8, HighlightColor);

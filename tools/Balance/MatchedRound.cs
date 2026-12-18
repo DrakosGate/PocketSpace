@@ -7,10 +7,12 @@ internal static class MatchedRound
     public static int Run(string[] args)
     {
         var count = 1;
-        if (args.Length is < 3 or > 4 || !int.TryParse(args[2], out var first) || first < 0
-            || (args.Length == 4 && !int.TryParse(args[3], out count)) || count < 1 || (long)first + count - 1 > int.MaxValue)
+        var warpAt = 0;
+        if (args.Length is < 3 or > 5 || !int.TryParse(args[2], out var first) || first < 0
+            || (args.Length >= 4 && !int.TryParse(args[3], out count)) || count < 1 || (long)first + count - 1 > int.MaxValue
+            || (args.Length == 5 && (!int.TryParse(args[4], out warpAt) || warpAt <= 0)))
         {
-            Console.Error.WriteLine("Usage: Balance match <player.jsonl> <first seed> [count]");
+            Console.Error.WriteLine("Usage: Balance match <player.jsonl> <first seed> [count] [warp at second]");
             return 1;
         }
         var config = GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data"));
@@ -48,12 +50,16 @@ internal static class MatchedRound
                         game.ChooseCard(policy == "weapons" ? Pilot.Pick(game, random, policy) : Pick(game, policy));
                     var input = game.Phase == GamePhase.Playing ? pilot.Fly(game, tick) : default;
                     input.Fire = !game.AutoFire && game.Phase == GamePhase.Playing && !game.LevelUpOpen;
+                    if (warpAt > 0 && game.RoundTime >= warpAt)
+                        input.Interact = true;
                     game.Step(input, 1f / 60);
                 }
                 if (result == null)
                     throw new InvalidOperationException($"Timed out on seed {seed}.");
                 var trial = new Trial("match", profile.Ship, profile.Sector, "balanced", policy, "player");
-                Console.WriteLine(JsonSerializer.Serialize(new { Source = "simulation", Trial = trial, Seed = seed, Round = result }));
+                var starter = UpgradeRules.AffordableFirstLevels(view.Upgrades, result.Banked);
+                Console.WriteLine(JsonSerializer.Serialize(new { Source = "simulation", Trial = trial, Seed = seed,
+                    WarpAt = warpAt, AffordableFirstLevels = starter.Count, Round = result }));
             }
         return 0;
     }

@@ -100,7 +100,7 @@ public class MetaTests : IDisposable
         foreach (var r in game.Config.Resources.Resources)
             Give(game, r.Id, 100000);
 
-        // Respawn Shielding needs Spare Parts 1; Emergency Beacon needs Spare Parts 2
+        // Launch Shield needs Bulkheads 1, Warp Relay needs Bulkheads 2
         var respawn = tree.Find("respawnShielding")!;
         var beacon = tree.Find("emergencyBeacon")!;
         var spare = tree.Find("spareParts")!;
@@ -154,7 +154,7 @@ public class MetaTests : IDisposable
             "prospectorLens", "magnetCoil", "oreRefinery", "respawnShielding", "phaseShieldCore", "ionThrusters",
             "inertialDampers");
         game.StartRound(seed: 1);
-        Assert.Equal(ship.Lives + 1, game.Lives);
+        Assert.Equal(ship.HullHp + 20, game.HullHp);
         Assert.Equal(ship.ThrustAccel * 1.10f, game.Stats.Thrust, 3);
         Assert.Equal(ship.MaxSpeed * 1.10f, game.Stats.MaxSpeed, 3);
         Assert.Equal(ship.TurnSpeed * 1.05f, game.Stats.TurnSpeed, 3);
@@ -167,10 +167,10 @@ public class MetaTests : IDisposable
         Assert.Equal(ship.Invulnerability + 0.5f, game.Stats.Invulnerability, 3);
         Assert.Equal(1, game.ShieldCharges);
         Assert.Equal(ship.ShieldRecharge * 0.85f, game.Stats.ShieldRecharge, 3);
-        Assert.Equal(plain.Lives + 1, game.Lives);
+        Assert.Equal(plain.HullHp + 20, game.HullHp);
         Assert.Equal(0, plain.ShieldCharges);
 
-        // Respawn invulnerability is the upgraded value when the round goes live
+        // Launch invulnerability is the upgraded value when the round goes live
         var countdown = Bought("spareParts", "respawnShielding", "respawnShielding");
         countdown.StartRound(seed: 1, countdown: true);
         for (var i = 0; i < 60 * 4 && countdown.Phase == GamePhase.Countdown; i++)
@@ -180,25 +180,10 @@ public class MetaTests : IDisposable
     }
 
     [Fact]
-    public void EmergencyBeaconRaisesTheDeathKeepUpToTheCap()
+    public void WarpRelayMakesEscapeFaster()
     {
         var game = Bought("spareParts", "spareParts", "emergencyBeacon");
-        game.StartRound(seed: 1, countdown: false);
-        game.Cargo[0] = 100;
-        while (game.Phase == GamePhase.Playing)
-        {
-            game.Ship.Invulnerable = 0f;
-            game.Ship.Position = game.Asteroids[0].Position; // fly into a rock until out of lives
-            game.Step(default, Dt);
-        }
-        Assert.Equal(RoundOutcome.Died, game.LastResult!.Outcome);
-        Assert.Equal(60, game.LastResult.Banked[0]); // 50% + 10%
-        Assert.Equal(0.6f, game.LastResult.DeathKeep, 3);
-
-        var maxed = Bought("spareParts", "spareParts", "emergencyBeacon", "emergencyBeacon", "emergencyBeacon");
-        maxed.Config.Difficulty.DeathCargoKeep = 0.6f;
-        maxed.StartRound(seed: 1, countdown: false);
-        Assert.Equal(maxed.Config.Upgrades.MaxDeathKeep, maxed.DeathKeep, 3); // 0.6 + 0.3 capped at 0.8
+        Assert.Equal(game.Config.Difficulty.FleeHoldSeconds - 0.5f, game.WarpSeconds, 3);
     }
 
     [Fact]
@@ -591,6 +576,103 @@ public class MetaTests : IDisposable
     }
 
     [Fact]
+    public void LostHullRequiresAnExplicitAffordableReplacementAfterReload()
+    {
+        var g = NewGame();
+        g.Bank.ShipsUnlocked = 2;
+        Assert.True(g.SelectShip("hauler"));
+        g.Upgrades["flSalvage"] = 3;
+        g.Upgrades["hlPlates"] = 1;
+        g.Upgrades["hlmHull"] = 1;
+        Give(g, "iron", 40);
+        g.StartRound(9, false, "calm");
+        g.Ship.Invulnerable = 0;
+        g.Asteroids.Clear();
+        g.Asteroids.Add(new Asteroid { Type = g.Config.Asteroids.Types[0], Size = AsteroidSize.Large,
+            Position = g.Ship.Position, Radius = 20, Hp = 100 });
+        g.Step(default, Dt);
+        Assert.Equal(RoundOutcome.Died, g.LastResult!.Outcome);
+
+        g = NewGame();
+        Assert.Equal("pocket", g.CurrentShip.Id);
+        Assert.False(g.SelectShip("hauler"));
+        ToHub(g);
+        g.Ship.Position = g.BasePosition + new Vector2(0, 30);
+        HubTests.Interact(g);
+        g.SelectWorkshopShipRow();
+        Assert.True(g.CycleShip(1));
+        var hauler = g.PickerShip;
+        Assert.Equal("hauler", hauler.Id);
+        Assert.Equal("pocket", g.CurrentShip.Id);
+        Assert.Equal(56, g.HullPrice(hauler));
+        Assert.False(g.ReplaceHull(hauler));
+        Assert.Equal(40, g.ReplacementFunds(hauler));
+        Give(g, "iron", 20);
+        g.Step(default, Dt);
+        var buy = g.WorkshopLayout.Buy;
+        for (var i = 0; i < 90; i++)
+            g.Step(new InputState { Pointer = true, PointerPosition = new(buy.X + 5, buy.Y + 5) }, Dt);
+        Assert.Equal("hauler", g.CurrentShip.Id);
+        Assert.False(g.ReplaceHull(hauler));
+        var loaded = NewGame();
+        Assert.Equal("hauler", loaded.CurrentShip.Id);
+        Assert.Empty(loaded.Bank.LostHulls);
+        Assert.Equal(0, loaded.Bank.Amounts[0]);
+        Assert.Equal(4, loaded.Bank.BankOf("pocket")[0]);
+        Assert.Equal(1, loaded.Upgrades["hlmHull"]);
+        Assert.Equal(0, loaded.Upgrades["hlPlates"]);
+    }
+
+    [Fact]
+    public void DuoTouchHoldsBuyOneFleetRankPerPress()
+    {
+        var g = AtWorkshop(286, 407);
+        Array.Fill(g.Bank.Amounts, 999);
+        g.ShowWorkshopPage(WorkshopPage.Fleet);
+        var node = g.Config.Fleet.Find("flSalvage")!;
+        var cell = g.WorkshopLayout.Node(node.BranchIndex, node.Row);
+        var touch = new TouchInput { SplitUi = true };
+        for (var rank = 1; rank <= 3; rank++)
+        {
+            touch.UiFingerDown(1, new Vector2(cell.X + 4, cell.Y + 4));
+            for (var i = 0; i < 110; i++)
+                g.Step(touch.Read(), Dt);
+            touch.UiFingerUp(1);
+            g.Step(touch.Read(), Dt);
+            touch.ConsumeTap();
+            Assert.Equal(rank, g.Upgrades[node.Id]);
+            Assert.Equal(80 - 8 * rank, g.HullPrice(g.Ships[1]));
+        }
+    }
+
+    [Fact]
+    public void HoldingANodeDirectlyBuysOnceAndSlidingOffCancels()
+    {
+        var game = AtWorkshop(286, 407);
+        Give(game, "iron", 900);
+        var layout = game.WorkshopLayout;
+        var magnet = game.Config.Upgrades.Find("magnetCoil")!;
+        var cell = layout.Node(magnet.BranchIndex, magnet.Row);
+        var touch = new InputState { Pointer = true, PointerPosition = new(cell.X + 4, cell.Y + 4) };
+        for (var i = 0; i < 12; i++)
+            game.Step(touch, Dt);
+        Assert.Equal(magnet, game.WorkshopSelected);
+        Assert.InRange(game.BuyProgress, 0.01f, 0.99f);
+        var other = layout.Node(0, 0);
+        game.Step(new InputState { Pointer = true, PointerPosition = new(other.X + 4, other.Y + 4) }, Dt);
+        for (var i = 0; i < 90; i++)
+            game.Step(touch, Dt);
+        Assert.Equal(0, game.BuyProgress);
+        Assert.Equal(0, game.Upgrades[magnet.Id]);
+        game.Step(default, Dt);
+        for (var i = 0; i < 180; i++)
+            game.Step(touch, Dt);
+        Assert.Equal(1, game.Upgrades[magnet.Id]);
+        game.Step(new InputState { Tap = true, TapPosition = touch.PointerPosition }, Dt);
+        Assert.Equal(1, game.Upgrades[magnet.Id]);
+    }
+
+    [Fact]
     public void WorkshopTouchTapSelectsAndHoldingBuyButtonBuys()
     {
         var game = AtWorkshop();
@@ -599,8 +681,8 @@ public class MetaTests : IDisposable
         var magnet = game.Config.Upgrades.Find("magnetCoil")!;
         var cell = layout.Node(magnet.BranchIndex, magnet.Row);
         var tap = new Vector2(cell.X + cell.W / 2f, cell.Y + cell.H / 2f);
-        // The tap lands with the finger down (fire held on the right half): selects, never buys
-        for (var i = 0; i < 60; i++)
+        // A short press selects without buying.
+        for (var i = 0; i < 8; i++)
             game.Step(new InputState { Tap = i == 0, TapPosition = tap, Pointer = true, PointerPosition = tap, Fire = true }, Dt);
         Assert.Equal(magnet, game.WorkshopSelected);
         Assert.Equal(0, game.Upgrades["magnetCoil"]);

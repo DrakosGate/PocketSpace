@@ -68,7 +68,6 @@ public sealed partial class PocketSpaceGame
     private RoundRandom _cardRng; // separate stream so card draws don't shift the field RNG
     private bool _fireLatched; // fire must be released after starting a game
     private bool _previousFire;
-    private float _respawnTimer;
     private float _spawnCooldown;
     private float _xpRemainder; // fractional XP from the xpGain multiplier
     private float _shieldTimer;
@@ -123,7 +122,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Phase Shield charges ready to absorb a hit.</summary>
     public int ShieldCharges { get; private set; }
 
-    /// <summary>Armour plates left this life (<see cref="ShipStats.Armor"/> when whole): each takes a hit instead of the life.</summary>
+    /// <summary>Armour plates left this round (<see cref="ShipStats.Armor"/> when whole): each takes a hit instead of the hull.</summary>
     public int ArmorPlates { get; private set; }
 
     /// <summary>The level-up hand on screen (the sim is paused while non-null).</summary>
@@ -136,11 +135,8 @@ public sealed partial class PocketSpaceGame
     public Card? LastPicked { get; private set; }
     public List<Pickup> Pickups { get; } = new();
     public List<Particle> Particles { get; } = new();
-    public int Lives { get; private set; }
-
-    /// <summary>In a round with one life left: the HUD's life icon blinks, and a soft heartbeat plays once the ship flies on it.</summary>
-    public bool OnLastLife => Lives == 1 && Phase is GamePhase.Countdown or GamePhase.Playing;
-    private bool _lastLifeWarned;
+    public bool HullCritical => Phase == GamePhase.Playing && Ship.Alive && HullHp <= Stats.Hull / 3f;
+    private bool _hullWarned;
     public float Time { get; private set; }
 
     /// <summary>Seconds of play in the current round (drives escalation). Kept in double so 5:00 is exact.</summary>
@@ -219,7 +215,7 @@ public sealed partial class PocketSpaceGame
         Ship.Thrusting = false;
         Ship.Invulnerable = Stats.Invulnerability;
         RestoreHull();
-        ArmorPlates = Stats.Armor; // whole again on every (re)spawn
+        ArmorPlates = Stats.Armor; // whole at launch
     }
 
     // ---------------------------------------------------------------- ship & weapons
@@ -296,10 +292,16 @@ public sealed partial class PocketSpaceGame
         Stats = Loadout.BuildStats(Config.Ship);
         // A newly gained shield charge or armour plate is ready at once
         if (Stats.Shield > oldShield)
+        {
             ShieldCharges += Stats.Shield - oldShield;
+            ShieldHp += (Stats.Shield - oldShield) * Config.Ship.ShieldHp;
+        }
         ShieldCharges = Math.Min(ShieldCharges, Stats.Shield);
         if (Stats.Armor > oldArmor)
+        {
             ArmorPlates += Stats.Armor - oldArmor;
+            ArmorHp += (Stats.Armor - oldArmor) * Config.Ship.ArmorHp;
+        }
         ArmorPlates = Math.Clamp(ArmorPlates, 0, Stats.Armor);
     }
 
@@ -315,6 +317,7 @@ public sealed partial class PocketSpaceGame
         {
             _shieldTimer = 0f;
             ShieldCharges++;
+            ShieldHp = MathF.Min(MaxShieldHp, ShieldHp + Config.Ship.ShieldHp);
         }
     }
 
@@ -736,18 +739,29 @@ public sealed partial class PocketSpaceGame
     public const float MagnetisedDelay = 0.3f;
     public const float MagnetisedMaxSpeed = 240f;
 
+    public int HoldCapacity => Stats.HoldCapacity(Config.Ship);
+
+    private void StoreOre(int resource, int amount)
+    {
+        var accepted = Math.Min(amount, Math.Max(0, HoldCapacity - Cargo[resource]));
+        Cargo[resource] += accepted;
+        if (_balance != null)
+        {
+            _balance.Minute(RoundTime).Ore += accepted;
+            _balance.HoldOverflow += amount - accepted;
+        }
+    }
+
     private void Collect(in Pickup p)
     {
         if (p.Kind == PickupKind.Ore)
         {
             if (Phase == GamePhase.Home)
-                Bank.Deposit(p.Resource, p.Value); // hub: straight into the inventory
+                Bank.Deposit(p.Resource, p.Value, Stats.BaseCapacity); // hub: straight into the inventory
             else if ((uint)p.Resource < (uint)Cargo.Length)
-                Cargo[p.Resource] += p.Value;
+                StoreOre(p.Resource, p.Value);
             if (p.Spark)
                 CollectSpark();
-            if (_balance != null)
-                _balance.Minute(RoundTime).Ore += p.Value;
             Event?.Invoke(GameEvent.OrePickup, p.Position);
             Audio.Play(Sfx.OrePickup, Pan(p.Position));
         }
@@ -801,7 +815,7 @@ public sealed partial class PocketSpaceGame
         CacheHand = false;
         if (_cards == null)
             EliteHand = _pendingEliteCards > 0;
-        _cards = CardRoller.Roll(Loadout, Config, _cardRng, Lives, RoundTime);
+        _cards = CardRoller.Roll(Loadout, Config, _cardRng, HullHp < Stats.Hull, RoundTime);
         if (_cards.Count == 0)
         {
             _cards = null;
@@ -860,15 +874,15 @@ public sealed partial class PocketSpaceGame
             return;
         _balance?.Hand(this, index);
         var card = _cards[index];
-        var lives = CardRoller.Apply(card, Loadout, Config);
-        if (lives > 0)
-            Lives = Math.Min(Lives + lives, Math.Max(Lives, Config.LevelUp.MaxLives));
+        var repair = CardRoller.Apply(card, Loadout, Config);
+        if (repair > 0)
+            HullHp = Math.Min(Stats.Hull, HullHp + repair);
         if (card.Kind == CardKind.Fallback && Config.LevelUp.Fallbacks.Find(f => f.Id == card.Id) is { } fallback)
             foreach (var (id, amount) in fallback.Ore)
             {
                 var resource = Config.Resources.Resources.FindIndex(r => r.Id == id);
                 if ((uint)resource < (uint)Cargo.Length)
-                    Cargo[resource] += amount;
+                    StoreOre(resource, amount);
             }
         RebuildStats();
         LastPicked = card;
@@ -937,7 +951,7 @@ public sealed partial class PocketSpaceGame
                     break;
                 }
             }
-            // Small and medium collisions require a discrete protection charge or plate.
+            // Smaller impacts consume a charge, a plate or hull HP.
             DestroyAsteroid(ai, ship.Velocity);
             AbsorbImpact(asteroid.Type.Id, asteroid.Size);
             break;
@@ -977,7 +991,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>A point of the ship's local space (nose toward -y) in the world.</summary>
     public Vector2 ShipPoint(Vector2 local) => Ship.Position + Rotate(local, Ship.Angle);
 
-    /// <summary>A lethal hit (rock contact or blast): a shield charge absorbs it, otherwise a life is lost.</summary>
+    /// <summary>A lethal hit (rock contact or blast): a shield charge absorbs it, otherwise the hull is lost.</summary>
     private void HitShip(string cause) => AbsorbImpact(cause, null);
 
     private void AbsorbImpact(string cause, AsteroidSize? size)
@@ -985,10 +999,15 @@ public sealed partial class PocketSpaceGame
         var ship = Ship;
         if (!ship.Alive || ship.Invulnerable > 0f)
             return;
-        _balance?.Hit(this, cause, size: size);
-        if (ShieldCharges > 0)
+        DamageDisplay = 2.5f;
+        // A small rock destroys an unmodified Pocket. A full Hauler survives on hull alone.
+        var impact = size == AsteroidSize.Small ? 110f : 220f;
+        var shielded = ShieldCharges > 0 && ShieldHp > 0;
+        _balance?.Hit(this, cause, shielded ? "shield" : ArmorPlates > 0 ? "armour" : HullHp > impact ? "hull" : "life", size);
+        if (shielded)
         {
             ShieldCharges--;
+            ShieldHp = MathF.Max(0, ShieldHp - Config.Ship.ShieldHp);
             _shieldTimer = 0f;
             ship.Invulnerable = Config.Ship.ShieldInvulnerability;
             AddEffect(EffectKind.Ring, ship.Position, ship.Position, 14f, 0.4f, ShieldColor);
@@ -997,8 +1016,9 @@ public sealed partial class PocketSpaceGame
         }
         else if (ArmorPlates > 0)
         {
-            // Armour: a plate breaks off instead of the life
+            // Armour: a plate breaks off instead of the hull
             ArmorPlates--;
+            ArmorHp = MathF.Max(0, ArmorHp - Config.Ship.ArmorHp);
             ship.Invulnerable = Config.Ship.ShieldInvulnerability;
             AddEffect(EffectKind.Ring, ship.Position, ship.Position, Config.Ship.Extent + 5f, 0.35f, HullColor);
             for (var i = 0; i < 8; i++)
@@ -1018,6 +1038,13 @@ public sealed partial class PocketSpaceGame
             Event?.Invoke(GameEvent.ShieldHit, ship.Position);
             Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
         }
+        else if (HullHp > impact)
+        {
+            HullHp -= impact;
+            ship.Invulnerable = Config.Ship.ShieldInvulnerability;
+            AddShake(Config.Juice.Shake.MediumBreak);
+            Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
+        }
         else
             KillShip();
     }
@@ -1028,10 +1055,8 @@ public sealed partial class PocketSpaceGame
         ship.Alive = false;
         HullHp = ShieldHp = ArmorHp = 0;
         ship.Thrusting = false;
-        _fleeTimer = 0f; // dying cancels a flee charge; Interact must be released and held again
+        _fleeTimer = 0f; // destruction ends the warp attempt
         _fleeLatched = true;
-        Lives--;
-        _respawnTimer = Config.Ship.RespawnDelay;
         Event?.Invoke(GameEvent.ShipDestroyed, ship.Position);
         AddShake(Config.Juice.Shake.ShipDeath);
         HitStop(Config.Juice.HitStop.ShipDeath);
@@ -1058,40 +1083,14 @@ public sealed partial class PocketSpaceGame
         }
         Burst(ship.Position, ship.Velocity, 14);
 
-        if (Lives <= 0)
-            EndRound(RoundOutcome.Died); // out of lives: keeps deathCargoKeep of each ore (GDD 9.1)
+        EndRound(RoundOutcome.Died);
     }
 
-    // The last-life heartbeat, once per drop to one life (again after an Extra Life is lost), when the ship is flying
-    private void UpdateLastLife()
+    private void UpdateHullWarning()
     {
-        if (!OnLastLife)
-            _lastLifeWarned = false;
-        else if (Ship.Alive && !_lastLifeWarned)
-        {
-            _lastLifeWarned = true;
+        if (HullCritical && !_hullWarned)
             Audio.Play(Sfx.LastLife);
-        }
-    }
-
-    private void UpdateRespawn(float dt)
-    {
-        if (Ship.Alive || Lives <= 0)
-            return;
-        _respawnTimer -= dt;
-        if (_respawnTimer > 0f)
-            return;
-        // Wait for a clear centre, but not longer than the configured maximum
-        var cfg = Config.Ship;
-        var clear = true;
-        foreach (var a in Asteroids)
-            if (WrappedDistanceSq(a.Position, Centre) < MathF.Pow(cfg.RespawnClearRadius + a.Radius, 2))
-                clear = false;
-        if (clear || _respawnTimer < -cfg.RespawnMaxWait)
-        {
-            SpawnShip();
-            Audio.Play(Sfx.Respawn);
-        }
+        _hullWarned = HullCritical;
     }
 
     // ---------------------------------------------------------------- particles

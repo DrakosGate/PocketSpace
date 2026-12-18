@@ -89,7 +89,7 @@ public sealed class ResumeRunTests : IDisposable
         Assert.Equal(live.Sector.Id, restored.Sector.Id);
         Assert.Equal(live.Level, restored.Level);
         Assert.Equal(live.Xp, restored.Xp);
-        Assert.Equal(live.Lives, restored.Lives);
+        Assert.Equal(live.HullHp, restored.HullHp);
         Assert.Equal(live.Cargo, restored.Cargo);
         Assert.Equal(live.PendingLevelUps, restored.PendingLevelUps);
         Assert.Equal(live.Loadout.Weapons.Select(w => (w.Def.Id, w.Level, w.Branch)), restored.Loadout.Weapons.Select(w => (w.Def.Id, w.Level, w.Branch)));

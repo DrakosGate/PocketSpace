@@ -27,10 +27,9 @@
   "maxAsteroids": 150,
   "maxPickups": 300,
   "maxParticles": 400,
-  // Cargo outcomes (GDD 9.1): death keeps deathCargoKeep of each ore (rounded down); returning early banks 100%;
+  // Cargo outcomes (GDD 9.1): destruction loses all cargo. Returning early banks what fits.
   // surviving the full round banks 100% + surviveBonus (rounded) plus a "Survivor" chest of survivorChest units
   // of the richest ore unlocked by the round end.
-  "deathCargoKeep": 0.5,
   "surviveBonus": 0.1,
   "survivorChest": 3,
   "countdownSeconds": 3,

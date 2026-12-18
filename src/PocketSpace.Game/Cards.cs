@@ -253,9 +253,9 @@ public static class CardRoller
     /// Draws up to handSize distinct cards by weight. When the loadout owns anything that can still level (or
     /// evolve), exactly one card is guaranteed to be such an upgrade (picked by weight among them and dealt at a
     /// random position); the others are drawn from the rest of the pool as usual and may be upgrades too. If the
-    /// pool runs short, fills with fallback cards (Extra Life only while below maxLives).
+    /// pool runs short, fills with fallback cards (repair only while damaged).
     /// </summary>
-    public static List<Card> Roll(Loadout loadout, GameConfig config, Random rng, int lives, float time = float.MaxValue)
+    public static List<Card> Roll(Loadout loadout, GameConfig config, Random rng, bool damaged, float time = float.MaxValue)
     {
         var rules = config.LevelUp;
         var pool = Pool(loadout, config);
@@ -296,7 +296,7 @@ public static class CardRoller
         {
             if (hand.Count >= rules.HandSize)
                 break;
-            if (f.Lives > 0 && lives >= rules.MaxLives)
+            if (f.Repair > 0 && !damaged)
                 continue;
             hand.Add(new Card(CardKind.Fallback, f.Id, f.Name, 0, f.Desc, [], f.ColorValue, f.Icon));
         }
@@ -324,7 +324,7 @@ public static class CardRoller
         w.Def.EvolutionFor(card.Branch) is { } evo && config.FindPassive(evo.RequiresPassive) is { } support &&
         loadout.PassiveLevel(support.Id) >= support.MaxLevel;
 
-    /// <summary>Applies a picked card to the loadout. Returns lives granted (the caller adds them and fallback ore).</summary>
+    /// <summary>Applies a picked card to the loadout. Returns hull repaired (the caller adds them and fallback ore).</summary>
     public static int Apply(Card card, Loadout loadout, GameConfig config)
     {
         switch (card.Kind)
@@ -376,18 +376,10 @@ public static class CardRoller
                     loadout.Passives.Add(new PassiveInstance(def));
                 else
                     owned.Level = card.Level;
-                var lives = 0f;
-                foreach (var e in def.Effects)
-                    if (e.ParsedStat == Stat.Lives)
-                        lives += e.Value;
-                if (card.Level == 1)
-                    foreach (var e in def.FirstLevel)
-                        if (e.ParsedStat == Stat.Lives)
-                            lives += e.Value;
-                return (int)lives;
+                return 0;
             }
             default:
-                return config.LevelUp.Fallbacks.Find(f => f.Id == card.Id)?.Lives ?? 0;
+                return config.LevelUp.Fallbacks.Find(f => f.Id == card.Id)?.Repair ?? 0;
         }
     }
 
@@ -402,9 +394,12 @@ public static class CardRoller
             Stat.XpGain => "XP",
             Stat.OreYield => "EXTRA ORE",
             Stat.ShieldRecharge => "RECHARGE",
-            Stat.ExtraLives => "LIVES",
-            Stat.Invulnerability => "RESPAWN SHIELD",
-            Stat.DeathKeep => "CARGO KEPT ON DEATH",
+            Stat.Hull => "HULL HP",
+            Stat.Invulnerability => "LAUNCH SHIELD",
+            Stat.WarpReduction => "WARP TIME SAVED",
+            Stat.HoldCapacity => "HOLD PER ORE",
+            Stat.BaseCapacity => "BASE PER ORE",
+            Stat.RefitDiscount => "REPLACEMENT DISCOUNT",
             Stat.WeaponSlots => "WEAPON SLOTS",
             Stat.RareWeight => "RARE ROCKS",
             Stat.StartingCache => "CACHE",

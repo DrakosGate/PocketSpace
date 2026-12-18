@@ -94,7 +94,7 @@ public static class BossRenderer
         var w = Math.Clamp((int)(canvas.Width * 0.34f), 80, 160);
         // Under the round timer (20 at normal text size); narrow (portrait) canvases: below the lives row, which
         // reaches the middle there
-        var y = canvas.Width >= 330 ? 6 + PixelFont.Height(2) + 4 + game.Safe.Top : GameRenderer.LivesY(game) + 13;
+        var y = canvas.Width >= 330 ? 6 + PixelFont.Height(2) + 4 + game.Safe.Top : GameRenderer.StatusY(game) + 13;
         return ((canvas.Width - w) / 2, y, w);
     }
 

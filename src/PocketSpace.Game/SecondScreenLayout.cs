@@ -12,7 +12,7 @@ public readonly record struct SecondScreenLayout(
     int Pad,
     int HeaderY,
     int XpBarY,
-    int LivesY,
+    int StatusY,
     int CargoTitleY,
     int CargoY,
     int CargoColumns,
