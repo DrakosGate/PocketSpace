@@ -8,6 +8,21 @@ internal static class Experiments
     public static IEnumerable<Trial> Cases(GameConfig config)
     {
         string[] pilots = ["balanced", "track", "evade", "slow", "collect"];
+        // Fixed-loadout controls for the support prototype. Same 90-second window as arsenal.
+        var pocket = config.FindShip("pocket").View;
+        foreach (var (weapon, branch) in new[] { ("blaster", "charged"), ("spread", "choke"), ("beam", "lance"),
+                     ("seeker", "torpedo"), ("seeker", "swarm"), ("swarmrack", ""), ("siege", "") })
+        {
+            if (pocket.FindWeapon(weapon) is not { } def)
+                continue; // also run against a pre-prototype assembly
+            string[] partners = branch == "torpedo" || weapon == "siege"
+                ? ["", "overcharge:1", "heavy:1", "magnet:1", "heavy:1+magnet:1", "overcharge:5"]
+                : ["", "overcharge:1", "heavy:1", "damper:1", "overcharge:5"];
+            foreach (var pilot in new[] { "balanced", "evade" })
+                foreach (var partner in partners)
+                    yield return new("synergy", "pocket", "standard", pilot, Weapon: weapon,
+                        Branch: branch, Level: def.MaxLevel, Support: partner);
+        }
         var seen = new HashSet<string>();
         foreach (var ship in config.Ships.Ships)
         {

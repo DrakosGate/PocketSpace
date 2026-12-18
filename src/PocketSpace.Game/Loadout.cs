@@ -17,7 +17,7 @@ public sealed class ShipStats
     public float MaxSpeed => this[Stat.MaxSpeed];
     public float TurnSpeed => this[Stat.TurnSpeed];
     public float BrakeDrag => this[Stat.BrakeDrag];
-    public float Cooldown => this[Stat.Cooldown];
+    public float Cooldown => 1f / this[Stat.FireRate];
     public float Damage => this[Stat.Damage];
     public float Magnet => this[Stat.Magnet];
     public float OreMagnet => this[Stat.OreMagnet];
@@ -97,7 +97,7 @@ public sealed class ShipStats
 
     /// <summary>Stats shown as percentages on cards.</summary>
     public static bool IsPercent(Stat stat) =>
-        stat is Stat.BrakeDrag or Stat.Cooldown or Stat.Damage or Stat.Ram or Stat.Magnet or Stat.OreMagnet or Stat.XpGain
+        stat is Stat.BrakeDrag or Stat.FireRate or Stat.Damage or Stat.Ram or Stat.Magnet or Stat.OreMagnet or Stat.XpGain
             or Stat.OreYield or Stat.DeathKeep or Stat.RareWeight;
 
     public static string Format(Stat stat, float value) =>
@@ -122,6 +122,9 @@ public sealed class WeaponInstance(WeaponDef def, int level = 1, int branch = -1
     public WeaponBranchDef? BranchDef => EffectiveBranch >= 0 ? Def.Branches[EffectiveBranch] : null;
 
     public WeaponStats Stats => Def.StatsAt(Branch, Level);
+
+    public Warhead Warhead => Def.Id == "siege" ? Warhead.Siege
+        : BranchDef?.Id == "torpedo" ? Warhead.Torpedo : Warhead.Standard;
 
     /// <summary>Drones: positions (orbiting or hunting), kept between ticks for Hunters.</summary>
     public readonly System.Numerics.Vector2[] Drones = new System.Numerics.Vector2[MaxDrones];
@@ -178,11 +181,18 @@ public sealed class Loadout
     /// so Seeker Missiles become the Swarm Rack): either way it is owned and never offered as a new weapon.
     /// </summary>
     public bool OwnsWeapon(WeaponDef def) =>
-        Weapon(def.Id) != null || def.Evolution is { } evo && Weapon(evo.Result) != null;
+        Weapon(def.Id) != null || def.Evolution is { } evo && Weapon(evo.Result) != null
+        || def.AlternateEvolution is { } other && Weapon(other.Result) != null;
 
     public PassiveInstance? Passive(string id) => Passives.Find(p => p.Def.Id == id);
 
-    public int PassiveLevel(string id) => Passive(id)?.Level ?? 0;
+    public int PassiveLevel(string id)
+    {
+        foreach (var p in Passives)
+            if (p.Def.Id == id)
+                return p.Level;
+        return 0;
+    }
 
     public int PassiveSlotsUsed => Passives.Count(p => p.Def.UsesSlot);
 

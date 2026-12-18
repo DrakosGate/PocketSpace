@@ -262,7 +262,17 @@ public sealed partial class PocketSpaceGame
         SyncLoadout(s);
         var rocks = SyncRocks(s);
         SyncWeaponState(s, rocks);
-        SyncProjectiles(s, rocks);
+        SyncProjectiles(s, rocks, version);
+        if (version >= 5)
+        {
+            CoilCharge = s.Count(CoilCharge, CoilCapacity);
+            _coilLock = s.Float(_coilLock);
+            _echoCooldown = s.Float(_echoCooldown);
+            _markTime = s.Float(_markTime);
+            _mark = rocks.Ref(s, _mark);
+        }
+        else
+            ResetSynergies();
         SyncBoss(s, rocks);
         SyncCards(s);
 
@@ -372,8 +382,12 @@ public sealed partial class PocketSpaceGame
             }
             foreach (var f in EchoFuses)
                 table.Add(f.Rock);
+            table.Add(_mark);
             foreach (var b in Bullets)
+            {
                 table.Add(b.LastHit);
+                table.Add(b.Target);
+            }
             foreach (var w in Loadout.Weapons)
                 foreach (var a in w.BeamNextHit.Keys)
                     table.Add(a);
@@ -446,7 +460,7 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    private void SyncProjectiles(SnapshotStream s, RockTable rocks)
+    private void SyncProjectiles(SnapshotStream s, RockTable rocks, int version)
     {
         Sync(s, Bullets, (ref Bullet b) =>
         {
@@ -468,6 +482,11 @@ public sealed partial class PocketSpaceGame
             b.Bounces = s.Int(b.Bounces);
             b.Bounced = s.Bool(b.Bounced);
             b.Tint = s.UInt(b.Tint);
+            if (version >= 5)
+            {
+                b.Warhead = s.Enum(b.Warhead);
+                b.Target = rocks.Ref(s, b.Target);
+            }
         });
         Sync(s, EchoFuses, (ref EchoFuse f) =>
         {
@@ -480,6 +499,8 @@ public sealed partial class PocketSpaceGame
             f.Color = s.UInt(f.Color);
             f.Depth = s.Int(f.Depth);
             f.MaxDepth = s.Int(f.MaxDepth);
+            if (version >= 5)
+                f.Kind = s.Enum(f.Kind);
         });
         Sync(s, Pickups, (ref Pickup p) =>
         {
@@ -490,6 +511,7 @@ public sealed partial class PocketSpaceGame
             p.Velocity = s.Vector(p.Velocity);
             p.Life = s.Float(p.Life);
             p.Pull = s.Float(p.Pull);
+            p.Spark = version >= 5 && s.Bool(p.Spark);
         });
         Sync(s, Effects, (ref Effect e) =>
         {

@@ -39,8 +39,12 @@ const unique = a => [...new Set(a)];
 const path = x => x.Weapon + (x.Branch ? " / " + x.Branch : "");
 const cols = {N:"Runs",DPS:"HP/s",ContactPct:"Contact %",WastePct:"Overkill %",Breaks:"Broken",XP:"XP",Ore:"Ore",
   Bank:"Banked",Survival:"Survived %",Win:"Won %",Crack:"Cracked %",CrackAt:"Cracked at (s)",EndLevel:"Level",
-  LivesLost:"Lives lost",Seconds:"Seconds",Blasts:"Blast hits",Evolutions:"Evolutions",BossDamage:"Boss HP"};
+  LivesLost:"Lives lost",Seconds:"Seconds",Blasts:"Blast hits",Evolutions:"Evolutions",BossDamage:"Boss HP",
+  PulledDamage:"Pull HP",BreachDamage:"Pierce HP",EchoDamage:"Damper HP",AftershockDamage:"Aftershock HP",
+  AssistedHits:"Marked hits"};
 const views = {
+ synergy:["Support combinations","Mid Risk for 90 seconds with a single weapon and fixed supports. Compare the same pilot. The no-support row is the control for each weapon."],
+ match:["Matched drafts","Each strategy plays the same seeds with the reference settings. The results include drafts that missed their intended evolution."],
  arsenal:["Aiming cost","One weapon at a time, with invulnerability from 2:00 to 3:30 on Mid Risk. Compare the same branch under different steering priorities."],
  build:["Equal-cost builds","The Pocket carries a level 3 Blaster plus two level 5 weapons. Each pair faces level 14 pressure from 2:00, with deaths enabled. Compare pilots and supports."],
  draft:["Full rounds","Normal hands, deaths and XP from launch. A priority applies only when offered. Compare the same ship, risk and pilot. Max includes mastery and fleet upgrades."],
@@ -68,7 +72,7 @@ function openView(name){
    select("Pilot","Steering",unique(set.map(r=>r.Pilot)),"balanced");
    select("Support","Support",unique(set.map(r=>r.Support)),"");
  }
- if(mode==="draft")select("Pilot","Steering",unique(set.map(r=>r.Pilot)),"balanced");
+ if(mode==="draft"||mode==="synergy")select("Pilot","Steering",unique(set.map(r=>r.Pilot)),"balanced");
  if(mode==="support"){
    select("measure","Effect",["DPS","XP","Ore","Breaks"],"DPS");
    select("rank","Rank",["1","2","3","4","5"],"1");
@@ -87,6 +91,11 @@ function draw(){
       byPath.get(path(r))[r.Pilot]=r.DPS;
    }
    data=[...byPath.values()];unit="Damage per second after armour and overkill. Tracking prioritises aim. Evasion never seeks a target. Slow steering updates four times a second.";
+ }else if(mode==="synergy"||mode==="match"){
+   for(const r of data)r.name=mode==="match"?r.Policy:path(r)+" · "+(r.Support||"none");
+   columns=mode==="match"?["N","Win","CrackAt","LivesLost","DPS","XP","Bank","Evolutions","AssistedHits"]:
+     ["N","DPS","Breaks","Ore","XP","Pulls","PulledDamage","BreachDamage","EchoDamage","AftershockDamage"];
+   unit="Per-run means. HP/s excludes rams and volatile explosions. Pull HP counts damage to rocks drawn in from outside the original blast. A win requires surviving and cracking the boss.";
  }else if(mode==="support"){
    const points=pairs.filter(p=>p.Suite==="support"&&p.Ship===filters.Ship&&p.Workshop==="fresh"&&
      !p.Support.includes("+")&&p.Support.endsWith(":"+filters.rank));
@@ -111,7 +120,7 @@ function draw(){
  $("legend").textContent=unit+" Click a heading to sort. A dash means no observation.";
  const table=element("table",""),head=table.createTHead().insertRow(),body=table.createTBody();
  for(const k of ["name",...columns]){
-   const th=element("th",(k==="name"?(mode==="draft"?"Priority / Workshop":"Weapon"):cols[k]||k)+(sortBy===k?(asc?" ↑":" ↓"):""));
+   const th=element("th",(k==="name"?(mode==="draft"?"Priority / Workshop":mode==="match"?"Priority":mode==="synergy"?"Weapon · Support":"Weapon"):cols[k]||k)+(sortBy===k?(asc?" ↑":" ↓"):""));
    th.tabIndex=0;th.onclick=()=>{asc=sortBy===k?!asc:k==="name";sortBy=k;draw()};
    th.onkeydown=e=>{if(e.key==="Enter")th.click()};head.append(th);
  }

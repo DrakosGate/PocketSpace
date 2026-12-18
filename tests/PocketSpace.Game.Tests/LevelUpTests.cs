@@ -62,7 +62,7 @@ public class LevelUpTests
                     case CardKind.Evolution:
                         var w = loadout.Weapon(card.Id)!;
                         Assert.Equal(w.Def.MaxLevel, w.Level);
-                        Assert.True(loadout.PassiveLevel(w.Def.Evolution!.RequiresPassive) > 0);
+                        Assert.True(loadout.PassiveLevel(w.Def.EvolutionFor(w.EffectiveBranch)!.RequiresPassive) > 0);
                         break;
                     case CardKind.NewPassive:
                         var def = config.FindPassive(card.Id)!;
@@ -228,6 +228,8 @@ public class LevelUpTests
         loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5);
         Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution);
         loadout.Passives.Add(new PassiveInstance(config.FindPassive("overcharge")!));
+        Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution);
+        loadout.Passives.Add(new PassiveInstance(config.FindPassive("servos")!));
         var evo = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution).Card;
         CardRoller.Apply(evo, loadout, config);
         Assert.Equal("gatling", loadout.Weapons[0].Def.Id);
@@ -276,7 +278,7 @@ public class LevelUpTests
         var s = loadout.BuildStats(ship);
         Assert.Equal(ship.ThrustAccel * 1.16f, s.Thrust, 3);
         Assert.Equal(ship.MaxSpeed * 1.16f, s.MaxSpeed, 3);
-        Assert.Equal(0.6f, s.Cooldown, 4);
+        Assert.Equal(1f / 1.4f, s.Cooldown, 4);
         Assert.Equal(1.3f, s.Damage, 4);
         Assert.Equal(1.2f, s.Magnet, 4);
         Assert.Equal(2f, s.OreMagnet, 4);
@@ -458,6 +460,7 @@ public class LevelUpTests
     [InlineData("chain")]
     [InlineData("nova")]
     [InlineData("swarmrack")]
+    [InlineData("siege")]
     [InlineData("miningbeam")]
     [InlineData("clustermines")]
     [InlineData("stormcoil")]

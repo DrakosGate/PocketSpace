@@ -4,10 +4,20 @@ import unittest
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from report import build_rows, contrasts, observe_builds, read
+from report import build_rows, contrasts, describe, observe_builds, read
 
 
 class ReportTests(unittest.TestCase):
+    def test_bonus_damage_is_counted_once_and_old_records_default_to_zero(self):
+        base = dict(Outcome="ReturnedEarly", Seconds=10, BossCrackedAt=None, Level=1,
+                    Broken=0, Collected=[], Banked=[], Minutes={}, Impacts=[], Decisions=[], Sources={})
+        self.assertEqual(0, describe(base)["EchoDamage"])
+        def source(damage):
+            return dict(Damage=damage, BossDamage=0, Overkill=0, Projectiles=0, Connected=0, ExpiredUnhit=0)
+        result = describe(dict(base, Sources={"siege//1": source(14), "magnet": dict(source(9), Activations=2),
+                                               "aftershock": source(3), "volatile": source(7)}))
+        self.assertEqual((2.6, 2, 9, 3), tuple(result[k] for k in ("DPS", "Pulls", "PulledDamage", "AftershockDamage")))
+
     def test_later_pick_cannot_explain_earlier_survival(self):
         groups = defaultdict(Counter)
         group = ("player", "pocket", "standard")

@@ -55,6 +55,20 @@ public static class GameRenderer
             BossRenderer.DrawCore(game, canvas, boss, fade);
         var magnetColor = game.ModOf(ModKind.Magnetised)?.Def.ColorValue ?? 0u;
 
+        var coil = game.CoilActive;
+        if (game.Designated is { } marked)
+        {
+            var p = marked.Position;
+            var r = marked.Radius + 4f;
+            for (var i = -1; i <= 1; i += 2)
+                for (var j = -1; j <= 1; j += 2)
+                {
+                    var x = p.X + i * r;
+                    var y = p.Y + j * r;
+                    canvas.Line(x, y, x - i * 3, y, PocketSpaceGame.MarkColor, wrap: true);
+                    canvas.Line(x, y, x, y - j * 3, PocketSpaceGame.MarkColor, wrap: true);
+                }
+        }
         var xpColor = game.Config.Xp.OrbColorValue;
         var blink = game.Config.Asteroids.Drops.BlinkTime;
         foreach (var p in game.Pickups)
@@ -78,6 +92,8 @@ public static class GameRenderer
             }
             else
             {
+                if (coil && p.Spark && game.CoilCharge < PocketSpaceGame.CoilCapacity)
+                    canvas.PlotWrapped(x, y - 2, PocketSpaceGame.CoilColor);
                 // 2x2 ore chunk in the resource colour; Magnetised ore streaks toward the ship
                 var color = game.Config.Resources.Resources[p.Resource].ColorValue;
                 if ((magnetColor != 0u || p.Pull > 0f) && p.Velocity.LengthSquared() > 900f && game.Phase == GamePhase.Playing)
@@ -149,6 +165,21 @@ public static class GameRenderer
             }
         }
 
+        // Keep the charge in the pilot's line of sight, including on the split-screen field.
+        if (coil && game.Ship.Alive)
+        {
+            var pos = game.Ship.Position;
+            for (var i = 0; i < PocketSpaceGame.CoilCapacity; i++)
+            {
+                var x = (int)pos.X + 3 * i - 8;
+                var y = (int)pos.Y + 13;
+                var color = i < game.CoilCharge ? PocketSpaceGame.CoilColor : PanelColor;
+                canvas.PlotWrapped(x, y, color);
+                canvas.PlotWrapped(x + 1, y, color);
+                if (game.CoilCharge == PocketSpaceGame.CoilCapacity)
+                    canvas.PlotWrapped(x, y + 1, FlashColor);
+            }
+        }
         JuiceRenderer.DrawLevelUpPulse(game, canvas);
         if (split)
             DrawFieldHud(game, canvas);

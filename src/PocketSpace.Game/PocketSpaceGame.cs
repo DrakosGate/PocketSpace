@@ -417,7 +417,7 @@ public sealed partial class PocketSpaceGame
         };
     }
 
-    private void DestroyAsteroid(int index, Vector2 impactVelocity)
+    private void DestroyAsteroid(int index, Vector2 impactVelocity, bool sparks = true)
     {
         var asteroid = Asteroids[index];
         Asteroids.RemoveAt(index);
@@ -487,7 +487,7 @@ public sealed partial class PocketSpaceGame
             : Config.Asteroids.Sizes.Get(asteroid.Size).Ore * type.OreBase;
         for (var i = 0; i < ore; i++)
         {
-            AddPickup(PickupKind.Ore, type.ResourceIndex, 1, asteroid.Position);
+            AddPickup(PickupKind.Ore, type.ResourceIndex, 1, asteroid.Position, sparks && i == 0 && Phase == GamePhase.Playing);
             if (Phase == GamePhase.Playing && Stats.OreYield > 0f && _rng.NextDouble() < Stats.OreYield)
                 AddPickup(PickupKind.Ore, type.ResourceIndex, 1, asteroid.Position);
         }
@@ -645,7 +645,7 @@ public sealed partial class PocketSpaceGame
 
     // ---------------------------------------------------------------- pickups, XP, cargo
 
-    private void AddPickup(PickupKind kind, int resource, int value, Vector2 position)
+    private void AddPickup(PickupKind kind, int resource, int value, Vector2 position, bool spark = false)
     {
         var drops = Config.Asteroids.Drops;
         if (Pickups.Count >= MaxPickups)
@@ -654,6 +654,7 @@ public sealed partial class PocketSpaceGame
             new Pickup
             {
                 Kind = kind,
+                Spark = spark,
                 Resource = resource,
                 Value = value,
                 Position = position,
@@ -726,6 +727,8 @@ public sealed partial class PocketSpaceGame
                 Bank.Deposit(p.Resource, p.Value); // hub: straight into the inventory
             else if ((uint)p.Resource < (uint)Cargo.Length)
                 Cargo[p.Resource] += p.Value;
+            if (p.Spark)
+                CollectSpark();
             if (_balance != null)
                 _balance.Minute(RoundTime).Ore += p.Value;
             Event?.Invoke(GameEvent.OrePickup, p.Position);

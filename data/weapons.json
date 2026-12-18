@@ -15,8 +15,8 @@
   //   chain:   strikes the nearest rock within `radius`, then jumps `count` times within `length`
   //   nova:    shockwave hitting everything within `radius`, pushing rocks out at `push` px/s
   // evolution: { requiresPassive, result, branches? } - at max level with that passive owned (and, if `branches` is
-  // given, on one of those level-4 paths), a card evolves the weapon into `result` (evolutionOnly: true). Every
-  // evolution accepts either path: its result is one fixed weapon, a clear step up from both maxed paths.
+  // given, on one of those level-4 paths), a card evolves the weapon into `result` (evolutionOnly: true). Use alternateEvolution
+  // for a different recipe on the other path. The two branch lists must be disjoint.
   // branches: two level-4 paths. When the weapon would reach the first branch level, the hand deals both as a pair of
   // cards; the pick is kept for the run and the branch's later levels improve it. Branch levels inherit from the last
   // base level. Branch-only stats: sweep (beam turns around the ship, rad/s), hunt (drones chase rocks within `length`
@@ -27,7 +27,7 @@
     {
       "id": "blaster", "name": "PULSE BLASTER", "kind": "blaster", "color": "#fff6a8", "weight": 1,
       "desc": "FIRES FORWARD WHILE FIRE IS HELD",
-      "evolution": { "requiresPassive": "overcharge", "result": "gatling" },
+      "evolution": { "requiresPassive": "servos", "result": "gatling" },
       "icon": [[8,1,8,11],[6,4,8,1],[10,4,8,1],[5,14,11,14],[8,11,8,14]],
       "levels": [
         { "cooldown": 0.16, "damage": 1, "count": 1, "speed": 330, "life": 0.85, "maxActive": 5 },
@@ -62,9 +62,9 @@
       "desc": "SHORT RANGE CONE OF PELLETS",
       "icon": [[2,14,8,9],[8,9,3,3],[8,9,8,1],[8,9,13,3]],
       "levels": [
-        { "cooldown": 1.1, "damage": 1, "count": 3, "speed": 260, "life": 0.3, "spread": 40, "pierce": 0 },
+        { "cooldown": 1.1, "damage": 1, "count": 3, "speed": 260, "life": 0.4, "spread": 40, "pierce": 0 },
         { "count": 4 },
-        { "life": 0.38 }
+        { "life": 0.44 }
       ],
       "branches": [
         { "id": "wide", "name": "WIDE FAN", "desc": "MORE PELLETS IN A WIDER ARC",
@@ -108,7 +108,8 @@
     {
       "id": "seeker", "name": "SEEKER MISSILES", "kind": "seeker", "color": "#d94fc8", "weight": 1,
       "desc": "HOMING MISSILES WITH A SMALL BLAST",
-      "evolution": { "requiresPassive": "overcharge", "result": "swarmrack" },
+      "evolution": { "requiresPassive": "overcharge", "result": "swarmrack", "branches": ["swarm"] },
+      "alternateEvolution": { "requiresPassive": "heavy", "result": "siege", "branches": ["torpedo"] },
       "icon": [[3,13,11,5],[11,5,13,3],[11,5,9,4],[11,5,12,7],[3,13,2,11],[3,13,5,14]],
       "levels": [
         { "cooldown": 2.0, "damage": 2, "count": 1, "speed": 150, "life": 2.5, "radius": 14, "turnRate": 3.5 },
@@ -116,26 +117,34 @@
         { "radius": 18, "turnRate": 4.5 }
       ],
       "branches": [
-        { "id": "swarm", "name": "SWARM", "desc": "MANY WEAK MISSILES",
+        { "id": "swarm", "name": "SWARM", "desc": "6 MINIS. OVERCHARGE > SWARM RACK",
           "icon": [[2,14,5,9],[6,14,9,9],[10,14,13,9],[4,7,6,3],[8,7,10,3],[12,7,14,3]],
           "levels": [
             { "count": 6, "damage": 1, "radius": 10, "cooldown": 1.8, "speed": 170, "desc": "6 MINI MISSILES" },
             { "count": 8, "turnRate": 5.5 }
           ] },
-        { "id": "torpedo", "name": "TORPEDO", "desc": "ONE SLOW TORPEDO, HUGE BLAST",
+        { "id": "torpedo", "name": "TORPEDO", "desc": "HEAVY WARHEAD, LARGE BLAST",
           "icon": [[3,13,11,5],[4,10,8,14],[11,5,14,2],[9,4,12,7],[2,12,4,14]],
           "levels": [
-            { "count": 1, "damage": 8, "radius": 48, "speed": 95, "life": 4, "turnRate": 2.2, "size": 2, "cooldown": 2.6, "desc": "BIG BLAST TORPEDO" },
-            { "damage": 11, "radius": 58 }
+            { "count": 1, "damage": 8, "radius": 48, "speed": 145, "life": 3, "turnRate": 5, "size": 2, "cooldown": 1.65, "desc": "BIG BLAST TORPEDO" },
+            { "damage": 11, "radius": 58, "cooldown": 1.45 }
           ] }
       ]
     },
     {
+      "id": "siege", "name": "SIEGE TORPEDO", "kind": "seeker", "color": "#ff9666", "evolutionOnly": true,
+      "desc": "OVERKILL FUELS AN AFTERSHOCK",
+      "icon": [[2,13,8,4],[8,4,14,2],[14,2,12,8],[12,8,3,14],[3,14,2,13],[6,7,9,10],[9,4,12,7],[2,8,6,7],[9,10,8,14]],
+      "levels": [
+        { "cooldown": 0.95, "damage": 14, "count": 1, "radius": 68, "speed": 175, "life": 3, "turnRate": 6, "size": 3 }
+      ]
+    },
+    {
       "id": "swarmrack", "name": "SWARM RACK", "kind": "seeker", "color": "#ff7ad9", "evolutionOnly": true,
-      "desc": "RACKS OF 8 FAST HOMING MISSILES",
+      "desc": "RACKS OF 6 FAST HOMING MISSILES",
       "icon": [[2,14,14,14],[3,12,3,5],[6,12,6,3],[10,12,10,3],[13,12,13,5],[2,6,3,4],[4,6,3,4],[5,4,6,2],[7,4,6,2],[9,4,10,2],[11,4,10,2],[12,6,13,4],[14,6,13,4]],
       "levels": [
-        { "cooldown": 1.2, "damage": 2, "count": 8, "speed": 190, "life": 2.5, "radius": 18, "turnRate": 7 }
+        { "cooldown": 1.2, "damage": 2, "count": 6, "speed": 190, "life": 2.5, "radius": 18, "turnRate": 7 }
       ]
     },
     {

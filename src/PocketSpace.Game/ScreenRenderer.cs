@@ -764,8 +764,34 @@ public static class ScreenRenderer
             hintY,
             DimColor
         );
-        if (game.Phase != GamePhase.Home && game.Loadout.Mods.Count > 0)
-            DrawModsRow(game, canvas, Math.Min(canvas.Height - 22, hintY + PixelFont.LineHeight() + 4));
+        if (game.Phase == GamePhase.Home)
+            return;
+        var row = hintY + PixelFont.LineHeight() + 4;
+        if (game.Loadout.Mods.Count > 0)
+        {
+            DrawModsRow(game, canvas, Math.Min(canvas.Height - 22, row));
+            row += Math.Max(14, PixelFont.LineHeight() + 3);
+        }
+        void Partner(string hint, uint color)
+        {
+            if (row + PixelFont.Height() > canvas.Height - game.UiSafe.Bottom - 3)
+                return;
+            canvas.TextCentered(hint, row, color);
+            row += PixelFont.LineHeight() + 1;
+        }
+        var l = game.Loadout;
+        if (game.CoilActive)
+            Partner($"COIL {game.CoilCharge}/6   SPARK ORE ARMS TORPEDO PULL", PocketSpaceGame.CoilColor);
+        if (l.PassiveLevel("heavy") > 0 && l.Weapons.Any(w => w.Warhead != Warhead.Standard))
+            Partner("HEAVY   TORPEDO PASSES 2 SMALL ROCKS", WarningColor);
+        if (l.PassiveLevel("damper") > 0)
+            Partner("DAMPER   DIRECT HITS ECHO AFTER 0.25 S", TextColor);
+        if (l.PassiveLevel("servos") > 0)
+            Partner("SERVOS   AIM MARKS TARGETS FOR 1.25 S", PocketSpaceGame.MarkColor);
+        foreach (var weapon in l.Weapons)
+            if (weapon.Def.EvolutionFor(weapon.EffectiveBranch) is { } e)
+                Partner($"{weapon.BranchDef?.Name ?? weapon.Def.Name} + {game.Config.FindPassive(e.RequiresPassive)!.Name} > {game.Config.FindWeapon(e.Result)!.Name}",
+                    weapon.Def.ColorValue);
     }
 
     /// <summary>Owned weapon mods (round pause): icon, name and level, centred.</summary>

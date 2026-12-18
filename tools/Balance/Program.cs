@@ -6,7 +6,7 @@ if (args.FirstOrDefault() == "match")
 
 if (args.Length is < 2 or > 4 || !int.TryParse(args[1], out var count) || count < 1)
 {
-    Console.Error.WriteLine("Usage: Balance <draft|arsenal|support|boss|build|all> <seed count> [first seed] [workers] > runs.jsonl");
+    Console.Error.WriteLine("Usage: Balance <draft|arsenal|support|boss|build|synergy|all> <seed count> [first seed] [workers] > runs.jsonl");
     return 1;
 }
 var start = args.Length >= 3 ? int.Parse(args[2]) : 101;
@@ -56,7 +56,7 @@ static BalanceLog Run(GameConfig config, Trial trial, int seed)
     }
     else if (trial.Workshop == "loader")
     {
-        foreach (var upgrade in view.Upgrades.Upgrades.Where(u => u.Effects.Any(e => e.Stat == "cooldown")))
+        foreach (var upgrade in view.Upgrades.Upgrades.Where(u => u.Effects.Any(e => e.ParsedStat == Stat.FireRate)))
             game.Upgrades[upgrade.Id] = upgrade.MaxLevel;
     }
     BalanceLog? result = null;
@@ -101,7 +101,7 @@ static BalanceLog Run(GameConfig config, Trial trial, int seed)
         if (game.CardsReady)
             game.ChooseCard(Pilot.Pick(game, random, trial.Policy));
         game.Step(pilot.Fly(game, tick), 1f / 60);
-        if (trial.Suite is "arsenal" or "support" && game.RoundTime >= 210)
+        if (trial.Suite is "arsenal" or "support" or "synergy" && game.RoundTime >= 210)
             game.ReturnEarly(); // leave the 300s speed ramp alone
     }
     return result ?? throw new InvalidOperationException($"Timed out: {trial}, seed {seed}");

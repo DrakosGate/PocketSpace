@@ -17,6 +17,8 @@ def describe(r):
         return sum(v[k] for v in direct)
     damage, waste = total("Damage"), total("Overkill")
     survived = r["Outcome"] == "Survived"
+    def support(key, field="Damage"):
+        return r["Sources"].get(key, {}).get(field, 0)
     return dict(
         Seconds=r["Seconds"], Survival=100 * survived, Win=100 * (survived and r["BossCrackedAt"] is not None),
         Crack=100 * (r["BossCrackedAt"] is not None), CrackAt=r["BossCrackedAt"],
@@ -25,6 +27,10 @@ def describe(r):
         Blasts=sum(i["Cause"] == "blast" for i in r["Impacts"]), DPS=damage / max(r["Seconds"], 0.001),
         BossDamage=total("BossDamage"), Damage=damage, Waste=waste, Shots=total("Projectiles"),
         Contacts=total("Connected"), Misses=total("ExpiredUnhit"),
+        AssistedHits=r.get("MarkedHits", 0),
+        Pulls=support("magnet", "Activations"), PulledDamage=support("magnet"), BreachDamage=support("breach"),
+        Echoes=support("damper", "Activations"), EchoDamage=support("damper"),
+        Aftershocks=support("aftershock", "Activations"), AftershockDamage=support("aftershock"),
         Evolutions=sum(d["Pick"] is not None and d["Offered"][d["Pick"]].startswith("Evolution/") for d in r["Decisions"]),
     )
 
@@ -48,7 +54,7 @@ def contrasts(groups):
         if suite == "draft" and policy not in ("random", "weapons"):
             ref = "aimed" if policy == "auto" else "weapons"
             control = (suite, ship, sector, pilot, ref, workshop, weapon, branch, level, support)
-        elif suite in ("support", "build") and support:
+        elif suite in ("support", "build", "synergy") and support:
             control = ("arsenal" if suite == "support" and workshop == "fresh" else suite, *group[1:-1], "")
         else:
             continue

@@ -16,6 +16,7 @@ public sealed partial class PocketSpaceGame
 
     private void UpdateWeapons(bool firing, float dt)
     {
+        UpdateSynergies(dt);
         UpdateEchoFuses(dt);
         foreach (var w in Loadout.Weapons)
         {
@@ -267,7 +268,11 @@ public sealed partial class PocketSpaceGame
         var damage = WeaponDamage(s);
         _orePull = s.Collect; // collect: rocks these hits break send their ore to the ship
         for (var i = 0; i < _targets.Count; i++)
+        {
+            if (_balance != null && s.Hunt > 0f && _targets[i] == Designated)
+                _balance.MarkedHits++;
             WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position, _balance?.Key(w));
+        }
         _orePull = 0f;
         Audio.Play(Sfx.DroneHit, Pan(Ship.Position), 0.1f);
         w.Cooldown = s.Cooldown * Stats.Cooldown;
@@ -285,6 +290,8 @@ public sealed partial class PocketSpaceGame
             var fromShip = MathF.Sqrt(WrappedDistanceSq(Ship.Position, a.Position)) - a.Radius;
             if (fromShip > range)
                 continue;
+            if (a == Designated)
+                return a;
             var d = WrappedDistanceSq(drone, a.Position);
             if (d < bestDistance)
             {
@@ -360,7 +367,10 @@ public sealed partial class PocketSpaceGame
             var dir = distance > 0.01f ? rel / distance : to;
             var at = Wrap(start + dir * Math.Clamp(distance - a.Radius * 0.5f, 0f, s.Length));
             Burst(at, to * 60f, 3); // sparks where the beam bites
-            WeaponHit(a, damage, to * 40f, at, _balance?.Key(w));
+            if (s.Sweep == 0)
+                AimedHit(a, damage, to * 40f, at, _balance?.Key(w));
+            else
+                WeaponHit(a, damage, to * 40f, at, _balance?.Key(w));
         }
         _orePull = 0f;
     }
@@ -443,7 +453,11 @@ public sealed partial class PocketSpaceGame
         {
             if (s.Echo > 0f)
                 PrimeEcho(_targets[i], echo);
+        {
+            if (_balance != null && s.Hunt > 0f && _targets[i] == Designated)
+                _balance.MarkedHits++;
             WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position, _balance?.Key(w));
+        }
         }
     }
 
@@ -453,10 +467,11 @@ public sealed partial class PocketSpaceGame
         if (EchoFuses.Count >= MaxEchoFuses)
             return;
         foreach (var f in EchoFuses)
-            if (ReferenceEquals(f.Rock, rock))
+            if (f.Kind == EchoKind.Nova && echo.Kind == EchoKind.Nova && ReferenceEquals(f.Rock, rock))
                 return; // already ticking
         echo.Rock = rock;
-        echo.Position = rock.Position;
+        if (echo.Kind != EchoKind.Siege)
+            echo.Position = rock.Position;
         echo.Timer = MathF.Max(0.05f, echo.Delay);
         EchoFuses.Add(echo);
     }
@@ -468,7 +483,7 @@ public sealed partial class PocketSpaceGame
             if (i >= EchoFuses.Count)
                 continue;
             var f = EchoFuses[i];
-            if (f.Rock.Hp > 0f)
+            if (f.Kind != EchoKind.Siege && f.Rock.Hp > 0f)
                 f.Position = f.Rock.Position; // follows the rock; a broken rock's fuse goes off where it broke
             f.Timer -= dt;
             if (f.Timer > 0f)
@@ -496,6 +511,16 @@ public sealed partial class PocketSpaceGame
         RaiseShockwave(centre, ShockwaveSize.Small, f.Color, f.Radius);
         Burst(centre, Vector2.Zero, 5);
         Audio.Play(Sfx.Nova, Pan(centre), 0.12f);
+        if (f.Kind != EchoKind.Nova)
+        {
+            var source = f.Kind == EchoKind.Siege ? "aftershock" : "damper";
+            if (_balance != null)
+                _balance.Source(source).Activations++;
+            foreach (var a in _echoHits)
+                if (f.Kind != EchoKind.Siege || a.BossPart == BossPart.None)
+                    DealDamage(a, f.Damage, WrappedDelta(centre, a.Position), a.Position, source, sparks: false);
+            return;
+        }
         var next = f with { Depth = f.Depth + 1 };
         foreach (var a in _echoHits)
         {
@@ -523,10 +548,12 @@ public sealed partial class PocketSpaceGame
                 Pierce = (int)s.Pierce,
                 Blast = kind is ProjectileKind.Missile or ProjectileKind.Mine ? s.Radius : 0f,
                 TurnRate = s.TurnRate,
+                Warhead = w.Warhead,
                 Arm = kind == ProjectileKind.Mine ? s.Arm : 0f,
                 Size = s.Size,
                 Push = kind == ProjectileKind.Mine ? s.Push : 0f,
-                SmallPierce = kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Piercing)?.Stats.Count ?? 0f) : 0,
+                SmallPierce = w.Warhead != Warhead.Standard && Loadout.PassiveLevel("heavy") > 0 ? 2
+                    : kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Piercing)?.Stats.Count ?? 0f) : 0,
                 Bounces = kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Ricochet)?.Stats.Count ?? 0f) : 0,
             }
         );
@@ -548,8 +575,7 @@ public sealed partial class PocketSpaceGame
             switch (b.Kind)
             {
                 case ProjectileKind.Missile when b.TurnRate > 0f:
-                    // Home on the nearest rock, turning at most turnRate rad/s
-                    if (Nearest(b.Position, float.MaxValue, (List<Asteroid>?)null) is { } target)
+                    if (MissileTarget(ref b) is { } target)
                     {
                         var want = WrappedDelta(b.Position, target.Position);
                         var turn = MathF.IEEERemainder(
@@ -610,10 +636,25 @@ public sealed partial class PocketSpaceGame
                 }
                 if (b.Blast > 0f)
                 {
+                    if (b.SmallPierce > 0 && b.Warhead != Warhead.Standard && asteroid.Size == AsteroidSize.Small
+                        && asteroid.BossPart == BossPart.None && (Designated ?? b.Target) is { } target && target != asteroid)
+                    {
+                        b.SmallPierce--;
+                        b.LastHit = asteroid;
+                        Bullets[bi] = b;
+                        DealDamage(asteroid, 2f, b.Velocity, b.Position, "breach", sparks: false);
+                        break;
+                    }
                     Bullets.RemoveAt(bi);
-                    Explode(b.Position, b.Blast, b.Damage, b.Source?.Def.ColorValue ?? GameRendererColors.Blast, b.Push, b.LaunchKey);
+                    if (_balance != null && b.Kind == ProjectileKind.Missile && asteroid == Designated)
+                        _balance.MarkedHits++;
+                    if (b.Warhead != Warhead.Standard)
+                        GravityBurst(b.Position, b.Blast);
+                    Explode(b, asteroid);
                     break;
                 }
+                var direct = !b.Bounced && b.Kind is ProjectileKind.Bullet or ProjectileKind.Pellet;
+                var impact = b.Velocity;
                 if (asteroid.Size == AsteroidSize.Small && b.SmallPierce > 0)
                 {
                     // Piercing mod: straight through small rocks
@@ -644,15 +685,22 @@ public sealed partial class PocketSpaceGame
                 else
                     Bullets.RemoveAt(bi);
                 _orePull = b.Source?.Stats.Collect ?? 0f; // collect (Ore Crusher): its breaks send their ore to the ship
-                WeaponHit(asteroid, b.Damage, b.Velocity, b.Position, b.LaunchKey);
+                if (direct)
+                    AimedHit(asteroid, b.Damage, impact, b.Position, b.LaunchKey);
+                else
+                    WeaponHit(asteroid, b.Damage, impact, b.Position, b.LaunchKey);
                 _orePull = 0f;
                 break;
             }
         }
     }
 
-    private void Explode(Vector2 position, float radius, float damage, uint color, float push, string? key)
+    private void Explode(in Bullet b, Asteroid contact)
     {
+        var position = b.Position;
+        var radius = b.Blast;
+        var color = b.Source?.Def.ColorValue ?? GameRendererColors.Blast;
+        var push = b.Push;
         _targets.Clear();
         foreach (var a in Asteroids)
         {
@@ -676,17 +724,30 @@ public sealed partial class PocketSpaceGame
                     a.BaseVelocity += d / l * push;
             }
         }
-        for (var i = 0; i < _targets.Count; i++)
-            WeaponHit(_targets[i], damage, WrappedDelta(position, _targets[i].Position), position, key);
+        var excess = 0f;
+        foreach (var a in _targets)
+        {
+            var key = b.Warhead != Warhead.Standard && _drawnIn.Contains(a) ? "magnet" : b.LaunchKey;
+            excess += WeaponHit(a, b.Damage, WrappedDelta(position, a.Position), position, key);
+        }
+        if (b.Warhead == Warhead.Siege && excess > 0f)
+            PrimeEcho(contact, new EchoFuse
+            {
+                Kind = EchoKind.Siege, Position = position, Delay = 0.25f, Radius = 42f,
+                Damage = MathF.Min(4f, excess), Color = color,
+            });
     }
 
-    /// <summary>Damages a rock by reference (safe after the list has changed); breaks it at 0 hp.</summary>
-    private void DamageAsteroid(Asteroid asteroid, float damage, Vector2 impactVelocity, Vector2 at, string? key)
+    /// <summary>Damages a rock by reference (safe after the list has changed); breaks it at 0 hp and returns overkill.</summary>
+    private float DamageAsteroid(Asteroid asteroid, float damage, Vector2 impactVelocity, Vector2 at, string? key) =>
+        DealDamage(asteroid, damage, impactVelocity, at, key, sparks: true);
+
+    private float DealDamage(Asteroid asteroid, float damage, Vector2 impactVelocity, Vector2 at, string? key, bool sparks)
     {
         if (asteroid.Hp <= 0f)
-            return; // already broken this tick
+            return 0f; // already broken this tick
         if (BossBlocksDamage(asteroid, at))
-            return; // the Motherlode's core is armoured until enough segments are gone
+            return 0f; // the Motherlode's core is armoured until enough segments are gone
         var armor = asteroid.Type.Armor;
         if (armor > 0f)
             damage = MathF.Max(damage - armor, damage * asteroid.Type.ArmorMin); // Dense: weak hits only chip
@@ -694,16 +755,16 @@ public sealed partial class PocketSpaceGame
         asteroid.Hp -= damage;
         if (asteroid.Hp <= 0f)
         {
+            var excess = -asteroid.Hp;
             var index = Asteroids.IndexOf(asteroid);
             if (index >= 0)
-                DestroyAsteroid(index, impactVelocity);
+                DestroyAsteroid(index, impactVelocity, sparks);
+            return excess;
         }
-        else
-        {
-            asteroid.Flash = Config.Asteroids.HitFlash;
-            Event?.Invoke(GameEvent.AsteroidHit, at);
-            RaiseShockwave(at, ShockwaveSize.Tiny, ShockwaveColors.Neutral);
-        }
+        asteroid.Flash = Config.Asteroids.HitFlash;
+        Event?.Invoke(GameEvent.AsteroidHit, at);
+        RaiseShockwave(at, ShockwaveSize.Tiny, ShockwaveColors.Neutral);
+        return 0f;
     }
 
     private Asteroid? Nearest(Vector2 from, float range, Asteroid? excludeOne) => Nearest(from, range, null, excludeOne);

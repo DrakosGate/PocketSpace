@@ -159,7 +159,7 @@ public class MetaTests : IDisposable
         Assert.Equal(ship.MaxSpeed * 1.10f, game.Stats.MaxSpeed, 3);
         Assert.Equal(ship.TurnSpeed * 1.05f, game.Stats.TurnSpeed, 3);
         Assert.Equal(1.05f, game.Stats.Damage, 3);
-        Assert.Equal(0.95f, game.Stats.Cooldown, 3);
+        Assert.Equal(1f / 1.05f, game.Stats.Cooldown, 3);
         Assert.Equal(1.20f, game.Stats.Magnet, 3);
         Assert.Equal(1.05f, game.Stats.XpGain, 3);
         Assert.Equal(0.05f, game.Stats.OreYield, 3);

@@ -74,8 +74,8 @@
   ],
   "passives": [
     {
-      "id": "firecontrol", "name": "FIRE CONTROL", "desc": "-4% COOLDOWNS, +8% DAMAGE", "color": "#5fe0b0",
-      "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.04 }, { "stat": "damage", "op": "pct", "value": 0.08 } ],
+      "id": "firecontrol", "name": "FIRE CONTROL", "desc": "+4% FIRE RATE, +8% DAMAGE", "color": "#5fe0b0",
+      "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.04 }, { "stat": "damage", "op": "pct", "value": 0.08 } ],
       "icon": [[2,2,14,2],[14,2,14,14],[14,14,2,14],[2,14,2,2],[8,4,8,12],[4,8,12,8],[6,6,10,10]]
     }
   ],
@@ -124,8 +124,8 @@
         "desc": "+7% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.07 } ] },
       { "id": "ddLoaders", "branch": "gunnery", "name": "AUTOLOADERS", "short": "LOADERS", "maxLevel": 5,
-        "desc": "-5% WEAPON COOLDOWNS", "cost": { "iron": 30, "copper": 10 },
-        "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.05 } ] },
+        "desc": "+5% FIRE RATE", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 } ] },
       { "id": "ddTurret", "branch": "gunnery", "name": "EXTRA TURRET", "short": "TURRET", "maxLevel": 1,
         "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "ddGunlayers", "prereqLevel": 3,
         "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },

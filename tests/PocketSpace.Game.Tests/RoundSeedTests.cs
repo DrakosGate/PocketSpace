@@ -248,6 +248,33 @@ public class RoundSeedTests
     }
 
     [Fact]
+    public void PreparedSiegeOpeningNeedsNoRerollsAndLogsTheRightRecipe()
+    {
+        var g = Game();
+        BalanceLog? log = null;
+        g.RecordBalance = record => log = record;
+        g.StartRound(3593, false, "hard");
+        foreach (var pick in new[] { "seeker", "seeker", "TORPEDO", "heavy", "seeker", "magnet", "SIEGE TORPEDO" })
+        {
+            for (int i = 0; i < 120 && !g.CardsReady; i++)
+                g.Step(default, Dt);
+            var index = g.Cards!.ToList().FindIndex(c => c.Id == pick || c.Name == pick);
+            Assert.True(index >= 0, $"Missing {pick}");
+            g.ChooseCard(index);
+            for (int i = 0; i < 120 && g.LevelUpOpen; i++)
+                g.Step(default, Dt);
+            if (pick != "SIEGE TORPEDO")
+                g.AddXp(g.XpToNext);
+        }
+        Assert.True(g.CoilActive);
+        Assert.NotNull(g.Loadout.Weapon("siege"));
+        g.ReturnEarly();
+        Assert.Equal(7, log!.Decisions.Count);
+        var last = log.Decisions[^1];
+        Assert.Equal("Evolution/seeker/siege/1", last.Offered[last.Pick!.Value]);
+    }
+
+    [Fact]
     public void AGeneratedSeedReproducesTheFieldAndTheNextRandomRoundStaysIndependent()
     {
         var a = Game();

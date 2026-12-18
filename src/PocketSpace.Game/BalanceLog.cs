@@ -45,6 +45,7 @@ public sealed class BalanceLog
     public float Seconds { get; private set; }
     public int Level { get; private set; }
     public int Broken { get; private set; }
+    public int MarkedHits { get; internal set; } // missile contacts and Hunter hits while the target is marked
     public int[] Collected { get; private set; } = [];
     public int[] Banked { get; private set; } = [];
 
@@ -52,6 +53,7 @@ public sealed class BalanceLog
     public sealed record Impact(float Time, string Cause, string Lost, string[] Build);
     public sealed class Output
     {
+        public int Activations { get; internal set; } // support triggers, including bursts that missed
         public int Projectiles { get; internal set; }
         public int Connected { get; internal set; } // first contact, including blasts and blocked shots
         public int ExpiredUnhit { get; internal set; }
@@ -104,7 +106,7 @@ public sealed class BalanceLog
             var id = c.Kind switch
             {
                 CardKind.WeaponBranch => game.Config.FindWeapon(c.Id)!.Branches[c.Branch].Id,
-                CardKind.Evolution => game.Config.FindWeapon(c.Id)!.Evolution!.Result,
+                CardKind.Evolution => game.Config.FindWeapon(c.Id)!.OfferedEvolution(c.Branch).Result,
                 _ => "",
             };
             return $"{c.Kind}/{c.Id}/{id}/{c.Level}";

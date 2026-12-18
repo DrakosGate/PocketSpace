@@ -22,7 +22,7 @@ internal static class MatchedRound
             !config.Ships.Ships.Any(s => s.Id == profile.Ship) || !config.Difficulty.Wormholes.Any(w => w.Id == profile.Sector))
             throw new InvalidDataException("Player round does not match this game's ships, sectors or round length.");
         var view = config.FindShip(profile.Ship).View;
-        string[] policies = profile.Ship == "pocket" ? ["rack", "beam"] : ["weapons"];
+        string[] policies = profile.Ship == "pocket" ? ["rack", "beam", "salvo", "siege", "echo"] : ["weapons"];
         foreach (var seed in Enumerable.Range(first, count))
             foreach (var policy in policies)
             {
@@ -59,12 +59,47 @@ internal static class MatchedRound
     // Prefer the target evolution, then its partners. No forced offers, rerolls or grants.
     private static int Pick(PocketSpaceGame game, string policy)
     {
-        var beam = policy == "beam";
+        // Keep the original two policies unchanged for historical comparisons.
+        var beam = policy is "beam" or "echo";
         int Priority(Card c)
         {
-            if (c.Kind == CardKind.WeaponBranch &&
-                game.Config.FindWeapon(c.Id)!.Branches[c.Branch].Id is "sweep" or "torpedo" or "overload" or "twin")
-                return -1;
+            if (c.Kind == CardKind.WeaponBranch)
+            {
+                var path = game.Config.FindWeapon(c.Id)!.Branches[c.Branch].Id;
+                if (path is "sweep" or "overload" or "twin" || path == (policy == "siege" ? "swarm" : "torpedo"))
+                    return -1;
+            }
+            // The three new builds value defence and the starter equally. Only their target and
+            // two preferred support partners differ. Measure every seed, even failed drafts.
+            if (policy is "salvo" or "siege" or "echo")
+            {
+                var (gate, partner) = policy switch
+                {
+                    "siege" => ("heavy", "magnet"),
+                    "echo" => ("hooks", "damper"),
+                    _ => ("overcharge", "heavy"),
+                };
+                if (c.Id == (beam ? "beam" : "seeker"))
+                    return 100;
+                if (c.Id == "shield" && c.Level == 1)
+                    return 99;
+                if (c.Level == 1 && c.Id == gate)
+                    return 98;
+                if (c.Level == 1 && c.Id == partner)
+                    return 97;
+                if (c.Id == "servos" && c.Level == 1)
+                    return 96;
+                return c.Id switch
+                {
+                    "blaster" => 90,
+                    "shield" => 85,
+                    "overcharge" or "heavy" => 80,
+                    "ricochet" or "piercing" or "cryo" or "critical" => 75,
+                    "chain" => 70,
+                    "seeker" or "beam" => -2,
+                    _ => 0
+                };
+            }
             if (c.Id == (beam ? "beam" : "seeker"))
                 return 100;
             if (beam && c.Id == "hooks")

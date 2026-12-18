@@ -77,8 +77,8 @@
     },
     {
       "id": "fastLoader", "branch": "weapons", "name": "FAST LOADER", "maxLevel": 5,
-      "desc": "-5% WEAPON COOLDOWNS", "cost": { "iron": 30, "copper": 8 },
-      "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.05 } ]
+      "desc": "+5% FIRE RATE", "cost": { "iron": 30, "copper": 8 },
+      "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 } ]
     },
     {
       "id": "armourySlot", "branch": "weapons", "name": "ARMOURY SLOT", "short": "ARMOURY", "maxLevel": 1,

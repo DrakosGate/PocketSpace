@@ -80,7 +80,7 @@ public static class CardRoller
                             def.Id,
                             branch.Name,
                             owned.Level + 1,
-                            branch.Desc,
+                            BranchText(branch, config),
                             WeaponStats.Delta(owned.Stats, next),
                             def.ColorValue,
                             branch.Icon.Length > 0 ? branch.Icon : def.Icon,
@@ -109,14 +109,13 @@ public static class CardRoller
                 ));
             }
             else if (
-                def.Evolution is { } evo
+                def.EvolutionFor(owned.EffectiveBranch) is { } evo
                 && loadout.PassiveLevel(evo.RequiresPassive) > 0
-                && (evo.Branches.Count == 0 || (owned.BranchDef is { } ob && evo.Branches.Contains(ob.Id)))
                 && config.FindWeapon(evo.Result) is { } result
             )
             {
                 pool.Add((
-                    new Card(CardKind.Evolution, def.Id, result.Name, 1, result.Desc, [], result.ColorValue, result.Icon),
+                    new Card(CardKind.Evolution, def.Id, result.Name, 1, result.Desc, [], result.ColorValue, result.Icon, owned.EffectiveBranch),
                     rules.EvolutionWeight
                 ));
             }
@@ -137,6 +136,7 @@ public static class CardRoller
             foreach (var stat in Enum.GetValues<Stat>())
                 if (MathF.Abs(before[stat] - after[stat]) > 0.0001f)
                     delta.Add($"{StatLabel(stat)} {ShipStats.Format(stat, before[stat])}>{ShipStats.Format(stat, after[stat])}");
+            AddPartnerHint(delta, def.Id, loadout, config);
             pool.Add((
                 new Card(
                     level == 0 ? CardKind.NewPassive : CardKind.PassiveUpgrade,
@@ -175,6 +175,47 @@ public static class CardRoller
             ));
         }
         return pool;
+    }
+
+    private static string BranchText(WeaponBranchDef branch, GameConfig config) => branch.Id switch
+    {
+        "torpedo" when config.FindPassive("magnet") != null => "BIG BLAST. HEAVY > SIEGE. MAGNET PULLS ROCKS",
+        "torpedo" => "BIG BLAST. HEAVY > SIEGE",
+        "twin" or "charged" when config.FindWeapon("blaster")?.Evolution?.Result == "gatling"
+            => $"{branch.Desc}. SERVOS > GATLING",
+        _ => branch.Desc
+    };
+
+    // Leave the stat change visible. The Duo fits three short lines below the description.
+    private static void AddPartnerHint(List<string> lines, string passive, Loadout loadout, GameConfig config)
+    {
+        var seeker = loadout.Weapon("seeker");
+        var torpedo = loadout.Weapons.Any(w => w.Warhead != Warhead.Standard);
+        var undecided = seeker is { BranchDef: null };
+        switch (passive)
+        {
+            case "magnet" when torpedo || undecided:
+                lines.Add(torpedo ? "6 ORE SPARKS ARM" : "TORPEDO PATH");
+                lines.Add(torpedo ? "TORPEDO PULL" : "6 SPARKS > PULL");
+                break;
+            case "heavy" when torpedo || undecided:
+                lines.Add(seeker == null ? "SIEGE PIERCES" : "TORPEDO > SIEGE");
+                lines.Add("PASS 2 SMALL ROCKS");
+                break;
+            case "overcharge" when undecided || seeker?.BranchDef?.Id == "swarm":
+                lines.Add("SWARM > RACK");
+                break;
+            case "damper":
+                lines.Add("DIRECT HITS ECHO");
+                lines.Add("AFTER 0.25 S");
+                break;
+            case "servos":
+                if (loadout.Weapon("blaster") != null)
+                    lines.Add("PULSE > GATLING");
+                if (config.FindWeapon("seeker") != null)
+                    lines.Add("HITS GUIDE HOMING");
+                break;
+        }
     }
 
     /// <summary>An upgrade of something the loadout already owns: a weapon level, a passive level or an evolution.</summary>
@@ -301,7 +342,7 @@ public static class CardRoller
             case CardKind.Evolution:
             {
                 var weapon = loadout.Weapon(card.Id)!;
-                weapon.Def = config.FindWeapon(weapon.Def.Evolution!.Result)!;
+                weapon.Def = config.FindWeapon(weapon.Def.OfferedEvolution(card.Branch).Result)!;
                 weapon.Level = 1;
                 weapon.Branch = -1;
                 weapon.Cooldown = 0f;
@@ -334,6 +375,7 @@ public static class CardRoller
     public static string StatLabel(Stat stat) =>
         stat switch
         {
+            Stat.FireRate => "FIRE RATE",
             Stat.MaxSpeed => "MAX SPEED",
             Stat.TurnSpeed => "TURN",
             Stat.BrakeDrag => "BRAKING",

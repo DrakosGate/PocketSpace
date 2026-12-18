@@ -174,6 +174,7 @@ public sealed partial class PocketSpaceGame
         Particles.Clear();
         Effects.Clear();
         EchoFuses.Clear();
+        ResetSynergies();
         Shockwaves.Clear();
         ResetTransitions();
         SpawnShip();
@@ -367,6 +368,7 @@ public sealed partial class PocketSpaceGame
         Particles.Clear();
         Effects.Clear();
         EchoFuses.Clear();
+        ResetSynergies();
         Shockwaves.Clear();
         ResetTransitions();
         _trauma = 0f;

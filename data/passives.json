@@ -1,7 +1,7 @@
 {
   // In-round passive ship upgrades (GDD 8.2). Stat pipeline: (base + sum(add)) * (1 + sum(pct)) * product(mul).
   // "effects" apply once per level owned; "firstLevel" applies once when owned at all.
-  // Stats: thrust, maxSpeed, turnSpeed, brakeDrag (drag multiplier while not thrusting), cooldown,
+  // Stats: thrust, maxSpeed, turnSpeed, brakeDrag (drag multiplier while not thrusting), fireRate,
   // damage, magnet (ore + xp pull radius), oreMagnet (ore only), xpGain, oreYield (extra-ore chance),
   // shield (charges), shieldRecharge (seconds), lives (instant, granted on pick).
   "passives": [
@@ -16,8 +16,8 @@
       "icon": [[8,2,13,5],[13,5,14,10],[14,10,11,14],[11,14,5,14],[8,2,6,1],[8,2,7,4]]
     },
     {
-      "id": "overcharge", "name": "OVERCHARGE", "desc": "-8% WEAPON COOLDOWNS", "color": "#ffd24a",
-      "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.08 } ],
+      "id": "overcharge", "name": "OVERCHARGE", "desc": "+8% FIRE RATE", "color": "#ffd24a",
+      "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.08 } ],
       "icon": [[10,1,4,9],[4,9,12,7],[12,7,6,15]]
     },
     {

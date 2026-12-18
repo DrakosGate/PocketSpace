@@ -67,8 +67,8 @@
   ],
   "passives": [
     {
-      "id": "targeting", "name": "TARGETING CPU", "desc": "-5% COOLDOWNS, +5% DAMAGE", "color": "#ff6a8a",
-      "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.05 }, { "stat": "damage", "op": "pct", "value": 0.05 } ],
+      "id": "targeting", "name": "TARGETING CPU", "desc": "+5% FIRE RATE, +5% DAMAGE", "color": "#ff6a8a",
+      "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 }, { "stat": "damage", "op": "pct", "value": 0.05 } ],
       "icon": [[8,1,8,5],[8,11,8,15],[1,8,5,8],[11,8,15,8],[5,5,11,5],[11,5,11,11],[11,11,5,11],[5,11,5,5]]
     }
   ],
@@ -117,8 +117,8 @@
         "desc": "+7% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.07 } ] },
       { "id": "ibCyclers", "branch": "guns", "name": "FAST CYCLERS", "short": "CYCLERS", "maxLevel": 5,
-        "desc": "-5% WEAPON COOLDOWNS", "cost": { "iron": 30, "copper": 10 },
-        "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.05 } ] },
+        "desc": "+5% FIRE RATE", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 } ] },
       { "id": "ibHardpoint", "branch": "guns", "name": "HARDPOINT", "maxLevel": 1,
         "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "ibCalibration", "prereqLevel": 3,
         "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },

@@ -920,8 +920,17 @@ public sealed class GameConfig
             m.Stats = ms;
         }
         foreach (var w in Weapons.Weapons)
+        {
             if (w.Evolution is { } evo)
                 CheckEvolution("weapons.json", w, evo, FindWeapon, FindPassive);
+            if (w.AlternateEvolution is { } alternate)
+            {
+                CheckEvolution("weapons.json", w, alternate, FindWeapon, FindPassive);
+                if (w.Evolution is not { Branches.Count: > 0 } first || alternate.Branches.Count == 0 ||
+                    first.Branches.Intersect(alternate.Branches).Any())
+                    throw new InvalidDataException($"weapons.json: '{w.Id}' evolutions need distinct paths.");
+            }
+        }
         foreach (var p in Passives.Passives)
             ResolvePassive("passives.json", p);
         foreach (var f in LevelUp.Fallbacks)
@@ -1073,15 +1082,21 @@ public sealed class GameConfig
                 var overridden = ship.Evolutions.TryGetValue(def.Id, out var evo);
                 if (!overridden)
                     evo = def.Evolution is { } shared && FindIn(shared.RequiresPassive) != null ? shared : null; // needs a passive it lacks
-                if (evo != null)
+                // A hull override replaces all shared recipes. Otherwise filter each by the hull's pool.
+                var alternate = !overridden && def.AlternateEvolution is { } alt && FindIn(alt.RequiresPassive) != null ? alt : null;
+                void AddResult(EvolutionDef? recipe)
                 {
-                    CheckEvolution(file, def, evo, FindAny, FindIn);
-                    var result = FindAny(evo.Result)!;
+                    if (recipe == null)
+                        return;
+                    CheckEvolution(file, def, recipe, FindAny, FindIn);
+                    var result = FindAny(recipe.Result)!;
                     if (!weapons.Contains(result))
                         weapons.Add(result);
                 }
-                if (!ReferenceEquals(evo, def.Evolution))
-                    weapons[w] = def.WithEvolution(evo);
+                AddResult(evo);
+                AddResult(alternate);
+                if (!ReferenceEquals(evo, def.Evolution) || !ReferenceEquals(alternate, def.AlternateEvolution))
+                    weapons[w] = def.WithEvolution(evo, alternate);
             }
             foreach (var w in ship.Weapons)
                 if (w.EvolutionOnly && !weapons.Contains(w))

@@ -351,7 +351,7 @@ public class ContentTests
         {
             loadout.Reset(config);
             loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5, config.FindWeapon("blaster")!.FindBranch(branch));
-            loadout.Passives.Add(new PassiveInstance(config.FindPassive("overcharge")!));
+            loadout.Passives.Add(new PassiveInstance(config.FindPassive("servos")!));
             Assert.Contains(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution); // default: either
         }
         config.FindWeapon("blaster")!.Evolution!.Branches.Add("twin");
@@ -364,8 +364,7 @@ public class ContentTests
 
     // GDD 8.1 evolutions: weapon (maxed, either path) + passive -> result
     [Theory]
-    [InlineData("blaster", "overcharge", "gatling")]
-    [InlineData("seeker", "overcharge", "swarmrack")]
+    [InlineData("blaster", "servos", "gatling")]
     [InlineData("beam", "hooks", "miningbeam")]
     [InlineData("mines", "magnet", "clustermines")]
     [InlineData("chain", "engine", "stormcoil")]
@@ -407,6 +406,7 @@ public class ContentTests
     [Theory]
     [InlineData("blaster", "gatling")]
     [InlineData("seeker", "swarmrack")]
+    [InlineData("seeker", "siege")]
     [InlineData("beam", "miningbeam")]
     [InlineData("mines", "clustermines")]
     [InlineData("chain", "stormcoil")]
@@ -446,7 +446,10 @@ public class ContentTests
             return rocks.Sum(r => 1e5f - r.Hp);
         }
         var evolved = Damage(result, null, 1);
-        var maxed = config.FindWeapon(weapon)!.Branches.Select(b => (b.Id, Damage: Damage(weapon, b.Id, 5))).ToList();
+        var def = config.FindWeapon(weapon)!;
+        var maxed = def.Branches.Where((_, i) => def.EvolutionFor(i)?.Result == result)
+            .Select(b => (b.Id, Damage: Damage(weapon, b.Id, 5))).ToList();
+        Assert.NotEmpty(maxed);
         Assert.True(maxed.All(m => evolved > m.Damage * 1.2f), $"{result} {evolved} vs {weapon} L5 {string.Join(", ", maxed)}");
     }
 

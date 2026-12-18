@@ -71,6 +71,8 @@ public enum ProjectileKind
     Shrapnel,
 }
 
+public enum Warhead { Standard, Torpedo, Siege }
+
 /// <summary>Any weapon projectile: blaster bullet, spread pellet, seeker missile or mine.</summary>
 public struct Bullet
 {
@@ -83,6 +85,8 @@ public struct Bullet
     public float Damage;
     public int Pierce; // further rocks it can pass through
     public float Blast; // AoE radius on impact (missiles, mines); 0 = single target
+    public Warhead Warhead; // frozen at launch, even if the weapon evolves in flight
+    public Asteroid? Target;
     public float TurnRate; // missiles: rad/s
     public float Arm; // mines: seconds until live
     public Asteroid? LastHit; // pierce: don't hit the same rock twice in a row
@@ -104,9 +108,12 @@ public enum EffectKind
     Crit,
 }
 
-/// <summary>Nova Echo: a rock primed by a pulse; when <see cref="Timer"/> runs out it detonates a smaller burst.</summary>
+public enum EchoKind { Nova, Damper, Siege }
+
+/// <summary>A rock primed by a hit; when <see cref="Timer"/> runs out it detonates a smaller burst.</summary>
 public struct EchoFuse
 {
+    public EchoKind Kind;
     public Asteroid Rock;
     internal string? LaunchKey;
     public Vector2 Position; // follows the rock; stays where it broke
@@ -140,6 +147,7 @@ public enum PickupKind
 public struct Pickup
 {
     public PickupKind Kind;
+    public bool Spark; // at most one regular ore drop per rock can charge a Magnet Coil
     public int Resource; // ore only
     public int Value;
     public Vector2 Position;

@@ -219,6 +219,20 @@ public sealed class WeaponDef
     /// <summary>Only obtainable through an evolution card (never offered as a new weapon).</summary>
     public bool EvolutionOnly { get; set; }
     public EvolutionDef? Evolution { get; set; }
+    public EvolutionDef? AlternateEvolution { get; set; }
+
+    public EvolutionDef? EvolutionFor(int branch)
+    {
+        bool Accepts(EvolutionDef e) => e.Branches.Count == 0 ||
+            ((uint)branch < (uint)Branches.Count && e.Branches.Contains(Branches[branch].Id));
+        if (Evolution is { } main && Accepts(main))
+            return main;
+        return AlternateEvolution is { } other && Accepts(other) ? other : null;
+    }
+
+    // Pre-v5 evolution cards stored no branch. Honour the original result on a suspended hand.
+    public EvolutionDef OfferedEvolution(int branch) => (branch < 0 ? Evolution : EvolutionFor(branch))
+        ?? throw new InvalidDataException($"No evolution for {Id} path {branch}.");
 
     /// <summary>16x16 line icon: segments as [x0, y0, x1, y1].</summary>
     public float[][] Icon { get; set; } = [];
@@ -256,10 +270,11 @@ public sealed class WeaponDef
     public int FindBranch(string id) => Branches.FindIndex(b => b.Id == id);
 
     /// <summary>A copy with another evolution (a ship's own); everything else is shared.</summary>
-    public WeaponDef WithEvolution(EvolutionDef? evolution)
+    public WeaponDef WithEvolution(EvolutionDef? evolution, EvolutionDef? alternate)
     {
         var copy = (WeaponDef)MemberwiseClone();
         copy.Evolution = evolution;
+        copy.AlternateEvolution = alternate;
         return copy;
     }
 }
@@ -374,7 +389,7 @@ public enum Stat
     MaxSpeed,
     TurnSpeed,
     BrakeDrag,
-    Cooldown,
+    FireRate,
     Damage,
     Magnet,
     OreMagnet,

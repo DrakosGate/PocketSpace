@@ -252,6 +252,7 @@ public sealed partial class PocketSpaceGame
         Array.Clear(Cargo);
         Effects.Clear();
         EchoFuses.Clear();
+        ResetSynergies();
         Shockwaves.Clear();
         ResetTransitions();
         Bullets.Clear();
@@ -536,6 +537,7 @@ public sealed partial class PocketSpaceGame
         Particles.Clear();
         Effects.Clear();
         EchoFuses.Clear();
+        ResetSynergies();
         Shockwaves.Clear();
         _summaryMenu.Open();
         if (LastResult?.Outcome != RoundOutcome.Died)
