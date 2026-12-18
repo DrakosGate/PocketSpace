@@ -1,6 +1,6 @@
 # Pocket Space balance tools
 
-Use the same game simulation and round log for automated experiments and local desktop playtests. The harness uses .NET 10, with Python 3.10+ and its standard library for reporting. Run these commands from the repository root. [Baseline interpretation](../../docs/balance-baseline.md) and [proposed changes](../../docs/support-synergies.md) are checked in. Raw logs and generated reports belong in ignored output directories.
+Use the same game simulation and round log for automated experiments and local desktop and iPhone playtests. The harness uses .NET 10, with Python 3.10+ and its standard library for reporting. Run these commands from the repository root. [Baseline interpretation](../../docs/balance-baseline.md) and [proposed changes](../../docs/support-synergies.md) are checked in. Raw logs and generated reports belong in ignored output directories.
 
 ## Reproduce the December baseline
 
@@ -35,7 +35,23 @@ Tracking leads the target and never dodges. Balanced prioritises predicted close
 
 Draft priorities use the named passive whenever offered, then evolution, then owned weapon, new weapon and other cards. Aimed and auto prioritise their category over ordinary weapon upgrades, favour evolutions and break ties randomly. Aimed includes forward blaster, spread and beam families, including their branches. Auto includes all others. This coarse preference does not capture the difference between Sweep and Lance. Use the path tests for that. The independent policy RNG does not consume game RNG.
 
-## Record local player rounds
+## Record on iPhone
+
+Install a signed development build with `tools/build-ios.sh --playtest --out <dedicated-output-directory>`. The script replaces its output directory, so use a new, dedicated path. The corresponding MSBuild property is `-p:PlaytestTelemetry=true`. The regular build omits recording and the playtest file-sharing settings. Only distribute recording-enabled builds to testers who agree to local logging.
+
+Start a new round normally. The app appends one line after a death, a completed round or an early return. Find the file after the first recorded round under **Files → On My iPhone → Pocket Space → Playtests → player-<build>.jsonl**. Share or copy that file when ready. The app writes locally and never uploads logs. A restored run is excluded because its first part is missing. Moving the file after a round starts a new file on the next recorded result. Use an ordinary build to stop recording.
+
+The iOS file includes the app version and build number. Keep each build separate. Pass the exported file to the same report command as desktop, for example `python3 tools/Balance/report.py --source player --out tools/Balance/bin/iphone-report path/to/player-123.jsonl`. A paired Mac can also fetch the file directly using the development app container.
+
+```sh
+xcrun devicectl device copy from --device "$DEVICE" --domain-type appDataContainer \
+  --domain-identifier nz.drake.pocketspace --source "Documents/Playtests/player-$BUILD.jsonl" \
+  --destination "player-$BUILD.jsonl"
+```
+
+For simulator QA, `SIMCTL_CHILD_POCKETSPACE_DEMO=1` on a playtest build uses a separate temporary save and writes `tmp/PocketSpaceDemo/demo-<build>.jsonl` at six times speed. The automated run is labelled demo and excluded from player reports. Do not set this variable for normal play.
+
+## Record on desktop
 
 ```sh
 mkdir -p tools/Balance/bin/playtest
@@ -43,16 +59,16 @@ dotnet run --project src/PocketSpace.Desktop -c Release -- --balance-log "$PWD/t
 python3 tools/Balance/report.py --source player --out tools/Balance/bin/player-report tools/Balance/bin/playtest/session.jsonl
 ```
 
-Use a dedicated, writable JSONL file per build. Launch without the flag to switch recording off. Inform playtesters and get their consent before asking for exported files. This is a local desktop option. It writes no player identity, keystrokes, device identifiers or network requests. No mobile data collection is enabled. A failed write reports an error and leaves the game running. One line is appended per ended round, including early returns and losses. Exiting mid-run or restoring a snapshot excludes that run. Track this potential bias when interpreting success rates. Each record contains the assembly version, which can be shared by uncommitted data edits. Keep separate builds and hot-reloaded sessions in separate logs.
+Use a dedicated, writable JSONL file per build. Launch without the flag to switch recording off. Inform playtesters and get their consent before asking for exported files. Neither platform logs player identity, keystrokes or device identifiers. A failed write reports an error and leaves the game running. One line is appended per ended round, including early returns and losses. Exiting mid-run or restoring a snapshot excludes that run. Track this potential bias when interpreting success rates. Each record contains the assembly version, which can be shared by uncommitted data edits. Keep separate builds and hot-reloaded sessions in separate logs.
 
-Use `--source demo` for the desktop autopilot, `test` for test switches and `simulation` for the runner. The report filters to the requested source, rejects mixed versions and duplicate simulation seeds, and never joins players across sessions. Player data yields CSVs only. Playtesters decide whether to share their files.
+Use `--source demo` for the autopilot, `test` for test switches and `simulation` for the runner. The report filters to the requested source, rejects mixed versions and duplicate simulation seeds, and never joins players across sessions. Player data yields CSVs only. Playtesters decide whether to share their files.
 
 ## Read the results
 
 * **outcomes.csv** gives per-run means. Survival requires reaching the end. Win additionally requires cracking the boss. CrackAt is mean round-clock time on successes. Breaks includes all causes. DPS uses actual HP removed by weapons, burns and fragments per second played, excluding volatile blasts and rams. The log retains those separately. Damage blocked by the Motherlode and armour is excluded. Overkill is excess post-armour damage. ContactPct uses connected projectiles divided by connected plus expired unhit. Unresolved shots at the cutoff are excluded. Beams, drones, chains and novas do not have projectile accuracy. HP/s counts crit bonuses in the originating hit.
 * **effects.csv** gives mean within-seed differences and paired standard errors. Support and build trials subtract no support on the same hull, with the same permanent state. Draft priority subtracts weapons-first, except auto subtracts aimed. Interaction is both effects minus A alone minus B alone plus neither. A positive interaction can be mathematically multiplicative. Changes to percentages are percentage points.
 * **minutes.csv** gives mean output per original run in each active minute, with zero contribution after a death. Its damage includes environmental and ram sources. The minute index starts at zero.
-* **choices.csv** counts each offer, choice and reroll by minute. In desktop logs it also includes the pre-decision build. Rerolled offers count as passed. Pick is the zero-based selected index in the original log, or null for a reroll. A path or evolution has its result ID in the third field of the offer. Multiple choices in one run are correlated.
+* **choices.csv** counts each offer, choice and reroll by minute. In device and desktop logs it also includes the pre-decision build. Rerolled offers count as passed. Pick is the zero-based selected index in the original log, or null for a reroll. A path or evolution has its result ID in the third field of the offer. Multiple choices in one run are correlated.
 * **builds.csv** compares all runs still present at minutes 1–4 with a given weapon path, with and without a particular passive or mod by that point. A weapon's row marked any is the whole group. Ranks are pooled. Builds overlap. Player groups are split by hull, risk, controls, auto-fire, viewport and ten-level permanent progress bands. This reduces the advantage of being able to assemble more upgrades simply by staying alive longer. It cannot control for pilot skill. Treat any row with fewer than 20 observations on either side as sparse. Even larger player samples are associations, never a reason on their own to nerf a build.
 
 Run the analysis checks with `python3 -B tools/Balance/test_report.py`. The actual round logs include the per-source counters, impact cause and lost protection, starting configuration, exact upgrades, decision history and final build. Iterating through them makes it possible to test hypotheses omitted by the summary tables.

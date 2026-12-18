@@ -39,6 +39,23 @@ class ReportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "No rounds"):
                 read([path], "player")
 
+    def test_distinct_ios_builds_stay_separate_even_with_same_assembly_version(self):
+        round_data = dict(Schema=1, Version="dev", Controls="Classic", AutoFire=False, Width=480, Height=270,
+                          Permanent={}, Ship="pocket", Sector="standard", Sources={}, Minutes={}, Start=0, Limit=300,
+                          Outcome="ReturnedEarly", Seconds=15, BossCrackedAt=None, Broken=1, Level=1,
+                          Collected=[3], Banked=[3], Decisions=[], Impacts=[], Build=["blaster//1"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "player.jsonl"
+            line = dict(Source="player", Round=round_data, AppBuild="iOS 0.71 (123)")
+            path.write_text(json.dumps(line) + "\n")
+            version, groups, *_ = read([path], "player")
+            self.assertIn("iOS 0.71 (123)", version)
+            self.assertEqual(1, len(groups))
+            with path.open("a") as file:
+                file.write(json.dumps(dict(line, AppBuild="iOS 0.71 (124)")) + "\n")
+            with self.assertRaisesRegex(ValueError, "Separate logs"):
+                read([path], "player")
+
 
 if __name__ == "__main__":
     unittest.main()

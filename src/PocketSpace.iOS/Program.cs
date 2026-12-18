@@ -47,6 +47,7 @@ public static unsafe class Program
             // SDL falls back to Playback when this is unset, which ignores the silent switch and stops the player's music
             Sdl.PInvoke.SetHint(Sdl.Constants.HintAudioCategory, "ambient");
             Sdl.PInvoke.SetHint(Sdl.Constants.HintVulkanLibrary, MoltenVkLoader.LibraryPath);
+            var demo = Environment.GetEnvironmentVariable("POCKETSPACE_DEMO") == "1";
             return GameHost.Run(
                 new GameHostOptions
                 {
@@ -62,7 +63,13 @@ public static unsafe class Program
                     WaitInBackground = WaitInBackground,
                     Haptics = new TapticHaptics(),
                     // Testing: SIMCTL_CHILD_POCKETSPACE_DEMO=1 / POCKETSPACE_DEMO=1 in the launch environment
-                    Demo = Environment.GetEnvironmentVariable("POCKETSPACE_DEMO") == "1" ? new DemoPilot { Shop = true } : null,
+                    Demo = demo ? new DemoPilot { Shop = true } : null,
+#if PLAYTEST_TELEMETRY
+                    // Exercise the same device writer with a bot, without touching the player's progress.
+                    SaveDir = demo ? Path.Combine(Path.GetTempPath(), "PocketSpaceDemo") : null,
+                    TimeScale = demo ? 6 : 1,
+                    RecordBalance = PlaytestLog.Create(demo),
+#endif
                 }
             );
         }

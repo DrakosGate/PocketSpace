@@ -108,7 +108,7 @@ void RecordBalance(BalanceLog round)
         ? "test" : "player";
     try
     {
-        var line = System.Text.Json.JsonSerializer.Serialize(new { Source = source, Round = round });
+        var line = new BalanceRecord(source, round).ToJson();
         File.AppendAllText(balancePath!, line + Environment.NewLine);
     }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

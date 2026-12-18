@@ -735,7 +735,7 @@ A 14.1 "average" player (about 185 Iron and 40 rarer ore a round, 85% survival) 
 
 The [balance runner](tools/Balance/README.md) records simulated rounds and produces CSV tables and an offline interactive report. The [December baseline](docs/balance-baseline.md) covers 126,592 runs across seven ships. Section 14.1 gives human pacing targets. Bot results vary considerably with steering, permanent progress and draft choices.
 
-Desktop players can opt in for one launch with `--balance-log <file.jsonl>`. Logging is off by default and writes locally at round end. Player, demo, test and simulated sources are analysed separately. Records include the build version, starting settings, hull, sector, upgrades, card offers and decisions, damage and overkill by source, ship hits, minute totals, boss time, outcome and cargo. There is no network collection. See the runner guide for interpretation and exclusions.
+Desktop players can opt in for one launch with `--balance-log <file.jsonl>`. An iOS development build made with `tools/build-ios.sh --playtest` records new rounds automatically in Files under Pocket Space → Playtests. Standard iOS builds leave recording off. Both platforms write locally at round end. Player, demo, test and simulated sources are analysed separately. Records include the build version, starting settings, hull, sector, upgrades, card offers and decisions, damage and overkill by source, ship hits, minute totals, boss time, outcome and cargo. There is no network collection. See the runner guide for interpretation and exclusions.
 
 ---
 

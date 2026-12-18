@@ -26,6 +26,13 @@
     <!-- Program.Main calls SDL_RunApp instead of UIApplication.Main -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
+  <!-- The playtest build writes round logs to Documents. Keep ordinary builds private and silent. -->
+  <PropertyGroup Condition="'$(PlaytestTelemetry)' == 'true'">
+    <DefineConstants>$(DefineConstants);PLAYTEST_TELEMETRY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PlaytestTelemetry)' == 'true'">
+    <PartialAppManifest Include="Playtest.plist" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../PocketSpace.Game/PocketSpace.Game.csproj" />
     <ProjectReference Include="../PocketSpace.Platform.Sdl/PocketSpace.Platform.Sdl.csproj" />

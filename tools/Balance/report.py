@@ -126,9 +126,12 @@ def read(paths, source):
                 r = record["Round"]
                 if r["Schema"] != 1:
                     raise ValueError(f"{path}:{number} unsupported schema")
+                identity = r["Version"]
+                if record.get("AppBuild"):
+                    identity += " · " + record["AppBuild"]
                 if version is None:
-                    version = r["Version"]
-                if r["Version"] != version:
+                    version = identity
+                if identity != version:
                     raise ValueError("Separate logs by game version before comparing")
                 if "Trial" in record:
                     group = tuple(record["Trial"][f] for f in FIELDS)

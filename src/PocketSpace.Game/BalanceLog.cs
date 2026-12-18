@@ -1,6 +1,19 @@
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PocketSpace.Game;
+
+// The iOS runtime trims unused members. Generate metadata for the entire record, including nested
+// decisions and per-weapon counters. A null Pick (reroll) or BossCrackedAt is meaningful to report.py.
+public sealed record BalanceRecord(string Source, BalanceLog Round, string? AppBuild = null)
+{
+    public string ToJson() => JsonSerializer.Serialize(this, BalanceRecordJson.Default.BalanceRecord);
+}
+
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Serialization)]
+[JsonSerializable(typeof(BalanceRecord))]
+internal sealed partial class BalanceRecordJson : JsonSerializerContext;
 
 // Optional local playtest instrumentation. No clock, random draws, device IDs or save data.
 // Each record is self-contained so a partial or resumed round need never be joined to another run.

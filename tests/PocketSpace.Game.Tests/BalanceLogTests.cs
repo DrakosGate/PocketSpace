@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 
 namespace PocketSpace.Game.Tests;
 
@@ -6,6 +7,35 @@ public class BalanceLogTests
 {
     private static PocketSpaceGame NewGame() =>
         new(GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data")), 17);
+
+    [Fact]
+    public void DeviceRecordIncludesBuildAndNestedFieldsWithoutReflection()
+    {
+        var game = NewGame();
+        var lines = new List<string>();
+        game.RecordBalance = log => lines.Add(new BalanceRecord("player", log, "iOS 0.71 (123)").ToJson());
+        game.Upgrades["levelUpReroll"] = 1;
+        game.StartRound(17, false, "standard");
+        game.Settings.AutoFire = true;
+        game.Step(default, 1 / 60f);
+        game.AddXp(game.XpToNext);
+        Assert.True(game.Reroll());
+        game.ChooseCard(0);
+        game.ReturnEarly();
+        var line = Assert.Single(lines);
+        Assert.DoesNotContain('\n', line);
+        using var doc = JsonDocument.Parse(line);
+        var record = doc.RootElement;
+        Assert.Equal("player", record.GetProperty("Source").GetString());
+        Assert.Equal("iOS 0.71 (123)", record.GetProperty("AppBuild").GetString());
+        var round = record.GetProperty("Round");
+        Assert.Equal(1, round.GetProperty("Schema").GetInt32());
+        Assert.Equal(1, round.GetProperty("Sources").GetProperty("blaster//1").GetProperty("Projectiles").GetInt32());
+        Assert.Equal(JsonValueKind.Null, round.GetProperty("BossCrackedAt").ValueKind);
+        Assert.Equal(JsonValueKind.Null, round.GetProperty("Decisions")[0].GetProperty("Pick").ValueKind);
+        Assert.Equal(0, round.GetProperty("Decisions")[1].GetProperty("Pick").GetInt32());
+        Assert.NotEmpty(round.GetProperty("Build").EnumerateArray());
+    }
 
     [Fact]
     public void RecordingDoesNotChangeTheSimulationOrSavedRun()
