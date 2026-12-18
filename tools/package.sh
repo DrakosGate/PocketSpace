@@ -67,9 +67,20 @@ cat > "$LIN/pocketspace.sh" <<'EOF'
 cd "$(dirname "$0")" && exec ./PocketSpace "$@"
 EOF
 chmod +x "$LIN/pocketspace.sh" "$LIN/PocketSpace"
-# SDL's soname chain as symlinks instead of three copies
-SDLSO="$(cd "$LIN" && ls libSDL3.so.0.* | head -1)"
-ln -sf "$SDLSO" "$LIN/libSDL3.so.0" && ln -sf libSDL3.so.0 "$LIN/libSDL3.so"
+# SDL now ships a single unversioned ELF. Keep the real file and supply its
+# soname alias. Older packages ship a versioned binary and two copies.
+SDL_FILES=("$LIN"/libSDL3.so.0.*)
+if [ -s "${SDL_FILES[0]}" ]; then
+  ln -sf "$(basename "${SDL_FILES[0]}")" "$LIN/libSDL3.so.0"
+  ln -sf libSDL3.so.0 "$LIN/libSDL3.so"
+elif [ -s "$LIN/libSDL3.so" ]; then
+  ln -sf libSDL3.so "$LIN/libSDL3.so.0"
+elif [ -s "$LIN/libSDL3.so.0" ]; then
+  ln -sf libSDL3.so.0 "$LIN/libSDL3.so"
+else
+  echo "error: no Linux SDL3 library in publish output" >&2
+  exit 1
+fi
 COPYFILE_DISABLE=1 tar -C "$OUT/Linux" -czf "$OUT/Linux/PocketSpace-$VERSION-linux-x64.tar.gz" PocketSpace
 
 # ---------------------------------------------------------------- macOS
