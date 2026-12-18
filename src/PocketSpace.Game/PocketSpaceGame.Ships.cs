@@ -34,6 +34,7 @@ public sealed partial class PocketSpaceGame
         if (ship == null || !IsUnlocked(ship))
             return false;
         Bank.SelectedShip = ship.Id;
+        Bank.UseBank(ship.Id); // each ship spends its own ore
         if (ship == CurrentShip)
             return true;
         Config = ship.View;
@@ -76,6 +77,7 @@ public sealed partial class PocketSpaceGame
         if (ship != CurrentShip)
             SelectShip(ship.Id);
         Bank.SelectedShip = ship.Id;
+        Bank.UseBank(ship.Id);
     }
 
     /// <summary>

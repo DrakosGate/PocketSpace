@@ -466,6 +466,47 @@ public sealed class ShipTests
     }
 
     [Fact]
+    public void EachShipBanksAndSpendsItsOwnOre()
+    {
+        var storage = new MemorySaveStorage();
+        var game = new PocketSpaceGame(Config(), 8) { Saves = new SaveSystem(storage) };
+        game.Bank.ShipsUnlocked = 2;
+        ToHub(game);
+        game.Bank.Amounts[0] = 5000; // a big Pocket hoard
+        Assert.True(game.SelectShip("hauler"));
+        Assert.Equal(0, game.Bank.Amounts.Sum()); // the Hauler starts with an empty hold
+        var plates = game.Config.Upgrades.Find("hlPlates")!;
+        Assert.Equal(PurchaseStatus.TooExpensive, game.WorkshopStatus(plates));
+        Assert.Equal(PurchaseStatus.TooExpensive, game.Buy(plates));
+
+        // A round flown in the Hauler banks into the Hauler's hold only
+        var round = PlayRound(game);
+        Assert.Equal(round.Banked, game.Bank.Amounts);
+        Assert.Equal(5000, game.Bank.BankOf("pocket")[0]);
+        Assert.True(game.SelectShip("pocket"));
+        Assert.Equal(5000, game.Bank.Amounts[0]);
+
+        // Saved and loaded apart
+        Assert.True(game.Save());
+        var loaded = new PocketSpaceGame(Config(), 9) { Saves = new SaveSystem(storage) };
+        loaded.LoadSave();
+        Assert.Equal(5000, loaded.Bank.Amounts[0]);
+        Assert.Equal(round.Banked, loaded.Bank.BankOf("hauler"));
+    }
+
+    [Fact]
+    public void AnOldSavesOreBelongsToThePocket()
+    {
+        var storage = new MemorySaveStorage();
+        storage.WriteAtomic(SaveSystem.FileName, """{ "version": 1, "resources": { "iron": 77 }, "ships": { "unlocked": 2, "selected": "hauler" } }""");
+        var game = new PocketSpaceGame(Config(), 1) { Saves = new SaveSystem(storage) };
+        game.LoadSave();
+        Assert.Equal("hauler", game.CurrentShip.Id);
+        Assert.Equal(0, game.Bank.Amounts.Sum());
+        Assert.Equal(77, game.Bank.BankOf("pocket")[0]);
+    }
+
+    [Fact]
     public void ALockedOrUnknownSavedShipFallsBackToThePocket()
     {
         var storage = new MemorySaveStorage();

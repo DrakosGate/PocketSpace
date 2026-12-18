@@ -478,7 +478,9 @@ Each ship leaves some passives out (the Hauler has no Engine Tuning, Servos or O
 
 **Picking a ship.** The Workshop title row holds `< icon NAME >`. Up from the tree's top row (or a tap) selects it; Left / Right or Fire / Buy (and the arrows on touch) changes ship, and Down returns to the tree. The details box shows the ship's description, specs and what unlocks the next ship. Ships can only be changed outside a round. The hub prompt reads SHIPS + UPGRADES once two are unlocked.
 
-**Save.** `ships: { unlocked, selected }` and `stats.winsByShip`; a locked or unknown selected ship falls back to the Pocket, and old saves start with only the Pocket. The run snapshot (v2) stores the ship flown and its armour plates.
+**Each ship has its own bank.** Ore a ship banks (rounds, hub pickups) goes into its own hold, and its Workshop only spends that hold, so grinding the Pocket can't buy a new ship's tree: a newly unlocked ship starts with an empty hold. The inventory strip shows the hold of the ship flown. Old saves' ore belongs to the Pocket.
+
+**Save.** `resources` is the first ship's hold and `banks: { shipId: { resource: n } }` the others'; `ships: { unlocked, selected }` and `stats.winsByShip`; a locked or unknown selected ship falls back to the Pocket, and old saves start with only the Pocket. The run snapshot (v2) stores the ship flown and its armour plates.
 
 ## 11. UI / HUD / Screens
 

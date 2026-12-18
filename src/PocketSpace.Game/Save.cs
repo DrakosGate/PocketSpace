@@ -343,9 +343,18 @@ public sealed class SaveSystem(ISaveStorage storage)
     private static void Apply(JsonObject root, GameConfig config, Inventory bank, UpgradeLevels upgrades, GameSettings settings)
     {
         var resources = config.Resources.Resources;
+        void ReadBank(JsonObject amounts, int[] into)
+        {
+            for (var i = 0; i < resources.Count && i < into.Length; i++)
+                into[i] = (int)Math.Clamp(Number(amounts[resources[i].Id]) ?? 0, 0, int.MaxValue);
+        }
+        // "resources" is the first ship's bank (before ships had their own, all ore was its); "banks" the others'
         if (root["resources"] is JsonObject amounts)
-            for (var i = 0; i < resources.Count && i < bank.Amounts.Length; i++)
-                bank.Amounts[i] = (int)Math.Clamp(Number(amounts[resources[i].Id]) ?? 0, 0, int.MaxValue);
+            ReadBank(amounts, bank.BankOf(config.Ships.Ships[0].Id));
+        if (root["banks"] is JsonObject banks)
+            foreach (var (id, value) in banks)
+                if (value is JsonObject shipBank && id != config.Ships.Ships[0].Id)
+                    ReadBank(shipBank, bank.BankOf(id));
         if (root["upgrades"] is JsonObject levels)
             foreach (var (id, value) in levels)
                 upgrades[id] = (int)Math.Clamp(Number(value) ?? 0, 0, 1000);
@@ -436,10 +445,20 @@ public sealed class SaveSystem(ISaveStorage storage)
         root["version"] = CurrentVersion;
         var resources = config.Resources.Resources;
 
-        var amounts = root["resources"] as JsonObject ?? new JsonObject();
-        for (var i = 0; i < resources.Count && i < bank.Amounts.Length; i++)
-            amounts[resources[i].Id] = bank.Amounts[i];
-        root["resources"] = amounts;
+        JsonObject WriteBank(JsonObject? into, int[] from)
+        {
+            into ??= new JsonObject();
+            for (var i = 0; i < resources.Count && i < from.Length; i++)
+                into[resources[i].Id] = from[i];
+            return into;
+        }
+        var first = config.Ships.Ships[0].Id;
+        root["resources"] = WriteBank(root["resources"] as JsonObject, bank.BankOf(first));
+        var banks = root["banks"] as JsonObject ?? new JsonObject();
+        foreach (var (id, shipBank) in bank.Banks.OrderBy(p => p.Key, StringComparer.Ordinal))
+            if (id.Length > 0 && id != first)
+                banks[id] = WriteBank(banks[id] as JsonObject, shipBank);
+        root["banks"] = banks;
 
         var levels = new JsonObject();
         foreach (var (id, level) in upgrades.All.OrderBy(p => p.Key, StringComparer.Ordinal))
