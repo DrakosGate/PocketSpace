@@ -256,15 +256,7 @@ public sealed partial class PocketSpaceGame
         var drag = ship.Thrusting ? cfg.Drag : cfg.Drag * stats.BrakeDrag;
         ship.Velocity *= MathF.Exp(-drag * dt);
         var speed = ship.Velocity.Length();
-        if (Braking && speed > 0)
-        {
-            // Cut the engine, then scrub speed along the existing drift vector. A
-            // Swordfish must keep moving, even when aiming against its momentum.
-            var floor = inRound ? cfg.MinSpeed : 0f;
-            var target = MathF.Max(floor, speed - stats.MaxSpeed * 4 * stats.BrakeDrag * dt);
-            ship.Velocity *= target / speed;
-        }
-        else if (speed > stats.MaxSpeed)
+        if (speed > stats.MaxSpeed)
             ship.Velocity *= stats.MaxSpeed / speed;
         else if (inRound && speed < cfg.MinSpeed)
             ship.Velocity += ship.Forward * (cfg.MinSpeed - speed); // never stops: tops up along the heading

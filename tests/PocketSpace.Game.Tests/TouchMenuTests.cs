@@ -34,13 +34,17 @@ public class TouchMenuTests
         Assert.True(s.Pointer);
     }
 
-    [Fact]
-    public void BrakeAllowsAimingAndFiringWithoutThrust()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    public void BrakeAllowsAimingAndFiringWithNormalCoasting(float speed)
     {
         var game = new PocketSpaceGame(Config(), 42) { TouchUi = true };
         game.Settings.Controls = ControlScheme.Directional;
         game.StartRound(42, false, "calm");
-        game.Ship.Velocity = new(90, 0);
+        var coasting = new PocketSpaceGame(Config(), 42);
+        coasting.StartRound(42, false, "calm");
+        game.Ship.Velocity = coasting.Ship.Velocity = new(speed, 0);
         var angle = game.Ship.Angle;
         var touch = new TouchInput();
         var button = game.BrakeButton;
@@ -51,9 +55,16 @@ public class TouchMenuTests
         touch.FingerDown(3, Right, Width, null);
         Assert.True(touch.Read().Fire && touch.Read().Brake);
         for (int i = 0; i < 20; i++)
+        {
+            coasting.Step(default, Dt);
             game.Step(touch.Read(), Dt);
+            Assert.False(game.Ship.Thrusting);
+            Assert.Equal(coasting.Ship.Velocity, game.Ship.Velocity);
+            Assert.Equal(coasting.Ship.Position, game.Ship.Position);
+        }
         Assert.NotEqual(angle, game.Ship.Angle);
-        Assert.Equal(Vector2.Zero, game.Ship.Velocity);
+        if (speed > 0)
+            Assert.True(game.Ship.Velocity.X > 0);
         touch.FingerCancel(1);
         game.Step(touch.Read(), Dt);
         Assert.True(game.Ship.Thrusting);

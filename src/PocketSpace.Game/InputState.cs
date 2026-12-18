@@ -20,7 +20,7 @@ public struct InputState
     /// </summary>
     public Vector2 Move;
 
-    /// <summary>Hold to cut thrust and brake while retaining steering and fire.</summary>
+    /// <summary>Hold to cut thrust while coasting, steering and firing.</summary>
     public bool Brake;
     public bool Fire;
 

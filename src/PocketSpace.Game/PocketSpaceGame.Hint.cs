@@ -81,7 +81,7 @@ public sealed partial class PocketSpaceGame
                     lines.Add((pad.Thrust == PadButton.None ? "STICK UP" : $"STICK UP OR {PadBindings.Label(pad.Thrust)}", "THRUST"));
                 }
                 if (pad.ActionOn(PadButton.LT) == null && !Config.Ship.Anchored)
-                    lines.Add(("HOLD LT", "BRAKE AND TURN"));
+                    lines.Add(("HOLD LT", "TURN WITHOUT THRUST"));
                 lines.Add((PadBindings.Label(pad.Shoot), "SHOOT"));
                 lines.Add(($"HOLD {PadBindings.Label(pad.Leave)}", "LEAVE EARLY"));
                 break;
@@ -90,7 +90,7 @@ public sealed partial class PocketSpaceGame
                 if (!directional)
                     lines.Add(("STICK UP", "THRUST"));
                 if (!Config.Ship.Anchored)
-                    lines.Add(("HOLD SQUARE", "BRAKE AND TURN"));
+                    lines.Add(("HOLD SQUARE", "TURN WITHOUT THRUST"));
                 lines.Add(("HOLD RIGHT SIDE", "SHOOT"));
                 lines.Add(("HOLD ACTION BUTTON", "LEAVE EARLY"));
                 break;
@@ -103,7 +103,7 @@ public sealed partial class PocketSpaceGame
                     lines.Add(("UP OR W", "THRUST"));
                 }
                 if (!Config.Ship.Anchored)
-                    lines.Add(("HOLD B", "BRAKE AND TURN"));
+                    lines.Add(("HOLD B", "TURN WITHOUT THRUST"));
                 lines.Add(("SPACE", "SHOOT"));
                 lines.Add(("HOLD R", "LEAVE EARLY"));
                 break;
