@@ -461,7 +461,7 @@ public static class ScreenRenderer
             {
                 var def = game.Wormholes[i];
                 var at = game.WormholePositions[i] - new Vector2(0, HubLayout.WormholeExtent(def.Size) + 10);
-                InteractPrompt(game, canvas, at, "LAUNCH ", def.Label, def.ColorValue, seedHint: game.RecordBalance != null);
+                InteractPrompt(game, canvas, at, "LAUNCH ", $"{def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}", def.ColorValue, seedHint: game.RecordBalance != null);
                 break;
             }
         }
@@ -491,7 +491,7 @@ public static class ScreenRenderer
         {
             // Beat the game: the Motherlode cracked and the round survived (a new ship the first time with the newest)
             title = "HIGH RISK BEATEN";
-            note = "MOTHERLODE CRACKED  FULL SURVIVE";
+            note = $"MOTHERLODES CRACKED {r.MotherlodesCracked}  FULL SURVIVE";
             if (r.UnlockedShip is { } unlocked)
             {
                 note = $"NEW SHIP UNLOCKED: {unlocked.Name}  FLY IT FROM THE WORKSHOP";

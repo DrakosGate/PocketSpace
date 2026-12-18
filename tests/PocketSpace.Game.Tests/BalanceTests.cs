@@ -24,7 +24,7 @@ public class BalanceTests(ITestOutputHelper output)
             if (e == GameEvent.RoundEnded && game.LastResult is { } r)
                 results.Add(r);
         };
-        var limit = rounds * 60 * 60 * 7; // seven minutes per round is plenty
+        var limit = rounds * 60 * (config.Difficulty.RoundSeconds * config.Difficulty.FindWormhole("standard").Stages + 180);
         for (var i = 0; i < limit && !(results.Count >= rounds && game.Phase == GamePhase.Home); i++)
         {
             if (god)

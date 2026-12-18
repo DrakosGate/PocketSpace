@@ -58,7 +58,7 @@ public class RoundTests
     {
         var game = new PocketSpaceGame(Config(), 5);
         Assert.Equal(300f, game.Config.Difficulty.RoundSeconds);
-        game.StartRound(countdown: false);
+        game.StartRound(countdown: false, sector: "calm");
         var steps = 0;
         while (game.Phase == GamePhase.Playing && steps < 60 * 400)
         {
@@ -329,14 +329,14 @@ public class RoundTests
             var pilot = new DemoPilot();
             game.StartRound(countdown: false);
             var seen = game.Asteroids.ToHashSet();
-            while (game.RoundTime < 285f)
+            while (game.RoundTime < game.RoundDuration - 15)
             {
                 game.Ship.Invulnerable = 1e6f;
                 game.Step(pilot.Read(game), Dt);
                 if (game.LevelUpOpen)
                     game.ChooseCard(0);
                 var t = game.RoundTime;
-                var window = t is >= 10f and < 50f ? early : t is >= 240f and < 285f ? late : null;
+                var window = t is >= 10f and < 50f ? early : t >= game.RoundDuration - 60 ? late : null;
                 foreach (var a in game.Asteroids)
                 {
                     if (!seen.Add(a) || window == null)

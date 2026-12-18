@@ -23,7 +23,10 @@ public class SynergyTests
             l.Weapons.Add(new WeaponInstance(def, 5, def.FindBranch(path)));
             l.Passives.Add(new PassiveInstance(view.FindPassive(other)!));
             Assert.DoesNotContain(CardRoller.Pool(l, view), p => p.Card.Kind == CardKind.Evolution);
-            l.Passives.Add(new PassiveInstance(view.FindPassive(gate)!));
+            var support = view.FindPassive(gate)!;
+            l.Passives.Add(new PassiveInstance(support, support.MaxLevel - 1));
+            Assert.DoesNotContain(CardRoller.Pool(l, view), p => p.Card.Kind == CardKind.Evolution);
+            l.Passives[^1] = new PassiveInstance(support, support.MaxLevel);
             var evo = CardRoller.Pool(l, view).Single(p => p.Card.Kind == CardKind.Evolution).Card;
             Assert.Equal(result, def.OfferedEvolution(evo.Branch).Result);
             CardRoller.Apply(evo, l, view);

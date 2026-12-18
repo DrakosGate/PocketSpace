@@ -524,6 +524,7 @@ public sealed class LevelUpConfig
     /// <summary>New-weapon weight multiplier while fewer than <see cref="NewWeaponBoostUntil"/> weapons are owned.</summary>
     public float NewWeaponBoost { get; set; } = 2f;
     public int NewWeaponBoostUntil { get; set; } = 2;
+    public float EvolutionTime { get; set; } = 60;
     public float EvolutionWeight { get; set; } = 4f;
     public int MaxLives { get; set; } = 9;
 

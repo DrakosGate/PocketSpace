@@ -40,17 +40,17 @@ public sealed class BossTests : IDisposable
     // ---------------------------------------------------------------- spawning
 
     [Fact]
-    public void OnlyHighRiskHasTheBossFlag()
+    public void AllSectorsHaveTheBossFlag()
     {
         var wormholes = Config().Difficulty.Wormholes;
-        Assert.Equal(["hard"], wormholes.Where(w => w.Boss).Select(w => w.Id));
+        Assert.Equal(["calm", "standard", "hard"], wormholes.Where(w => w.Boss).Select(w => w.Id));
     }
 
     [Theory]
-    [InlineData("calm", false)]
-    [InlineData("standard", false)]
-    [InlineData("hard", true)]
-    public void TheBossWarnsAndSpawnsOnlyInHighRiskAtTheConfiguredTime(string sector, bool expected)
+    [InlineData("calm")]
+    [InlineData("standard")]
+    [InlineData("hard")]
+    public void TheBossWarnsAndSpawnsInEverySectorAtTheConfiguredTime(string sector)
     {
         var game = new PocketSpaceGame(Config(), 9);
         var cfg = game.Config.Boss;
@@ -68,13 +68,6 @@ public sealed class BossTests : IDisposable
                 spawnedAt = game.RoundTime;
         }
         Assert.True(game.RoundTime >= cfg.SpawnTime + 1f, "the round reached the spawn time");
-        if (!expected)
-        {
-            Assert.Null(warnedAt);
-            Assert.Null(spawnedAt);
-            Assert.DoesNotContain(game.Asteroids, a => a.BossPart != BossPart.None);
-            return;
-        }
         Assert.InRange(warnedAt!.Value, cfg.SpawnTime - cfg.WarningSeconds, cfg.SpawnTime - cfg.WarningSeconds + 2 * Dt);
         Assert.InRange(spawnedAt!.Value, cfg.SpawnTime, cfg.SpawnTime + 2 * Dt);
         var boss = game.Boss!;

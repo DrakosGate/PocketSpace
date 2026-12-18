@@ -102,7 +102,11 @@ GameConfig LoadConfig()
 {
     var config = GameConfig.LoadDirectory(dataDirectory);
     if (roundSeconds is { } seconds)
+    {
         config.Difficulty.RoundSeconds = seconds;
+        foreach (var sector in config.Difficulty.Wormholes)
+            sector.Stages = 1; // --round-seconds overrides the whole round
+    }
     return config;
 }
 

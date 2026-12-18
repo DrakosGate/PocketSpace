@@ -50,7 +50,8 @@ public static class GameRenderer
         var burnColor = game.ModOf(ModKind.Incendiary)?.Def.ColorValue ?? WarningColor;
         var bossEntering = game.Boss is { Entering: true };
         foreach (var a in game.Asteroids)
-            DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor, game.ReduceFlashes, wrap: !(bossEntering && a.BossPart != BossPart.None));
+            if (a.Elite == null)
+                DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor, game.ReduceFlashes, wrap: !(bossEntering && a.BossPart != BossPart.None));
         if (game.Boss is { } boss)
             BossRenderer.DrawCore(game, canvas, boss, fade);
         var magnetColor = game.ModOf(ModKind.Magnetised)?.Def.ColorValue ?? 0u;
@@ -164,6 +165,8 @@ public static class GameRenderer
                     }
             }
         }
+
+        EncounterRenderer.Field(game, canvas);
 
         // Keep the charge in the pilot's line of sight, including on the split-screen field.
         if (coil && game.Ship.Alive)
@@ -425,6 +428,8 @@ public static class GameRenderer
         for (var i = 0; i < game.Stats.Armor && game.Phase is GamePhase.Countdown or GamePhase.Playing; i++)
             canvas.FillRect(7 + safe.Left + lives * 12 + i * 4, LivesY(game) - 3, 3, 6,
                 i < game.ArmorPlates ? game.HullColor : PanelColor);
+
+        EncounterRenderer.ShipBars(game, canvas, barX, LivesY(game) + 8, 66);
 
         // Top-centre: round timer counting down; warns in the last 30 s
         var remaining = game.RoundRemaining;
@@ -844,9 +849,16 @@ public static class GameRenderer
         }
         else
         {
-            canvas.TextCentered("LEVEL UP", oy + 22, HighlightColor, 3);
+            canvas.TextCentered(game.EliteHand ? "ELITE DOWN" : "LEVEL UP", oy + 22, HighlightColor, 3);
             if (game.PendingLevelUps > 1)
                 canvas.TextCentered($"{game.PendingLevelUps - 1} MORE TO PICK", subtitleY, DimColor);
+            else if (game.EliteHand)
+                canvas.TextCentered("CHOOSE A BONUS UPGRADE", subtitleY, DimColor);
+            else if (game.RoundTime < game.Config.LevelUp.EvolutionTime)
+            {
+                var gate = (int)MathF.Ceiling(game.Config.LevelUp.EvolutionTime);
+                canvas.TextCentered($"EVOLVE FROM {gate / 60}:{gate % 60:00}  MAX BOTH CARDS", subtitleY, DimColor);
+            }
         }
 
         var line = PixelFont.LineHeight();

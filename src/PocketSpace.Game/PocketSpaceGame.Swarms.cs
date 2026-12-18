@@ -25,7 +25,7 @@ public sealed partial class PocketSpaceGame
         if (_nextSwarm >= diff.Swarms.Count)
             return;
         var swarm = diff.Swarms[_nextSwarm];
-        if (_swarmMarkers.Count == 0 && RoundTime >= swarm.Time - diff.SwarmWarning)
+        if (_swarmMarkers.Count == 0 && StageTime >= swarm.Time - diff.SwarmWarning)
         {
             var count = _rng.Next(swarm.CountMin, Math.Max(swarm.CountMin, swarm.CountMax) + 1);
             count = Math.Max(1, (int)MathF.Round(count * ActiveProfile.SwarmMul)); // sector profile
@@ -35,7 +35,7 @@ public sealed partial class PocketSpaceGame
             Event?.Invoke(GameEvent.SwarmWarning, Centre);
             Audio.Play(Sfx.SwarmSiren);
         }
-        if (_swarmMarkers.Count > 0 && RoundTime >= swarm.Time)
+        if (_swarmMarkers.Count > 0 && StageTime >= swarm.Time)
         {
             SpawnSwarm(swarm);
             _swarmMarkers.Clear();

@@ -24,7 +24,7 @@ public sealed partial class PocketSpaceGame
     public int CriticalHits { get; private set; }
 
     /// <summary>A weapon hit on a rock: owned mods apply, then the damage.</summary>
-    private float WeaponHit(Asteroid asteroid, float damage, Vector2 impactVelocity, Vector2 at, string? key)
+    private float WeaponHit(Asteroid asteroid, float damage, Vector2 impactVelocity, Vector2 at, string? key, HitKind kind = HitKind.Kinetic)
     {
         if (asteroid.Hp <= 0f)
             return 0f;
@@ -37,12 +37,12 @@ public sealed partial class PocketSpaceGame
                 AddEffect(EffectKind.Crit, at, at, 7f, 0.22f, crit.Def.ColorValue);
                 Audio.Play(Sfx.Crit, Pan(at), 0.06f);
             }
-            if (ModOf(ModKind.Cryo) is { } cryo)
+            if (asteroid.Elite is not { Shield: > 0 } && ModOf(ModKind.Cryo) is { } cryo)
             {
                 asteroid.Chill = MathF.Max(asteroid.Chill, cryo.Stats.Duration);
                 asteroid.ChillMul = Math.Clamp(cryo.Stats.Value, 0.05f, 1f);
             }
-            if (ModOf(ModKind.Incendiary) is { } fire)
+            if (asteroid.Elite is not { Shield: > 0 } && ModOf(ModKind.Incendiary) is { } fire)
             {
                 asteroid.Burn = MathF.Max(asteroid.Burn, fire.Stats.Duration);
                 asteroid.BurnDps = MathF.Max(asteroid.BurnDps, fire.Stats.Value * Stats.Damage);
@@ -50,7 +50,7 @@ public sealed partial class PocketSpaceGame
             if (ModOf(ModKind.Fragmenting) is { } frag && _rng.NextDouble() < frag.Stats.Chance)
                 SpawnShrapnel(asteroid, at, (int)frag.Stats.Count, frag.Stats.Value * Stats.Damage, frag.Def.ColorValue);
         }
-        return DamageAsteroid(asteroid, damage, impactVelocity, at, key);
+        return DealDamage(asteroid, damage, impactVelocity, at, key, sparks: true, kind);
     }
 
     private void SpawnShrapnel(Asteroid from, Vector2 at, int count, float damage, uint color)

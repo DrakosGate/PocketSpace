@@ -40,7 +40,7 @@ public sealed class RoundResult
     /// <summary>Motherlode bosses cracked this round.</summary>
     public int MotherlodesCracked { get; init; }
 
-    /// <summary>The sector sends the Motherlode (HIGH RISK).</summary>
+    /// <summary>The sector sends the Motherlode.</summary>
     public bool Boss { get; init; }
 
     /// <summary>Id of the ship flown.</summary>

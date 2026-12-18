@@ -3,7 +3,7 @@
   // extra hit (armour) and it pulls ore in from further away. Heavy guns and mining tools; no engine, turning,
   // cooldown or shield passives.
   "name": "HAULER",
-  "desc": "ARMOURED ORE FREIGHTER. SLOW AND HEAVY, TAKES AN EXTRA HIT EACH LIFE",
+  "desc": "ARMOURED ORE FREIGHTER. SLOW AND HEAVY, BLOCKS A SMALL ROCK EACH LIFE",
   "ship": {
     "color": "#f2c94c",
     "turnSpeed": 3.4,
@@ -13,7 +13,7 @@
     "radius": 7,
     "magnetRadius": 50,
     "xpMagnetRadius": 72,
-    "armor": 1,
+    "armor": 1, "armorHp": 45, "hullHp": 135,
     "shape": [
       [-3,-7,3,-7],[3,-7,7,-3],[7,-3,7,6],[7,6,-7,6],[-7,6,-7,-3],[-7,-3,-3,-7],[-4,0,4,0],
       [-7,1,-9,1],[-9,1,-9,5],[-9,5,-7,5],[7,1,9,1],[9,1,9,5],[9,5,7,5]
@@ -70,7 +70,7 @@
   ],
   "passives": [
     {
-      "id": "plating", "name": "HULL PLATING", "desc": "+1 ARMOUR: ONE MORE HIT EACH LIFE", "color": "#c8a05a", "maxLevel": 2,
+      "id": "plating", "name": "HULL PLATING", "desc": "+1 PLATE VS SMALL AND MID ROCKS", "color": "#c8a05a", "maxLevel": 2,
       "effects": [ { "stat": "armor", "op": "add", "value": 1 } ],
       "icon": [[3,3,13,3],[13,3,13,13],[13,13,3,13],[3,13,3,3],[3,8,13,8],[8,3,8,13]]
     }
@@ -108,7 +108,7 @@
     ],
     "upgrades": [
       { "id": "hlPlates", "branch": "hull", "name": "ARMOUR PLATES", "short": "PLATES", "maxLevel": 2,
-        "desc": "+1 ARMOUR: ONE MORE HIT EACH LIFE", "cost": { "gold": 40, "crystal": 20 },
+        "desc": "+1 PLATE VS SMALL AND MID ROCKS", "cost": { "gold": 40, "crystal": 20 },
         "effects": [ { "stat": "armor", "op": "add", "value": 1 } ] },
       { "id": "hlSpareHulls", "branch": "hull", "name": "SPARE HULLS", "short": "SPARE HULL", "maxLevel": 2,
         "desc": "+1 STARTING LIFE", "cost": { "iron": 45, "copper": 10 },

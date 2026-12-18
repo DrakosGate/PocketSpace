@@ -187,12 +187,29 @@ public sealed partial class PocketSpaceGame
         MotherlodesCrackedThisRound = 0;
     }
 
+    private void NextStage()
+    {
+        // An unbroken boss withdraws without spawning children or awarding another crack.
+        if (Boss != null)
+        {
+            foreach (var a in Asteroids)
+                if (a.BossPart != BossPart.None)
+                    a.Hp = 0;
+            Asteroids.RemoveAll(a => a.BossPart != BossPart.None);
+            Boss = null;
+        }
+        _bossWarned = _bossSpawned = false;
+        _nextSwarm = _nextElite = 0;
+        _swarmMarkers.Clear();
+        _bossGun = default;
+    }
+
     private void UpdateBoss(float dt)
     {
         if (!BossEnabled || Phase != GamePhase.Playing)
             return;
         var cfg = Config.Boss;
-        if (!_bossWarned && RoundTime >= cfg.SpawnTime - cfg.WarningSeconds)
+        if (!_bossWarned && StageTime >= cfg.SpawnTime - cfg.WarningSeconds)
         {
             _bossWarned = true;
             var angle = Rand(0f, MathF.Tau);
@@ -202,7 +219,7 @@ public sealed partial class PocketSpaceGame
             Audio.Play(Sfx.BossSiren, Pan(_bossEntry));
             Event?.Invoke(GameEvent.BossWarning, _bossEntry);
         }
-        if (_bossWarned && !_bossSpawned && RoundTime >= cfg.SpawnTime)
+        if (_bossWarned && !_bossSpawned && StageTime >= cfg.SpawnTime)
             SpawnBoss();
         if (Boss is { } boss)
             MoveBoss(boss, dt);
@@ -401,7 +418,10 @@ public sealed partial class PocketSpaceGame
         Boss = null;
         MotherlodesCrackedThisRound++;
         if (_balance != null)
-            _balance.BossCrackedAt = RoundTime;
+        {
+            _balance.BossCrackedAt ??= RoundTime;
+            _balance.BossCracks.Add(RoundTime);
+        }
 
         // The big one: layered shockwaves, rings, a shower of sparks, shake and a hit-stop
         AddShake(cfg.Shake);

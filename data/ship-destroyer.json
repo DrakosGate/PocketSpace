@@ -134,7 +134,7 @@
         "cost": { "silver": 30, "crystal": 30 }, "prereq": "ddLoaders", "prereqLevel": 2,
         "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ] },
       { "id": "ddBulkheads", "branch": "hull", "name": "BULKHEADS", "maxLevel": 1,
-        "desc": "+1 ARMOUR: ONE MORE HIT EACH LIFE", "cost": { "gold": 50, "crystal": 30 }, "prereq": "ddDamageCtl", "prereqLevel": 2,
+        "desc": "+1 PLATE VS SMALL AND MID ROCKS", "cost": { "gold": 50, "crystal": 30 }, "prereq": "ddDamageCtl", "prereqLevel": 2,
         "effects": [ { "stat": "armor", "op": "add", "value": 1 } ] },
       { "id": "ddDamageCtl", "branch": "hull", "name": "DAMAGE CONTROL", "short": "DAMAGE CTL", "maxLevel": 3,
         "desc": "+0.4 S RESPAWN INVULNERABILITY", "cost": { "iron": 40, "copper": 20 },

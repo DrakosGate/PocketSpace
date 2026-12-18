@@ -1,6 +1,6 @@
 {
-  // The Motherlode (GDD 7.6): a boss asteroid in sectors whose wormhole has "boss": true (difficulty.json; HIGH RISK).
-  // Times are round seconds. It is an armoured core ringed by segments; segments shoot off one by one, the core only
+  // The Motherlode (GDD 7.6): a boss asteroid in sectors whose wormhole has "boss": true (difficulty.json; each stage).
+  // Times are stage seconds. It is an armoured core ringed by segments; segments shoot off one by one, the core only
   // takes damage once coreExposedAfter of them are gone.
   "name": "MOTHERLODE",
   "spawnTime": 240,

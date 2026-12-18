@@ -275,6 +275,16 @@ public sealed partial class PocketSpaceGame
             ResetSynergies();
         SyncBoss(s, rocks);
         SyncCards(s);
+        if (version >= 6)
+            SyncEncounters(s, rocks);
+        else
+        {
+            ResetEncounters();
+            RestoreHull();
+            // A hand saved under the old evolution requirement may no longer be legal.
+            if (_cards?.Any(c => c.Kind == CardKind.Evolution && (RoundTime < Config.LevelUp.EvolutionTime || !CardRoller.CanEvolve(c, Loadout, Config))) == true)
+                OpenCards();
+        }
 
         var markers = s.Count(_swarmMarkers.Count);
         if (s.Reading)
@@ -414,7 +424,7 @@ public sealed partial class PocketSpaceGame
         var id = s.String(a?.Type.Id ?? "");
         a ??= new Asteroid
         {
-            Type = core ? Config.Boss.CoreType : Config.Asteroids.Types.Find(t => t.Id == id) ?? throw new InvalidDataException($"unknown rock {id}"),
+            Type = core ? Config.Boss.CoreType : id == Sentinel.Id ? Sentinel : Config.Asteroids.Types.Find(t => t.Id == id) ?? throw new InvalidDataException($"unknown rock {id}"),
         };
         a.Size = s.Enum(a.Size);
         a.Position = s.Vector(a.Position);
@@ -544,6 +554,45 @@ public sealed partial class PocketSpaceGame
             item(ref value);
             list[i] = value;
         }
+    }
+
+    private void SyncEncounters(SnapshotStream s, RockTable rocks)
+    {
+        HullHp = s.Float(HullHp);
+        ShieldHp = s.Float(ShieldHp);
+        ArmorHp = s.Float(ArmorHp);
+        _screenDelay = s.Float(_screenDelay);
+        _gunGrace = s.Float(_gunGrace);
+        _nextElite = s.Count(_nextElite, Config.Difficulty.Combat.EliteTimes.Length);
+        ElitesDefeated = s.Count(ElitesDefeated);
+        _pendingEliteCards = s.Count(_pendingEliteCards, PendingLevelUps);
+        EliteHand = s.Bool(EliteHand);
+        void Gun(ref EnemyGun gun)
+        {
+            gun.Direction = s.Vector(gun.Direction);
+            gun.Cooldown = s.Float(gun.Cooldown);
+            gun.Windup = s.Float(gun.Windup);
+        }
+        Gun(ref _bossGun);
+        foreach (var a in rocks.All)
+        {
+            if (a.Type != Sentinel)
+                continue;
+            var e = a.Elite ??= new EliteState();
+            e.MaxHull = s.Float(e.MaxHull);
+            e.Armor = s.Float(e.Armor);
+            e.MaxShield = s.Float(e.MaxShield);
+            e.Shield = s.Float(e.Shield);
+            e.Delay = s.Float(e.Delay);
+            e.Armed = s.Bool(e.Armed);
+            Gun(ref e.Gun);
+        }
+        Sync(s, EnemyShots, (ref EnemyShot shot) =>
+        {
+            shot.Position = s.Vector(shot.Position);
+            shot.Velocity = s.Vector(shot.Velocity);
+            shot.Boss = s.Bool(shot.Boss);
+        });
     }
 
     private void SyncBoss(SnapshotStream s, RockTable rocks)

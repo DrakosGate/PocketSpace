@@ -51,7 +51,7 @@
       "icon": [[2,4,14,4],[2,8,10,8],[2,12,6,12]]
     },
     {
-      "id": "shield", "name": "PHASE SHIELD", "desc": "ABSORBS 1 HIT. RECHARGES", "color": "#4fa3ff",
+      "id": "shield", "name": "PHASE SHIELD", "desc": "BLOCKS SMALL AND MID ROCKS. RECHARGES", "color": "#4fa3ff",
       "firstLevel": [ { "stat": "shield", "op": "add", "value": 1 } ],
       "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.10 } ],
       "icon": [[8,1,14,4],[14,4,13,10],[13,10,8,15],[8,15,3,10],[3,10,2,4],[2,4,8,1]]

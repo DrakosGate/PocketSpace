@@ -43,11 +43,11 @@ public sealed partial class PocketSpaceGame
 
     // Only original gun and forward beam contacts reach this point. A break can leave a fuse
     // on the fragments even when the pilot immediately turns away to dodge.
-    private void AimedHit(Asteroid a, float damage, Vector2 velocity, Vector2 at, string? key)
+    private void AimedHit(Asteroid a, float damage, Vector2 velocity, Vector2 at, string? key, HitKind kind = HitKind.Kinetic)
     {
-        if (Phase != GamePhase.Playing || a.Hp <= 0f || BossShielded(a))
+        if (Phase != GamePhase.Playing || a.Hp <= 0f || a.Elite is { Shield: > 0 } || BossShielded(a))
         {
-            WeaponHit(a, damage, velocity, at, key);
+            WeaponHit(a, damage, velocity, at, key, kind);
             return;
         }
         if (_echoCooldown <= 0f && Loadout.PassiveLevel("damper") > 0)
@@ -59,7 +59,7 @@ public sealed partial class PocketSpaceGame
             });
         }
         var count = Asteroids.Count;
-        WeaponHit(a, damage, velocity, at, key);
+        WeaponHit(a, damage, velocity, at, key, kind);
         if (Loadout.PassiveLevel("servos") == 0)
             return;
 
@@ -79,34 +79,21 @@ public sealed partial class PocketSpaceGame
 
     private Asteroid? MissileTarget(ref Bullet b)
     {
-        if (Designated is { } marked && marked != b.LastHit)
-            return marked;
         if (b.Warhead == Warhead.Standard)
-            return Nearest(b.Position, float.MaxValue, (List<Asteroid>?)null);
+            return Designated is { } marked && marked != b.LastHit ? marked : Nearest(b.Position, float.MaxValue, (List<Asteroid>?)null);
 
-        // Hold a reachable target instead of orbiting the closest fragment. Prefer armour,
-        // large rocks and exposed boss parts inside the forward 120-degree cone.
-        var reach = b.Life * b.Velocity.Length();
-        if (b.Target is { Hp: > 0 } locked && locked != b.LastHit && Hittable(locked) && !BossShielded(locked)
-            && WrappedDistanceSq(b.Position, locked.Position) <= (reach + locked.Radius) * (reach + locked.Radius))
-            return locked;
-        var best = float.MaxValue;
+        // Re-evaluate on every steering step. A mark or an earlier lock never overrides a tougher target.
         b.Target = null;
+        var nearest = float.MaxValue;
         foreach (var a in Asteroids)
         {
-            if (a == b.LastHit || !Hittable(a) || BossShielded(a))
+            if (a == b.LastHit || a.Hp <= 0 || !Hittable(a) || BossShielded(a))
                 continue;
-            var delta = WrappedDelta(b.Position, a.Position);
-            var distance = delta.Length();
-            var score = distance - a.Radius;
-            if (score > reach)
-                continue;
-            if ((a.Size == AsteroidSize.Large || a.Type.Armor > 0 || a.BossPart != BossPart.None)
-                && Vector2.Dot(delta, b.Velocity) >= 0.5f * distance * b.Velocity.Length())
-                score -= 120f;
-            if (score < best)
+            var distance = WrappedDistanceSq(b.Position, a.Position);
+            if (b.Target is not { } best || a.Hp > best.Hp ||
+                (a.Hp == best.Hp && (a.Radius > best.Radius || (a.Radius == best.Radius && distance < nearest))))
             {
-                best = score;
+                nearest = distance;
                 b.Target = a;
             }
         }
@@ -136,7 +123,7 @@ public sealed partial class PocketSpaceGame
         AddEffect(EffectKind.Ring, centre, centre, radius + pull, 0.3f, CoilColor);
         foreach (var a in Asteroids)
         {
-            if (a.BossPart != BossPart.None || a.Type.Comet || a.Type.Explosion != null)
+            if (a.Elite != null || a.BossPart != BossPart.None || a.Type.Comet || a.Type.Explosion != null)
                 continue;
             var delta = WrappedDelta(a.Position, centre);
             var distance = delta.Length();

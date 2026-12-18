@@ -158,7 +158,7 @@ public sealed partial class PocketSpaceGame
         get
         {
             var d = Config.Difficulty;
-            var progress = Math.Clamp(RoundTime / MathF.Max(1f, d.RoundSeconds), 0f, 1f);
+            var progress = Math.Clamp(RoundTime / MathF.Max(1f, RoundDuration), 0f, 1f);
             return (d.SpeedStartMul + (d.SpeedEndMul - d.SpeedStartMul) * progress) * ActiveProfile.SpeedMul;
         }
     }
@@ -198,7 +198,8 @@ public sealed partial class PocketSpaceGame
         }
         // Existing asteroids keep their old type objects; re-link them by id where possible
         foreach (var a in Asteroids)
-            a.Type = config.Asteroids.Types.Find(t => t.Id == a.Type.Id) ?? config.Asteroids.Types[0];
+            a.Type = a.Elite != null ? Sentinel : a.BossPart == BossPart.Core ? config.Boss.CoreType :
+                config.Asteroids.Types.Find(t => t.Id == a.Type.Id) ?? config.Asteroids.Types[0];
         XpToNext = config.Xp.ToNext(Level);
         Loadout.Relink(config);
         ApplyPermanent();
@@ -217,6 +218,7 @@ public sealed partial class PocketSpaceGame
         Ship.Alive = true;
         Ship.Thrusting = false;
         Ship.Invulnerable = Stats.Invulnerability;
+        RestoreHull();
         ArmorPlates = Stats.Armor; // whole again on every (re)spawn
     }
 
@@ -323,9 +325,9 @@ public sealed partial class PocketSpaceGame
         foreach (var a in Asteroids)
         {
             a.Flash = MathF.Max(0f, a.Flash - dt);
-            if (a.BossPart != BossPart.None)
+            if (a.Elite != null || a.BossPart != BossPart.None)
             {
-                a.Chill = MathF.Max(0f, a.Chill - dt); // placed by UpdateBoss; frost still wears off
+                a.Chill = MathF.Max(0f, a.Chill - dt); // encounter movement handles these separately
                 continue;
             }
             var behaviour = a.Type.Behaviour;
@@ -422,6 +424,11 @@ public sealed partial class PocketSpaceGame
         var asteroid = Asteroids[index];
         Asteroids.RemoveAt(index);
         asteroid.Hp = 0f;
+        if (asteroid.Elite != null)
+        {
+            DefeatElite(asteroid);
+            return;
+        }
         if (Phase == GamePhase.Playing)
             AsteroidsBroken++;
         Event?.Invoke(GameEvent.AsteroidDestroyed, asteroid.Position);
@@ -522,8 +529,8 @@ public sealed partial class PocketSpaceGame
     public float ThreatTarget =>
         (
             Config.Difficulty.BudgetBase
-            + Config.Difficulty.BudgetPerMinute * RoundMinutes
-            + (Phase == GamePhase.Playing ? Config.Difficulty.BudgetPerLevel * (Level - 1) : 0f)
+            + Config.Difficulty.BudgetPerMinute * MathF.Min(RoundTime, RoundDuration) / (60f * Sector.Stages)
+            + (Phase == GamePhase.Playing ? Config.Difficulty.BudgetPerLevel * (Math.Min(Level, Config.Difficulty.BudgetLevelCap) - 1) : 0f)
         ) * AreaScale * ActiveProfile.BudgetMul;
 
     public float ThreatCurrent
@@ -623,6 +630,16 @@ public sealed partial class PocketSpaceGame
             2 => new Vector2(0, Rand(0, Height)),
             _ => new Vector2(Width - 0.01f, Rand(0, Height)),
         };
+        // The far edge wraps too. Turning a large rock cannot help when it spawns on the hull.
+        if (Phase == GamePhase.Playing && Ship.Alive)
+        {
+            var clearance = Config.Asteroids.Sizes.Get(size).Radius + Config.Ship.Extent + Config.Difficulty.SpawnClearance;
+            if (WrappedDistanceSq(Ship.Position, position) < clearance * clearance)
+            {
+                var vertical = position.X == 0 || position.X >= Width - 0.02f;
+                position = Wrap(position + (vertical ? new Vector2(0, Height / 2f) : new Vector2(Width / 2f, 0)));
+            }
+        }
         var heading = MathF.Atan2(Centre.Y - position.Y, Centre.X - position.X) + Rand(-0.7f, 0.7f);
         var asteroid = CreateAsteroid(type, size, position, new Vector2(MathF.Cos(heading), MathF.Sin(heading)));
 
@@ -764,10 +781,16 @@ public sealed partial class PocketSpaceGame
                 gained = true;
             }
         }
+        if (gained)
+            ShowQueuedCards();
+    }
+
+    private void ShowQueuedCards()
+    {
         if (PendingLevelUps > 0 && _cards == null)
             OpenCards();
         // The hand is rolled at once (hidden); the sim eases to a stop before it slides in (juice.json levelUp)
-        if (gained && _cards != null && LevelUpStage is LevelUpStage.None or LevelUpStage.Outro)
+        if (_cards != null && LevelUpStage is LevelUpStage.None or LevelUpStage.Outro)
             BeginLevelUpIntro();
     }
 
@@ -776,7 +799,9 @@ public sealed partial class PocketSpaceGame
     private void OpenCards()
     {
         CacheHand = false;
-        _cards = CardRoller.Roll(Loadout, Config, _cardRng, Lives);
+        if (_cards == null)
+            EliteHand = _pendingEliteCards > 0;
+        _cards = CardRoller.Roll(Loadout, Config, _cardRng, Lives, RoundTime);
         if (_cards.Count == 0)
         {
             _cards = null;
@@ -851,6 +876,9 @@ public sealed partial class PocketSpaceGame
         Audio.Play(Sfx.CardSelect);
         _cards = null;
         CacheHand = false;
+        if (EliteHand)
+            _pendingEliteCards--;
+        EliteHand = false;
         PendingLevelUps = Math.Max(0, PendingLevelUps - 1);
         if (PendingLevelUps > 0)
             OpenCards();
@@ -882,6 +910,20 @@ public sealed partial class PocketSpaceGame
                 continue; // an incoming comet is still off screen
             if (!ShipTouches(asteroid.Position, asteroid.Radius))
                 continue;
+            if (asteroid.Elite != null)
+            {
+                IncomingDamage("elite-contact", Config.Difficulty.Combat.EliteDamage);
+                asteroid.Velocity = Vector2.Normalize(asteroid.Position == ship.Position ? ship.Forward :
+                    WrappedDelta(ship.Position, asteroid.Position)) * 140;
+                break;
+            }
+            // Large impacts crush every hull even with ram, Phase Shield or armour plates.
+            if (asteroid.Size == AsteroidSize.Large || asteroid.BossPart != BossPart.None)
+            {
+                _balance?.Hit(this, asteroid.BossPart == BossPart.None ? asteroid.Type.Id : "boss", "life", asteroid.Size);
+                KillShip();
+                break;
+            }
             if (Rams(asteroid))
             {
                 // Sliced head on: the rock takes the ram; the ship is only hit if it survives
@@ -894,14 +936,9 @@ public sealed partial class PocketSpaceGame
                     break;
                 }
             }
-            if (asteroid.BossPart != BossPart.None)
-            {
-                HitShip("boss"); // the Motherlode kills on contact like any rock, but ramming doesn't break it
-                break;
-            }
-            // Any contact is fatal (GDD 9) unless a Phase Shield charge absorbs it; the rock breaks
+            // Small and medium collisions require a discrete protection charge or plate.
             DestroyAsteroid(ai, ship.Velocity);
-            HitShip(asteroid.Type.Id);
+            AbsorbImpact(asteroid.Type.Id, asteroid.Size);
             break;
         }
     }
@@ -940,12 +977,14 @@ public sealed partial class PocketSpaceGame
     public Vector2 ShipPoint(Vector2 local) => Ship.Position + Rotate(local, Ship.Angle);
 
     /// <summary>A lethal hit (rock contact or blast): a shield charge absorbs it, otherwise a life is lost.</summary>
-    private void HitShip(string cause)
+    private void HitShip(string cause) => AbsorbImpact(cause, null);
+
+    private void AbsorbImpact(string cause, AsteroidSize? size)
     {
         var ship = Ship;
         if (!ship.Alive || ship.Invulnerable > 0f)
             return;
-        _balance?.Hit(this, cause);
+        _balance?.Hit(this, cause, size: size);
         if (ShieldCharges > 0)
         {
             ShieldCharges--;
@@ -986,6 +1025,7 @@ public sealed partial class PocketSpaceGame
     {
         var ship = Ship;
         ship.Alive = false;
+        HullHp = ShieldHp = ArmorHp = 0;
         ship.Thrusting = false;
         _fleeTimer = 0f; // dying cancels a flee charge; Interact must be released and held again
         _fleeLatched = true;

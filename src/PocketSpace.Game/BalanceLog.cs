@@ -40,6 +40,15 @@ public sealed class BalanceLog
     public Dictionary<string, int> Kills { get; } = [];
     public Dictionary<int, Period> Minutes { get; } = [];
     public string[] Build { get; private set; } = [];
+    public List<float> BossCracks { get; } = [];
+    public List<Encounter> Elites { get; } = [];
+    public sealed record Encounter(float Start, string Defence, bool Armed)
+    {
+        public float? Defeated { get; internal set; }
+        public int Regenerations { get; internal set; }
+    }
+    public int EnemyShots { get; internal set; }
+    public int EnemyRockKills { get; internal set; }
     public float? BossCrackedAt { get; internal set; }
     public string Outcome { get; private set; } = "";
     public float Seconds { get; private set; }
@@ -49,8 +58,8 @@ public sealed class BalanceLog
     public int[] Collected { get; private set; } = [];
     public int[] Banked { get; private set; } = [];
 
-    public sealed record Decision(float Time, int Level, bool Cache, string[] Before, string[] Offered, int? Pick);
-    public sealed record Impact(float Time, string Cause, string Lost, string[] Build);
+    public sealed record Decision(float Time, int Level, bool Cache, string[] Before, string[] Offered, int? Pick, bool Elite);
+    public sealed record Impact(float Time, string Cause, string Lost, string[] Build, string? Size);
     public sealed class Output
     {
         public int Activations { get; internal set; } // support triggers, including bursts that missed
@@ -82,7 +91,7 @@ public sealed class BalanceLog
         Width = game.Width;
         Height = game.Height;
         Start = game.RoundTime;
-        Limit = game.Config.Difficulty.RoundSeconds;
+        Limit = game.RoundDuration;
         Permanent = game.OwnedPermanent().ToDictionary(u => u.Def.Id, u => u.Level);
     }
 
@@ -112,12 +121,12 @@ public sealed class BalanceLog
             return $"{c.Kind}/{c.Id}/{id}/{c.Level}";
         }
         Decisions.Add(new(game.RoundTime, game.Level, game.CacheHand, Snapshot(game.Loadout),
-            game.Cards!.Select(Name).ToArray(), index));
+            game.Cards!.Select(Name).ToArray(), index, game.EliteHand));
     }
 
-    internal void Hit(PocketSpaceGame game, string cause) =>
-        Impacts.Add(new(game.RoundTime, cause, game.ShieldCharges > 0 ? "shield" : game.ArmorPlates > 0 ? "armour" : "life",
-            Snapshot(game.Loadout)));
+    internal void Hit(PocketSpaceGame game, string cause, string? lost = null, AsteroidSize? size = null) =>
+        Impacts.Add(new(game.RoundTime, cause, lost ?? (game.ShieldCharges > 0 ? "shield" : game.ArmorPlates > 0 ? "armour" : "life"),
+            Snapshot(game.Loadout), size?.ToString()));
 
     internal Output Source(string name)
     {
@@ -149,7 +158,7 @@ public sealed class BalanceLog
         {
             output.Kills++;
             minute.Kills++;
-            var type = a.BossPart == BossPart.None ? a.Type.Id : a.BossPart.ToString();
+            var type = a.Elite != null ? "elite" : a.BossPart == BossPart.None ? a.Type.Id : a.BossPart.ToString();
             Kills[type] = Kills.GetValueOrDefault(type) + 1;
         }
     }

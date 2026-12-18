@@ -67,7 +67,7 @@ public class SwarmTests
         Assert.Equal(1, game.SwarmsSpawned);
         var swarm = game.Asteroids.Where(a => !before.Contains(a) && a.Size != AsteroidSize.Large).ToList();
         Assert.True(swarm.Count >= 10);
-        var ramp = game.Config.Difficulty.SpeedStartMul + (game.Config.Difficulty.SpeedEndMul - game.Config.Difficulty.SpeedStartMul) * 2f / 300f;
+        var ramp = game.Config.Difficulty.SpeedStartMul + (game.Config.Difficulty.SpeedEndMul - game.Config.Difficulty.SpeedStartMul) * 2f / game.RoundDuration;
         foreach (var a in swarm.Take(10))
         {
             var max = config.Asteroids.Sizes.Get(a.Size).SpeedMax * a.Type.SpeedMul * ramp;

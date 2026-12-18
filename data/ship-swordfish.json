@@ -3,7 +3,7 @@
   // and a rock it meets head on (within ramArc of the nose) takes ramDamage instead of killing it. Only a rock that
   // survives the ram, or one that hits it side on, costs a life.
   "name": "SWORDFISH",
-  "desc": "LONG AND SHARP. NEVER STOPS MOVING, AND SLICES THROUGH ROCKS IT MEETS HEAD ON",
+  "desc": "LONG AND SHARP. NEVER STOPS MOVING, AND SLICES SMALL AND MID ROCKS HEAD ON",
   "ship": {
     "color": "#ff8a3a",
     "turnSpeed": 4.0,

@@ -11,6 +11,9 @@
   "magnetPull": 320,
   "pickupRadius": 4,
   "lives": 3,
+  // Weapon damage depletes the screen, plating and hull. Rock impacts use collision charges.
+  "hullHp": 100, "shieldHp": 24, "armorHp": 20,
+  "shieldDelay": 6, "shieldRate": 4,
   "respawnDelay": 1.5,
   "invulnerability": 2.0,
   "respawnClearRadius": 60,

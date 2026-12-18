@@ -351,7 +351,8 @@ public class ContentTests
         {
             loadout.Reset(config);
             loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5, config.FindWeapon("blaster")!.FindBranch(branch));
-            loadout.Passives.Add(new PassiveInstance(config.FindPassive("servos")!));
+            var servos = config.FindPassive("servos")!;
+            loadout.Passives.Add(new PassiveInstance(servos, servos.MaxLevel));
             Assert.Contains(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution); // default: either
         }
         config.FindWeapon("blaster")!.Evolution!.Branches.Add("twin");
@@ -391,7 +392,10 @@ public class ContentTests
             loadout.Weapons[^1] = new WeaponInstance(def, 5, def.FindBranch(branch.Id));
             loadout.Passives.Clear();
             Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution && p.Card.Id == weapon); // no passive
-            loadout.Passives.Add(new PassiveInstance(config.FindPassive(passive)!));
+            var support = config.FindPassive(passive)!;
+            loadout.Passives.Add(new PassiveInstance(support, support.MaxLevel - 1));
+            Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution && p.Card.Id == weapon);
+            loadout.Passives[^1] = new PassiveInstance(support, support.MaxLevel);
             var card = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution && p.Card.Id == weapon).Card;
             Assert.Equal(evolved.Name, card.Name);
             CardRoller.Apply(card, loadout, config);

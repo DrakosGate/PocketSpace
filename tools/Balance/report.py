@@ -33,6 +33,9 @@ def describe(r):
     survived = r["Outcome"] == "Survived"
     def support(key, field="Damage"):
         return r["Sources"].get(key, {}).get(field, 0)
+    evolutions = [d["Time"] for d in r["Decisions"] if d["Pick"] is not None
+                  and d["Offered"][d["Pick"]].startswith("Evolution/")]
+    elites = r.get("Elites", [])
     return dict(
         Seconds=r["Seconds"], Survival=100 * survived, Win=100 * (survived and r["BossCrackedAt"] is not None),
         Crack=100 * (r["BossCrackedAt"] is not None), CrackAt=r["BossCrackedAt"],
@@ -45,7 +48,13 @@ def describe(r):
         Pulls=support("magnet", "Activations"), PulledDamage=support("magnet"), BreachDamage=support("breach"),
         Echoes=support("damper", "Activations"), EchoDamage=support("damper"),
         Aftershocks=support("aftershock", "Activations"), AftershockDamage=support("aftershock"),
-        Evolutions=sum(d["Pick"] is not None and d["Offered"][d["Pick"]].startswith("Evolution/") for d in r["Decisions"]),
+        Evolutions=len(evolutions), FirstEvolution=min(evolutions, default=None),
+        Bosses=len(r.get("BossCracks", [])) if "BossCracks" in r else int(r["BossCrackedAt"] is not None),
+        Elites=len(elites), EliteKills=sum(e["Defeated"] is not None for e in elites),
+        ShieldRecoveries=sum(e["Regenerations"] for e in elites), EnemyShots=r.get("EnemyShots", 0),
+        GunHits=sum(i["Cause"] in ("boss-gun", "elite-gun") for i in r["Impacts"]),
+        LargeDeaths=sum(i.get("Size") == "Large" and i["Lost"] == "life" for i in r["Impacts"]),
+        EnemyRockKills=r.get("EnemyRockKills", 0),
     )
 
 
@@ -104,9 +113,9 @@ def write(path, rows):
 
 def observe_builds(builds, group, r):
     # Compare runs that all reached the same time. The next hand records the loadout BEFORE the next choice.
-    if r["Start"] != 0 or r["Limit"] != 300:
+    if r["Start"] != 0:
         return
-    for cutoff in (60, 120, 180, 240):
+    for cutoff in range(60, int(r["Limit"]), 60):
         if r["Seconds"] < cutoff:
             continue
         owned = next((d["Before"] for d in r["Decisions"] if d["Time"] >= cutoff), r["Build"])
@@ -160,7 +169,7 @@ def decision_rows(r):
             stage = ("Cache" if d["Cache"] else "New" if kind.startswith("New")
                      else "Upgrade" if kind.endswith("Upgrade") else "Path" if kind == "WeaponBranch" else kind)
             yield dict(Hand=hand, Time=d["Time"], Level=d["Level"], Stage=stage, Item=item(offer),
-                       Offer=offer, Action=action, Selected=offers[pick] if pick is not None else "",
+                       Offer=offer, Action=action, Elite=d.get("Elite", False), Selected=offers[pick] if pick is not None else "",
                        Before=" ".join(d["Before"]))
 
 
@@ -196,7 +205,7 @@ def exploration(hands):
                    ChosenInstead=" | ".join(f"{k} ({v})" for k, v in alternatives.most_common()))
 
 
-def read(paths, source, only_seed=None, rounds=None, hands=None):
+def read(paths, source, only_seed=None, rounds=None, hands=None, encounters=None):
     run_index = 0
     version = None
     builds = defaultdict(Counter)
@@ -240,13 +249,18 @@ def read(paths, source, only_seed=None, rounds=None, hands=None):
                 detailed = source != "simulation" or group[0] == "match"
                 if detailed:
                     run_index += 1
+                if encounters is not None and detailed:
+                    for elite in r.get("Elites", []):
+                        end = elite["Defeated"]
+                        encounters.append(dict(Run=run_index, Seed=round_seed, Policy=group[4], **elite,
+                                               TimeToKill=None if end is None else round(end - elite["Start"], 3)))
                 if rounds is not None and detailed:
                     rounds.append(dict(Run=run_index, Source=source, Seed=round_seed, Selected=r.get("SeedSelected"),
                                        Ship=r["Ship"], Sector=r["Sector"], Policy=group[4], Controls=r["Controls"],
                                        AutoFire=r["AutoFire"], Width=r["Width"], Height=r["Height"],
                                        Build=" ".join(r["Build"]), Outcome=r["Outcome"],
                                        HaulerTrial=" ".join(hauler_trial(r)), **result))
-                if group[0] in ("player", "draft", "demo"):
+                if group[0] in ("player", "draft", "demo", "match"):
                     observe_builds(builds, group, r)
                 for minute, data in r["Minutes"].items():
                     minutes[group, int(minute)].update(data)
@@ -274,8 +288,8 @@ def main():
     parser.add_argument("--source", choices=["player", "simulation", "demo", "test"], required=True)
     parser.add_argument("--seed", type=int, help="Include only rounds played with this seed")
     args = parser.parse_args()
-    rounds, hands = [], []
-    version, groups, choices, minutes, builds = read(args.logs, args.source, args.seed, rounds, hands)
+    rounds, hands, encounters = [], [], []
+    version, groups, choices, minutes, builds = read(args.logs, args.source, args.seed, rounds, hands, encounters)
     args.out.mkdir(parents=True, exist_ok=True)
     rows = [summary(k, runs) for k, runs in sorted(groups.items())]
     pairs = list(contrasts(groups))
@@ -283,6 +297,7 @@ def main():
     if rounds:
         write(args.out / "rounds.csv", rounds)
         write(args.out / "hands.csv", hands)
+        write(args.out / "elites.csv", encounters)
         write(args.out / "exploration.csv", exploration(hands))
     write(args.out / "effects.csv", pairs)
     write(args.out / "builds.csv", build_rows(builds))

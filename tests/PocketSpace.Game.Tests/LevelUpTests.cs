@@ -229,7 +229,10 @@ public class LevelUpTests
         Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution);
         loadout.Passives.Add(new PassiveInstance(config.FindPassive("overcharge")!));
         Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution);
-        loadout.Passives.Add(new PassiveInstance(config.FindPassive("servos")!));
+        var servos = config.FindPassive("servos")!;
+        loadout.Passives.Add(new PassiveInstance(servos, servos.MaxLevel - 1));
+        Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution);
+        loadout.Passives[^1] = new PassiveInstance(servos, servos.MaxLevel);
         var evo = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution).Card;
         CardRoller.Apply(evo, loadout, config);
         Assert.Equal("gatling", loadout.Weapons[0].Def.Id);
@@ -243,7 +246,8 @@ public class LevelUpTests
         var loadout = new Loadout();
         loadout.Reset(config);
         loadout.Weapons.Add(new WeaponInstance(config.FindWeapon("seeker")!, config.FindWeapon("seeker")!.MaxLevel));
-        loadout.Passives.Add(new PassiveInstance(config.FindPassive("overcharge")!));
+        var support = config.FindPassive("overcharge")!;
+        loadout.Passives.Add(new PassiveInstance(support, support.MaxLevel));
         var evo = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution && p.Card.Id == "seeker").Card;
         CardRoller.Apply(evo, loadout, config);
         Assert.NotNull(loadout.Weapon("swarmrack"));
@@ -430,7 +434,7 @@ public class LevelUpTests
         var late = new PocketSpaceGame(config, 3);
         late.StartRound(countdown: false);
         late.Ship.Invulnerable = 1e6f;
-        for (var i = 0; i < 60 * 150 && late.Phase == GamePhase.Playing; i++)
+        for (var i = 0; i < 60 * late.RoundDuration / 2 && late.Phase == GamePhase.Playing; i++)
         {
             late.Step(default, 1 / 60f);
             if (late.LevelUpOpen)
@@ -440,7 +444,7 @@ public class LevelUpTests
         late = new PocketSpaceGame(config, 3);
         late.StartRound(countdown: false);
         late.Ship.Invulnerable = 1e6f;
-        for (var i = 0; i < 60 * 320; i++)
+        for (var i = 0; i < 60 * (late.RoundDuration + 20); i++)
         {
             late.Step(default, 1 / 60f);
             if (late.LevelUpOpen)

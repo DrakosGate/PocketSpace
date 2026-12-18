@@ -58,6 +58,7 @@ public sealed class Asteroid
 
     /// <summary>Part of the Motherlode boss (placed by the boss each step, never moved on its own).</summary>
     public BossPart BossPart;
+    public EliteState? Elite; // A pursuing ship shares the weapon hit list, never rock loot or splitting.
 }
 
 public enum ProjectileKind

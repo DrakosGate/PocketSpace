@@ -18,7 +18,9 @@ internal static class MatchedRound
             .Select(line => JsonSerializer.Deserialize<Profile>(line))
             .LastOrDefault(row => row?.Source == "player")?.Round
             ?? throw new InvalidDataException("Expected a player round.");
-        if (profile.Schema != 1 || profile.Start != 0 || profile.Limit != config.Difficulty.RoundSeconds ||
+        if (profile.Schema != 1 || profile.Start != 0 ||
+            (profile.Limit != config.Difficulty.RoundSeconds && // v1 logs from the five-minute prototype
+             profile.Limit != config.Difficulty.RoundSeconds * config.Difficulty.FindWormhole(profile.Sector).Stages) ||
             !config.Ships.Ships.Any(s => s.Id == profile.Ship) || !config.Difficulty.Wormholes.Any(w => w.Id == profile.Sector))
             throw new InvalidDataException("Player round does not match this game's ships, sectors or round length.");
         var view = config.FindShip(profile.Ship).View;
@@ -40,7 +42,7 @@ internal static class MatchedRound
                     throw new InvalidDataException("Profile uses unknown or out-of-range permanent upgrades.");
                 var pilot = new Pilot("balanced");
                 var random = new Random(seed);
-                for (int tick = 0; tick < 60 * 420 && result == null; tick++)
+                for (int tick = 0; tick < 60 * (game.RoundDuration + 180) && result == null; tick++)
                 {
                     if (game.CardsReady)
                         game.ChooseCard(policy == "weapons" ? Pilot.Pick(game, random, policy) : Pick(game, policy));
@@ -83,7 +85,7 @@ internal static class MatchedRound
                     return 100;
                 if (c.Id == "shield" && c.Level == 1)
                     return 99;
-                if (c.Level == 1 && c.Id == gate)
+                if (c.Id == gate)
                     return 98;
                 if (c.Level == 1 && c.Id == partner)
                     return 97;

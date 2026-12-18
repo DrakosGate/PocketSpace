@@ -1,0 +1,329 @@
+using System.Numerics;
+using System.Text.Json;
+
+namespace PocketSpace.Game.Tests;
+
+public class EncounterTests
+{
+    private const float Dt = 1f / 60;
+    private static PocketSpaceGame Arena(float start = 0, string hull = "pocket", string sector = "hard",
+        Action<BalanceLog>? log = null)
+    {
+        var config = GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data")).FindShip(hull).View;
+        var diff = config.Difficulty;
+        diff.BudgetBase = diff.BudgetPerLevel = diff.BudgetPerMinute = 0;
+        diff.Swarms.Clear();
+        var g = new PocketSpaceGame(config, 42) { RoundStartTime = start, RecordBalance = log };
+        g.StartRound(42, false, sector);
+        g.Ship.Invulnerable = 0;
+        return g;
+    }
+
+    private static Asteroid Rock(PocketSpaceGame g, Vector2 position, AsteroidSize size, float hp = 10, float radius = 6)
+    {
+        var a = new Asteroid { Type = g.Config.Asteroids.Types[0], Size = size, Hp = hp, Radius = radius, Position = position };
+        g.Asteroids.Add(a);
+        return a;
+    }
+
+    private static void Fire(PocketSpaceGame g, Asteroid a, float damage, int pierce = 0)
+    {
+        g.Bullets.Add(new Bullet { Life = 1, Kind = ProjectileKind.Bullet, Position = a.Position, Damage = damage, Pierce = pierce });
+        g.Step(default, Dt);
+        g.Bullets.Clear();
+    }
+
+    [Theory]
+    [InlineData("calm", 1)]
+    [InlineData("standard", 2)]
+    [InlineData("hard", 3)]
+    public void EachStageHasTimeToFightAndRetiresUnbrokenBosses(string sector, int stages)
+    {
+        BalanceLog? log = null;
+        var g = Arena(sector: sector, log: x => log = x);
+        g.Config.Difficulty.Combat.EliteTimes = [];
+        g.Ship.Invulnerable = 1e6f;
+        var times = new List<float>();
+        g.Event += (e, _) =>
+        {
+            if (e == GameEvent.BossSpawned)
+                times.Add(g.RoundTime);
+        };
+        Assert.Equal(300 * stages, g.RoundRemaining);
+        for (int i = 0; i < 60 * 300 * stages; i++)
+        {
+            g.Step(default, Dt);
+            Assert.True(g.Asteroids.Count(a => a.BossPart == BossPart.Core) <= 1);
+        }
+        Assert.Equal(RoundOutcome.Survived, g.LastResult!.Outcome);
+        Assert.Equal(stages * 300, log!.Limit);
+        Assert.Equal(0, g.LastResult.MotherlodesCracked);
+        Assert.Equal(stages, times.Count);
+        for (int i = 0; i < stages; i++)
+            Assert.InRange(times[i], 240 + i * 300, 240 + i * 300 + Dt);
+        Assert.True(log.EnemyShots >= stages);
+    }
+
+    [Fact]
+    public void HunterPursuesAndPaysOneBonusHandWithoutRockLootOrExtraXp()
+    {
+        BalanceLog? log = null;
+        var g = Arena(59.97f, log: x => log = x);
+        g.Step(default, Dt);
+        Assert.Empty(g.Asteroids);
+        g.Step(default, Dt);
+        var hunter = Assert.Single(g.Asteroids);
+        var pos = hunter.Position;
+        Assert.True(hunter.Elite!.Armor > 0);
+        for (int i = 0; i < 40; i++)
+            g.Step(default, Dt);
+        Assert.True(g.WrappedDistanceSq(hunter.Position, g.Ship.Position) < g.WrappedDistanceSq(pos, g.Ship.Position));
+        Fire(g, hunter, 1000);
+        Assert.Equal(1, g.ElitesDefeated);
+        Assert.True(g.EliteHand);
+        Assert.Equal(1, g.PendingLevelUps);
+        Assert.Equal(1, g.Level);
+        Assert.Equal(0, g.AsteroidsBroken);
+        Assert.Empty(g.Pickups);
+        var resumed = Arena();
+        Assert.True(resumed.RestoreRun(g.CaptureRun()));
+        Assert.True(resumed.EliteHand);
+        g.ChooseCard(0);
+        Assert.False(g.LevelUpOpen);
+        g.ReturnEarly();
+        Assert.True(Assert.Single(log!.Decisions).Elite);
+        Assert.NotNull(Assert.Single(log.Elites).Defeated);
+        using var data = JsonDocument.Parse(new BalanceRecord("player", log).ToJson());
+        Assert.Equal("armour", data.RootElement.GetProperty("Round").GetProperty("Elites")[0].GetProperty("Defence").GetString());
+    }
+
+    [Fact]
+    public void FlatReductionPunishesSmallHitsAndPiercingStripsPlating()
+    {
+        var g = Arena(60);
+        g.Step(default, Dt);
+        var a = Assert.Single(g.Asteroids);
+        var e = a.Elite!;
+        var armor = e.Armor;
+        Fire(g, a, 1);
+        Assert.Equal(e.MaxHull, a.Hp);
+        var wear = armor - e.Armor;
+        Assert.True(wear > 0);
+        Fire(g, a, 10, 1);
+        Assert.Equal(0, e.Armor);
+        Assert.Equal(e.MaxHull - 8.5f, a.Hp);
+        Fire(g, a, 1);
+        Assert.Equal(e.MaxHull - 9.5f, a.Hp);
+    }
+
+    [Fact]
+    public void ShieldBlocksStatusResistsEnergyAndRebuildsOnlyAfterAGap()
+    {
+        var g = Arena(120);
+        g.Step(default, Dt);
+        var a = Assert.Single(g.Asteroids);
+        var e = a.Elite!;
+        g.Loadout.Mods.Add(new ModInstance(g.Config.FindMod("incendiary")!));
+        g.Loadout.Mods.Add(new ModInstance(g.Config.FindMod("cryo")!));
+        g.Loadout.Weapons.Clear();
+        var chain = g.Config.FindWeapon("chain")!;
+        g.Loadout.Weapons.Add(new WeaponInstance(chain, 1));
+        a.Position = g.Ship.Position + new Vector2(0, -48);
+        g.Step(new InputState { Fire = true }, Dt);
+        Assert.Equal(e.MaxShield - g.Loadout.Weapons[0].Stats.Damage * g.Config.Difficulty.Combat.EnergyMultiplier,
+            e.Shield, 3);
+        Assert.Equal(0, a.Burn);
+        Assert.Equal(0, a.Chill);
+        Fire(g, a, e.Shield);
+        Assert.Equal(0, e.Shield);
+        Assert.Equal(0, a.Burn);
+        Fire(g, a, 1);
+        Assert.True(a.Chill > 0 && a.Burn > 0);
+        a.Burn = 0;
+        for (int i = 0; i < 130; i++)
+            g.Step(default, Dt);
+        Fire(g, a, 1);
+        a.Burn = 0;
+        for (int i = 0; i < 130; i++)
+            g.Step(default, Dt);
+        Assert.Equal(0, e.Shield);
+        for (int i = 0; i < 80; i++)
+            g.Step(default, Dt);
+        Assert.InRange(e.Shield, 1, e.MaxShield - 1);
+        Assert.Equal(0, a.Chill);
+    }
+
+    [Fact]
+    public void MixedEliteTelegraphsThenFiresStraightAndResumesWithShipAndProjectileState()
+    {
+        var g = Arena(720);
+        g.SetPlayfieldSize(286, 407);
+        g.Ship.Position = new Vector2(143, 203);
+        g.Step(default, Dt);
+        var a = Assert.Single(g.Asteroids);
+        var e = a.Elite!;
+        Assert.True(e.Shield > 0 && e.Armor > 0);
+        for (int i = 0; i < 100 && e.Gun.Windup <= 0; i++)
+            g.Step(default, Dt);
+        Assert.True(e.Gun.Windup > 0);
+        Assert.Empty(g.EnemyShots);
+        var aim = e.Gun.Direction;
+        var canvas = new Canvas(286, 407);
+        GameRenderer.Draw(g, canvas);
+        Assert.Contains(GameRenderer.HighlightColor, canvas.Pixels);
+        Assert.Contains(PocketSpaceGame.ShieldColor, canvas.Pixels);
+        g.Ship.Position += new Vector2(0, 55);
+        for (int i = 0; i < 60 && g.EnemyShots.Count == 0; i++)
+            g.Step(default, Dt);
+        var shot = Assert.Single(g.EnemyShots);
+        Assert.Equal(aim * g.Config.Difficulty.Combat.ShotSpeed, shot.Velocity);
+        g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position, Boss = true });
+        g.Step(default, Dt);
+        Assert.True(g.ArmorHp < g.Config.Ship.ArmorHp);
+        var resumed = Arena();
+        resumed.SetPlayfieldSize(286, 407);
+        g.Pause();
+        Assert.True(resumed.RestoreRun(g.CaptureRun()));
+        Assert.Equal(g.CaptureRun(), resumed.CaptureRun());
+        Assert.Equal(shot.Velocity, Assert.Single(resumed.EnemyShots).Velocity);
+        Assert.Equal(e.Gun.Cooldown, Assert.Single(resumed.Asteroids).Elite!.Gun.Cooldown);
+    }
+
+    [Fact]
+    public void EnemyFireBreaksCoverForNoRewardAndNeverWraps()
+    {
+        BalanceLog? log = null;
+        var g = Arena(log: x => log = x);
+        var a = Rock(g, new Vector2(54, 36), AsteroidSize.Large, 1);
+        a.Type = g.Config.Asteroids.Types.Single(t => t.Id == "volatile");
+        g.EnemyShots.Add(new EnemyShot { Position = a.Position });
+        g.EnemyShots.Add(new EnemyShot { Position = new Vector2(1, 42), Velocity = new Vector2(-100, 0) });
+        g.Step(default, Dt);
+        Assert.Empty(g.EnemyShots);
+        Assert.Empty(g.Asteroids);
+        Assert.Empty(g.Pickups);
+        Assert.Equal(0, g.AsteroidsBroken);
+        Assert.Equal(0, g.Xp);
+        g.ReturnEarly();
+        Assert.Equal(1, log!.EnemyRockKills);
+        Assert.Empty(log.Kills);
+    }
+
+    [Theory]
+    [InlineData("pocket")]
+    [InlineData("hauler")]
+    [InlineData("carrier")]
+    [InlineData("destroyer")]
+    [InlineData("swordfish")]
+    [InlineData("turret")]
+    [InlineData("interceptor")]
+    public void LargeRocksKillEveryHullButGunfireDoesNot(string hull)
+    {
+        var g = Arena(hull: hull);
+        var lives = g.Lives;
+        g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position, Boss = true });
+        g.Step(default, Dt);
+        Assert.Equal(lives, g.Lives);
+        Assert.Equal(0, g.ShieldHp);
+        Rock(g, g.Ship.Position, AsteroidSize.Large, 1);
+        g.Step(default, Dt);
+        Assert.Equal(lives - 1, g.Lives);
+        Assert.False(g.Ship.Alive);
+    }
+
+    [Theory]
+    [InlineData("pocket", 1)]
+    [InlineData("hauler", 0)]
+    public void SmallRockRequiresAProtectionCharge(string hull, int lost)
+    {
+        var g = Arena(hull: hull);
+        var lives = g.Lives;
+        Rock(g, g.Ship.Position, AsteroidSize.Small);
+        g.Step(default, Dt);
+        Assert.Equal(lives - lost, g.Lives);
+        Assert.Equal(0, g.ArmorPlates);
+    }
+
+    [Fact]
+    public void MaxedRecipeWaitsForOneMinuteAndCannotBeAppliedWithAMissingSupport()
+    {
+        var g = Arena();
+        var w = g.Config.FindWeapon("seeker")!;
+        var p = g.Config.FindPassive("heavy")!;
+        g.Loadout.Weapons.Clear();
+        g.Loadout.Weapons.Add(new WeaponInstance(w, w.MaxLevel, w.FindBranch("torpedo")));
+        g.Loadout.Passives.Add(new PassiveInstance(p, p.MaxLevel));
+        g.Config.LevelUp.HandSize = 40;
+        var before = CardRoller.Roll(g.Loadout, g.Config, new Random(1), g.Lives, 59.99f);
+        Assert.DoesNotContain(before, c => c.Kind == CardKind.Evolution);
+        var after = CardRoller.Roll(g.Loadout, g.Config, new Random(1), g.Lives, 60);
+        var card = Assert.Single(after, c => c.Kind == CardKind.Evolution);
+        g.Loadout.Passives.Clear();
+        Assert.Throws<InvalidOperationException>(() => CardRoller.Apply(card, g.Loadout, g.Config));
+    }
+
+    [Fact]
+    public void GunsWearDownShieldThenPlatingThenHullAndOnlyTheShieldRegenerates()
+    {
+        var g = Arena();
+        void Hit()
+        {
+            g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position });
+            g.Step(default, Dt);
+            for (int i = 0; i < 30; i++)
+                g.Step(default, Dt);
+        }
+        Hit();
+        Assert.Equal(0, g.ShieldHp);
+        Assert.Equal(20, g.ArmorHp);
+        Hit();
+        Assert.Equal(0, g.ArmorHp);
+        Assert.Equal(96, g.HullHp);
+        for (int i = 0; i < 60 * 13; i++)
+            g.Step(default, Dt);
+        Assert.Equal(24, g.ShieldHp);
+        Assert.Equal(0, g.ArmorHp);
+        Assert.Equal(96, g.HullHp);
+        var lives = g.Lives;
+        for (int i = 0; i < 5; i++)
+            Hit();
+        Assert.Equal(lives - 1, g.Lives);
+        Assert.False(g.Ship.Alive);
+        for (int i = 0; i < 120; i++)
+            g.Step(default, Dt);
+        Assert.Equal(100, g.HullHp);
+        Assert.Equal(20, g.ArmorHp);
+    }
+
+    [Fact]
+    public void AStationaryTurretCanInterceptAnIncomingShot()
+    {
+        var g = Arena(hull: "turret");
+        var p = g.Ship.Position + new Vector2(0, -25);
+        g.EnemyShots.Add(new EnemyShot { Position = p, Velocity = new(0, 80) });
+        g.Bullets.Add(new Bullet { Position = p, Life = 1, Kind = ProjectileKind.Bullet });
+        g.Step(default, Dt);
+        Assert.Empty(g.EnemyShots);
+        Assert.Empty(g.Bullets);
+        Assert.Equal(g.Config.Ship.ShieldHp, g.ShieldHp);
+    }
+
+    [Theory]
+    [InlineData(Warhead.Siege)]
+    [InlineData(Warhead.Torpedo)]
+    public void WarheadReacquiresHighestCurrentHpThenLargestRadius(Warhead warhead)
+    {
+        var g = Arena();
+        var at = g.Ship.Position;
+        var rock = Rock(g, at + new Vector2(0, 88), AsteroidSize.Large, 50, 14);
+        var larger = Rock(g, at + new Vector2(0, -120), AsteroidSize.Large, 50, 19);
+        var tough = Rock(g, at + new Vector2(130, 35), AsteroidSize.Medium, 60);
+        g.Bullets.Add(new Bullet { Kind = ProjectileKind.Missile, TurnRate = 4, Warhead = warhead, Life = 2,
+            Velocity = new Vector2(0, 100), Position = at, Target = rock });
+        g.Step(default, Dt);
+        Assert.Same(tough, Assert.Single(g.Bullets).Target);
+        tough.Hp = 4;
+        g.Step(default, Dt);
+        Assert.Same(larger, Assert.Single(g.Bullets).Target);
+    }
+}

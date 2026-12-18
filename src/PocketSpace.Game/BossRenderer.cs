@@ -58,7 +58,7 @@ public static class BossRenderer
             var bannerY = BannerY(game, canvas);
             if (blink)
                 canvas.TextCentered($"{cfg.Name} INBOUND", bannerY, GameRenderer.WarningColor, 2);
-            var left = (int)MathF.Ceiling(cfg.SpawnTime - game.RoundTime);
+            var left = (int)MathF.Ceiling(cfg.SpawnTime - game.StageTime);
             canvas.TextCentered($"ENTERING IN {GameRenderer.NumberText(Math.Max(0, left))}", bannerY + PixelFont.Height(2) + 4, GameRenderer.DimColor);
             DrawEntryMarker(game, canvas);
         }

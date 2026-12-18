@@ -23,6 +23,11 @@ public sealed class ShipConfig
     public float MagnetPull { get; set; } = 320f; // px/s^2 toward the ship
     public float PickupRadius { get; set; } = 4f; // added to ship radius
     public int Lives { get; set; } = 3;
+    public float HullHp { get; set; } = 100;
+    public float ShieldHp { get; set; } = 24;
+    public float ArmorHp { get; set; } = 20;
+    public float ShieldDelay { get; set; } = 6;
+    public float ShieldRate { get; set; } = 4;
     public float RespawnDelay { get; set; } = 1.5f;
     public float Invulnerability { get; set; } = 2f;
     public float RespawnClearRadius { get; set; } = 60f;
@@ -160,7 +165,7 @@ public sealed class ShipConfig
         Extent = 0f;
         foreach (var (a, b) in Segments)
             Extent = MathF.Max(Extent, MathF.Max(a.Length(), b.Length()));
-        if (Radius <= 0f || Lives < 1 || Armor < 0 || Shield < 0)
+        if (HullHp <= 0 || ShieldHp < 0 || ArmorHp < 0 || ShieldDelay < 0 || ShieldRate < 0 || Radius <= 0f || Lives < 1 || Armor < 0 || Shield < 0)
             throw new InvalidDataException($"{file}: radius must be > 0, lives >= 1, armor and shield >= 0.");
     }
 }
@@ -391,15 +396,18 @@ public sealed class AsteroidsConfig
 /// <summary>difficulty.json: in-round escalation (GDD 7.3), pool caps, death rules.</summary>
 public sealed class DifficultyConfig
 {
+    public CombatConfig Combat { get; set; } = new();
     public float RoundSeconds { get; set; } = 300f;
     public float BudgetBase { get; set; } = 8f;
     public float BudgetPerMinute { get; set; } = 3f;
+    public int BudgetLevelCap { get; set; } = 20;
     public float BudgetPerLevel { get; set; } = 0.5f;
     /// <summary>Asteroid speed multiplier at 0:00; ramps linearly to <see cref="SpeedEndMul"/> at roundSeconds.</summary>
     public float SpeedStartMul { get; set; } = 0.5f;
     public float SpeedEndMul { get; set; } = 1f;
     public float HpPerMinute { get; set; } = 0.08f;
     public Dictionary<string, float> RarityShift { get; set; } = new();
+    public float SpawnClearance { get; set; } = 24;
     public float SpawnInterval { get; set; } = 0.35f;
     public float SafeApproachSeconds { get; set; } = 2f;
     public int MaxAsteroids { get; set; } = 150;
@@ -431,9 +439,9 @@ public sealed class DifficultyConfig
     /// </summary>
     public List<WormholeDef> Wormholes { get; set; } =
     [
-        new() { Id = "calm", Label = "LOW RISK", Color = "#4aa8ff", Size = 11, SpeedMul = 0.8f, BudgetMul = 0.7f, RareWeightMul = 0.4f, SwarmMul = 0.6f },
-        new() { Id = "standard", Label = "MID RISK", Color = "#ffd24a", Size = 15 },
-        new() { Id = "hard", Label = "HIGH RISK", Color = "#ff4a4a", Size = 19, SpeedMul = 1.333f, BudgetMul = 1.3f, RareWeightMul = 1.6f, SwarmMul = 1.3f },
+        new() { Id = "calm", Label = "LOW RISK", Color = "#4aa8ff", Size = 11, SpeedMul = 0.8f, BudgetMul = 0.7f, RareWeightMul = 0.4f, SwarmMul = 0.6f, Boss = true },
+        new() { Id = "standard", Label = "MID RISK", Color = "#ffd24a", Size = 15, Boss = true, Stages = 2 },
+        new() { Id = "hard", Label = "HIGH RISK", Color = "#ff4a4a", Size = 19, SpeedMul = 1.333f, BudgetMul = 1.3f, RareWeightMul = 1.6f, SwarmMul = 1.3f, Boss = true, Stages = 3 },
     ];
 
     /// <summary>The wormhole profile with this id, or the first one with every multiplier at 1 (else the first).</summary>
@@ -467,6 +475,7 @@ public sealed class WormholeDef
 
     /// <summary>Rounds in this sector send the Motherlode boss (boss.json).</summary>
     public bool Boss { get; set; }
+    public int Stages { get; set; } = 1;
 
     [JsonIgnore]
     public uint ColorValue { get; internal set; } = 0xffffffff;
@@ -753,13 +762,16 @@ public sealed class GameConfig
             if (t.Splits < 0 || t.Splits > 6)
                 throw new InvalidDataException($"asteroids.json: type '{t.Id}' splits must be 0..6.");
         }
+        Difficulty.Combat.Validate();
+        if (Difficulty.BudgetLevelCap < 1 || Difficulty.SpawnClearance < 0 || Difficulty.RoundSeconds <= 0 || LevelUp.EvolutionTime < 0)
+            throw new InvalidDataException("Invalid sector duration, spawn settings or evolution time.");
         if (Difficulty.Wormholes.Count == 0)
             throw new InvalidDataException("difficulty.json: at least one wormhole is required.");
         foreach (var w in Difficulty.Wormholes)
         {
             w.ColorValue = Canvas.ParseHex(w.Color);
             w.Size = Math.Clamp(w.Size, 4f, 32f);
-            if (w.SpeedMul <= 0f || w.BudgetMul < 0f || w.RareWeightMul < 0f || w.SwarmMul < 0f)
+            if (w.Stages < 1 || w.SpeedMul <= 0f || w.BudgetMul < 0f || w.RareWeightMul < 0f || w.SwarmMul < 0f)
                 throw new InvalidDataException($"difficulty.json: wormhole '{w.Id}' has a negative or zero multiplier.");
         }
         Ship.Resolve("ship.json");

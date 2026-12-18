@@ -28,6 +28,13 @@ build.Difficulty.BudgetBase += 13 * build.Difficulty.BudgetPerLevel;
 // Isolate the loadout by suppressing level-ups, retaining pickup physics and counting actual XP.
 // A separate instance per scenario keeps configuration read-only across concurrent runs.
 field.Xp.Base = 1_000_000;
+// Keep the weapons fixed in artificial trials. Full drafts and matched playtests include all encounters.
+foreach (var fixedConfig in new[] { field, build })
+{
+    fixedConfig.Difficulty.Combat.EliteTimes = [];
+    foreach (var sector in fixedConfig.Difficulty.Wormholes)
+        sector.Stages = 1;
+}
 
 var scenarios = Experiments.Cases(normal).Where(t => args[0] == "all" || t.Suite == args[0]).ToArray();
 if (scenarios.Length == 0)
@@ -101,7 +108,7 @@ static BalanceLog Run(GameConfig config, Trial trial, int seed)
         }
         game.ApplyConfig(view); // rebuild through the game's regular stat pipeline
     }
-    for (int tick = 0; tick < 60 * 420 && result == null; tick++)
+    for (int tick = 0; tick < 60 * (game.RoundDuration + 180) && result == null; tick++)
     {
         if (trial.Suite is not ("draft" or "build"))
             game.Ship.Invulnerable = 1;

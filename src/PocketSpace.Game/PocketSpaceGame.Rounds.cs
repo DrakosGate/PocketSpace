@@ -3,7 +3,7 @@ using PocketSpace.Game.Audio;
 
 namespace PocketSpace.Game;
 
-// Round flow (GDD 7.1, 9, 10.1, 15 Phase 4): title, the in-world home base hub, countdown, the 5:00 round,
+// Round flow (GDD 7.1, 9, 10.1, 15 Phase 4): title, the in-world home base hub, countdown, the staged round,
 // hold-Interact flee (the only early exit), pause (Resume only), warp-out / death beat, round summary. Every round starts fresh.
 public sealed partial class PocketSpaceGame
 {
@@ -42,7 +42,10 @@ public sealed partial class PocketSpaceGame
 
     public float CountdownRemaining => MathF.Max(0f, Config.Difficulty.CountdownSeconds - PhaseTime);
 
-    public float RoundRemaining => MathF.Max(0f, Config.Difficulty.RoundSeconds - RoundTime);
+    public float RoundDuration => Config.Difficulty.RoundSeconds * Sector.Stages;
+    public int Stage => Math.Clamp((int)(RoundTime / Config.Difficulty.RoundSeconds), 0, Sector.Stages - 1);
+    public float StageTime => RoundTime - Stage * Config.Difficulty.RoundSeconds;
+    public float RoundRemaining => MathF.Max(0f, RoundDuration - RoundTime);
 
     /// <summary>0..1 of the hold-Interact flee charge (0 when not charging).</summary>
     public float FleeProgress => Math.Clamp(_fleeTimer / MathF.Max(0.01f, Config.Difficulty.FleeHoldSeconds), 0f, 1f);
@@ -123,7 +126,7 @@ public sealed partial class PocketSpaceGame
 
         // Music follows the screen; the engine rumble follows the thrust input while flying
         var inRound = Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.RoundEnd;
-        Audio.SetMusic(inRound ? MusicMode.Round : MusicMode.Calm, RoundTime / MathF.Max(1f, Config.Difficulty.RoundSeconds));
+        Audio.SetMusic(inRound ? MusicMode.Round : MusicMode.Calm, RoundTime / MathF.Max(1f, RoundDuration));
         var flying = !Paused && Ship.Alive && !ControlsHintOpen
             && ((Phase == GamePhase.Playing && SimTimeScale > 0f) || (Phase == GamePhase.Home && Panel == HubPanel.None && !Departing));
         Audio.SetThrust(flying ? ShipThrust : 0f);
@@ -242,7 +245,7 @@ public sealed partial class PocketSpaceGame
         _lastLifeWarned = false;
         _spawnCooldown = 0f;
         _endTimer = 0f;
-        _nextSwarm = Config.Difficulty.Swarms.Count(sw => sw.Time - Config.Difficulty.SwarmWarning < RoundStartTime);
+        _nextSwarm = Config.Difficulty.Swarms.Count(sw => sw.Time - Config.Difficulty.SwarmWarning < StageTime);
         _swarmMarkers.Clear();
         SwarmsSpawned = 0;
         LastSwarmTypes.Clear();
@@ -260,6 +263,7 @@ public sealed partial class PocketSpaceGame
         Pickups.Clear();
         Asteroids.Clear();
         ResetBoss();
+        ResetEncounters();
         _balance = RecordBalance == null ? null : new BalanceLog(this);
         _fireLatched = true;
         SpawnShip();
@@ -374,7 +378,10 @@ public sealed partial class PocketSpaceGame
         dt *= SimTimeScale;
         if (dt <= 0f)
             return;
+        var stage = Stage;
         _roundClock += dt;
+        if (stage != Stage)
+            NextStage();
         UpdateShip(input, dt);
         UpdateWeapons(Firing(input) && Ship.Alive, dt);
         UpdateShield(dt);
@@ -384,6 +391,9 @@ public sealed partial class PocketSpaceGame
         UpdateEffects(dt);
         UpdateAsteroids(dt);
         UpdateBoss(dt);
+        UpdateEncounters(dt);
+        if (Phase != GamePhase.Playing)
+            return;
         UpdateComets();
         UpdateBurns(dt);
         UpdatePickups(dt);
@@ -398,10 +408,10 @@ public sealed partial class PocketSpaceGame
         UpdateRespawn(dt);
         UpdateLastLife();
 
-        // Exactly 5:00 (roundSeconds): auto-return with the completion bonus
-        if (_roundClock >= Config.Difficulty.RoundSeconds - 1e-6)
+        // End of the last stage: auto-return with the completion bonus
+        if (_roundClock >= RoundDuration - 1e-6)
         {
-            _roundClock = Config.Difficulty.RoundSeconds;
+            _roundClock = RoundDuration;
             EndRound(RoundOutcome.Survived);
             return;
         }
@@ -513,6 +523,7 @@ public sealed partial class PocketSpaceGame
         _swarmMarkers.Clear();
         _pendingBlasts.Clear();
         Bullets.Clear();
+        EnemyShots.Clear();
         _endTimer = outcome == RoundOutcome.Died ? diff.DeathBeatSeconds : diff.WarpOutSeconds;
         if (outcome != RoundOutcome.Died)
             Audio.Play(Sfx.WarpOut);
@@ -532,6 +543,7 @@ public sealed partial class PocketSpaceGame
         Ship.Alive = false;
         Asteroids.Clear();
         ResetBoss();
+        ResetEncounters();
         Bullets.Clear();
         Pickups.Clear();
         Particles.Clear();

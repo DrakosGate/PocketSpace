@@ -248,13 +248,13 @@ public class RoundSeedTests
     }
 
     [Fact]
-    public void PreparedSiegeOpeningNeedsNoRerollsAndLogsTheRightRecipe()
+    public void PreparedSiegeOpeningNoLongerEvolvesAtRankOne()
     {
         var g = Game();
         BalanceLog? log = null;
         g.RecordBalance = record => log = record;
         g.StartRound(3593, false, "hard");
-        foreach (var pick in new[] { "seeker", "seeker", "TORPEDO", "heavy", "seeker", "magnet", "SIEGE TORPEDO" })
+        foreach (var pick in new[] { "seeker", "seeker", "TORPEDO", "heavy", "seeker", "magnet" })
         {
             for (int i = 0; i < 120 && !g.CardsReady; i++)
                 g.Step(default, Dt);
@@ -263,15 +263,15 @@ public class RoundSeedTests
             g.ChooseCard(index);
             for (int i = 0; i < 120 && g.LevelUpOpen; i++)
                 g.Step(default, Dt);
-            if (pick != "SIEGE TORPEDO")
-                g.AddXp(g.XpToNext);
+            g.AddXp(g.XpToNext);
         }
         Assert.True(g.CoilActive);
-        Assert.NotNull(g.Loadout.Weapon("siege"));
+        Assert.Null(g.Loadout.Weapon("siege"));
+        Assert.DoesNotContain(g.Cards!, c => c.Kind == CardKind.Evolution);
         g.ReturnEarly();
-        Assert.Equal(7, log!.Decisions.Count);
+        Assert.Equal(6, log!.Decisions.Count);
         var last = log.Decisions[^1];
-        Assert.Equal("Evolution/seeker/siege/1", last.Offered[last.Pick!.Value]);
+        Assert.Equal("NewPassive/magnet//1", last.Offered[last.Pick!.Value]);
     }
 
     [Fact]

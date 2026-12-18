@@ -137,7 +137,8 @@ public sealed class ShipTests
         var def = config.FindWeapon(weapon)!;
         loadout.Weapons.RemoveAll(w => w.Def.Id == weapon);
         loadout.Weapons.Add(new WeaponInstance(def, def.MaxLevel, def.HasBranches ? 0 : -1));
-        loadout.Passives.Add(new PassiveInstance(config.FindPassive(passive)!));
+        var support = config.FindPassive(passive)!;
+        loadout.Passives.Add(new PassiveInstance(support, support.MaxLevel));
         var evolution = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution && p.Card.Id == weapon).Card;
         CardRoller.Apply(evolution, loadout, config);
         Assert.Null(loadout.Weapon(weapon));
@@ -224,7 +225,7 @@ public sealed class ShipTests
     public void CrackingTheRealMotherlodeAndLastingToTheEndUnlocks()
     {
         var game = new PocketSpaceGame(Config(), 3);
-        game.RoundStartTime = game.Config.Boss.SpawnTime - 0.001f;
+        game.RoundStartTime = 600 + game.Config.Boss.SpawnTime - 0.001f;
         game.StartRound(countdown: false, sector: "hard");
         game.Ship.Invulnerable = 1e6f;
         game.Step(default, Dt);

@@ -110,7 +110,8 @@ public static class CardRoller
             }
             else if (
                 def.EvolutionFor(owned.EffectiveBranch) is { } evo
-                && loadout.PassiveLevel(evo.RequiresPassive) > 0
+                && config.FindPassive(evo.RequiresPassive) is { } support
+                && loadout.PassiveLevel(evo.RequiresPassive) >= support.MaxLevel
                 && config.FindWeapon(evo.Result) is { } result
             )
             {
@@ -179,10 +180,10 @@ public static class CardRoller
 
     private static string BranchText(WeaponBranchDef branch, GameConfig config) => branch.Id switch
     {
-        "torpedo" when config.FindPassive("magnet") != null => "BIG BLAST. HEAVY > SIEGE. MAGNET PULLS ROCKS",
-        "torpedo" => "BIG BLAST. HEAVY > SIEGE",
+        "torpedo" when config.FindPassive("magnet") != null => "HIGHEST HP. MAX HEAVY > SIEGE. MAGNET PULL",
+        "torpedo" => "HIGHEST HP. MAX HEAVY > SIEGE",
         "twin" or "charged" when config.FindWeapon("blaster")?.Evolution?.Result == "gatling"
-            => $"{branch.Desc}. SERVOS > GATLING",
+            => $"{branch.Desc}. MAX SERVOS > GATLING",
         _ => branch.Desc
     };
 
@@ -199,11 +200,11 @@ public static class CardRoller
                 lines.Add(torpedo ? "TORPEDO PULL" : "6 SPARKS > PULL");
                 break;
             case "heavy" when torpedo || undecided:
-                lines.Add(seeker == null ? "SIEGE PIERCES" : "TORPEDO > SIEGE");
+                lines.Add(seeker == null ? "SIEGE PIERCES" : "MAX + TORP > SIEGE");
                 lines.Add("PASS 2 SMALL ROCKS");
                 break;
             case "overcharge" when undecided || seeker?.BranchDef?.Id == "swarm":
-                lines.Add("SWARM > RACK");
+                lines.Add("MAX + SWARM > RACK");
                 break;
             case "damper":
                 lines.Add("DIRECT HITS ECHO");
@@ -245,10 +246,12 @@ public static class CardRoller
     /// random position); the others are drawn from the rest of the pool as usual and may be upgrades too. If the
     /// pool runs short, fills with fallback cards (Extra Life only while below maxLives).
     /// </summary>
-    public static List<Card> Roll(Loadout loadout, GameConfig config, Random rng, int lives)
+    public static List<Card> Roll(Loadout loadout, GameConfig config, Random rng, int lives, float time = float.MaxValue)
     {
         var rules = config.LevelUp;
         var pool = Pool(loadout, config);
+        if (time < rules.EvolutionTime)
+            pool.RemoveAll(p => p.Card.Kind == CardKind.Evolution);
         var hand = new List<Card>(rules.HandSize);
         List<Card>? guaranteed = null;
         if (rules.HandSize > 0)
@@ -307,6 +310,11 @@ public static class CardRoller
         return pool.Count - 1;
     }
 
+    internal static bool CanEvolve(Card card, Loadout loadout, GameConfig config) =>
+        loadout.Weapon(card.Id) is { } w && w.Level == w.Def.MaxLevel && card.Branch == w.EffectiveBranch &&
+        w.Def.EvolutionFor(card.Branch) is { } evo && config.FindPassive(evo.RequiresPassive) is { } support &&
+        loadout.PassiveLevel(support.Id) >= support.MaxLevel;
+
     /// <summary>Applies a picked card to the loadout. Returns lives granted (the caller adds them and fallback ore).</summary>
     public static int Apply(Card card, Loadout loadout, GameConfig config)
     {
@@ -341,6 +349,8 @@ public static class CardRoller
             }
             case CardKind.Evolution:
             {
+                if (!CanEvolve(card, loadout, config))
+                    throw new InvalidOperationException("An evolution requires the maxed weapon and matching maxed support.");
                 var weapon = loadout.Weapon(card.Id)!;
                 weapon.Def = config.FindWeapon(weapon.Def.OfferedEvolution(card.Branch).Result)!;
                 weapon.Level = 1;

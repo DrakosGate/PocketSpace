@@ -2,7 +2,7 @@ using PocketSpace.Game.Audio;
 
 namespace PocketSpace.Game;
 
-// Ships (ships.json): the Pocket to start with; winning HIGH RISK (crack the Motherlode, then last to 5:00) with the
+// Ships (ships.json): the Pocket to start with; winning HIGH RISK (crack the Motherlode, then survive all three stages) with the
 // newest ship unlocks the next one. Ships are picked in the Workshop, out of rounds only, and each has its own
 // handling, weapons, passives, evolutions and Workshop tree (see GameConfig.ResolveShips).
 public sealed partial class PocketSpaceGame
@@ -20,7 +20,7 @@ public sealed partial class PocketSpaceGame
 
     /// <summary>A round that counts as beating the game: HIGH RISK (a boss sector), the Motherlode cracked, lasted to the end.</summary>
     public static bool IsWin(RoundResult result) =>
-        result.Outcome == RoundOutcome.Survived && result.Boss && result.MotherlodesCracked > 0;
+        result.Outcome == RoundOutcome.Survived && result.Sector == "hard" && result.Boss && result.MotherlodesCracked > 0;
 
     /// <summary>
     /// Flies another unlocked ship (hub and title only): the hub loadout, stats and Workshop tree switch to it and the

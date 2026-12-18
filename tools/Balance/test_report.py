@@ -106,6 +106,19 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((1, 1, 100, 0), tuple(rows[0][k] for k in ("N", "Without", "Survival", "SurvivalWithout")))
         self.assertEqual(0, rows[1]["Without"])
 
+    def test_long_runs_keep_late_builds_and_distinguish_a_despawn_from_a_kill(self):
+        r = dict(Start=0, Limit=900, Seconds=900, Outcome="Survived", BossCrackedAt=250, BossCracks=[250, 549, 856],
+                 Level=37, Broken=100, Impacts=[dict(Cause="elite-gun", Lost="shield")], Sources={}, Minutes={},
+                 Banked=[150], Collected=[150], Build=["siege//1", "passive/heavy/5"], Elites=[
+                     dict(Defeated=80, Regenerations=0), dict(Defeated=None, Regenerations=2)],
+                 Decisions=[dict(Time=130, Before=["seeker/torpedo/5"], Pick=0, Offered=["Evolution/seeker/siege/1"])])
+        result = describe(r)
+        self.assertEqual((3, 2, 1, 2, 1, 130), tuple(result[k] for k in (
+            "Bosses", "Elites", "EliteKills", "ShieldRecoveries", "GunHits", "FirstEvolution")))
+        groups = defaultdict(Counter)
+        observe_builds(groups, ("player", "pocket", "hard"), r)
+        self.assertEqual(840, max(row["At"] for row in build_rows(groups)))
+
     def test_interaction_uses_only_matching_seeds(self):
         def case(suite, support):
             return suite, "pocket", "standard", "balanced", "", "fresh", "seeker", "swarm", 5, support

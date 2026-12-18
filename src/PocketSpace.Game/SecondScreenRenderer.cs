@@ -176,6 +176,9 @@ public static class SecondScreenRenderer
             canvas.Text($"X{game.ShieldCharges}", x + 11, rowMid - PixelFont.Height() / 2, PocketSpaceGame.ShieldColor);
         }
         var sector = game.Sector;
+        var bars = Math.Min(64, canvas.Width - pad - PixelFont.Measure(sector.Label) - x - 44);
+        if (bars >= 16)
+            EncounterRenderer.ShipBars(game, canvas, x + 36, rowMid - 4, bars);
         canvas.Text(sector.Label, canvas.Width - pad - PixelFont.Measure(sector.Label), rowMid - PixelFont.Height() / 2, sector.ColorValue);
         canvas.FillRect(pad, l.CargoTitleY - 4, barW, 1, PanelColor);
 
