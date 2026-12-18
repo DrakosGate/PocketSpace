@@ -1,8 +1,26 @@
 # Pocket Space balance tools
 
-Use the same game simulation and round log for automated experiments and local desktop and iPhone playtests. The harness uses .NET 10, with Python 3.10+ and its standard library for reporting. Run these commands from the repository root. [Baseline interpretation](../../docs/balance-baseline.md) and [proposed changes](../../docs/support-synergies.md) are checked in. Raw logs and generated reports belong in ignored output directories.
+Use the same game simulation and round log for automated experiments and local desktop and iPhone playtests. The harness uses .NET 10, with Python 3.10+ and its standard library for reporting. Run these commands from the repository root. [Baseline interpretation](../../docs/balance-baseline.md) and [prototype results](../../docs/support-playtest.md) are checked in. Raw logs and generated reports belong in ignored output directories.
+
+## Compare the support prototype
+
+Run the fixed suite for a controlled comparison. Use a local playtest file as `PROFILE` for full rounds on the same settings.
+
+```sh
+dotnet build tools/Balance -c Release
+runner=tools/Balance/bin/Release/net10.0/Balance.dll
+out=tools/Balance/bin/synergies
+mkdir -p "$out"
+dotnet "$runner" synergy 64 1001 > "$out/field.jsonl"
+dotnet "$runner" match "$PROFILE" 3557 64 > "$out/full.jsonl"
+python3 -B tools/Balance/report.py --source simulation --out "$out" "$out/field.jsonl" "$out/full.jsonl"
+```
+
+The 74 fixed scenarios use the arsenal timing on Pocket, balanced and evade pilots, one weapon and named supports. The standalone evolved weapons are controls. In a live draft, each evolution requires its passive. Open `index.html` for the support and matched-draft tables. `effects.csv` includes paired deltas and standard errors. Player and matched logs also have `rounds.csv`. Pull damage counts only enemies drawn in from outside the original blast. Marked hits count missile contacts and Hunter hits on a marked target, including hits that might have landed without the mark. Older logs default to zero for these new counters.
 
 ## Reproduce the December baseline
+
+Use revision `1a439ad` for the original combat rules with the seeded runner. The prototype adds a weapon and changes the counts below.
 
 ```sh
 dotnet build tools/Balance -c Release
@@ -55,7 +73,7 @@ python3 tools/Balance/report.py --source simulation --seed 3557 --out "$out/bot"
 python3 tools/Balance/report.py --source player --seed 3557 --out "$out/player" "$PLAYTEST"
 ```
 
-Set `PROFILE` to the reference player JSONL and `PLAYTEST` to the new player JSONL. An optional count after the first seed runs consecutive seeds. On Pocket, `match` plays two full rounds per seed, one prioritising Swarm Rack and one prioritising Mining Beam with Storm Coil. Other hulls use the ordinary weapons-first pilot. The bot uses the real card offers without rerolls. Check the actual builds in **rounds.csv**, which keeps each attempt separate. The aggregate player report groups selected seeds separately from random rounds. Earlier logs without seeds remain readable and are excluded when filtering by seed.
+Set `PROFILE` to the reference player JSONL and `PLAYTEST` to the new player JSONL. An optional count after the first seed runs consecutive seeds. On Pocket, `match` plays five full rounds per seed. The original `rack` and `beam` strategies retain their old priorities. The `salvo`, `siege` and `echo` strategies prioritise Swarm, Torpedo and Lance respectively with the same defensive and starter priorities. Other hulls use the ordinary weapons-first pilot. The bot uses the real card offers without rerolls. Check the actual builds in **rounds.csv**, which keeps each attempt separate. The aggregate player report groups selected seeds separately from random rounds. Earlier logs without seeds remain readable and are excluded when filtering by seed.
 
 The seed fixes the opening field and independent card stream. Identical choices with the same eligible pool and rerolls give the same offers. Choices change the eligible pool. Steering, kills, pickups and combat consume different random draws and change later encounters. A seed cannot replay another pilot's inputs. Background saves preserve stream positions. Restored runs still lack complete telemetry.
 

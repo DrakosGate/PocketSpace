@@ -316,21 +316,22 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 
 | # | Weapon | Behaviour | L1 | Progression (per level) | Evolution idea (L5 + paired passive) |
 |---|---|---|---|---|---|
-| 1 | **Pulse Blaster** (start) | Fires forward on Fire button (auto-fire optional) | 1 dmg, 0.28 s | +cadence (-10%/lvl), L3 +1 dmg, L5 +1 projectile (twin shot) | with Overcharge -> **Gatling Pulse**: burst of 3 |
+| 1 | **Pulse Blaster** (start) | Fires forward on Fire button (auto-fire optional) | 1 dmg, 0.28 s | +cadence (-10%/lvl), L3 +1 dmg, L5 +1 projectile (twin shot) | with Turn Servos -> **Gatling Pulse** |
 | 2 | **Spread Cannon** | Shotgun cone of short-range pellets, auto | 3 pellets, 1 dmg, 1.1 s | +pellets, +range, L4 pellets pierce 1 | with Magnet -> **Scatter Storm** |
 | 3 | **Orbiting Drones** | 1+ drones circle the ship, contact damage | 1 drone, 1 dmg tick | +drones (to 4), +radius, +speed | with Phase Shield -> **Shield Halo** (blocks bullets/blasts) |
-| 4 | **Seeker Missiles** | Auto-targets nearest asteroid, homing, small AoE | 1 missile, 2 dmg, 2.0 s | +missiles, +AoE radius, +turn rate | with Overcharge -> **Swarm Rack** |
+| 4 | **Seeker Missiles** | Auto-targets nearest asteroid, homing, small AoE | 1 missile, 2 dmg, 2.0 s | +missiles, +AoE radius, +turn rate | Swarm with Overcharge -> **Swarm Rack** or Torpedo with Heavy Rounds -> **Siege Torpedo** |
 | 5 | **Beam Laser** | Short continuous beam forward in a fixed arc; pierces everything in line | 0.5 s on / 1.2 s off; swept hit test, full hit on contact then every 0.12 s | +duration, +width, +damage tick | with Cargo Hooks -> **Mining Beam**: killed rocks auto-collect ore |
 | 6 | **Mine Layer** | Drops a mine behind the ship; arms after 1 s, explodes on contact (AoE) | 1 mine / 3 s, 3 dmg AoE | +cooldown, +AoE, +count | with Magnet -> **Cluster Mines** |
 | 7 | **Chain Arc** | Lightning jumps between nearby asteroids from the target | 1 jump x 2 dmg, 1.5 s | +jumps, +range, +dmg | with Engine Tuning -> **Storm Coil** |
 | 8 | **Nova Pulse** | Periodic radial shockwave; pushes asteroids and damages | 0 push, 2 dmg, 4 s | +radius, +dmg, -cooldown | with Phase Shield -> **Supernova** |
 
-**Evolutions (implemented).** `weapons.json` `"evolution": {"requiresPassive", "result", "branches"?}`; the result is an `evolutionOnly` weapon of the same kind with one level, its own colour and icon. All six accept either level-4 path (one fixed result, a clear step up from both maxed paths). Passive names map to `passives.json`: Magnet = Magnet Coil (`magnet`), Cargo Hooks = `hooks`, Engine Tuning = `engine`, Phase Shield = `shield`.
+**Evolutions (implemented).** `weapons.json` `"evolution": {"requiresPassive", "result", "branches"?}`; the result is an `evolutionOnly` weapon of the same kind with one level, its own colour and icon. Seeker uses an additional `alternateEvolution` with a separate path and passive. Each other recipe accepts both paths. Passive names map to `passives.json`: Magnet = Magnet Coil (`magnet`), Cargo Hooks = `hooks`, Engine Tuning = `engine`, Phase Shield = `shield`.
 
 | Weapon + passive | Evolution | Stats (vs level 5) |
 |---|---|---|
-| Pulse Blaster + Overcharge | **Gatling Pulse** | twin bolts in bursts of 3, 2 damage, 0.2 s |
-| Seeker Missiles + Overcharge | **Swarm Rack** | 8 missiles, 2 damage, 18 px blast, 1.2 s, turn 7 |
+| Pulse Blaster + Turn Servos | **Gatling Pulse** | twin bolts in bursts of 3, 2 damage, 0.2 s |
+| Swarm + Overcharge | **Swarm Rack** | 6 missiles, 2 damage, 18 px blast, 1.2 s, turn 7 |
+| Torpedo + Heavy Rounds | **Siege Torpedo** | 14 damage, 68 px blast, 0.95 s. Overkill powers one 42 px aftershock after 0.25 s, capped at 4 damage per rock. Boss parts are immune to the aftershock. |
 | Beam Laser + Cargo Hooks | **Mining Beam** | forward beam 200 px x 7, 4 damage per 0.12 s, on 1.2 s / off 0.9 s; ore from rocks the beam breaks flies to the ship from anywhere (`collect` 420 px/s^2, like Magnetised) |
 | Mine Layer + Magnet Coil | **Cluster Mines** | 5 mines a drop (max 15), 5 damage, 22 px, 1.8 s; armed mines drift at 60 px/s onto the nearest rock within 70 px (`hunt` / `length`) |
 | Chain Arc + Engine Tuning | **Storm Coil** | 4 jumps, each forking to 2 rocks, 4 damage +25% per jump, 150 px reach, 0.9 s |
@@ -342,7 +343,7 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 |---|---|---|
 | Pulse Blaster | **Twin**: two parallel bolts, faster fire | **Charged**: big slow bolts (size 2), 4-5 damage, pierce 1-2 |
 | Spread Cannon | **Wide Fan**: 7-9 pellets over 75-90 degrees, pierce 1 | **Choke**: 3 heavy slugs in a 10 degree cone, 3-4 damage, pierce |
-| Seeker Missiles | **Swarm**: 6-8 weak mini missiles | **Torpedo**: one slow torpedo, 8-11 damage, 48-58 px blast |
+| Seeker Missiles | **Swarm**: 6-8 weak mini missiles | **Torpedo**: one warhead, 8–11 damage, 48–58 px blast, 1.65–1.45 s. Locks onto a target and favours large, armoured and exposed boss targets ahead |
 | Beam Laser | **Sweep**: the beam swings around the ship (`sweep` 7.5 rad/s) | **Lance**: 320 px, 1 px wide, 3-4 damage, pierces everything |
 | Orbit Drones | **Ring**: 5-6 drones in a tight, fast ring | **Hunters**: 3-4 drones leave the orbit to chase rocks within 100-130 px (`hunt` px/s) |
 | Mine Layer | **Field**: 3-4 small mines per drop, up to 9-12 | **Charge**: one big mine (55-66 px) whose shockwave shoves rocks (`push`) |
@@ -354,18 +355,22 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 | Passive | Effect per level | Notes |
 |---|---|---|
 | Engine Tuning | +8% thrust and max speed | Mobility |
-| Turn Servos | +8% rotation speed | Mobility |
-| Overcharge | -8% weapon cooldowns | DPS |
-| Heavy Rounds | +10% damage | DPS |
-| Magnet Coil | +20% pickup radius | Economy |
+| Turn Servos | +8% rotation speed | Direct hits mark a target for missiles and Hunters for 1.25 s. Breaking a large rock on contact marks its largest child. |
+| Overcharge | +8% fire rate | Unlocks Swarm Rack with Swarm |
+| Heavy Rounds | +10% damage | Torpedo passes up to two intervening small rocks for 2 chip damage each. |
+| Magnet Coil | +20% pickup radius | With Torpedo or Siege, six spark ore pickups arm a gravity burst. |
 | Prospector | +10% XP gain | Progress |
 | Ore Yield | +10% ore drop (random extra unit) | Economy |
 | Spare Part | +1 life (L1 only; one-time pickup card, repeatable up to 2x per round) | Defence |
-| Damper Field | +10% braking drag when no thrust (more control) | Handling |
+| Damper Field | +10% braking drag off thrust | A direct hit primes a 32 px burst after 0.25 s for 3 damage. One trigger per 0.6 s. |
 | Phase Shield | Absorbs 1 hit, recharges every 30 s -10% per level | Defence |
 | Cargo Hooks | Ore magnet range doubled | Economy |
 
-Everything above lasts for the current round only; discarded on return.
+These effects last for the current round. The first compatible pair activates immediately in either pick order. Direct hits include unreflected bolts, pellets and forward beam ticks from any mount. Automatic fire works. Sweep and other autonomous hits cannot activate the aiming bonuses.
+
+The six pips under the ship show Magnet Coil charge. One regular ore drop per rock carries a spark. Bonus ore, XP, bundles and kills from Damper, piercing chip or the Siege aftershock give no charge. On impact at least 50 px from the ship, pull ordinary rocks up to `40 + 4 × rank` px towards the warhead before it explodes. Skip comets, volatiles, boss parts and movement closer to the player inside 50 px. The meter locks for 3 s after use.
+
+Fire rate bonuses from Overcharge, loaders, Targeting CPU and Fire Control add together. Divide the weapon cooldown by `1 + total bonus`. Beam duration, beam tick spacing, burst spacing and projectile caps stay fixed. See the [prototype trials](docs/support-playtest.md).
 
 Passives are data in `passives.json`: `effects` apply once per level, `firstLevel` once when owned. Ops: `add`, `pct` (additive percentage) and `mul`; stat = `(base + sum(add)) * (1 + sum(pct)) * product(mul)`, so "+8%/level" is linear (+40% at L5). `lives` is instant (granted on pick). Phase Shield: the first level grants one charge (`shield`), each level cuts `shieldRecharge` by 10%; a charge absorbs a hit (the rock breaks, 0.75 s invulnerability).
 
@@ -441,7 +446,7 @@ Crafted using resources. Each node has levels; costs scale by `base * 1.5^(level
 | | Inertial Dampers | 3 | +15% braking drag off thrust (control) | 40 Copper | Ion Thrusters 2 |
 | | ~~Warp Drive~~ | - | **Removed** (decided; see note) | - | - |
 | **Weapons** | Calibrated Optics | 5 | +5% base damage | 30 Iron, 8 Copper | - |
-| | Fast Loader | 5 | -5% base cooldowns | 30 Iron, 8 Copper | - |
+| | Fast Loader | 5 | +5% fire rate | 30 Iron, 8 Copper | - |
 | | Armoury Slot | 1 | Slots 4 -> 5 weapons | 40 Gold, 20 Crystal | Calibrated Optics 3 |
 | | Starting Cache | 3 | Begin each round with a random weapon: level 1 at node level 1, weapon level 2 at node level 2, a choice of two level-2 weapons at node level 3 | 30 Silver, 30 Crystal | Fast Loader 2 |
 | **Mining** | Magnet Coil Mk2 | 5 | +10% base pickup radius | 20 Iron | - |

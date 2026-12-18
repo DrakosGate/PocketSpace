@@ -1,6 +1,6 @@
 # Support skills that change how you fly
 
-**Design for review · gameplay unchanged.** See the [measured baseline](balance-baseline.md). All new values below are starting points for playtesting.
+**Original design proposal.** See the [playable first pass and measured results](support-playtest.md) for current rules and the [baseline](balance-baseline.md) for the original game. This page retains the alternatives and targets considered before implementation. The first pass uses delayed direct-hit bursts in place of Brace. Mine and Nova charge spending, attack runs and new defensive pairings remain proposals.
 
 ## A hand worth thinking about
 
