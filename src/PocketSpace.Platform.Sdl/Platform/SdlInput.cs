@@ -58,7 +58,8 @@ public sealed unsafe class SdlInput : IDisposable
 
     /// <param name="toCanvas">Maps a normalised (0..1) window position to canvas pixels.</param>
     /// <param name="interactButton">The touch Interact button while it is on screen, else null.</param>
-    public void ProcessEvent(in SdlEvent ev, Func<Vector2, Vector2> toCanvas, UiRect? interactButton, int canvasWidth)
+    /// <param name="autoFireButton">The touch AUTO FIRE button while it is on screen, else null.</param>
+    public void ProcessEvent(in SdlEvent ev, Func<Vector2, Vector2> toCanvas, UiRect? interactButton, int canvasWidth, UiRect? autoFireButton = null)
     {
         if (ev.type == SdlEventType.GamepadAxisMotion
             && (SdlGamepadAxis)ev.gaxis.axis is SdlGamepadAxis.LeftTrigger or SdlGamepadAxis.RightTrigger)
@@ -109,7 +110,7 @@ public sealed unsafe class SdlInput : IDisposable
                     PadLost = true;
                 break;
             case SdlEventType.FingerDown when IsTouchScreen(ev.tfinger.touchID):
-                Modes.FingerDown(ev.tfinger.fingerID, toCanvas(new Vector2(ev.tfinger.x, ev.tfinger.y)), canvasWidth, interactButton);
+                Modes.FingerDown(ev.tfinger.fingerID, toCanvas(new Vector2(ev.tfinger.x, ev.tfinger.y)), canvasWidth, interactButton, autoFireButton);
                 break;
             case SdlEventType.FingerMotion when IsTouchScreen(ev.tfinger.touchID):
                 Modes.FingerMove(ev.tfinger.fingerID, toCanvas(new Vector2(ev.tfinger.x, ev.tfinger.y)));

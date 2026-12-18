@@ -41,13 +41,13 @@ public sealed class InputModeSwitch(InputDevice initial)
     /// </summary>
     public bool PadRemoved(bool drivingPad) => drivingPad && Device == InputDevice.Gamepad;
 
-    public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton)
+    public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton, UiRect? autoFireButton = null)
     {
         var switching = !TouchMode;
         if (switching)
             Switches++;
         Device = InputDevice.Touch;
-        Touch.FingerDown(finger, canvasPos, canvasWidth, interactButton, modeSwitch: switching);
+        Touch.FingerDown(finger, canvasPos, canvasWidth, interactButton, modeSwitch: switching, autoFireButton: autoFireButton);
     }
 
     /// <summary>A finger on the second screen (split mode), in its canvas pixels.</summary>

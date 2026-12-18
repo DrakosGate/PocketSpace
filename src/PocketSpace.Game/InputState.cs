@@ -51,6 +51,9 @@ public struct InputState
     public bool FieldTap;
     public Vector2 FieldTapPosition;
 
+    /// <summary>The touch AUTO FIRE button was pressed this tick (switches the setting). One-shot.</summary>
+    public bool AutoFireToggle;
+
     /// <summary>
     /// Touch drag on the UI this tick: how far (UI canvas pixels, + = down) the pointer finger moved, for scrolling
     /// lists. One-shot.
@@ -90,6 +93,7 @@ public struct InputState
             TapPosition = a.Tap ? a.TapPosition : b.TapPosition,
             FieldTap = a.FieldTap || b.FieldTap,
             FieldTapPosition = a.FieldTap ? a.FieldTapPosition : b.FieldTapPosition,
+            AutoFireToggle = a.AutoFireToggle || b.AutoFireToggle,
             Pointer = a.Pointer || b.Pointer,
             PointerPosition = a.Pointer ? a.PointerPosition : b.PointerPosition,
             DragY = a.DragY + b.DragY,

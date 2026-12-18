@@ -236,6 +236,15 @@ public sealed partial class PocketSpaceGame
     /// <summary>Smoothed frame rate for the FPS counter; the platform ticks it once per presented frame.</summary>
     public FpsCounter Fps { get; } = new();
 
+    /// <summary>The touch AUTO FIRE button: switches the setting and saves it at once.</summary>
+    public void ToggleAutoFire()
+    {
+        Settings.AutoFire = !AutoFire;
+        Audio.Play(Sfx.MenuMove);
+        SettingsChanged?.Invoke();
+        Save();
+    }
+
     public void ToggleCrt()
     {
         CrtActive = !CrtActive;

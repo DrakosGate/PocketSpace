@@ -323,6 +323,16 @@ public static class ScreenRenderer
         }
     }
 
+    /// <summary>The touch AUTO FIRE button: a ring with three bolts flying up, lit while auto fire is on.</summary>
+    public static void DrawAutoFireButton(Canvas canvas, UiRect b, bool on)
+    {
+        var color = on ? HighlightColor : DimColor;
+        int cx = b.X + b.W / 2, cy = b.Y + b.H / 2, radius = b.W / 2 - 1;
+        canvas.Circle(cx, cy, radius, color);
+        for (var i = -1; i <= 1; i++)
+            canvas.FillRect(cx - 1 + i * 4, cy - 4 + Math.Abs(i) * 2, 2, 5, color);
+    }
+
     /// <summary>The touch Interact button's icon: a ring with a diamond inside.</summary>
     public static void DrawTouchInteractIcon(Canvas canvas, int cx, int cy, int radius, uint color)
     {
@@ -580,6 +590,7 @@ public static class ScreenRenderer
             var b = game.InteractButton;
             var lit = game.FleeCharging || game.NearbyTarget != HubTarget.None;
             DrawTouchInteractIcon(canvas, b.X + b.W / 2, b.Y + b.H / 2, b.W / 2 - 1, lit ? HighlightColor : DimColor);
+            DrawAutoFireButton(canvas, game.AutoFireButton, game.AutoFire);
         }
 
         if (game.SplitScreen)

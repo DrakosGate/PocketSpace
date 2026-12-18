@@ -122,6 +122,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>Touch Interact button (bottom-right), canvas pixels.</summary>
     public UiRect InteractButton => new(Width - 30 - Safe.Right, Height - 30 - Safe.Bottom, 26, 26);
 
+    /// <summary>Touch AUTO FIRE button, left of the Interact button; shown with it (<see cref="InteractButtonVisible"/>).</summary>
+    public UiRect AutoFireButton => new(InteractButton.X - 26, InteractButton.Y + 4, 22, 22);
+
     /// <summary>The touch Interact button is on screen (hub flight and rounds; the cards have their own REROLL button).</summary>
     public bool InteractButtonVisible =>
         TouchUi && !Paused && Panel == HubPanel.None && !Departing

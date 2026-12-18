@@ -298,6 +298,26 @@ public class ControlsSettingsTests : IDisposable
     }
 
     [Fact]
+    public void TheTouchAutoFireButtonSwitchesTheSettingAndSavesIt()
+    {
+        var storage = new MemorySaveStorage();
+        var game = NewGame(storage);
+        game.TouchUi = true;
+        ToHub(game);
+        Run(game, 10);
+        Assert.True(game.InteractButtonVisible);
+        game.Step(new InputState { AutoFireToggle = true }, Dt);
+        Assert.True(game.AutoFire);
+        Assert.True(NewGame(storage).AutoFire); // saved at once
+        game.Step(new InputState { AutoFireToggle = true }, Dt);
+        Assert.False(game.AutoFire);
+
+        game.Pause(); // the button is hidden: a stray toggle does nothing
+        game.Step(new InputState { AutoFireToggle = true }, Dt);
+        Assert.False(game.AutoFire);
+    }
+
+    [Fact]
     public void PlayAreaSettingStepsDownToSeventyPercent()
     {
         var game = NewGame(new MemorySaveStorage());

@@ -35,6 +35,22 @@ public class TouchMenuTests
     }
 
     [Fact]
+    public void TheAutoFireButtonTogglesOncePerPressAndNeverFires()
+    {
+        var touch = new TouchInput();
+        var button = new UiRect(420, 230, 22, 22);
+        touch.FingerDown(1, new Vector2(430, 240), Width, null, autoFireButton: button);
+        var s = touch.Read();
+        Assert.True(s.AutoFireToggle);
+        Assert.False(s.Fire);
+        Assert.False(s.FieldTap);
+        touch.ConsumeTap();
+        Assert.False(touch.Read().AutoFireToggle); // held: one switch per press
+        touch.FingerDown(2, Right, Width, null, autoFireButton: button);
+        Assert.True(touch.Read().Fire); // anywhere else on the right still fires
+    }
+
+    [Fact]
     public void AMenuTapLandsOnReleaseAndADragTapsNothing()
     {
         var touch = new TouchInput { Flight = false };

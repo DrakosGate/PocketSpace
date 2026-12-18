@@ -371,7 +371,8 @@ public static class GameHost
                         Lifecycle(ev.type); // in case a build of SDL queues them as well
                         break;
                 }
-                input.ProcessEvent(ev, ToCanvas, game.InteractButtonVisible ? game.InteractButton : null, canvas.Width);
+                input.ProcessEvent(ev, ToCanvas, game.InteractButtonVisible ? game.InteractButton : null, canvas.Width,
+                    game.InteractButtonVisible ? game.AutoFireButton : null);
             }
             if (input.ActiveDevice != lastMode)
             {

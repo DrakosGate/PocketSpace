@@ -13,7 +13,8 @@ public enum StickSize
 /// <summary>
 /// Touch controls (iOS, Android and desktop touch screens). While the ship is flying (<see cref="Flight"/>) a finger
 /// that lands on the left half becomes a floating virtual stick (x = turn, up = thrust) and any finger on the right
-/// half fires while held, except the Interact button (bottom-right), which holds Interact. Otherwise (menus, panels,
+/// half fires while held, except the Interact button (bottom-right), which holds Interact, and the AUTO FIRE button
+/// left of it, which switches auto fire on or off. Otherwise (menus, panels,
 /// level-up cards) a finger is only a pointer: it taps what it lifts off without moving far (<see cref="TapSlop"/>)
 /// and drags to scroll, and never steers or fires. Positions are kept in canvas pixels so the overlay can be drawn
 /// there. In split mode (<see cref="SplitUi"/>) the menus are on the second screen: main-screen fingers only steer,
@@ -42,6 +43,9 @@ public sealed class TouchInput
         Fire,
         Interact,
 
+        /// <summary>On the AUTO FIRE button: switched it when it landed; never fires or taps.</summary>
+        Toggle,
+
         /// <summary>A pointer on the UI (taps on release, drags).</summary>
         Ui,
 
@@ -69,6 +73,7 @@ public sealed class TouchInput
     private float _dragY;
     private bool _pendingFire; // a press that lifts within the frame still counts once (no lost inputs)
     private bool _pendingInteract;
+    private bool _pendingToggle;
     private bool _flight = true;
 
     /// <summary>A finger has touched the screen at least once (show touch UI such as the pause button).</summary>
@@ -97,7 +102,7 @@ public sealed class TouchInput
             _pendingTap = null;
             _pendingFieldTap = null;
             _dragY = 0f;
-            _pendingFire = _pendingInteract = false;
+            _pendingFire = _pendingInteract = _pendingToggle = false;
         }
     }
 
@@ -107,7 +112,7 @@ public sealed class TouchInput
         _pendingTap = null;
         _pendingFieldTap = null;
         _dragY = 0f;
-        _pendingFire = _pendingInteract = false;
+        _pendingFire = _pendingInteract = _pendingToggle = false;
     }
 
     /// <summary>A finger on the second screen (split mode), in its canvas pixels: a UI pointer, never fire or the stick.</summary>
@@ -135,11 +140,12 @@ public sealed class TouchInput
 
     /// <param name="canvasPos">The finger in canvas pixels.</param>
     /// <param name="interactButton">The on-screen Interact button while it is shown, else null.</param>
+    /// <param name="autoFireButton">The on-screen AUTO FIRE button while it is shown, else null.</param>
     /// <param name="modeSwitch">
     /// This touch switched from controller mode to touch mode: it may grab the stick, but never fires, taps or
     /// presses Interact (the buttons weren't on screen yet), so a switch can't shoot or pick a card by accident.
     /// </param>
-    public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton, bool modeSwitch = false)
+    public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton, bool modeSwitch = false, UiRect? autoFireButton = null)
     {
         Used = true;
         var role = Role.Inert;
@@ -158,12 +164,17 @@ public sealed class TouchInput
                 role = Role.Interact; // not a fire press, not a tap
                 _pendingInteract = true;
             }
+            else if (autoFireButton is { } toggle && toggle.Contains(canvasPos))
+            {
+                role = Role.Toggle; // switches once per press; not a fire press, not a tap
+                _pendingToggle = true;
+            }
             else
             {
                 role = Role.Fire;
                 _pendingFire = true;
             }
-            if (!modeSwitch && role != Role.Interact)
+            if (!modeSwitch && role is not (Role.Interact or Role.Toggle))
                 _pendingFieldTap = canvasPos; // the pause button hit-tests this
         }
         else if (!modeSwitch && !SplitUi)
@@ -241,7 +252,7 @@ public sealed class TouchInput
         _pendingTap = null;
         _pendingFieldTap = null;
         _dragY = 0f;
-        _pendingFire = _pendingInteract = false;
+        _pendingFire = _pendingInteract = _pendingToggle = false;
     }
 
     /// <summary>A finger is driving the virtual stick (the overlay circle is drawn).</summary>
@@ -264,6 +275,7 @@ public sealed class TouchInput
             TapPosition = _pendingTap ?? default,
             FieldTap = _pendingFieldTap.HasValue,
             FieldTapPosition = _pendingFieldTap ?? default,
+            AutoFireToggle = _pendingToggle,
             DragY = _dragY,
         };
         // The newest finger on the UI (e.g. holding the Buy button)

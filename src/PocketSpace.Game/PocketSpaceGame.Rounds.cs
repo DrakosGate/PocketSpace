@@ -91,6 +91,8 @@ public sealed partial class PocketSpaceGame
         _previousPause = input.Pause;
         if (!Paused)
             UpdateJuice(dt);
+        if (input.AutoFireToggle && InteractButtonVisible)
+            ToggleAutoFire();
         switch (Phase)
         {
             case GamePhase.Title:
