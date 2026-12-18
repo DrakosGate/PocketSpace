@@ -171,7 +171,7 @@ public static class MetaRenderer
         var maxChars = Math.Max(10, PixelFont.CharsFitting(l.Width - 12));
         var desc = Math.Min(2, WrapText(game.PickerShip.Desc, maxChars).Count());
         var specs = Math.Min(3, Pack(ShipSpecs(game.PickerShip.Handling, game.Stats), maxChars).Count());
-        var unlock = Math.Min(2, WrapText(UnlockText(game), maxChars).Count());
+        var unlock = Math.Min(3, WrapText(UnlockText(game), maxChars).Count());
         var h = PixelFont.Height(2) + 9 + desc * line + 2 + specs * line + 2 + unlock * line;
         return l.DetailY + 5 + h <= l.Buy.Y - 2;
     }
@@ -221,7 +221,7 @@ public static class MetaRenderer
             CenterText(canvas, $"{action}  {price} IRON", buy.X + 2, buy.W - 4, buy.Y + (buy.H - PixelFont.Height()) / 2, color);
             return;
         }
-        foreach (var line in WrapText(UnlockText(game), maxChars).Take(2))
+        foreach (var line in WrapText(UnlockText(game), maxChars).Take(3))
         {
             canvas.Text(line, x + 6, y, game.NextLockedShip != null ? DimColor : GoColor);
             y += lineH;
@@ -274,9 +274,8 @@ public static class MetaRenderer
 
     /// <summary>How the next ship unlocks (or that they all are).</summary>
     public static string UnlockText(PocketSpaceGame game) =>
-        game.NextLockedShip == null
-            ? "EVERY SHIP UNLOCKED"
-            : $"NEXT SHIP: WIN HIGH RISK WITH THE {game.NewestShip.Name} (CRACK THE MOTHERLODE, LAST TO THE END)";
+        game.NextLockedShip == null ? "EVERY SHIP UNLOCKED" :
+            $"{game.FeatHint.Replace('\n', ' ')}. RETURN TWICE BY DIFFERENT METHODS OR WIN HIGH WITH {game.NewestShip.Name}";
 
     private static void DrawNode(PocketSpaceGame game, Canvas canvas, UiRect r, BranchDef branch, UpgradeDef def, bool selected)
     {

@@ -399,6 +399,11 @@ public sealed class SaveSystem(ISaveStorage storage)
                 foreach (var (id, value) in bySector)
                     if (Number(value) is { } n && n > 0)
                         bank.RoundsBySector[id] = (int)Math.Min(n, int.MaxValue);
+            bank.FeatMethods.Clear();
+            if (stats["featMethods"] is JsonObject methods)
+                foreach (var (id, value) in methods)
+                    if (Number(value) is { } mask && mask is >= 1 and <= 7)
+                        bank.FeatMethods[id] = (int)mask;
             bank.ClearedRisk.Clear();
             if (stats["clearedRisk"] is JsonObject clearances)
                 foreach (var (id, value) in clearances)
@@ -535,6 +540,10 @@ public sealed class SaveSystem(ISaveStorage storage)
         foreach (var (id, rank) in bank.ClearedRisk.OrderBy(p => p.Key, StringComparer.Ordinal))
             clearances[id] = rank;
         stats["clearedRisk"] = clearances;
+        var methods = new JsonObject();
+        foreach (var (id, mask) in bank.FeatMethods.OrderBy(p => p.Key, StringComparer.Ordinal))
+            methods[id] = mask;
+        stats["featMethods"] = methods;
         root["stats"] = stats;
 
         var ships = root["ships"] as JsonObject ?? new JsonObject();

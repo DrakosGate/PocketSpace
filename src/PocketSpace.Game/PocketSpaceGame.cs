@@ -118,8 +118,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>Ship stats after passives; rebuilt when the loadout or config changes.</summary>
     public ShipStats Stats { get; private set; }
 
-    /// <summary>Phase Shield charges ready to absorb a hit.</summary>
-    public int ShieldCharges { get; private set; }
+    // Gunfire can deplete a primed cell without spending it. Only full cells block rocks.
+    private int _primedCells;
+    public int ShieldCharges => Config.Ship.ShieldHp > 0 ? Math.Min(_primedCells, (int)(ShieldHp / Config.Ship.ShieldHp)) : 0;
 
     /// <summary>Armour plates left this round (<see cref="ShipStats.Armor"/> when whole): each takes a hit instead of the hull.</summary>
     public int ArmorPlates { get; private set; }
@@ -301,7 +302,7 @@ public sealed partial class PocketSpaceGame
         Stats = Loadout.BuildStats(Config.Ship);
         // New shield capacity starts empty. Keep any existing charge.
         ShieldHp = Math.Min(ShieldHp, MaxShieldHp);
-        ShieldCharges = Math.Min(ShieldCharges, Stats.Shield);
+        _primedCells = Math.Min(_primedCells, Stats.Shield);
         if (Stats.Armor > oldArmor)
         {
             ArmorPlates += Stats.Armor - oldArmor;
@@ -319,12 +320,12 @@ public sealed partial class PocketSpaceGame
         if (_screenDelay <= 0 && ShieldHp < MaxShieldHp)
         {
             // Gunfire drains stored HP. A new cell or one spent on an impact charges at the slower phase rate.
-            var charged = ShieldCharges * cfg.ShieldHp;
+            var charged = _primedCells * cfg.ShieldHp;
             var recovering = ShieldHp < charged;
             var rate = recovering ? cfg.ShieldRate : cfg.ShieldHp / Math.Max(0.1f, Stats.ShieldRecharge);
             ShieldHp = Math.Min(recovering ? charged : MaxShieldHp, ShieldHp + dt * rate);
-            if (ShieldCharges < Stats.Shield && ShieldHp >= (ShieldCharges + 1) * cfg.ShieldHp)
-                ShieldCharges++;
+            if (_primedCells < Stats.Shield && ShieldHp >= (_primedCells + 1) * cfg.ShieldHp)
+                _primedCells++;
         }
         _repairDelay = Math.Max(0, _repairDelay - dt);
         if (_repairDelay == 0 && Stats[Stat.HullRegen] > 0)
@@ -1037,11 +1038,11 @@ public sealed partial class PocketSpaceGame
         // A small rock destroys an unmodified Pocket. A full Hauler survives on hull alone.
         var impact = size == AsteroidSize.Small ? 110f : 220f;
         _repairDelay = 6f;
-        var shielded = ShieldCharges > 0 && ShieldHp >= Config.Ship.ShieldHp;
+        var shielded = ShieldCharges > 0;
         _balance?.Hit(this, cause, shielded ? "shield" : ArmorPlates > 0 ? "armour" : HullHp > impact ? "hull" : "life", size);
         if (shielded)
         {
-            ShieldCharges--;
+            _primedCells--;
             ShieldHp = MathF.Max(0, ShieldHp - Config.Ship.ShieldHp);
             ship.Invulnerable = Config.Ship.ShieldInvulnerability;
             AddEffect(EffectKind.Ring, ship.Position, ship.Position, 14f, 0.4f, ShieldColor);

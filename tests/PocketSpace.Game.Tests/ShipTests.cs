@@ -862,4 +862,122 @@ public sealed class ShipTests
         g.Bank.WinsByShip["pocket"] = 1;
         Assert.True(g.CanLaunch(2));
     }
+
+    private static void Freight(PocketSpaceGame game, int seconds, int ore, params string[] ids)
+    {
+        game.Config.Difficulty.BudgetBase = game.Config.Difficulty.BudgetPerMinute = game.Config.Difficulty.BudgetPerLevel = 0;
+        game.StartRound(48, false, "calm");
+        foreach (var id in ids)
+            game.Loadout.Passives.Add(new PassiveInstance(game.Config.FindPassive(id)!));
+        game.Cargo[0] = Math.Min(ore, 99);
+        game.Cargo[1] = Math.Max(0, ore - 99);
+        for (var i = 0; i < 60 * seconds; i++)
+            game.Step(default, Dt);
+    }
+
+    [Fact]
+    public void FreightRequiresTwoDifferentReturnsAndSurvivesReloadAndResume()
+    {
+        var storage = new MemorySaveStorage();
+        var g = new PocketSpaceGame(Config(), 7) { Saves = new SaveSystem(storage) };
+        Freight(g, 44, 100, "magnet");
+        g.ReturnEarly();
+        Assert.Empty(g.Bank.FeatMethods);
+        Freight(g, 45, 99, "yield");
+        EndRound(g, RoundOutcome.Survived);
+        Assert.Empty(g.Bank.FeatMethods);
+        Freight(g, 45, 100, "yield");
+        EndRound(g, RoundOutcome.Died);
+        Assert.Empty(g.Bank.FeatMethods);
+        Freight(g, 45, 100, "hooks");
+        g.ReturnEarly();
+        Assert.Equal(4, g.Bank.FeatMethods["hauler"]);
+        Assert.DoesNotContain("CARGO HOOKS", g.FeatHint);
+        var restored = new PocketSpaceGame(Config(), 3) { Saves = new SaveSystem(storage) };
+        restored.LoadSave();
+        Assert.Equal(4, restored.Bank.FeatMethods["hauler"]);
+        Freight(restored, 45, 100, "hooks");
+        restored.ReturnEarly();
+        Assert.Equal(1, restored.ShipsUnlocked);
+        Freight(restored, 25, 100, "magnet");
+        Assert.True(restored.RestoreRun(restored.CaptureRun()));
+        restored.Resume();
+        for (int i = 0; i < 60 * 20; i++)
+            restored.Step(default, Dt);
+        restored.ReturnEarly();
+        Assert.Equal("hauler", restored.LastResult!.UnlockedShip!.Id);
+        Assert.Equal(2, restored.ShipsUnlocked);
+        Assert.Empty(restored.Bank.FeatMethods);
+        Assert.False(restored.CanLaunch(1));
+    }
+
+    [Fact]
+    public void MultipleSupportsCannotFinishInOneRunAndEitherPairingRemainsOpen()
+    {
+        var g = new PocketSpaceGame(Config(), 4);
+        Freight(g, 45, 100, "magnet", "hooks");
+        g.ReturnEarly();
+        Assert.Equal(1, g.ShipsUnlocked);
+        Assert.Equal(5, g.Bank.FeatMethods["hauler"]);
+        Freight(g, 45, 100, "magnet");
+        g.ReturnEarly();
+        Assert.Equal(2, g.ShipsUnlocked);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void DestroyerNeedsThreeDifferentTargetsInTheSamePulse(int count, bool qualifies)
+    {
+        var g = new PocketSpaceGame(Config(), 42);
+        g.Bank.ShipsUnlocked = 4;
+        g.Config.Difficulty.BudgetBase = g.Config.Difficulty.BudgetPerMinute = g.Config.Difficulty.BudgetPerLevel = 0;
+        g.StartRound(42, false, "calm");
+        g.Loadout.Weapons.Clear();
+        g.Loadout.Weapons.Add(new WeaponInstance(g.Config.FindWeapon("nova")!));
+        g.Ship.Invulnerable = 100;
+        for (int i = 0; i < count; i++)
+            g.Asteroids.Add(new Asteroid { Type = g.Config.Asteroids.Types[0], Size = AsteroidSize.Small,
+                Position = g.Ship.Position + new Vector2(i * 6, -28), Hp = 999, Radius = 5 });
+        g.Step(default, Dt);
+        for (int i = 0; i < 300; i++)
+            g.Step(new InputState { Fire = true }, Dt);
+        g.ReturnEarly();
+        Assert.Equal(qualifies ? 4 : 0, g.Bank.FeatMethods.GetValueOrDefault("destroyer"));
+    }
+
+    [Theory]
+    [InlineData(2, "blaster", "charged", 10)]
+    [InlineData(3, "seeker", "swarm", 10)]
+    [InlineData(5, "blaster", "twin", 5)]
+    [InlineData(6, "drones", "ring", 10)]
+    public void EachWeaponFeatTracksItsOwnMethodWithoutTelemetry(int unlocked, string id, string branch, int kills)
+    {
+        var g = new PocketSpaceGame(Config(), 42);
+        g.Bank.ShipsUnlocked = unlocked;
+        g.Config.Xp.Base = 1000; // keep every break attributable to the single weapon under test
+        g.Config.Difficulty.BudgetBase = g.Config.Difficulty.BudgetPerMinute = g.Config.Difficulty.BudgetPerLevel = 0;
+        g.StartRound(42, false, "calm");
+        var target = g.NextLockedShip!.Id;
+        var def = g.Config.FindWeapon(id)!;
+        var w = new WeaponInstance(def, 5, def.FindBranch(branch));
+        g.Loadout.Weapons.Clear();
+        g.Loadout.Weapons.Add(w);
+        g.Ship.Invulnerable = 100;
+        var reach = id == "drones" ? w.Stats.Radius : 32;
+        for (int i = 0; i < kills; i++)
+        {
+            var rock = new Asteroid { Type = g.Config.Asteroids.Types[0], Size = AsteroidSize.Small,
+                Position = g.Ship.Position + new Vector2(0, -reach), Hp = 0.1f, Radius = 8 };
+            g.Asteroids.Add(rock);
+            for (int j = 0; j < 300 && g.Asteroids.Contains(rock); j++)
+            {
+                if (g.LevelUpOpen) g.ChooseCard(0);
+                g.Step(new InputState { Fire = j > 0 }, Dt);
+            }
+            Assert.DoesNotContain(rock, g.Asteroids);
+        }
+        g.ReturnEarly();
+        Assert.True(g.Bank.FeatMethods.ContainsKey(target), g.FeatHint);
+    }
 }

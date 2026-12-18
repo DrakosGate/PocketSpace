@@ -46,7 +46,7 @@ public sealed class RoundResult
     /// <summary>Id of the ship flown.</summary>
     public string Ship { get; init; } = "";
 
-    /// <summary>The ship this round unlocked (a win with the newest ship), or null.</summary>
+    /// <summary>The ship unlocked by a Feat or a High Risk win, or null.</summary>
     public ShipDef? UnlockedShip { get; set; }
 }
 
@@ -148,6 +148,7 @@ public sealed class Inventory
     public string SelectedShip { get; set; } = "";
 
     /// <summary>HIGH RISK wins (Motherlode cracked, lasted to the end) per ship id.</summary>
+    public Dictionary<string, int> FeatMethods { get; } = new();
     public Dictionary<string, int> ClearedRisk { get; } = new();
     public Dictionary<string, int> WinsByShip { get; } = new();
 
@@ -209,6 +210,7 @@ public sealed class Inventory
         ShipsUnlocked = 1;
         SelectedShip = "";
         WinsByShip.Clear();
+        FeatMethods.Clear();
         ClearedRisk.Clear();
         Wearing.Clear();
     }

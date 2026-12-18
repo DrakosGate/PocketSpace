@@ -268,7 +268,7 @@ public sealed partial class PocketSpaceGame
         _xpRemainder = s.Float(_xpRemainder);
         s.Int(1); // reserved for the life count in v3-v6 saves
         _hullWarned = s.Bool(_hullWarned); // the heartbeat already played: don't replay it on resume
-        ShieldCharges = s.Int(ShieldCharges);
+        _primedCells = s.Int(_primedCells);
         ArmorPlates = s.Int(ArmorPlates);
         s.Float(0); // legacy discrete shield timer
         s.Float(0); // former respawn timer
@@ -339,7 +339,7 @@ public sealed partial class PocketSpaceGame
         if (s.Reading)
         {
             // Older rounds could start with free defences. Only restore earned layers.
-            ShieldCharges = Math.Min(ShieldCharges, Stats.Shield);
+            _primedCells = Math.Min(_primedCells, Stats.Shield);
             ArmorPlates = Math.Min(ArmorPlates, Stats.Armor);
             ShieldHp = Math.Clamp(ShieldHp, 0, MaxShieldHp);
             ArmorHp = Math.Min(ArmorHp, ArmorPlates * Config.Ship.ArmorHp);
@@ -364,6 +364,16 @@ public sealed partial class PocketSpaceGame
                 if (s.Reading)
                     _approaches.Add(new(rock, remaining));
             }
+        }
+        if (s.Reading)
+            ResetFeat();
+        if (version >= 8)
+        {
+            var target = s.String(_featHull ?? "");
+            if (s.Reading)
+                _featHull = Feats.ContainsKey(target) ? target : null;
+            for (int i = 0; i < _featCounts.Length; i++)
+                _featCounts[i] = s.Double(_featCounts[i]);
         }
         var markers = s.Count(_swarmMarkers.Count);
         if (s.Reading)
@@ -587,6 +597,11 @@ public sealed partial class PocketSpaceGame
                 b.ShardReach = s.Float(b.ShardReach);
                 b.BurstColor = s.UInt(b.BurstColor);
             }
+            if (version >= 8)
+            {
+                var key = s.String(b.LaunchKey ?? "");
+                b.LaunchKey = key == "" ? null : key;
+            }
         });
         Sync(s, EchoFuses, (ref EchoFuse f) =>
         {
@@ -601,6 +616,11 @@ public sealed partial class PocketSpaceGame
             f.MaxDepth = s.Int(f.MaxDepth);
             if (version >= 5)
                 f.Kind = s.Enum(f.Kind);
+            if (version >= 8)
+            {
+                var key = s.String(f.LaunchKey ?? "");
+                f.LaunchKey = key == "" ? null : key;
+            }
         });
         Sync(s, Pickups, (ref Pickup p) =>
         {

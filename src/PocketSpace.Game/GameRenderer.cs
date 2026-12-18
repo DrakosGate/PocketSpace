@@ -164,6 +164,8 @@ public static class GameRenderer
             }
         }
 
+        if (game.ShowHoldZone)
+            WrappedCircle(canvas, new Vector2(game.Width / 2f, game.Height / 2f), PocketSpaceGame.HoldZoneRadius, Scale(HighlightColor, 0.4f), 24);
         EncounterRenderer.Field(game, canvas);
         if (game.Phase == GamePhase.Playing && ship.Alive)
             EncounterRenderer.ShipVitals(game, canvas);
@@ -482,8 +484,14 @@ public static class GameRenderer
             var span = size switch { AsteroidSize.Small => 2, AsteroidSize.Medium => 4, _ => 6 };
             var side = new Vector2(-dir.Y, dir.X) * span;
             var safe = game.Safe;
-            var start = new Vector2(Math.Clamp(p.X, safe.Left + 2, game.Width - safe.Right - 3),
-                Math.Clamp(p.Y, safe.Top + 2, game.Height - safe.Bottom - 3));
+            var marginX = dir.X == 0 ? span + 1 : 2;
+            var marginY = dir.Y == 0 ? span + 1 : 2;
+            var start = new Vector2(Math.Clamp(p.X, safe.Left + marginX, game.Width - safe.Right - marginX - 1),
+                Math.Clamp(p.Y, safe.Top + marginY, game.Height - safe.Bottom - marginY - 1));
+            if (!game.SplitScreen && dir.Y > 0)
+                start.Y = XpBarY(game) + 5;
+            if (game.InteractButtonVisible && start.Y >= game.InteractButton.Y - 2 && start.X >= game.BrakeButton.X - 2)
+                start.Y = game.InteractButton.Y - span - 3;
             progress = Math.Clamp(progress, 0, 1);
             var ink = Scale(color, 0.52f + 0.48f * progress);
             var back = start + dir * MathF.Round(6 * progress);

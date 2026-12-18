@@ -13,8 +13,8 @@ public static class RunSnapshot
 {
     public const string FileName = "run.snapshot";
 
-    /// <summary>Bumped whenever the payload layout changes; the reader also accepts v3 through v6 snapshots.</summary>
-    public const int Version = 7; // v4 stores RNG positions, v5 adds support state, v6 adds encounters, v7 adds approaches and Feats
+    /// <summary>Bumped whenever the payload layout changes; the reader also accepts v3 through v7 snapshots.</summary>
+    public const int Version = 8; // v4 stores RNG positions, v5 adds support state, v6 adds encounters, v7 adds approaches, v8 adds Feats
 
     private const string Magic = "POCKETSPACE-RUN";
 
@@ -35,7 +35,7 @@ public static class RunSnapshot
             error = "not a run snapshot";
             return null;
         }
-        if (!int.TryParse(header[1], out version) || version is not (3 or 4 or 5 or 6 or Version))
+        if (!int.TryParse(header[1], out version) || version is not (3 or 4 or 5 or 6 or 7 or Version))
         {
             error = $"version {header[1]}, expected {Version}";
             return null;

@@ -129,6 +129,23 @@ public sealed class WeaponInstance(WeaponDef def, int level = 1, int branch = -1
 
     public Warhead Warhead => Def.WarheadFor(EffectiveBranch);
 
+    // Shared by Feats and optional telemetry. Allocate once per weapon rank/path.
+    private (string, string?, int) _key;
+    private string? _launchKey;
+    internal string LaunchKey
+    {
+        get
+        {
+            var key = (Def.Id, BranchDef?.Id, Level);
+            if (_launchKey == null || key != _key)
+            {
+                _key = key;
+                _launchKey = $"{key.Item1}/{key.Item2}/{key.Item3}";
+            }
+            return _launchKey;
+        }
+    }
+
     /// <summary>Drones: positions (orbiting or hunting), kept between ticks for Hunters.</summary>
     public readonly System.Numerics.Vector2[] Drones = new System.Numerics.Vector2[MaxDrones];
     public int DroneCount;

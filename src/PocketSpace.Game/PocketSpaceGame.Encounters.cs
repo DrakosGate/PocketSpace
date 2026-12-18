@@ -81,7 +81,7 @@ public sealed partial class PocketSpaceGame
         HullHp = Stats.Hull;
         ArmorHp = MaxArmorHp;
         ShieldHp = 0;
-        ShieldCharges = 0;
+        _primedCells = 0;
         _stealCredit = _repairDelay = 0;
         DamageDisplay = 0;
         _screenDelay = _gunGrace = 0;

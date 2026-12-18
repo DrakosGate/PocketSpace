@@ -82,7 +82,7 @@ public struct Bullet
     public float Life;
     public ProjectileKind Kind;
     public WeaponInstance? Source;
-    internal string? LaunchKey; // optional telemetry, frozen before a level-up or evolution
+    internal string? LaunchKey; // Feat and telemetry attribution frozen before a level-up or evolution
     public float Damage;
     public int Pierce; // further rocks it can pass through
     public float Blast; // AoE radius on impact (missiles, mines); 0 = single target

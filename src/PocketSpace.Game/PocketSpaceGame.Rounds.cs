@@ -241,7 +241,7 @@ public sealed partial class PocketSpaceGame
         ApplyPermanent();
         Stats = Loadout.BuildStats(Config.Ship);
         RerollsLeft = Stats.Rerolls;
-        ShieldCharges = 0;
+        _primedCells = 0;
         ArmorPlates = Stats.Armor;
         _hullWarned = false;
         _spawnCooldown = 0f;
@@ -266,6 +266,7 @@ public sealed partial class PocketSpaceGame
         Asteroids.Clear();
         ResetBoss();
         ResetEncounters();
+        ResetFeat();
         _balance = RecordBalance == null ? null : new BalanceLog(this);
         _fireLatched = true;
         SpawnShip();
@@ -388,6 +389,7 @@ public sealed partial class PocketSpaceGame
         UpdateShip(input, dt);
         UpdateWeapons(Firing(input) && Ship.Alive, dt);
         UpdateRecovery(dt);
+        TrackFreight(dt);
         UpdateSwarms();
         AdvanceApproaches(dt);
 
@@ -520,7 +522,7 @@ public sealed partial class PocketSpaceGame
         Bank.Add(LastResult);
         if (outcome == RoundOutcome.Died)
             LoseHull();
-        LastResult.UnlockedShip = UnlockAfter(LastResult); // a win with the newest ship unlocks the next
+        LastResult.UnlockedShip = UnlockAfter(LastResult);
         _hubLayoutStale = true; // the hub's structures move after every round
         Save(); // autosave the banked cargo before the warp-out (round end, never mid-round)
         DiscardRun(); // no run snapshot outlives its round
@@ -563,6 +565,7 @@ public sealed partial class PocketSpaceGame
         Asteroids.Clear();
         ResetBoss();
         ResetEncounters();
+        ResetFeat();
         Bullets.Clear();
         Pickups.Clear();
         Particles.Clear();

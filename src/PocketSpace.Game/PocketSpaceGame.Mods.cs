@@ -52,6 +52,8 @@ public sealed partial class PocketSpaceGame
         }
         var before = asteroid.Hp;
         var excess = DealDamage(asteroid, damage, impactVelocity, at, key, sparks: true, kind);
+        if (asteroid.Hp <= 0 && Phase == GamePhase.Playing)
+            FeatBreak(asteroid, key);
         if (_stealCredit > 0 && HullHp < Stats.Hull)
         {
             var dealt = Math.Clamp(before - asteroid.Hp, 0, before);

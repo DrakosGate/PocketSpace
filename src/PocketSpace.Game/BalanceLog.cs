@@ -117,16 +117,12 @@ public sealed class BalanceLog
         Permanent = game.OwnedPermanent().ToDictionary(u => u.Def.Id, u => u.Level);
     }
 
-    private readonly Dictionary<(string, string?, int), string> _keys = new();
-    internal string Key(WeaponInstance w)
-    {
-        var key = (w.Def.Id, w.BranchDef?.Id, w.Level);
-        if (!_keys.TryGetValue(key, out var name))
-            _keys[key] = name = $"{key.Item1}/{key.Item2}/{key.Item3}";
-        return name;
-    }
+    public string? FeatHull { get; internal set; }
+    public double[] FeatProgress { get; internal set; } = [];
+    public int FeatEligible { get; internal set; }
+    public bool FeatCompleted { get; internal set; }
 
-    private string[] Snapshot(Loadout loadout) => loadout.Weapons.Select(Key)
+    private string[] Snapshot(Loadout loadout) => loadout.Weapons.Select(w => w.LaunchKey)
         .Concat(loadout.Passives.Select(p => $"passive/{p.Def.Id}/{p.Level}"))
         .Concat(loadout.Mods.Select(m => $"mod/{m.Def.Id}/{m.Level}")).ToArray();
 

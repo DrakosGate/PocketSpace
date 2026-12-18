@@ -139,6 +139,8 @@ public sealed partial class PocketSpaceGame
                         _chainParent.Add(i);
                     }
                 }
+                if (w.BranchDef?.Id == "fork")
+                    FeatFormation(1, _chain);
                 foreach (var a in _chain)
                     _chainPositions.Add(a.Position);
                 for (var i = 0; i < _chain.Count; i++)
@@ -151,7 +153,7 @@ public sealed partial class PocketSpaceGame
                 }
                 var damage = WeaponDamage(s);
                 for (var i = 0; i < _chain.Count; i++)
-                    WeaponHit(_chain[i], damage * (1f + s.Ramp * _chainDepth[i]), Vector2.Zero, _chainPositions[i], _balance?.Key(w), HitKind.Elemental);
+                    WeaponHit(_chain[i], damage * (1f + s.Ramp * _chainDepth[i]), Vector2.Zero, _chainPositions[i], w.LaunchKey, HitKind.Elemental);
                 break;
             }
             default:
@@ -271,7 +273,7 @@ public sealed partial class PocketSpaceGame
         {
             if (_balance != null && s.Hunt > 0f && _targets[i] == Designated)
                 _balance.MarkedHits++;
-            WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position, _balance?.Key(w));
+            WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position, w.LaunchKey);
         }
         _orePull = 0f;
         Audio.Play(Sfx.DroneHit, Pan(Ship.Position), 0.1f);
@@ -368,9 +370,9 @@ public sealed partial class PocketSpaceGame
             var at = Wrap(start + dir * Math.Clamp(distance - a.Radius * 0.5f, 0f, s.Length));
             Burst(at, to * 60f, 3); // sparks where the beam bites
             if (s.Sweep == 0)
-                AimedHit(a, damage, to * 40f, at, _balance?.Key(w), HitKind.Elemental | HitKind.Piercing);
+                AimedHit(a, damage, to * 40f, at, w.LaunchKey, HitKind.Elemental | HitKind.Piercing);
             else
-                WeaponHit(a, damage, to * 40f, at, _balance?.Key(w), HitKind.Elemental | HitKind.Piercing);
+                WeaponHit(a, damage, to * 40f, at, w.LaunchKey, HitKind.Elemental | HitKind.Piercing);
         }
         _orePull = 0f;
     }
@@ -439,9 +441,11 @@ public sealed partial class PocketSpaceGame
         RaiseShockwave(centre, push >= 100f ? ShockwaveSize.Large : ShockwaveSize.Medium, color, s.Radius);
         Audio.Play(Sfx.Nova, Pan(centre), 0.04f);
         var damage = WeaponDamage(s);
+        if (w.Def.Id == "nova")
+            FeatFormation(2, _targets);
         var echo = new EchoFuse
         {
-            LaunchKey = _balance?.Key(w),
+            LaunchKey = w.LaunchKey,
             Radius = s.Echo,
             Damage = s.EchoDamage * Stats.Damage,
             Delay = s.Delay,
@@ -453,7 +457,7 @@ public sealed partial class PocketSpaceGame
         {
             if (s.Echo > 0f)
                 PrimeEcho(_targets[i], echo);
-            WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position, _balance?.Key(w), HitKind.Elemental);
+            WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position, w.LaunchKey, HitKind.Elemental);
         }
     }
 
@@ -528,9 +532,9 @@ public sealed partial class PocketSpaceGame
 
     private void AddProjectile(ProjectileKind kind, WeaponInstance w, Vector2 position, Vector2 velocity, WeaponStats s)
     {
-        var key = _balance?.Key(w);
-        if (key != null)
-            _balance!.Source(key).Projectiles++;
+        var key = w.LaunchKey;
+        if (_balance != null)
+            _balance.Source(key).Projectiles++;
         Bullets.Add(
             new Bullet
             {
@@ -752,6 +756,8 @@ public sealed partial class PocketSpaceGame
                     a.BaseVelocity += d / l * push;
             }
         }
+        if (b.Warhead == Warhead.Torpedo)
+            FeatFormation(0, _targets);
         var excess = 0f;
         foreach (var a in _targets)
         {

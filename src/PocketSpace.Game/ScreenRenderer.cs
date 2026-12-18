@@ -78,6 +78,8 @@ public static class ScreenRenderer
                 canvas.FillRect(x - 4, y - 1, 9, 6, DimColor);
                 canvas.FillRect(x, y + 1, 1, 2, Background);
             }
+            if (game.NearbyWormhole == i && !game.Departing && !game.Paused)
+                continue; // the prompt already names this sector
             var labelY = (int)(c.Y + HubLayout.WormholeLabelBottom(def.Size)) - 5;
             CenterText(canvas, def.Label, (int)c.X - 30, 60, labelY, Scale(def.ColorValue, 0.7f));
         }
@@ -379,9 +381,10 @@ public static class ScreenRenderer
         var label = $"HOLD TO LAUNCH {def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}  +{def.Bonus(game.Config.Difficulty) * 100:F0}%";
         if (PixelFont.Measure(label) + 16 > box.W)
             label = $"HOLD  {def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}  +{def.Bonus(game.Config.Difficulty) * 100:F0}%";
-        var x = box.X + (box.W - PixelFont.Measure(label) - 16) / 2;
+        var pixels = PixelFont.FitPixels(label, 1, box.W - 20);
+        var x = box.X + (box.W - PixelFont.MeasurePixels(label, pixels) - 16) / 2;
         DrawInteractGlyph(game, canvas, x, box.Y + 5);
-        canvas.Text(label, x + 16, box.Y + 5, def.ColorValue);
+        canvas.TextFixed(label, x + 16, box.Y + 5, def.ColorValue, pixels);
         var hint = game.ActiveDevice switch
         {
             InputDevice.Touch => "TAP TO SET SEED",
@@ -502,23 +505,18 @@ public static class ScreenRenderer
         var noteColor = DimColor;
         if (PocketSpaceGame.IsWin(r))
         {
-            // Beat the game: the Motherlode cracked and the round survived (a new ship the first time with the newest)
             title = "HIGH RISK BEATEN";
-            note = $"BOSSES CRACKED {r.MotherlodesCracked}  CARGO +{r.CompletionBonus * 100:F0}%";
-            if (r.UnlockedShip is { } unlocked)
-            {
-                note = $"NEW SHIP UNLOCKED: {unlocked.Name}  FLY IT FROM THE WORKSHOP";
-                if (PixelFont.Measure(note) > canvas.Width - 8)
-                    note = $"NEW SHIP UNLOCKED: {unlocked.Name}";
-                noteColor = (int)(game.PhaseTime * 3f) % 2 == 0 ? unlocked.Handling.ColorValue : HighlightColor;
-            }
+            if (r.Overflow == 0)
+                note = $"BOSSES CRACKED {r.MotherlodesCracked}  CARGO +{r.CompletionBonus * 100:F0}%";
         }
         var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
         var ox = (canvas.Width - PocketSpaceGame.BaseWidth) / 2;
         // Top to bottom (normal text size: sector +6, title +18, note +42, stats +58, table +78)
         var line = PixelFont.LineHeight();
         var y = Math.Max(2, oy + 6);
-        if (r.SectorLabel.Length > 0)
+        if (r.UnlockedShip != null)
+            canvas.TextCentered($"NEW SHIP UNLOCKED  {r.UnlockedShip.Name}", y, HighlightColor);
+        else if (r.SectorLabel.Length > 0)
         {
             var sector = game.Config.Difficulty.Wormholes.Find(w => w.Id == r.Sector);
             canvas.TextCentered($"SECTOR: {r.SectorLabel}", y, sector?.ColorValue ?? DimColor);
@@ -580,6 +578,20 @@ public static class ScreenRenderer
         y += 6;
         canvas.TextCentered($"TOTAL BANKED +{(int)MathF.Round(r.Banked.Sum() * progress)}", y, TextColor, 2);
         y += PixelFont.Height(2);
+
+        if (game.NextLockedShip != null)
+        {
+            var lines = game.FeatHint.Split('\n').SelectMany(text => MetaRenderer.WrapText(text, PixelFont.CharsFitting(canvas.Width - 10))).ToArray();
+            if (y + line * lines.Length + PixelFont.Height(2) + 14 < canvas.Height - game.UiSafe.Bottom)
+            {
+                y += 6;
+                foreach (var row in lines)
+                {
+                    canvas.TextCentered(row, y, DimColor);
+                    y += line;
+                }
+            }
+        }
 
         // The prompt at +236, or below the total if big text pushed it down (kept on screen)
         var promptY = Math.Max(oy + 236, y + 8);

@@ -172,7 +172,7 @@ public sealed partial class PocketSpaceGame
         Loadout.Reset(Config);
         ApplyPermanent();
         Stats = Loadout.BuildStats(Config.Ship);
-        ShieldCharges = 0;
+        _primedCells = 0;
         Asteroids.Clear();
         ResetBoss();
         Bullets.Clear();

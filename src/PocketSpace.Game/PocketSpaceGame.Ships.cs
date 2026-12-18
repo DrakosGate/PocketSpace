@@ -89,7 +89,7 @@ public sealed partial class PocketSpaceGame
         Loadout.Reset(Config);
         ApplyPermanent();
         Stats = Loadout.BuildStats(Config.Ship);
-        ShieldCharges = 0;
+        _primedCells = 0;
         ArmorPlates = Stats.Armor;
         Bullets.Clear();
         _workshopLayout = null;
@@ -139,17 +139,20 @@ public sealed partial class PocketSpaceGame
     }
 
     /// <summary>
-    /// At the round end: a win with the newest ship unlocks the next one. Returns the ship unlocked, or null.
+    /// Unlock the next hull through its Feat or a High Risk win with the newest ship.
     /// </summary>
     private ShipDef? UnlockAfter(RoundResult result)
     {
         if (result.Outcome == RoundOutcome.Survived && result.MotherlodesCracked > 0 && result.Boss)
             Bank.ClearedRisk[CurrentShip.Id] = Math.Max(ClearedRisk, Sector.Stages);
-        if (!IsWin(result))
+        var win = IsWin(result);
+        if (win)
+            Bank.WinsByShip[CurrentShip.Id] = Bank.WinsByShip.GetValueOrDefault(CurrentShip.Id) + 1;
+        if (NextLockedShip is not { } next)
             return null;
-        Bank.WinsByShip[CurrentShip.Id] = Bank.WinsByShip.GetValueOrDefault(CurrentShip.Id) + 1;
-        if (CurrentShip != NewestShip || NextLockedShip is not { } next)
+        if (!CompleteFeat(result) && !(win && CurrentShip == NewestShip))
             return null;
+        Bank.FeatMethods.Remove(next.Id);
         Bank.ShipsUnlocked = next.Index + 1;
         return next;
     }
