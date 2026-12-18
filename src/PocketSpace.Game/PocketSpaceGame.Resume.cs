@@ -252,6 +252,7 @@ public sealed partial class PocketSpaceGame
         ship.Position = s.Vector(ship.Position);
         ship.Velocity = s.Vector(ship.Velocity);
         ship.Angle = s.Float(ship.Angle);
+        ship.Spin = s.Float(ship.Spin);
         ship.Alive = s.Bool(ship.Alive);
         ship.Thrusting = s.Bool(ship.Thrusting);
         ship.Invulnerable = s.Float(ship.Invulnerable);

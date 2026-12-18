@@ -431,8 +431,7 @@ public sealed partial class PocketSpaceGame
             foreach (var a in _blastTargets)
                 DamageAsteroid(a, damage, WrappedDelta(position, a.Position), a.Position);
 
-            var shipReach = radius + Config.Ship.Radius;
-            if (Ship.Alive && WrappedDistanceSq(position, Ship.Position) <= shipReach * shipReach)
+            if (Ship.Alive && ShipTouches(position, radius))
                 HitShip();
             if (Phase != GamePhase.Playing)
                 break;

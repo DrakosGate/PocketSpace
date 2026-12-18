@@ -416,6 +416,8 @@ public class ContentTests
     [InlineData("needler", "raildriver", "interceptor")]
     [InlineData("spread", "flakstorm", "interceptor")]
     [InlineData("escort", "carrierwing", "carrier")]
+    [InlineData("battery", "dreadnought", "destroyer")]
+    [InlineData("spread", "broadside", "destroyer")]
     public void EachEvolutionIsAPowerSpikeOverItsMaxedWeapon(string weapon, string result, string ship = "pocket")
     {
         var config = Config().FindShip(ship).View;

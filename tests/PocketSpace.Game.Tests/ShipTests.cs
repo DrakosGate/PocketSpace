@@ -46,10 +46,10 @@ public sealed class ShipTests
     // ---------------------------------------------------------------- data
 
     [Fact]
-    public void TheRosterIsThePocketThenThreeShipsInUnlockOrder()
+    public void TheRosterIsThePocketThenTheNewShipsInUnlockOrder()
     {
         var config = Config();
-        Assert.Equal(["pocket", "hauler", "interceptor", "carrier"], config.Ships.Ships.Select(s => s.Id));
+        Assert.Equal(["pocket", "hauler", "interceptor", "carrier", "destroyer"], config.Ships.Ships.Select(s => s.Id));
         // The Pocket is the main data files, untouched
         var pocket = config.Ships.Ships[0];
         Assert.Same(config, pocket.View);
@@ -63,6 +63,7 @@ public sealed class ShipTests
     [InlineData("hauler", "breaker", "blaster", "engine")]
     [InlineData("interceptor", "needler", "beam", "magnet")]
     [InlineData("carrier", "escort", "spread", "servos")]
+    [InlineData("destroyer", "battery", "beam", "engine")]
     public void EachShipHasItsOwnStarterPoolsAndTree(string id, string starter, string missingWeapon, string missingPassive)
     {
         var config = Config();
@@ -76,7 +77,7 @@ public sealed class ShipTests
         Assert.DoesNotContain(view.Upgrades.Upgrades, u => config.Upgrades.Find(u.Id) != null);
         // Level-up cards only ever offer the ship's own pools
         var game = new PocketSpaceGame(config, 2);
-        game.Bank.ShipsUnlocked = 4;
+        game.Bank.ShipsUnlocked = 5;
         Assert.True(game.SelectShip(id));
         game.StartRound(countdown: false, sector: "standard");
         var weapons = view.Weapons.Weapons.Select(w => w.Id).ToHashSet();
@@ -104,7 +105,7 @@ public sealed class ShipTests
         Assert.Equal(1, carrier.Shield);
         Assert.True(carrier.TurnSpeed < pocket.TurnSpeed);
         // Every outline and colour differs; unspecified handling comes from ship.json
-        Assert.Equal(4, ships.Select(s => s.Handling.Color).Distinct().Count());
+        Assert.Equal(ships.Count, ships.Select(s => s.Handling.Color).Distinct().Count());
         for (var i = 0; i < ships.Count; i++)
             for (var j = i + 1; j < ships.Count; j++)
                 Assert.False(ships[i].Handling.Segments.SequenceEqual(ships[j].Handling.Segments), $"{ships[i].Id} and {ships[j].Id} share an outline");
@@ -121,6 +122,8 @@ public sealed class ShipTests
     [InlineData("interceptor", "chain", "engine", "stormcoil")]
     [InlineData("carrier", "escort", "dronebay", "carrierwing")]
     [InlineData("carrier", "nova", "shield", "supernova")]
+    [InlineData("destroyer", "battery", "heavy", "dreadnought")]
+    [InlineData("destroyer", "spread", "firecontrol", "broadside")]
     public void ThemedEvolutionsAreOfferedAndReplaceTheWeapon(string ship, string weapon, string passive, string result)
     {
         var config = Config().FindShip(ship).View;
@@ -202,8 +205,10 @@ public sealed class ShipTests
         Assert.True(game.SelectShip("interceptor"));
         Assert.Equal("carrier", PlayRound(game).UnlockedShip!.Id);
         Assert.True(game.SelectShip("carrier"));
+        Assert.Equal("destroyer", PlayRound(game).UnlockedShip!.Id);
+        Assert.True(game.SelectShip("destroyer"));
         Assert.Null(PlayRound(game).UnlockedShip); // every ship unlocked
-        Assert.Equal(4, game.ShipsUnlocked);
+        Assert.Equal(5, game.ShipsUnlocked);
     }
 
     [Fact]
@@ -237,7 +242,7 @@ public sealed class ShipTests
     public void SwitchingShipChangesTheHubLoadoutHandlingAndTree()
     {
         var game = new PocketSpaceGame(Config(), 5);
-        game.Bank.ShipsUnlocked = 4;
+        game.Bank.ShipsUnlocked = 5;
         ToHub(game);
         Assert.Equal("blaster", game.Loadout.Weapons.Single().Def.Id);
         Assert.True(game.SelectShip("carrier"));
@@ -286,7 +291,7 @@ public sealed class ShipTests
     public void DroneBayAddsADroneToEveryDroneWeapon()
     {
         var game = new PocketSpaceGame(Config(), 7);
-        game.Bank.ShipsUnlocked = 4;
+        game.Bank.ShipsUnlocked = 5;
         Assert.True(game.SelectShip("carrier"));
         game.StartRound(countdown: false, sector: "calm");
         game.Step(default, Dt);
@@ -297,6 +302,89 @@ public sealed class ShipTests
         typeof(PocketSpaceGame).GetMethod("RebuildStats", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(game, null);
         game.Step(default, Dt);
         Assert.Equal(3, escort.DroneCount);
+    }
+
+    // ---------------------------------------------------------------- the Destroyer
+
+    private static PocketSpaceGame Destroyer(ControlScheme controls = ControlScheme.Classic)
+    {
+        var game = new PocketSpaceGame(Config(), 12);
+        game.Settings.Controls = controls;
+        game.Bank.ShipsUnlocked = 5;
+        Assert.True(game.SelectShip("destroyer"));
+        game.StartRound(countdown: false, sector: "calm");
+        game.Step(default, Dt);
+        game.Asteroids.Clear();
+        game.Ship.Invulnerable = 1e6f;
+        return game;
+    }
+
+    [Fact]
+    public void TheDestroyersTurnBuildsUpAndKeepsSwingingAfterTheStickIsLetGo()
+    {
+        var game = Destroyer();
+        var cfg = game.Config.Ship;
+        Assert.True(cfg.TurnAccel > 0f);
+        game.Step(new InputState { Turn = 1f }, Dt);
+        Assert.InRange(game.Ship.Spin, 0f, cfg.TurnAccel * Dt * 1.01f); // a fraction of its full rate after one step
+        for (var i = 0; i < 120; i++)
+            game.Step(new InputState { Turn = 1f }, Dt);
+        Assert.Equal(game.Stats.TurnSpeed, game.Ship.Spin, 3);
+        var released = game.Ship.Angle;
+        game.Step(default, Dt);
+        game.Step(default, Dt);
+        Assert.True(game.Ship.Angle > released + 0.05f, "still swinging after release");
+        for (var i = 0; i < 120; i++)
+            game.Step(default, Dt);
+        Assert.Equal(0f, game.Ship.Spin);
+
+        // The Pocket turns at once and stops at once
+        var pocket = new PocketSpaceGame(Config(), 12);
+        pocket.StartRound(countdown: false, sector: "calm");
+        pocket.Step(default, Dt);
+        var before = pocket.Ship.Angle;
+        pocket.Step(new InputState { Turn = 1f }, Dt);
+        Assert.Equal(before + pocket.Stats.TurnSpeed * Dt, pocket.Ship.Angle, 4);
+        var after = pocket.Ship.Angle;
+        pocket.Step(default, Dt);
+        Assert.Equal(after, pocket.Ship.Angle);
+    }
+
+    [Fact]
+    public void DirectionalControlsBringTheDestroyerToRestOnTheAskedHeading()
+    {
+        var game = Destroyer(ControlScheme.Directional);
+        var target = MathF.PI / 2f; // right
+        for (var i = 0; i < 60 * 4; i++)
+            game.Step(new InputState { Move = ShipSteering.Direction(target, 0.3f) }, Dt);
+        Assert.Equal(target, game.Ship.Angle, 1);
+        Assert.InRange(MathF.Abs(game.Ship.Spin), 0f, 0.2f);
+    }
+
+    [Fact]
+    public void TheBatteryFiresFromTheBowAndTheStern()
+    {
+        var game = Destroyer();
+        game.Bullets.Clear();
+        game.Step(new InputState { Fire = true }, Dt);
+        var shots = game.Bullets.Where(b => b.Source?.Def.Id == "battery").ToList();
+        Assert.Equal(2, shots.Count);
+        var forward = game.Ship.Forward;
+        Assert.Contains(shots, b => Vector2.Dot(b.Velocity - game.Ship.Velocity, forward) > 0f && Vector2.Dot(b.Position - game.Ship.Position, forward) > 10f);
+        Assert.Contains(shots, b => Vector2.Dot(b.Velocity - game.Ship.Velocity, forward) < 0f && Vector2.Dot(b.Position - game.Ship.Position, forward) < -10f);
+    }
+
+    [Fact]
+    public void TheDestroyersLongHullIsHitAtItsEnds()
+    {
+        var game = Destroyer();
+        game.Ship.Angle = 0f;
+        var stern = game.Ship.Position + new Vector2(0, 11f);
+        Assert.True(game.ShipTouches(stern, 2f), "the stern is part of the hull");
+        Assert.False(game.ShipTouches(game.Ship.Position + new Vector2(9f, 0f), 2f), "the long hull is narrow");
+        // Turned side-on, the same spot clears it
+        game.Ship.Angle = MathF.PI / 2f;
+        Assert.False(game.ShipTouches(stern, 2f));
     }
 
     // ---------------------------------------------------------------- Workshop picker

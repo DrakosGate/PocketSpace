@@ -10,6 +10,9 @@ public sealed class Ship
     /// <summary>Radians; 0 points up, increasing clockwise.</summary>
     public float Angle;
 
+    /// <summary>Turn rate, rad/s (ships with turn inertia, ship.json turnAccel).</summary>
+    public float Spin;
+
     public bool Alive;
     public bool Thrusting;
     public float Invulnerable;

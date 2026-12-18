@@ -52,6 +52,29 @@ public sealed class ShipConfig
     /// <summary>Engine nozzles (local [x, y]) where the thrust flames show. Empty = one at the centre of the tail.</summary>
     public float[][] Flames { get; set; } = [];
 
+    /// <summary>
+    /// Turn inertia, rad/s^2: how fast the turn rate builds up and dies away (0 = instant, the Pocket's feel). Low
+    /// values make a ship keep swinging after the stick is let go.
+    /// </summary>
+    public float TurnAccel { get; set; }
+
+    /// <summary>Collision circles in local space [x, y, radius] for long hulls. Empty = one circle of <see cref="Radius"/>.</summary>
+    public float[][] Hull { get; set; } = [];
+
+    /// <summary>
+    /// Gun mounts [x, y, angle in degrees, 0 = ahead, 180 = astern] the forward weapons (blasters and spreads) fire
+    /// from, all at once. Empty = one on the nose.
+    /// </summary>
+    public float[][] Guns { get; set; } = [];
+
+    /// <summary>Parsed <see cref="Hull"/> (null = one circle of <see cref="Radius"/> at the centre).</summary>
+    [JsonIgnore]
+    public (System.Numerics.Vector2 Centre, float Radius)[]? HullCircles { get; internal set; }
+
+    /// <summary>Parsed <see cref="Guns"/> (null = the nose).</summary>
+    [JsonIgnore]
+    public (System.Numerics.Vector2 Position, float Angle)[]? GunMounts { get; internal set; }
+
     [JsonIgnore]
     public uint ColorValue { get; internal set; } = Canvas.ParseHex("#e8ecf4");
 
@@ -99,6 +122,26 @@ public sealed class ShipConfig
                     ? new(Flames[i][0], Flames[i][1])
                     : throw new InvalidDataException($"{file}: each flame needs 2 numbers [x, y].");
         }
+        HullCircles = null;
+        if (Hull.Length > 0)
+        {
+            HullCircles = new (System.Numerics.Vector2, float)[Hull.Length];
+            for (var i = 0; i < Hull.Length; i++)
+                HullCircles[i] = Hull[i].Length == 3 && Hull[i][2] > 0f
+                    ? (new(Hull[i][0], Hull[i][1]), Hull[i][2])
+                    : throw new InvalidDataException($"{file}: each hull circle needs 3 numbers [x, y, radius > 0].");
+        }
+        GunMounts = null;
+        if (Guns.Length > 0)
+        {
+            GunMounts = new (System.Numerics.Vector2, float)[Guns.Length];
+            for (var i = 0; i < Guns.Length; i++)
+                GunMounts[i] = Guns[i].Length == 3
+                    ? (new(Guns[i][0], Guns[i][1]), Guns[i][2] * MathF.PI / 180f)
+                    : throw new InvalidDataException($"{file}: each gun needs 3 numbers [x, y, angle].");
+        }
+        if (TurnAccel < 0f)
+            throw new InvalidDataException($"{file}: turnAccel must be >= 0.");
         Extent = 0f;
         foreach (var (a, b) in Segments)
             Extent = MathF.Max(Extent, MathF.Max(a.Length(), b.Length()));

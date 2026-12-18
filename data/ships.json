@@ -7,7 +7,8 @@
   //   "ship":           overrides of ship.json (any of its keys; the rest comes from ship.json), plus
   //                     "shape" (outline segments [x0,y0,x1,y1], nose up toward -y), "flames" (nozzles [x,y]),
   //                     "color" (hull), "armor" (extra hits per life, whole again on respawn), "shield" (built-in
-  //                     Phase Shield charges)
+  //                     Phase Shield charges), "turnAccel" (turn inertia, rad/s^2; 0 = instant), "hull" (collision
+  //                     circles [x,y,r] for long hulls), "guns" (mounts [x,y,angle] blasters and spreads fire from)
   //   "startingWeapon": the weapon each round starts with (and the hub flies with)
   //   "shared":         { "weapons": [...], "passives": [...] } ids from weapons.json / passives.json it also uses
   //   "weapons":        its own weapons and evolution results, like weapons.json (ids unique across every file)
@@ -20,6 +21,7 @@
     { "id": "pocket", "name": "POCKET", "desc": "THE ALL-ROUNDER. EVERY WEAPON AND SYSTEM FITS ITS HULL" },
     { "id": "hauler", "file": "ship-hauler.json" },
     { "id": "interceptor", "file": "ship-interceptor.json" },
-    { "id": "carrier", "file": "ship-carrier.json" }
+    { "id": "carrier", "file": "ship-carrier.json" },
+    { "id": "destroyer", "file": "ship-destroyer.json" }
   ]
 }

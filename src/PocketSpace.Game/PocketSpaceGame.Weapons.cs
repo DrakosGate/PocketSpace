@@ -73,11 +73,16 @@ public sealed partial class PocketSpaceGame
             {
                 var n = Math.Max(1, (int)s.Count);
                 var cone = s.Spread * MathF.PI / 180f;
-                for (var i = 0; i < n; i++)
+                for (var g = 0; g < (Config.Ship.GunMounts?.Length ?? 1); g++)
                 {
-                    var angle = n == 1 ? 0f : -cone / 2f + cone * i / (n - 1);
-                    var dir = Rotate(forward, angle);
-                    AddProjectile(ProjectileKind.Pellet, w, ship.Position + dir * 7f, ship.Velocity + dir * s.Speed, s);
+                    var (origin, aim) = Gun(g);
+                    for (var i = 0; i < n; i++)
+                    {
+                        var angle = n == 1 ? 0f : -cone / 2f + cone * i / (n - 1);
+                        var dir = Rotate(aim, angle);
+                        // From the gun's pivot, 7 px out along each pellet's own line (the Pocket's nose)
+                        AddProjectile(ProjectileKind.Pellet, w, origin - aim * 7f + dir * 7f, ship.Velocity + dir * s.Speed, s);
+                    }
                 }
                 break;
             }
@@ -164,6 +169,16 @@ public sealed partial class PocketSpaceGame
         return true;
     }
 
+    /// <summary>Where gun mount <paramref name="index"/> fires from and its aim (ship.json guns; default the nose).</summary>
+    public (Vector2 Origin, Vector2 Aim) Gun(int index)
+    {
+        var ship = Ship;
+        if (Config.Ship.GunMounts is not { } mounts)
+            return (ship.Position + ship.Forward * 7f, ship.Forward);
+        var (local, angle) = mounts[index];
+        return (ShipPoint(local), Rotate(ship.Forward, angle));
+    }
+
     // Blaster: `count` parallel shots per trigger, capped at maxActive live bullets; `burst` repeats.
     private void UpdateBlaster(WeaponInstance w, WeaponStats s, bool firing, float dt)
     {
@@ -172,10 +187,12 @@ public sealed partial class PocketSpaceGame
             w.Active = 0f;
             return;
         }
-        var n = Math.Max(1, (int)s.Count);
+        var mounts = Config.Ship.GunMounts?.Length ?? 1;
+        var n = Math.Max(1, (int)s.Count) * mounts; // every gun mount fires (the live-bullet cap counts them all)
+        var cap = s.MaxActive * mounts;
         if (w.Active <= 0f && w.Cooldown <= 0f)
         {
-            if (s.MaxActive > 0f && ActiveProjectiles(w) + n > s.MaxActive)
+            if (s.MaxActive > 0f && ActiveProjectiles(w) + n > cap)
                 return; // stays ready, like the classic bullet cap
             w.Active = MathF.Max(1f, s.Burst);
             w.Timer = 0f;
@@ -188,15 +205,19 @@ public sealed partial class PocketSpaceGame
             return;
         w.Active--;
         w.Timer = s.BurstGap;
-        if (s.MaxActive > 0f && ActiveProjectiles(w) + n > s.MaxActive)
+        if (s.MaxActive > 0f && ActiveProjectiles(w) + n > cap)
             return;
         var ship = Ship;
-        var forward = ship.Forward;
-        var side = new Vector2(-forward.Y, forward.X);
-        for (var i = 0; i < n; i++)
+        var perGun = n / mounts;
+        for (var g = 0; g < mounts; g++)
         {
-            var offset = (i - (n - 1) / 2f) * 5f;
-            AddProjectile(ProjectileKind.Bullet, w, ship.Position + forward * 7f + side * offset, ship.Velocity + forward * s.Speed, s);
+            var (origin, forward) = Gun(g);
+            var side = new Vector2(-forward.Y, forward.X);
+            for (var i = 0; i < perGun; i++)
+            {
+                var offset = (i - (perGun - 1) / 2f) * 5f;
+                AddProjectile(ProjectileKind.Bullet, w, origin + side * offset, ship.Velocity + forward * s.Speed, s);
+            }
         }
         Event?.Invoke(s.Size > 1f ? GameEvent.HeavyShot : GameEvent.Shot, ship.Position);
         Audio.Play(Sfx.Laser, Pan(ship.Position), 0.05f);

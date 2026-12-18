@@ -211,6 +211,7 @@ public sealed partial class PocketSpaceGame
         Ship.Position = Centre;
         Ship.Velocity = Vector2.Zero;
         Ship.Angle = 0f;
+        Ship.Spin = 0f;
         Ship.Alive = true;
         Ship.Thrusting = false;
         Ship.Invulnerable = Stats.Invulnerability;
@@ -228,7 +229,9 @@ public sealed partial class PocketSpaceGame
 
         ship.Invulnerable = MathF.Max(0f, ship.Invulnerable - dt);
         var stats = Stats;
-        var (turn, thrust) = ShipSteering.Steer(Controls, input, ship.Angle, stats.TurnSpeed, dt);
+        // Turn upgrades also make a ship with turn inertia quicker to start and stop turning
+        var turnAccel = cfg.TurnAccel * stats.TurnSpeed / MathF.Max(0.01f, cfg.TurnSpeed);
+        var (turn, thrust) = ShipSteering.SteerInertial(Controls, input, ship.Angle, ref ship.Spin, stats.TurnSpeed, turnAccel, dt);
         thrust = ShipSteering.ThrustResponse(thrust, cfg.ThrustCurve);
         ship.Angle += turn;
         ShipThrust = thrust;
@@ -828,8 +831,7 @@ public sealed partial class PocketSpaceGame
             var asteroid = Asteroids[ai];
             if (!Hittable(asteroid))
                 continue; // an incoming comet is still off screen
-            var reach = asteroid.Radius + Config.Ship.Radius;
-            if (WrappedDistanceSq(ship.Position, asteroid.Position) > reach * reach)
+            if (!ShipTouches(asteroid.Position, asteroid.Radius))
                 continue;
             if (asteroid.BossPart != BossPart.None)
             {
@@ -842,6 +844,26 @@ public sealed partial class PocketSpaceGame
             break;
         }
     }
+
+    /// <summary>Whether a circle touches the ship's hull (its hull circles, or one circle of its radius).</summary>
+    public bool ShipTouches(Vector2 position, float radius)
+    {
+        if (Config.Ship.HullCircles is not { } circles)
+        {
+            var reach = radius + Config.Ship.Radius;
+            return WrappedDistanceSq(Ship.Position, position) <= reach * reach;
+        }
+        foreach (var (centre, r) in circles)
+        {
+            var reach = radius + r;
+            if (WrappedDistanceSq(ShipPoint(centre), position) <= reach * reach)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>A point of the ship's local space (nose toward -y) in the world.</summary>
+    public Vector2 ShipPoint(Vector2 local) => Ship.Position + Rotate(local, Ship.Angle);
 
     /// <summary>A lethal hit (rock contact or blast): a shield charge absorbs it, otherwise a life is lost.</summary>
     private void HitShip()
