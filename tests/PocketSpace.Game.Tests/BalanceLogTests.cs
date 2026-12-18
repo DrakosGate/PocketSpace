@@ -208,18 +208,75 @@ public class BalanceLogTests
     }
 
     [Fact]
-    public void RestoredFragmentsAreExcludedFromWholeRoundResults()
+    public void OldSnapshotsKeepLaterChoicesWithoutCountingAWholeRound()
     {
         var game = NewGame();
         var logs = new List<BalanceLog>();
         game.RecordBalance = logs.Add;
-        var checkpoints = 0;
-        game.RecordCheckpoint = _ => checkpoints++;
+        BalanceLog? partial = null;
+        game.RecordCheckpoint = r => partial = r;
         game.StartRound(19, false);
         Assert.True(game.RestoreRun(game.CaptureRun()));
+        game.Resume();
+        game.AddXp(game.XpToNext);
+        game.ChooseCard(1);
         game.SaveOnExit();
         game.ReturnEarly();
-        Assert.Equal(1, checkpoints);
+        Assert.True(partial!.MissingOpening);
+        Assert.Equal(1, Assert.Single(partial.Decisions).Pick);
+        Assert.Equal("Partial", partial.Outcome);
+        Assert.Equal("ReturnedEarly", partial.EndOutcome);
         Assert.Empty(logs);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(120)]
+    public void SavedRunContinuesTheSameAttemptWithEveryOfferAndReroll(int ticks)
+    {
+        var disk = new MemorySaveStorage();
+        var game = RecordingGame(disk);
+        game.Saves = new SaveSystem(disk);
+        game.Upgrades["levelUpReroll"] = 1;
+        game.StartRound(19, false, "calm");
+        game.Settings.AutoFire = true;
+        for (var i = 0; i < ticks; i++)
+            game.Step(default, 1 / 60f);
+        game.AddXp(game.XpToNext);
+        var offers = game.Cards!.Select(c => c.Id).ToArray();
+        Assert.True(game.Reroll());
+        game.ChooseCard(0);
+        game.AddXp(game.XpToNext);
+        var pending = game.Cards!.Select(c => c.Id).ToArray();
+        string? id = null;
+        game.RecordCheckpoint += log => id = log.RunId;
+        game.SaveOnExit();
+        Assert.True(game.SaveRun());
+
+        var next = RecordingGame(disk);
+        next.Saves = new SaveSystem(disk);
+        next.OfferSavedRun();
+        Assert.True(next.RunOffered);
+        Assert.Contains($"0:{(int)game.RoundTime:00}", next.ResumeMenu.Items[0]);
+        next.ResumeRun();
+        Assert.Equal(game.RoundTime, next.RoundTime);
+        next.Resume();
+        next.ChooseCard(1);
+        next.ReturnEarly();
+        var record = JsonSerializer.Deserialize<JsonElement>(disk.Read("player-123.jsonl")!).GetProperty("Round");
+        Assert.Equal(id, record.GetProperty("RunId").GetString());
+        Assert.False(disk.Exists($"partial-123-{id}.json"));
+        Assert.False(disk.Exists("run.playtest"));
+        if (ticks > 0)
+            Assert.True(record.GetProperty("Sources").GetProperty("blaster//1").GetProperty("Projectiles").GetInt32() > 0);
+        var hands = record.GetProperty("Decisions");
+        Assert.Equal(3, hands.GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, hands[0].GetProperty("Pick").ValueKind);
+        Assert.Equal(0, hands[1].GetProperty("Pick").GetInt32());
+        Assert.Equal(1, hands[2].GetProperty("Pick").GetInt32());
+        string[] Options(int index) => hands[index].GetProperty("Offered").EnumerateArray()
+            .Select(x => x.GetString()!.Split('/')[1]).ToArray();
+        Assert.Equal(offers, Options(0));
+        Assert.Equal(pending, Options(2));
     }
 }

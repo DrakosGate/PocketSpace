@@ -534,7 +534,10 @@ public sealed partial class PocketSpaceGame
         {
             _balance = null;
             log.Finish(this, LastResult);
-            RecordBalance?.Invoke(log);
+            if (log.MissingOpening)
+                RecordCheckpoint?.Invoke(log);
+            else
+                RecordBalance?.Invoke(log);
         }
         Event?.Invoke(GameEvent.RoundEnded, Ship.Position);
     }

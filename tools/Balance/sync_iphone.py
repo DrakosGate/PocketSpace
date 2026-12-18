@@ -60,12 +60,13 @@ def sync(device, root=ROOT):
         files.append((modified, name, meta["size"], match))
 
     finished = set()
+    seen_partials = set()
     latest = {}
     copies = transferred = new_rounds = total = partials = updated = 0
     # Import finals first in case a crash left a checkpoint alongside its result.
-    for modified, name, size, match in sorted(files, key=lambda f: (f[3].re == PARTIAL, f[0], f[1])):
+    for modified, name, size, match in sorted(files, key=lambda f: (f[3].re == PARTIAL, -f[0].timestamp(), f[1])):
         partial = match.re == PARTIAL
-        if partial and match[2] in finished:
+        if partial and (match[2] in finished or match[2] in seen_partials):
             continue
         target = root / ("partials" if partial else "logs") / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -96,11 +97,12 @@ def sync(device, root=ROOT):
         else:
             rounds = list(records(target, match, partial))
         if partial:
+            seen_partials.add(match[2])
             partials += 1
         else:
             total += len(rounds)
             finished.update(r["RunId"] for r in rounds if r.get("RunId"))
-        latest[partial] = (modified, name, rounds[-1])
+        latest.setdefault(partial, (modified, name, rounds[-1]))
     print(f"Synced {copies} files ({transferred} bytes). Finished {total} (+{new_rounds}). "
           f"Partial {partials} ({updated} updated).")
     return sorted(latest.values(), reverse=True)
@@ -109,7 +111,10 @@ def sync(device, root=ROOT):
 def show(latest, choices):
     for modified, name, r in latest:
         when = modified.astimezone().strftime("%Y-%m-%d %H:%M:%S")
-        print(f"{when} {name}  {r['Outcome']} {r['Seconds']:.1f}s  seed {r['Seed']}  "
+        outcome = r["Outcome"]
+        if r.get("MissingOpening"):
+            outcome += f" from {r['Start']:.1f}s, {r.get('EndOutcome') or 'in progress'} at"
+        print(f"{when} {name}  {outcome} {r.get('Start', 0) + r['Seconds']:.1f}s  seed {r['Seed']}  "
               f"{r['Ship']} {r['Sector']} L{r['Level']}  {len(r['Decisions'])} hands")
     if choices and latest:
         r = latest[0][2]

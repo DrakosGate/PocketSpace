@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 
 namespace PocketSpace.Game;
 
@@ -14,7 +15,8 @@ namespace PocketSpace.Game;
 public sealed partial class PocketSpaceGame
 {
     private readonly Menu _resumeMenu = new(150, 160, "RESUME RUN", "ABANDON RUN");
-    private readonly record struct SavedRun(byte[] Payload, int Version);
+    private const string PlaytestFile = "run.playtest";
+    private readonly record struct SavedRun(byte[] Payload, int Version, int Seconds, BalanceLog? History = null);
     private SavedRun? _offeredRun;
 
     /// <summary>A run interrupted by the OS is waiting: the title shows <see cref="ResumeMenu"/> instead of its prompt.</summary>
@@ -33,7 +35,22 @@ public sealed partial class PocketSpaceGame
             return false;
         try
         {
-            Saves.Storage.WriteAtomic(RunSnapshot.FileName, CaptureRun());
+            var snapshot = CaptureRun();
+            Saves.Storage.WriteAtomic(RunSnapshot.FileName, snapshot);
+            // Keep optional instrumentation out of the gameplay snapshot. Its header includes a checksum
+            // of the exact simulation state, so a failed second write can't attach another run's choices.
+            if (_balance?.RunId != null)
+            {
+                try
+                {
+                    var history = JsonSerializer.Serialize(_balance, BalanceRecordJson.Default.BalanceLog);
+                    Saves.Storage.WriteAtomic(PlaytestFile, snapshot[..(snapshot.IndexOf('\n') + 1)] + history);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)
+                {
+                    Saves.Warnings.Add($"playtest history save failed: {e.Message}");
+                }
+            }
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -52,6 +69,7 @@ public sealed partial class PocketSpaceGame
         try
         {
             Saves.Storage.Delete(RunSnapshot.FileName);
+            Saves.Storage.Delete(PlaytestFile);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -86,7 +104,25 @@ public sealed partial class PocketSpaceGame
             DiscardRun();
             return;
         }
+        if (RecordCheckpoint != null && RecordBalance != null)
+        {
+            try
+            {
+                var header = text[..(text.IndexOf('\n') + 1)];
+                if (Saves.Storage.Read(PlaytestFile) is { } saved && saved.StartsWith(header, StringComparison.Ordinal))
+                {
+                    var log = JsonSerializer.Deserialize(saved.AsSpan(header.Length), BalanceRecordJson.Default.BalanceLog);
+                    if (log != null && Guid.TryParseExact(log.RunId, "N", out _))
+                        payload = payload with { History = log };
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+            {
+                Saves.Warnings.Add($"playtest history ignored: {e.Message}");
+            }
+        }
         _offeredRun = payload;
+        _resumeMenu.Items[0] = $"RESUME RUN  {payload.Seconds / 60}:{payload.Seconds % 60:00}";
         _resumeMenu.Open();
     }
 
@@ -145,7 +181,7 @@ public sealed partial class PocketSpaceGame
         {
             var trial = new PocketSpaceGame(Ships[0].View, 1) { Width = Width, Height = Height };
             SnapshotStream.Read(payload, s => trial.SyncRun(s, version));
-            return new SavedRun(payload, version);
+            return new SavedRun(payload, version, (int)trial.RoundTime);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or FormatException or OverflowException)
         {
@@ -158,6 +194,17 @@ public sealed partial class PocketSpaceGame
     {
         SnapshotStream.Read(run.Payload, s => SyncRun(s, run.Version));
         _balance = null;
+        if (RecordBalance != null && RecordCheckpoint != null)
+        {
+            // Old saves have no reliable record of offers, even at 0:00 (Starting Cache).
+            // Keep every subsequent decision but exclude this fragment from win rates.
+            _balance = run.History ?? new BalanceLog(this) { MissingOpening = true };
+            var active = _balance.Elites.Where(e => e.Defeated == null).GetEnumerator();
+            foreach (var rock in Asteroids)
+                if (rock.Elite != null && active.MoveNext())
+                    rock.Elite.Log = active.Current;
+            CheckpointRound();
+        }
         // What isn't saved starts clean
         Particles.Clear();
         Shockwaves.Clear();

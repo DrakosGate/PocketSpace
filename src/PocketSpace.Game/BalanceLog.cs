@@ -11,7 +11,7 @@ public sealed record BalanceRecord(string Source, BalanceLog Round, string? AppB
     public string ToJson() => JsonSerializer.Serialize(this, BalanceRecordJson.Default.BalanceRecord);
 }
 
-[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Serialization)]
+[JsonSerializable(typeof(BalanceLog))]
 [JsonSerializable(typeof(BalanceRecord))]
 internal sealed partial class BalanceRecordJson : JsonSerializerContext;
 
@@ -22,42 +22,46 @@ public sealed class BalanceLog
     public int Schema => 1;
     // Only checkpointed playtests need to distinguish multiple attempts at the same seed.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? RunId { get; }
+    public string? RunId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MissingOpening { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EndOutcome { get; private set; }
     private static readonly string BuildVersion = typeof(BalanceLog).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
-    public string Version => BuildVersion;
-    public int? Seed { get; }
-    public bool SeedSelected { get; }
-    public string Ship { get; }
-    public string Sector { get; }
-    public string Controls { get; }
-    public bool AutoFire { get; }
-    public int Width { get; }
-    public int Height { get; }
-    public float Start { get; }
-    public float Limit { get; }
-    public Dictionary<string, int> Permanent { get; }
-    public List<Decision> Decisions { get; } = [];
-    public List<Impact> Impacts { get; } = [];
-    public Dictionary<string, Output> Sources { get; } = [];
-    public Dictionary<string, int> Kills { get; } = [];
-    public Dictionary<int, Period> Minutes { get; } = [];
+    public string Version { get; init; } = BuildVersion;
+    public int? Seed { get; init; }
+    public bool SeedSelected { get; init; }
+    public string Ship { get; init; } = "";
+    public string Sector { get; init; } = "";
+    public string Controls { get; init; } = "";
+    public bool AutoFire { get; init; }
+    public int Width { get; init; }
+    public int Height { get; init; }
+    public float Start { get; init; }
+    public float Limit { get; init; }
+    public Dictionary<string, int> Permanent { get; init; } = [];
+    public List<Decision> Decisions { get; init; } = [];
+    public List<Impact> Impacts { get; init; } = [];
+    public Dictionary<string, Output> Sources { get; init; } = [];
+    public Dictionary<string, int> Kills { get; init; } = [];
+    public Dictionary<int, Period> Minutes { get; init; } = [];
     public string[] Build { get; private set; } = [];
-    public List<float> BossCracks { get; } = [];
-    public List<Encounter> Elites { get; } = [];
+    public List<float> BossCracks { get; init; } = [];
+    public List<Encounter> Elites { get; init; } = [];
     public sealed record Encounter(float Start, string Defence, bool Armed)
     {
-        public float? Defeated { get; internal set; }
-        public int Regenerations { get; internal set; }
+        [JsonInclude] public float? Defeated { get; internal set; }
+        [JsonInclude] public int Regenerations { get; internal set; }
     }
-    public int EnemyShots { get; internal set; }
-    public int EnemyRockKills { get; internal set; }
-    public float? BossCrackedAt { get; internal set; }
+    [JsonInclude] public int EnemyShots { get; internal set; }
+    [JsonInclude] public int EnemyRockKills { get; internal set; }
+    [JsonInclude] public float? BossCrackedAt { get; internal set; }
     public string Outcome { get; private set; } = "";
     public float Seconds { get; private set; }
     public int Level { get; private set; }
     public int Broken { get; private set; }
-    public int MarkedHits { get; internal set; } // missile contacts and Hunter hits while the target is marked
+    [JsonInclude] public int MarkedHits { get; internal set; } // missile contacts and Hunter hits while the target is marked
     public int[] Collected { get; private set; } = [];
     public int[] Banked { get; private set; } = [];
 
@@ -65,23 +69,26 @@ public sealed class BalanceLog
     public sealed record Impact(float Time, string Cause, string Lost, string[] Build, string? Size);
     public sealed class Output
     {
-        public int Activations { get; internal set; } // support triggers, including bursts that missed
-        public int Projectiles { get; internal set; }
-        public int Connected { get; internal set; } // first contact, including blasts and blocked shots
-        public int ExpiredUnhit { get; internal set; }
-        public int Hits { get; internal set; } // individual targets after armour and immunity
-        public int Kills { get; internal set; }
-        public double Damage { get; internal set; }
-        public double Overkill { get; internal set; }
-        public double BossDamage { get; internal set; }
+        [JsonInclude] public int Activations { get; internal set; } // support triggers, including bursts that missed
+        [JsonInclude] public int Projectiles { get; internal set; }
+        [JsonInclude] public int Connected { get; internal set; } // first contact, including blasts and blocked shots
+        [JsonInclude] public int ExpiredUnhit { get; internal set; }
+        [JsonInclude] public int Hits { get; internal set; } // individual targets after armour and immunity
+        [JsonInclude] public int Kills { get; internal set; }
+        [JsonInclude] public double Damage { get; internal set; }
+        [JsonInclude] public double Overkill { get; internal set; }
+        [JsonInclude] public double BossDamage { get; internal set; }
     }
     public sealed class Period
     {
-        public double Damage { get; internal set; }
-        public int Xp { get; internal set; }
-        public int Ore { get; internal set; }
-        public int Kills { get; internal set; }
+        [JsonInclude] public double Damage { get; internal set; }
+        [JsonInclude] public int Xp { get; internal set; }
+        [JsonInclude] public int Ore { get; internal set; }
+        [JsonInclude] public int Kills { get; internal set; }
     }
+
+    [JsonConstructor]
+    internal BalanceLog() { }
 
     internal BalanceLog(PocketSpaceGame game)
     {
@@ -182,7 +189,9 @@ public sealed class BalanceLog
     internal void Finish(PocketSpaceGame game, RoundResult result)
     {
         Build = Snapshot(game.Loadout);
-        Outcome = result.Outcome.ToString();
+        Outcome = MissingOpening ? "Partial" : result.Outcome.ToString();
+        if (MissingOpening)
+            EndOutcome = result.Outcome.ToString();
         Seconds = result.Seconds - Start;
         Level = result.Level;
         Broken = result.AsteroidsBroken;
@@ -193,7 +202,7 @@ public sealed class BalanceLog
 
 public sealed partial class PocketSpaceGame
 {
-    /// <summary>Set before StartRound to observe complete new rounds. Resuming a snapshot skips logging.</summary>
+    /// <summary>Set before StartRound to observe complete rounds, including playtests with restored history.</summary>
     public Action<BalanceLog>? RecordBalance { get; set; }
     /// <summary>Optional alongside RecordBalance. Serialize immediately, as the live log keeps changing.</summary>
     public Action<BalanceLog>? RecordCheckpoint { get; set; }

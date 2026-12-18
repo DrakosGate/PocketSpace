@@ -105,7 +105,9 @@ Install a signed development build with `tools/build-ios.sh --playtest --out <de
 
 Start a new round normally. The app adds one line after a death, a completed round or an early return. Find the file after the first recorded result under **Files → On My iPhone → Pocket Space → Playtests → player-<build>.jsonl**. The app writes locally and never uploads logs. Use an ordinary build to stop recording.
 
-The iPhone playtest also writes a separate `partial-<build>-<run-id>.json` at launch, every five seconds of round time, after picks and rerolls, on backgrounding and on orderly exit. Each atomic replacement keeps the latest checkpoint readable through an interrupted write. An unexpected stop can lose play since the last successful checkpoint. A partial may still be live. It carries no banked rewards and does not count in win rates or the tracker. A restored snapshot leaves the original partial intact and skips whole-round reporting. A normal finish publishes the result before removing that attempt's checkpoint. Match by `Round.RunId` because a seed can have many attempts.
+The iPhone playtest also writes a separate `partial-<build>-<run-id>.json` at launch, every five seconds of round time, after picks and rerolls, on backgrounding and on orderly exit. Each atomic replacement keeps the latest checkpoint readable through an interrupted write. An unexpected stop can lose play since the last successful checkpoint. A partial may still be live and does not count in win rates or the tracker. A normal finish publishes the result before removing that attempt's checkpoint. Match by `Round.RunId` because a seed can have many attempts.
+
+Backgrounding saves the playtest history alongside the game snapshot in `run.playtest`. Resume Run checks that it matches the saved simulation and continues that attempt, including earlier offers and picks. With a legacy save or missing history, later choices are still logged. The record remains partial with `MissingOpening`, `Start` and, once the round ends, `EndOutcome`. The game can resume even if the optional history is unavailable.
 
 ### Sync from a paired Mac
 
