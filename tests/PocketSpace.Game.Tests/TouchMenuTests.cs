@@ -51,6 +51,31 @@ public class TouchMenuTests
     }
 
     [Fact]
+    public void WithAutoFireTheStickStartsAnywhereButTheButtons()
+    {
+        var interact = new UiRect(450, 230, 26, 26);
+        var autoFire = new UiRect(424, 234, 22, 22);
+        var touch = new TouchInput { AutoFire = true };
+        touch.FingerDown(1, new Vector2(430, 240), Width, interact, autoFireButton: autoFire);
+        Assert.False(touch.StickActive); // the AUTO FIRE button still switches
+        Assert.True(touch.Read().AutoFireToggle);
+        touch.FingerDown(2, new Vector2(460, 240), Width, interact, autoFireButton: autoFire);
+        Assert.False(touch.StickActive); // and Interact still presses
+        Assert.True(touch.Read().Interact);
+
+        touch.FingerDown(3, Right, Width, interact, autoFireButton: autoFire);
+        Assert.True(touch.StickActive); // the right half starts the stick
+        touch.FingerMove(3, Right + new Vector2(28, 0));
+        Assert.Equal(1f, touch.Read().Turn, 3);
+
+        // Without auto fire the right half fires and the stick stays on the left
+        var manual = new TouchInput();
+        manual.FingerDown(1, Right, Width, interact, autoFireButton: autoFire);
+        Assert.False(manual.StickActive);
+        Assert.True(manual.Read().Fire);
+    }
+
+    [Fact]
     public void AMenuTapLandsOnReleaseAndADragTapsNothing()
     {
         var touch = new TouchInput { Flight = false };

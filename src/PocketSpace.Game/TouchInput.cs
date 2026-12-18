@@ -14,7 +14,8 @@ public enum StickSize
 /// Touch controls (iOS, Android and desktop touch screens). While the ship is flying (<see cref="Flight"/>) a finger
 /// that lands on the left half becomes a floating virtual stick (x = turn, up = thrust) and any finger on the right
 /// half fires while held, except the Interact button (bottom-right), which holds Interact, and the AUTO FIRE button
-/// left of it, which switches auto fire on or off. Otherwise (menus, panels,
+/// left of it, which switches auto fire on or off. With <see cref="AutoFire"/> on, nothing needs holding to fire, so
+/// a finger landing anywhere but those buttons can start the stick. Otherwise (menus, panels,
 /// level-up cards) a finger is only a pointer: it taps what it lifts off without moving far (<see cref="TapSlop"/>)
 /// and drags to scroll, and never steers or fires. Positions are kept in canvas pixels so the overlay can be drawn
 /// there. In split mode (<see cref="SplitUi"/>) the menus are on the second screen: main-screen fingers only steer,
@@ -33,6 +34,12 @@ public sealed class TouchInput
             StickSize.Large => 36f,
             _ => 28f,
         };
+
+    /// <summary>
+    /// AUTO FIRE is on (set by the host each frame): the weapons fire on their own, so the stick can start anywhere on
+    /// the screen, not only on the left half; fingers on the Interact and AUTO FIRE buttons still press them.
+    /// </summary>
+    public bool AutoFire { get; set; }
 
     /// <summary>A UI finger that moves further than this (canvas pixels) is a drag, and lifting it taps nothing.</summary>
     public const float TapSlop = 6f;
@@ -151,7 +158,9 @@ public sealed class TouchInput
         var role = Role.Inert;
         if (_flight)
         {
-            if (_stickFinger == null && canvasPos.X < canvasWidth / 2f)
+            var onButton = !modeSwitch
+                && (interactButton is { } i && i.Contains(canvasPos) || autoFireButton is { } a && a.Contains(canvasPos));
+            if (_stickFinger == null && !onButton && (AutoFire || canvasPos.X < canvasWidth / 2f))
             {
                 role = Role.Stick;
                 _stickFinger = finger;
