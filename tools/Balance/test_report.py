@@ -4,10 +4,84 @@ import unittest
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from report import build_rows, contrasts, describe, observe_builds, read
+from report import build_rows, choice_rows, contrasts, decision_rows, describe, exploration, hauler_trial, observe_builds, read
+from tracker import playtests
 
 
 class ReportTests(unittest.TestCase):
+    def test_only_real_alternatives_count_as_passes(self):
+        path = "WeaponBranch/seeker/torpedo/4"
+        swarm = "WeaponBranch/seeker/swarm/4"
+        magnet = "NewPassive/magnet//1"
+        def hand(pick, *offers):
+            return dict(Cache=False, Time=27, Level=4, Before=["seeker//3"], Offered=offers, Pick=pick)
+        events = [dict(Run=1, **e) for e in decision_rows(dict(Decisions=[
+            hand(None, magnet, swarm, path), hand(2, magnet, swarm, path), hand(0, magnet),
+            hand(0, "PassiveUpgrade/magnet//2", "Evolution/seeker/siege/1")
+        ]))]
+        self.assertEqual(["Rerolled"] * 3 + ["Passed", "Passed", "Picked", "Only", "Picked", "Passed"],
+                         [row["Action"] for row in events])
+        by_item = {(r["Stage"], r["Item"]): r for r in exploration(events)}
+        m = by_item["New", "passive/magnet"]
+        self.assertEqual((0, 1, 1, 1, path + " (1)"), tuple(m[k] for k in (
+            "Picked", "Passed", "Rerolled", "Only", "ChosenInstead")))
+        self.assertEqual(1, by_item["Upgrade", "passive/magnet"]["Picked"])
+        self.assertEqual(1, by_item["Evolution", "siege"]["Passed"])
+        self.assertEqual(1, by_item["Path", "seeker/torpedo"]["Picked"])
+        self.assertEqual((1, 1), (m["FirstMinute"], m["LostToUpgrade"]))
+        with self.assertRaisesRegex(ValueError, "Invalid decision"):
+            list(decision_rows(dict(Decisions=[hand(-1, magnet)])))
+
+    def test_hauler_trial_excludes_late_passed_and_rerolled_cards(self):
+        def hand(time, pick):
+            return dict(Time=time, Pick=pick, Offered=["NewPassive/hooks//1", "NewPassive/magnet//1"])
+        r = dict(Start=0, Seconds=120, Banked=[70, 30], Decisions=[hand(30, None), hand(75, 1), hand(76, 0)])
+        self.assertEqual(["magnet"], hauler_trial(r))
+        self.assertEqual([], hauler_trial(dict(r, Banked=[99])))
+        self.assertEqual([], hauler_trial(dict(r, Start=30)))
+
+    def test_tracker_keeps_retries_but_rejects_overlapping_exports_and_bot_data(self):
+        r = dict(Schema=1, Version="dev", Controls="Classic", AutoFire=True, Ship="pocket", Sector="hard",
+                 Start=0, Outcome="Died", Seconds=30, Banked=[2], Decisions=[], Impacts=[])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "log.jsonl"
+            path.write_text((json.dumps(dict(Source="player", Round=r)) + "\n") * 2)
+            self.assertEqual(["R1", "R2"], [run["id"] for run in playtests([path])])
+            with self.assertRaisesRegex(ValueError, "overlaps"):
+                playtests([path, path])
+            path.write_text(json.dumps(dict(Source="simulation", Round=r)))
+            with self.assertRaisesRegex(ValueError, "player logs"):
+                playtests([path])
+
+    def test_choice_rate_excludes_rerolls_and_uncontested_offers(self):
+        counts = {(("player",), 0, "", "a"): Counter(Picked=1, Passed=1, Rerolled=3, Only=1),
+                  (("player",), 0, "", "b"): Counter(Rerolled=2)}
+        a, b = choice_rows(counts)
+        self.assertEqual((6, 2, 50), (a["Offered"], a["Decided"], a["PickPct"]))
+        self.assertIsNone(b["PickPct"])
+
+    def test_guidance_only_marks_the_confirmed_opening_of_one_run(self):
+        def hand(pick):
+            return dict(Cache=False, Time=11, Level=2, Before=[], Pick=pick,
+                        Offered=["PassiveUpgrade/heavy//2", "NewPassive/magnet//1"])
+        r = dict(Schema=1, Version="dev", Controls="Classic", AutoFire=True, Ship="pocket", Sector="hard",
+                 Start=0, Outcome="Died", Seconds=30, Banked=[2], Impacts=[], Seed=42, SeedSelected=True,
+                 Decisions=[hand(0), hand(1)])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "log.jsonl"
+            path.write_text((json.dumps(dict(Source="player", Round=r)) + "\n") * 2)
+            path.with_suffix(".guidance.json").write_text(json.dumps({"1": {"seed": 42, "opening": ["passive/heavy"]}}))
+            first, second = playtests([path])
+            offers = [c for c in first["choices"] if c["Item"] == "passive/magnet"]
+            self.assertEqual([("Suggested", 0, 1), ("Later", 1, 0)],
+                             [(c["Context"], c["Picked"], c["Passed"]) for c in offers])
+            self.assertEqual([], offers[1]["Rivals"])
+            self.assertEqual("Unmarked", second["context"])
+            r["Decisions"][0] = hand(None)
+            path.write_text(json.dumps(dict(Source="player", Round=r)))
+            with self.assertRaisesRegex(ValueError, "guidance note"):
+                playtests([path])
+
     def test_bonus_damage_is_counted_once_and_old_records_default_to_zero(self):
         base = dict(Outcome="ReturnedEarly", Seconds=10, BossCrackedAt=None, Level=1,
                     Broken=0, Collected=[], Banked=[], Minutes={}, Impacts=[], Decisions=[], Sources={})

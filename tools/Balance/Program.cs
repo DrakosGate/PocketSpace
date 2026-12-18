@@ -4,6 +4,13 @@ using PocketSpace.Game;
 if (args.FirstOrDefault() == "match")
     return MatchedRound.Run(args);
 
+if (args is ["catalog"])
+{
+    var root = GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data"));
+    Console.WriteLine(JsonSerializer.Serialize(Catalog.Items(root)));
+    return 0;
+}
+
 if (args.Length is < 2 or > 4 || !int.TryParse(args[1], out var count) || count < 1)
 {
     Console.Error.WriteLine("Usage: Balance <draft|arsenal|support|boss|build|synergy|all> <seed count> [first seed] [workers] > runs.jsonl");

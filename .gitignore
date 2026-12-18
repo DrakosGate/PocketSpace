@@ -6,3 +6,4 @@ obj/
 .DS_Store
 audio-dump/
 src/PocketSpace.iOS/natives/
+outputs/pocketspace-support-20261219/

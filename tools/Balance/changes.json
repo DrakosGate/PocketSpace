@@ -1,0 +1,63 @@
+{
+  "10": {
+    "date": "2026-12-17",
+    "title": "Add the remaining weapon evolutions",
+    "commit": "1488733, a474ff9",
+    "weapons": "Seeker Missiles, Beam Laser, Mine Layer, Chain Arc, Nova Pulse",
+    "supports": "Overcharge, Cargo Hooks, Magnet Coil, Engine Tuning, Phase Shield",
+    "reason": "Give five more weapons a level five payoff.",
+    "partners": {
+      "passive/overcharge": "Seeker Missiles, Swarm Rack",
+      "passive/hooks": "Beam Laser, Mining Beam",
+      "passive/magnet": "Mine Layer, Cluster Mines",
+      "passive/engine": "Chain Arc, Storm Coil",
+      "passive/shield": "Nova Pulse, Supernova"
+    },
+    "changes": [
+      [["seeker", "swarmrack", "passive/overcharge"], "No Seeker evolution", "Overcharge unlocks Swarm Rack from either path."],
+      [["beam", "miningbeam", "passive/hooks"], "No Beam evolution", "Cargo Hooks unlocks Mining Beam. Ore from its breaks flies to the ship."],
+      [["mines", "clustermines", "passive/magnet"], "No Mine evolution", "Magnet Coil unlocks Cluster Mines that hunt nearby rocks."],
+      [["chain", "stormcoil", "passive/engine"], "No Chain evolution", "Engine Tuning unlocks Storm Coil with branching strikes."],
+      [["nova", "supernova", "passive/shield"], "No Nova evolution", "Phase Shield unlocks Supernova with delayed bursts."]
+    ]
+  },
+  "11": {
+    "date": "2026-12-19",
+    "title": "Balance Seeker paths, aimed hits and support choices",
+    "commit": "dd4dbe0",
+    "weapons": "Seeker, both paths, Swarm Rack, Siege Torpedo, Pulse Blaster, Gatling Pulse and Spread Cannon. Fire rate affects all families.",
+    "supports": "Heavy Rounds, Magnet Coil, Damper Field, Turn Servos, Overcharge, Targeting CPU, Fire Control and all seven loaders",
+    "reason": "Make collection and a brief aimed hit competitive with firing faster. Check survival, boss kills and cargo.",
+    "partners": {
+      "passive/heavy": "Torpedo, Siege Torpedo",
+      "passive/magnet": "Torpedo, Siege Torpedo",
+      "passive/damper": "Direct guns, pellets and forward beams",
+      "passive/servos": "Guns, forward beams, Seeker and Hunters",
+      "passive/overcharge": "All weapon families, Gatling Pulse and Swarm Rack recipes",
+      "passive/targeting": "All Interceptor weapons",
+      "passive/firecontrol": "All Destroyer weapons"
+    },
+    "changes": [
+      [["seeker"], "Both paths led to Swarm Rack.", "Swarm and Torpedo have separate support requirements and evolutions."],
+      [["seeker/swarm"], "Both paths could unlock the Rack.", "Only Swarm with Overcharge can unlock Swarm Rack."],
+      [["seeker/torpedo"], "2.6 s reload, 95 px/s, nearest target", "1.65 s at level four and 1.45 s at five. Flies at 145 px/s and favours large, armoured and exposed boss targets."],
+      [["siege"], "No dedicated Torpedo evolution", "Heavy Rounds unlocks a 14 damage warhead. Overkill fuels a delayed burst capped at 4 damage per rock."],
+      [["swarmrack"], "8 missiles per salvo", "6 missiles per salvo. Retains 2 damage per missile and a 1.2 s base reload."],
+      [["blaster", "gatling"], "Overcharge unlocked Gatling Pulse.", "Turn Servos unlocks Gatling Pulse from either path."],
+      [["spread"], "Pellet life of 0.30 s at levels one and two, then 0.38 s", "Pellet life of 0.40 s at levels one and two, then 0.44 s. Wide Fan inherits the longer reach at level four."],
+      [["spread/wide"], "Level four inherited 0.38 s pellet life.", "Level four inherits 0.44 s pellet life. Level five remains at 0.45 s."],
+      [["passive/heavy"], "Damage bonus only", "Torpedo passes two small interceptors for 2 damage each. Unlocks Siege Torpedo."],
+      [["passive/magnet"], "Pickup radius and Cluster Mines", "Six ore sparks arm a Torpedo pull. Range starts at 44 px and grows by 4 px per rank."],
+      [["passive/damper"], "Braking only", "Direct gun and forward beam hits trigger a 3 damage burst after 0.25 s, once per 0.6 s."],
+      [["passive/servos"], "Turning and existing hull recipes", "Aimed hits guide missiles and Hunters for 1.25 s. Also unlocks Gatling Pulse."],
+      [["passive/overcharge"], "8% shorter cooldown per rank. Unlocked both Gatling and Rack.", "8% more fire rate per rank. Keeps Swarm Rack and loses Gatling."],
+      [["passive/targeting"], "5% shorter cooldown per rank", "5% more fire rate per rank. Damage unchanged."],
+      [["passive/firecontrol", "workshop/hlAutoFeed"], "4% shorter cooldown per rank", "4% more fire rate per rank. Other bonuses unchanged."],
+      [["workshop/fastLoader", "workshop/ibCyclers", "workshop/cvDeckCrew", "workshop/ddLoaders", "workshop/sfQuiver", "workshop/tuBreech"], "5% shorter cooldown per rank", "5% more fire rate per rank. Purchased levels carry over."]
+    ],
+    "shared": [
+      [["blaster/twin", "blaster/charged", "spread/choke", "drones/ring", "drones/hunters", "beam/sweep", "beam/lance", "mines/field", "mines/charge", "chain/fork", "chain/overload", "nova/repulsor", "nova/echo", "breaker/rivet", "breaker/wrecker", "needler/stream", "needler/rail", "escort/picket", "escort/strike", "battery/salvo", "battery/shell", "harpoon/volley", "harpoon/barb", "autocannon/quad", "autocannon/rail"], "Rate bonuses reduced the interval directly.", "Inherits the new rate calculation. No path-specific numbers changed."],
+      [["blaster", "spread", "beam", "drones", "seeker", "mines", "chain", "nova", "gatling", "swarmrack", "miningbeam", "clustermines", "stormcoil", "supernova", "breaker", "quake", "orecrusher", "needler", "flakstorm", "raildriver", "escort", "carrierwing", "battery", "dreadnought", "broadside", "harpoon", "trident", "autocannon", "lighthouse", "citadel"], "Rate bonuses reduced the interval directly.", "Divide the interval by one plus total rate bonus. Active durations and shot caps are unchanged."]
+    ]
+  }
+}

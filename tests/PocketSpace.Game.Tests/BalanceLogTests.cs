@@ -19,7 +19,9 @@ public class BalanceLogTests
         game.Settings.AutoFire = true;
         game.Step(default, 1 / 60f);
         game.AddXp(game.XpToNext);
+        var rerolled = game.Cards!.Select(c => c.Id).ToArray();
         Assert.True(game.Reroll());
+        var kept = game.Cards!.Select(c => c.Id).ToArray();
         game.ChooseCard(0);
         game.ReturnEarly();
         var line = Assert.Single(lines);
@@ -34,6 +36,12 @@ public class BalanceLogTests
         Assert.Equal(JsonValueKind.Null, round.GetProperty("BossCrackedAt").ValueKind);
         Assert.Equal(JsonValueKind.Null, round.GetProperty("Decisions")[0].GetProperty("Pick").ValueKind);
         Assert.Equal(0, round.GetProperty("Decisions")[1].GetProperty("Pick").GetInt32());
+        var decisions = round.GetProperty("Decisions");
+        string[] Offers(int i) => decisions[i].GetProperty("Offered").EnumerateArray()
+            .Select(e => e.GetString()!.Split('/')[1]).ToArray();
+        Assert.Equal(rerolled, Offers(0));
+        Assert.Equal(kept, Offers(1));
+        Assert.Equal("blaster//1", Assert.Single(decisions[1].GetProperty("Before").EnumerateArray()).GetString());
         Assert.NotEmpty(round.GetProperty("Build").EnumerateArray());
     }
 

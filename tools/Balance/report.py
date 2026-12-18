@@ -11,6 +11,20 @@ FIELDS = ("Suite", "Ship", "Sector", "Pilot", "Policy", "Workshop", "Weapon", "B
 EFFECTS = ("DPS", "Bank", "XP", "Ore", "Survival", "Win", "Seconds", "Breaks", "EndLevel")
 
 
+def hauler_trial(r):
+    """Offline Feat proposal. One round can supply at most one of the two required methods."""
+    if r["Start"] != 0 or sum(r["Banked"]) < 100:
+        return []
+    methods = []
+    for d in r["Decisions"]:
+        if d["Pick"] is None or d["Time"] + 45 > r["Seconds"]:
+            continue
+        kind, key, _, _ = d["Offered"][d["Pick"]].split("/")
+        if kind == "NewPassive" and key in ("hooks", "magnet", "yield"):
+            methods.append(key)
+    return methods
+
+
 def describe(r):
     direct = [v for k, v in r["Sources"].items() if k not in ("volatile", "ram")]
     def total(k):
@@ -119,7 +133,71 @@ def build_rows(builds):
                    Wins=stats["Won"], Bank=round(stats["Banked"] / n, 2))
 
 
-def read(paths, source, only_seed=None, rounds=None):
+def item(offer):
+    # Branches compete as distinct picks. An evolution is logged against its base weapon.
+    kind, key, path, _ = offer.split("/")
+    if kind == "WeaponBranch":
+        return key + "/" + path
+    if kind == "Evolution":
+        return path
+    if "Passive" in kind:
+        return "passive/" + key
+    if "Mod" in kind:
+        return "mod/" + key
+    return "fallback/" + key if kind == "Fallback" else key
+
+
+def decision_rows(r):
+    """One record per card actually shown. Never infer a pass from the final loadout."""
+    for hand, d in enumerate(r["Decisions"], 1):
+        offers, pick = d["Offered"], d["Pick"]
+        if not offers or (pick is not None and (type(pick) is not int or not 0 <= pick < len(offers))):
+            raise ValueError(f"Invalid decision in hand {hand}")
+        for i, offer in enumerate(offers):
+            kind = offer.split("/")[0]
+            action = ("Rerolled" if pick is None else "Only" if len(offers) == 1
+                      else "Picked" if i == pick else "Passed")
+            stage = ("Cache" if d["Cache"] else "New" if kind.startswith("New")
+                     else "Upgrade" if kind.endswith("Upgrade") else "Path" if kind == "WeaponBranch" else kind)
+            yield dict(Hand=hand, Time=d["Time"], Level=d["Level"], Stage=stage, Item=item(offer),
+                       Offer=offer, Action=action, Selected=offers[pick] if pick is not None else "",
+                       Before=" ".join(d["Before"]))
+
+
+def choice_rows(choices):
+    for (group, minute, build, offer), v in sorted(choices.items()):
+        decided = v["Picked"] + v["Passed"]
+        yield dict(zip(FIELDS, group), Minute=minute, Before=build, Offer=offer,
+                   Offered=decided + v["Rerolled"] + v["Only"], Decided=decided,
+                   PickPct=round(100 * v["Picked"] / decided, 1) if decided else None,
+                   Sparse=min(v["Picked"], v["Passed"]) < 20, **{f: v[f] for f in (
+                       "Picked", "Passed", "Rerolled", "Only", "PickedSurvived", "PassedSurvived", "PickedWon", "PassedWon")})
+
+
+def exploration(hands):
+    """Collapse repeated offers within a run, retaining acquisition vs investment and competing picks."""
+    counts = defaultdict(Counter)
+    winners = defaultdict(Counter)
+    for event in hands:
+        key = (event["Run"], event["Stage"], event["Item"])
+        counts[key][event["Action"]] += 1
+        if event["Action"] in ("Picked", "Passed") and event["Time"] < 60:
+            counts[key]["FirstMinute"] += 1
+        if event["Action"] == "Passed":
+            winners[key][event["Selected"]] += 1
+            kind = event["Selected"].split("/")[0]
+            if kind.endswith("Upgrade") or kind in ("WeaponBranch", "Evolution"):
+                counts[key]["LostToUpgrade"] += 1
+    for (run, stage, target), c in counts.items():
+        alternatives = winners[run, stage, target]
+        yield dict(Run=run, Stage=stage, Item=target, Picked=c["Picked"], Passed=c["Passed"],
+                   Rerolled=c["Rerolled"], Only=c["Only"], FirstMinute=c["FirstMinute"],
+                   LostToUpgrade=c["LostToUpgrade"],
+                   ChosenInstead=" | ".join(f"{k} ({v})" for k, v in alternatives.most_common()))
+
+
+def read(paths, source, only_seed=None, rounds=None, hands=None):
+    run_index = 0
     version = None
     builds = defaultdict(Counter)
     groups, choices, minutes = defaultdict(dict), defaultdict(Counter), defaultdict(Counter)
@@ -159,24 +237,29 @@ def read(paths, source, only_seed=None, rounds=None):
                     raise ValueError(f"{path}:{number} duplicate seed for {group}")
                 result = describe(r)
                 groups[group][seed] = result
-                if rounds is not None and (source != "simulation" or group[0] == "match"):
-                    rounds.append(dict(Source=source, Seed=round_seed, Selected=r.get("SeedSelected"),
+                detailed = source != "simulation" or group[0] == "match"
+                if detailed:
+                    run_index += 1
+                if rounds is not None and detailed:
+                    rounds.append(dict(Run=run_index, Source=source, Seed=round_seed, Selected=r.get("SeedSelected"),
                                        Ship=r["Ship"], Sector=r["Sector"], Policy=group[4], Controls=r["Controls"],
                                        AutoFire=r["AutoFire"], Width=r["Width"], Height=r["Height"],
-                                       Build=" ".join(r["Build"]), Outcome=r["Outcome"], **result))
+                                       Build=" ".join(r["Build"]), Outcome=r["Outcome"],
+                                       HaulerTrial=" ".join(hauler_trial(r)), **result))
                 if group[0] in ("player", "draft", "demo"):
                     observe_builds(builds, group, r)
                 for minute, data in r["Minutes"].items():
                     minutes[group, int(minute)].update(data)
-                for d in r["Decisions"]:
-                    for i, offer in enumerate(d["Offered"]):
-                        # Compare at the choice, never label earlier survival with later picks.
-                        when = int(d["Time"] // 60)
-                        build = "" if source == "simulation" else " ".join(sorted(d["Before"]))
-                        counts = choices[group, when, build, offer]
-                        action = "Picked" if i == d["Pick"] else "Passed"
-                        counts[action] += 1
-                        counts["Rerolled"] += d["Pick"] is None
+                for event in decision_rows(r):
+                    if hands is not None and detailed:
+                        hands.append(dict(Run=run_index, Seed=round_seed, Policy=group[4],
+                                          Ship=r["Ship"], Sector=r["Sector"], AutoFire=r["AutoFire"], **event))
+                    when = int(event["Time"] // 60)
+                    build = "" if source == "simulation" else " ".join(sorted(event["Before"].split()))
+                    counts = choices[group, when, build, event["Offer"]]
+                    action = event["Action"]
+                    counts[action] += 1
+                    if action in ("Picked", "Passed"):
                         counts[action + "Survived"] += r["Outcome"] == "Survived"
                         counts[action + "Won"] += result["Win"] > 0
     if not groups:
@@ -191,23 +274,21 @@ def main():
     parser.add_argument("--source", choices=["player", "simulation", "demo", "test"], required=True)
     parser.add_argument("--seed", type=int, help="Include only rounds played with this seed")
     args = parser.parse_args()
-    rounds = []
-    version, groups, choices, minutes, builds = read(args.logs, args.source, args.seed, rounds)
+    rounds, hands = [], []
+    version, groups, choices, minutes, builds = read(args.logs, args.source, args.seed, rounds, hands)
     args.out.mkdir(parents=True, exist_ok=True)
     rows = [summary(k, runs) for k, runs in sorted(groups.items())]
     pairs = list(contrasts(groups))
     write(args.out / "outcomes.csv", rows)
     if rounds:
         write(args.out / "rounds.csv", rounds)
+        write(args.out / "hands.csv", hands)
+        write(args.out / "exploration.csv", exploration(hands))
     write(args.out / "effects.csv", pairs)
     write(args.out / "builds.csv", build_rows(builds))
     write(args.out / "minutes.csv", (dict(zip(FIELDS, k), Minute=m, **{f: round(v[f] / len(groups[k]), 3)
         for f in ("Damage", "Kills", "Ore", "Xp")}) for (k, m), v in sorted(minutes.items())))
-    write(args.out / "choices.csv", (dict(zip(FIELDS, k), Minute=m, Before=b, Offer=o,
-        Offered=v["Picked"] + v["Passed"], PickPct=round(100 * v["Picked"] / (v["Picked"] + v["Passed"]), 1),
-        Sparse=min(v["Picked"], v["Passed"]) < 20, **{f: v[f] for f in (
-            "Picked", "Passed", "Rerolled", "PickedSurvived", "PassedSurvived", "PickedWon", "PassedWon")})
-        for (k, m, b, o), v in sorted(choices.items())))
+    write(args.out / "choices.csv", choice_rows(choices))
     total = sum(r["N"] for r in rows)
     print(f"{version} · {args.source} · {total:,} rounds · {len(rows)} groups")
     if args.source == "simulation":
