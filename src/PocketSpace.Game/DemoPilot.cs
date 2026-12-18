@@ -99,18 +99,33 @@ public sealed class DemoPilot
             var to = game.WrappedDelta(game.Ship.Position, nearest.Position);
             var want = MathF.Atan2(to.X, -to.Y);
             heading = want;
-            state.Turn = Math.Clamp(MathF.IEEERemainder(want - game.Ship.Angle, MathF.Tau) * 3f, -1f, 1f);
+            state.Turn = TurnToward(game, MathF.IEEERemainder(want - game.Ship.Angle, MathF.Tau), 3f);
         }
-        if (Dodge && game.Ship.Alive && Threat(game) is { } escape)
+        // A ship that rams (the Swordfish) meets rocks head on instead of dodging them
+        var rams = game.Config.Ship.RamArc > 0f && game.Config.Ship.RamDamage > 0f;
+        if (Dodge && !rams && game.Ship.Alive && Threat(game) is { } escape)
         {
             // Turn toward the escape direction and burn once roughly lined up; keep shooting
             heading = MathF.Atan2(escape.X, -escape.Y);
             var error = MathF.IEEERemainder(heading.Value - game.Ship.Angle, MathF.Tau);
-            state.Turn = Math.Clamp(error * 4f, -1f, 1f);
+            state.Turn = TurnToward(game, error, 4f);
             state.Thrust = MathF.Abs(error) < 0.7f ? 1f : 0f;
         }
         state.Move = Directional(heading, state.Thrust);
         return state;
+    }
+
+    // Classic turn input toward a heading error: proportional, or for a ship with turn inertia (turnAccel) the rate
+    // that can still stop on the heading, so it doesn't swing past it forever
+    private static float TurnToward(PocketSpaceGame game, float error, float gain)
+    {
+        var cfg = game.Config.Ship;
+        if (cfg.TurnAccel <= 0f)
+            return Math.Clamp(error * gain, -1f, 1f);
+        var speed = game.Stats.TurnSpeed;
+        var accel = cfg.TurnAccel * speed / MathF.Max(0.01f, cfg.TurnSpeed);
+        var want = MathF.Sign(error) * MathF.Min(speed, MathF.Sqrt(2f * accel * MathF.Abs(error)) * 0.8f);
+        return Math.Clamp(want / MathF.Max(0.01f, speed), -1f, 1f);
     }
 
     // Hub: after a round, shop at the base if something is affordable; then fly to the next wormhole in the cycle
@@ -134,12 +149,21 @@ public sealed class DemoPilot
         }
         _inRange = 0;
         var to = game.WrappedDelta(game.Ship.Position, shopping ? game.BasePosition : game.WormholePositions[wormhole]);
+        if (game.Config.Ship.TurnAccel > 0f)
+        {
+            // A heavy-turning ship drifts past: steer the velocity instead (toward the speed it should have there)
+            var distance = to.Length();
+            var desired = distance > 1f ? to / distance * MathF.Min(60f, distance * 0.6f) : System.Numerics.Vector2.Zero;
+            var correction = desired - game.Ship.Velocity;
+            if (correction.LengthSquared() > 4f)
+                to = correction;
+        }
         var heading = MathF.Atan2(to.X, -to.Y);
         var error = MathF.IEEERemainder(heading - game.Ship.Angle, MathF.Tau);
-        var thrust = MathF.Abs(error) < 0.4f && game.Ship.Velocity.Length() < 60f ? 1f : 0f;
+        var thrust = MathF.Abs(error) < 0.4f && (game.Config.Ship.TurnAccel > 0f || game.Ship.Velocity.Length() < 60f) ? 1f : 0f;
         return new InputState
         {
-            Turn = Math.Clamp(error * 3f, -1f, 1f),
+            Turn = TurnToward(game, error, 3f),
             Thrust = thrust,
             Move = Directional(heading, thrust),
             Fire = _tick % 30 < 20,

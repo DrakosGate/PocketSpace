@@ -348,6 +348,7 @@ public static class CardRoller
             Stat.RareWeight => "RARE ROCKS",
             Stat.StartingCache => "CACHE",
             Stat.Armor => "ARMOUR",
+            Stat.Ram => "RAM DAMAGE",
             _ => stat.ToString().ToUpperInvariant(),
         };
 }

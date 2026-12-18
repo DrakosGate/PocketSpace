@@ -170,7 +170,7 @@ public static class MetaRenderer
         var line = PixelFont.LineHeight();
         var maxChars = Math.Max(10, PixelFont.CharsFitting(l.Width - 12));
         var desc = Math.Min(2, WrapText(game.CurrentShip.Desc, maxChars).Count());
-        var specs = Math.Min(2, Pack(ShipSpecs(game.CurrentShip.Handling), maxChars).Count());
+        var specs = Math.Min(3, Pack(ShipSpecs(game.CurrentShip.Handling), maxChars).Count());
         var unlock = Math.Min(2, WrapText(UnlockText(game), maxChars).Count());
         var h = PixelFont.Height(2) + 9 + desc * line + 2 + specs * line + 2 + unlock * line;
         return l.DetailY + 5 + h <= l.Buy.Y - 2;
@@ -199,7 +199,7 @@ public static class MetaRenderer
             y += lineH;
         }
         y += 2;
-        foreach (var line in Pack(ShipSpecs(ship.Handling), maxChars).Take(2))
+        foreach (var line in Pack(ShipSpecs(ship.Handling), maxChars).Take(3))
         {
             canvas.Text(line, x + 6, y, HighlightColor);
             y += lineH;
@@ -242,6 +242,16 @@ public static class MetaRenderer
             lines.Add($"ARMOUR {ship.Armor}");
         if (ship.Shield > 0)
             lines.Add($"SHIELD {ship.Shield}");
+        if (ship.Anchored)
+            lines.Add("ANCHORED IN ROUNDS");
+        if (ship.MinSpeed > 0f)
+            lines.Add("NEVER STOPS");
+        if (ship.RamArc > 0f && ship.RamDamage > 0f)
+            lines.Add($"RAM {WeaponStats.Format(ship.RamDamage)}");
+        if (ship.TurnAccel > 0f)
+            lines.Add("HEAVY TURNING");
+        if (ship.GunMounts is { Length: > 1 } guns)
+            lines.Add($"{guns.Length} GUNS");
         return lines;
     }
 

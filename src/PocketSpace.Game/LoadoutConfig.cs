@@ -414,6 +414,9 @@ public enum Stat
 
     /// <summary>Drones added to every drone weapon (Drone Bay).</summary>
     Drones,
+
+    /// <summary>Ram damage multiplier (ships that slice rocks head on, ship.json ramDamage).</summary>
+    Ram,
 }
 
 /// <summary>Something that feeds {stat, op, value} effects into the stat pipeline (passives and Workshop upgrades).</summary>

@@ -34,6 +34,7 @@ public sealed class ShipStats
     public int StartingCache => (int)MathF.Round(this[Stat.StartingCache]);
     public int Armor => (int)MathF.Round(this[Stat.Armor]);
     public int Drones => (int)MathF.Round(this[Stat.Drones]);
+    public float Ram => this[Stat.Ram];
 
     public static float Base(ShipConfig ship, Stat stat) =>
         stat switch
@@ -96,7 +97,7 @@ public sealed class ShipStats
 
     /// <summary>Stats shown as percentages on cards.</summary>
     public static bool IsPercent(Stat stat) =>
-        stat is Stat.BrakeDrag or Stat.Cooldown or Stat.Damage or Stat.Magnet or Stat.OreMagnet or Stat.XpGain
+        stat is Stat.BrakeDrag or Stat.Cooldown or Stat.Damage or Stat.Ram or Stat.Magnet or Stat.OreMagnet or Stat.XpGain
             or Stat.OreYield or Stat.DeathKeep or Stat.RareWeight;
 
     public static string Format(Stat stat, float value) =>

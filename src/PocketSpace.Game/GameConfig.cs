@@ -67,6 +67,19 @@ public sealed class ShipConfig
     /// </summary>
     public float[][] Guns { get; set; } = [];
 
+    /// <summary>In rounds the ship can't move: it sits where it spawns (the middle) and only turns. It flies in the hub.</summary>
+    public bool Anchored { get; set; }
+
+    /// <summary>In rounds the ship never slows below this speed (px/s): it keeps going along its heading. 0 = off.</summary>
+    public float MinSpeed { get; set; }
+
+    /// <summary>
+    /// Ramming: a rock that touches the hull within this many degrees of the nose takes <see cref="RamDamage"/> (times
+    /// the damage and ram stats) instead of killing the ship; only if it survives that is the ship hit. 0 = off.
+    /// </summary>
+    public float RamArc { get; set; }
+    public float RamDamage { get; set; }
+
     /// <summary>Parsed <see cref="Hull"/> (null = one circle of <see cref="Radius"/> at the centre).</summary>
     [JsonIgnore]
     public (System.Numerics.Vector2 Centre, float Radius)[]? HullCircles { get; internal set; }
@@ -140,8 +153,10 @@ public sealed class ShipConfig
                     ? (new(Guns[i][0], Guns[i][1]), Guns[i][2] * MathF.PI / 180f)
                     : throw new InvalidDataException($"{file}: each gun needs 3 numbers [x, y, angle].");
         }
-        if (TurnAccel < 0f)
-            throw new InvalidDataException($"{file}: turnAccel must be >= 0.");
+        if (TurnAccel < 0f || MinSpeed < 0f || RamArc < 0f || RamArc > 180f || RamDamage < 0f)
+            throw new InvalidDataException($"{file}: turnAccel, minSpeed and ramDamage must be >= 0, ramArc 0..180.");
+        if (MinSpeed > MaxSpeed)
+            throw new InvalidDataException($"{file}: minSpeed is above maxSpeed.");
         Extent = 0f;
         foreach (var (a, b) in Segments)
             Extent = MathF.Max(Extent, MathF.Max(a.Length(), b.Length()));

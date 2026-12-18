@@ -1,0 +1,138 @@
+{
+  // The Swordfish (ships.json): long and sharp. In rounds it never stops (minSpeed): it keeps going along its heading,
+  // and a rock it meets head on (within ramArc of the nose) takes ramDamage instead of killing it. Only a rock that
+  // survives the ram, or one that hits it side on, costs a life.
+  "name": "SWORDFISH",
+  "desc": "LONG AND SHARP. NEVER STOPS MOVING, AND SLICES THROUGH ROCKS IT MEETS HEAD ON",
+  "ship": {
+    "color": "#ff8a3a",
+    "turnSpeed": 4.0,
+    "thrustAccel": 260,
+    "drag": 0.35,
+    "maxSpeed": 330,
+    "minSpeed": 110,
+    "radius": 3.5,
+    "ramArc": 45,
+    "ramDamage": 16,
+    "armor": 1,
+    "magnetRadius": 34,
+    "xpMagnetRadius": 52,
+    "shape": [
+      [0,-20,1.5,-8],[0,-20,-1.5,-8],[1.5,-8,3.5,-4],[-1.5,-8,-3.5,-4],[3.5,-4,3,6],[-3.5,-4,-3,6],[3,6,0,9],[-3,6,0,9],
+      [3,0,7,5],[7,5,3,4],[-3,0,-7,5],[-7,5,-3,4],[0,9,4,13],[0,9,-4,13]
+    ],
+    "flames": [[0,9]],
+    "hull": [[0,-14,2],[0,-6,3],[0,1,3.5],[0,7,3]],
+    "guns": [[0,-20,0]]
+  },
+  "startingWeapon": "harpoon",
+  "shared": {
+    "weapons": ["spread", "chain", "seeker", "nova"],
+    "passives": ["engine", "servos", "heavy", "overcharge", "magnet", "yield", "spare", "damper"]
+  },
+  "weapons": [
+    {
+      "id": "harpoon", "name": "HARPOON", "kind": "blaster", "color": "#ffc08a", "weight": 1,
+      "desc": "FAST SPEARS THAT PIERCE",
+      "evolution": { "requiresPassive": "engine", "result": "trident" },
+      "icon": [[8,0,8,14],[6,3,8,0],[10,3,8,0],[6,14,10,14]],
+      "levels": [
+        { "cooldown": 0.42, "damage": 3, "count": 1, "speed": 420, "life": 0.7, "pierce": 2, "maxActive": 4 },
+        { "cooldown": 0.36, "desc": "FASTER THROWS" },
+        { "damage": 4, "pierce": 3 }
+      ],
+      "branches": [
+        { "id": "volley", "name": "VOLLEY", "desc": "TWO SPEARS AT A TIME",
+          "icon": [[6,0,6,14],[10,0,10,14],[4,3,6,0],[8,3,6,0],[8,3,10,0],[12,3,10,0]],
+          "levels": [
+            { "count": 2, "cooldown": 0.34, "maxActive": 8, "desc": "TWIN SPEARS" },
+            { "cooldown": 0.28 }
+          ] },
+        { "id": "barb", "name": "BARBED", "desc": "BIG BARBED SPEARS, PIERCE 5",
+          "icon": [[8,0,8,14],[5,4,8,0],[11,4,8,0],[5,4,8,6],[11,4,8,6]],
+          "levels": [
+            { "damage": 7, "pierce": 4, "size": 2, "cooldown": 0.5, "desc": "BARBED SPEARS" },
+            { "damage": 9, "pierce": 5 }
+          ] }
+      ]
+    },
+    {
+      "id": "trident", "name": "TRIDENT", "kind": "blaster", "color": "#ffe0c0", "evolutionOnly": true,
+      "desc": "THREE SPEARS THAT PIERCE EVERYTHING",
+      "icon": [[8,0,8,14],[4,1,4,7],[12,1,12,7],[4,7,12,7],[6,14,10,14]],
+      "levels": [
+        { "cooldown": 0.26, "damage": 6, "count": 3, "speed": 480, "life": 0.75, "pierce": 6, "maxActive": 15 }
+      ]
+    }
+  ],
+  "passives": [
+    {
+      "id": "serrated", "name": "SERRATED BILL", "desc": "+30% RAM DAMAGE", "color": "#ff8a3a",
+      "effects": [ { "stat": "ram", "op": "pct", "value": 0.3 } ],
+      "icon": [[8,0,6,14],[8,0,10,14],[6,4,4,5],[6,8,4,9],[10,4,12,5],[10,8,12,9]]
+    }
+  ],
+  "upgrades": {
+    "costGrowth": 1.5,
+    "costScale": 2.4,
+    "holdSeconds": 0.6,
+    "maxDeathKeep": 0.8,
+    // Masteries (GDD 10.3): open once every node above is maxed; each level costs masteryGrowth times the last
+    "masteryGrowth": 1.3,
+    "masteries": [
+      { "id": "sfmSpeed", "branch": "speed", "name": "SPEED MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1% THRUST AND MAX SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "thrust", "op": "pct", "value": 0.01 }, { "stat": "maxSpeed", "op": "pct", "value": 0.01 } ] },
+      { "id": "sfmBill", "branch": "bill", "name": "BILL MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+3% RAM DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "ram", "op": "pct", "value": 0.03 } ] },
+      { "id": "sfmSpears", "branch": "spears", "name": "SPEARS MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
+      { "id": "sfmSurvival", "branch": "survival", "name": "SURVIVAL MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+0.05 S RESPAWN INVULNERABILITY PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] }
+    ],
+    "branches": [
+      { "id": "speed",    "name": "SPEED",    "color": "#e07a3a" },
+      { "id": "bill",     "name": "BILL",     "color": "#ff8a3a" },
+      { "id": "spears",   "name": "SPEARS",   "color": "#ffd24a" },
+      { "id": "survival", "name": "SURVIVAL", "color": "#ff5a5a" }
+    ],
+    "upgrades": [
+      { "id": "sfFins", "branch": "speed", "name": "FINS", "maxLevel": 5,
+        "desc": "+6% ROTATION SPEED", "cost": { "iron": 30 },
+        "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.06 } ] },
+      { "id": "sfStreamline", "branch": "speed", "name": "STREAMLINING", "short": "STREAMLINE", "maxLevel": 5,
+        "desc": "+6% THRUST AND MAX SPEED", "cost": { "iron": 30 },
+        "effects": [ { "stat": "thrust", "op": "pct", "value": 0.06 }, { "stat": "maxSpeed", "op": "pct", "value": 0.06 } ] },
+      { "id": "sfLateral", "branch": "speed", "name": "LATERAL LINE", "short": "LATERAL", "maxLevel": 5,
+        "desc": "+12% PICKUP RADIUS", "cost": { "iron": 20 },
+        "effects": [ { "stat": "magnet", "op": "pct", "value": 0.12 } ] },
+      { "id": "sfHoned", "branch": "bill", "name": "HONED BILL", "short": "HONED", "maxLevel": 5,
+        "desc": "+12% RAM DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "ram", "op": "pct", "value": 0.12 } ] },
+      { "id": "sfTempered", "branch": "bill", "name": "TEMPERED BILL", "short": "TEMPERED", "maxLevel": 2,
+        "desc": "+25% RAM DAMAGE", "cost": { "gold": 40, "crystal": 20 }, "prereq": "sfHoned", "prereqLevel": 3,
+        "effects": [ { "stat": "ram", "op": "pct", "value": 0.25 } ] },
+      { "id": "sfBarbs", "branch": "spears", "name": "BARBS", "maxLevel": 5,
+        "desc": "+7% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "damage", "op": "pct", "value": 0.07 } ] },
+      { "id": "sfQuiver", "branch": "spears", "name": "QUIVER", "maxLevel": 5,
+        "desc": "-5% WEAPON COOLDOWNS", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.05 } ] },
+      { "id": "sfSpareSpear", "branch": "spears", "name": "SPARE SPEAR", "short": "SPARE SPEAR", "maxLevel": 1,
+        "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "sfBarbs", "prereqLevel": 3,
+        "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
+      { "id": "sfScales", "branch": "survival", "name": "SCALES", "maxLevel": 3,
+        "desc": "+0.4 S RESPAWN INVULNERABILITY", "cost": { "iron": 40, "copper": 20 },
+        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.4 } ] },
+      { "id": "sfRoe", "branch": "survival", "name": "ROE", "maxLevel": 2,
+        "desc": "+1 STARTING LIFE", "cost": { "iron": 50, "copper": 15 },
+        "effects": [ { "stat": "extraLives", "op": "add", "value": 1 } ] },
+      { "id": "sfShoal", "branch": "survival", "name": "SHOAL", "maxLevel": 3,
+        "desc": "+10% CARGO KEPT WHEN THE SHIP IS LOST", "cost": { "gold": 30, "copper": 50 }, "prereq": "sfScales", "prereqLevel": 2,
+        "effects": [ { "stat": "deathKeep", "op": "add", "value": 0.1 } ] }
+    ]
+  }
+}

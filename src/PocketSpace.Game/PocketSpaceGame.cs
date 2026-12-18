@@ -234,6 +234,15 @@ public sealed partial class PocketSpaceGame
         var (turn, thrust) = ShipSteering.SteerInertial(Controls, input, ship.Angle, ref ship.Spin, stats.TurnSpeed, turnAccel, dt);
         thrust = ShipSteering.ThrustResponse(thrust, cfg.ThrustCurve);
         ship.Angle += turn;
+        var inRound = Phase == GamePhase.Playing;
+        if (cfg.Anchored && inRound)
+        {
+            // A turret: it only turns
+            ShipThrust = 0f;
+            ship.Thrusting = false;
+            ship.Velocity = Vector2.Zero;
+            return;
+        }
         ShipThrust = thrust;
         ship.Thrusting = thrust > 0.05f;
         if (ship.Thrusting)
@@ -246,6 +255,8 @@ public sealed partial class PocketSpaceGame
         var speed = ship.Velocity.Length();
         if (speed > stats.MaxSpeed)
             ship.Velocity *= stats.MaxSpeed / speed;
+        else if (inRound && speed < cfg.MinSpeed)
+            ship.Velocity += ship.Forward * (cfg.MinSpeed - speed); // never stops: tops up along the heading
         ship.Position = Wrap(ship.Position + ship.Velocity * dt);
     }
 
@@ -861,6 +872,18 @@ public sealed partial class PocketSpaceGame
                 continue; // an incoming comet is still off screen
             if (!ShipTouches(asteroid.Position, asteroid.Radius))
                 continue;
+            if (Rams(asteroid))
+            {
+                // Sliced head on: the rock takes the ram; the ship is only hit if it survives
+                var damage = Config.Ship.RamDamage * Stats.Damage * Stats.Ram;
+                DamageAsteroid(asteroid, damage, ship.Velocity, asteroid.Position);
+                if (asteroid.Hp <= 0f)
+                {
+                    ship.Invulnerable = MathF.Max(ship.Invulnerable, 0.12f); // past the pieces it split into
+                    AddShake(Config.Juice.Shake.LargeBreak * 0.5f);
+                    break;
+                }
+            }
             if (asteroid.BossPart != BossPart.None)
             {
                 HitShip(); // the Motherlode kills on contact like any rock, but ramming doesn't break it
@@ -888,6 +911,19 @@ public sealed partial class PocketSpaceGame
                 return true;
         }
         return false;
+    }
+
+    /// <summary>Whether a rock touching the ship is in its ram arc (ahead of the nose).</summary>
+    private bool Rams(Asteroid asteroid)
+    {
+        var cfg = Config.Ship;
+        if (cfg.RamArc <= 0f || cfg.RamDamage <= 0f)
+            return false;
+        var to = WrappedDelta(Ship.Position, asteroid.Position);
+        if (to.LengthSquared() < 1e-4f)
+            return true;
+        var cos = Vector2.Dot(Vector2.Normalize(to), Ship.Forward);
+        return cos >= MathF.Cos(cfg.RamArc * MathF.PI / 180f);
     }
 
     /// <summary>A point of the ship's local space (nose toward -y) in the world.</summary>

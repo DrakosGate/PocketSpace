@@ -49,7 +49,7 @@ public sealed class ShipTests
     public void TheRosterIsThePocketThenTheNewShipsInUnlockOrder()
     {
         var config = Config();
-        Assert.Equal(["pocket", "hauler", "interceptor", "carrier", "destroyer"], config.Ships.Ships.Select(s => s.Id));
+        Assert.Equal(["pocket", "hauler", "interceptor", "carrier", "destroyer", "swordfish", "turret"], config.Ships.Ships.Select(s => s.Id));
         // The Pocket is the main data files, untouched
         var pocket = config.Ships.Ships[0];
         Assert.Same(config, pocket.View);
@@ -64,6 +64,8 @@ public sealed class ShipTests
     [InlineData("interceptor", "needler", "beam", "magnet")]
     [InlineData("carrier", "escort", "spread", "servos")]
     [InlineData("destroyer", "battery", "beam", "engine")]
+    [InlineData("swordfish", "harpoon", "beam", "shield")]
+    [InlineData("turret", "autocannon", "spread", "magnet")]
     public void EachShipHasItsOwnStarterPoolsAndTree(string id, string starter, string missingWeapon, string missingPassive)
     {
         var config = Config();
@@ -77,7 +79,7 @@ public sealed class ShipTests
         Assert.DoesNotContain(view.Upgrades.Upgrades, u => config.Upgrades.Find(u.Id) != null);
         // Level-up cards only ever offer the ship's own pools
         var game = new PocketSpaceGame(config, 2);
-        game.Bank.ShipsUnlocked = 5;
+        game.Bank.ShipsUnlocked = 7;
         Assert.True(game.SelectShip(id));
         game.StartRound(countdown: false, sector: "standard");
         var weapons = view.Weapons.Weapons.Select(w => w.Id).ToHashSet();
@@ -124,6 +126,9 @@ public sealed class ShipTests
     [InlineData("carrier", "nova", "shield", "supernova")]
     [InlineData("destroyer", "battery", "heavy", "dreadnought")]
     [InlineData("destroyer", "spread", "firecontrol", "broadside")]
+    [InlineData("swordfish", "harpoon", "engine", "trident")]
+    [InlineData("turret", "autocannon", "overcharge", "citadel")]
+    [InlineData("turret", "beam", "servos", "lighthouse")]
     public void ThemedEvolutionsAreOfferedAndReplaceTheWeapon(string ship, string weapon, string passive, string result)
     {
         var config = Config().FindShip(ship).View;
@@ -207,8 +212,12 @@ public sealed class ShipTests
         Assert.True(game.SelectShip("carrier"));
         Assert.Equal("destroyer", PlayRound(game).UnlockedShip!.Id);
         Assert.True(game.SelectShip("destroyer"));
+        Assert.Equal("swordfish", PlayRound(game).UnlockedShip!.Id);
+        Assert.True(game.SelectShip("swordfish"));
+        Assert.Equal("turret", PlayRound(game).UnlockedShip!.Id);
+        Assert.True(game.SelectShip("turret"));
         Assert.Null(PlayRound(game).UnlockedShip); // every ship unlocked
-        Assert.Equal(5, game.ShipsUnlocked);
+        Assert.Equal(7, game.ShipsUnlocked);
     }
 
     [Fact]
@@ -242,7 +251,7 @@ public sealed class ShipTests
     public void SwitchingShipChangesTheHubLoadoutHandlingAndTree()
     {
         var game = new PocketSpaceGame(Config(), 5);
-        game.Bank.ShipsUnlocked = 5;
+        game.Bank.ShipsUnlocked = 7;
         ToHub(game);
         Assert.Equal("blaster", game.Loadout.Weapons.Single().Def.Id);
         Assert.True(game.SelectShip("carrier"));
@@ -291,7 +300,7 @@ public sealed class ShipTests
     public void DroneBayAddsADroneToEveryDroneWeapon()
     {
         var game = new PocketSpaceGame(Config(), 7);
-        game.Bank.ShipsUnlocked = 5;
+        game.Bank.ShipsUnlocked = 7;
         Assert.True(game.SelectShip("carrier"));
         game.StartRound(countdown: false, sector: "calm");
         game.Step(default, Dt);
@@ -310,7 +319,7 @@ public sealed class ShipTests
     {
         var game = new PocketSpaceGame(Config(), 12);
         game.Settings.Controls = controls;
-        game.Bank.ShipsUnlocked = 5;
+        game.Bank.ShipsUnlocked = 7;
         Assert.True(game.SelectShip("destroyer"));
         game.StartRound(countdown: false, sector: "calm");
         game.Step(default, Dt);
@@ -385,6 +394,107 @@ public sealed class ShipTests
         // Turned side-on, the same spot clears it
         game.Ship.Angle = MathF.PI / 2f;
         Assert.False(game.ShipTouches(stern, 2f));
+    }
+
+    // ---------------------------------------------------------------- the Swordfish and the Turret
+
+    private static PocketSpaceGame Flying(string ship)
+    {
+        var game = new PocketSpaceGame(Config(), 12);
+        game.Bank.ShipsUnlocked = 7;
+        Assert.True(game.SelectShip(ship));
+        game.StartRound(countdown: false, sector: "calm");
+        game.Step(default, Dt);
+        game.Asteroids.Clear();
+        game.Ship.Invulnerable = 0f;
+        return game;
+    }
+
+    private static Asteroid Rock(PocketSpaceGame game, Vector2 at, float hp, float radius = 6f)
+    {
+        var rock = new Asteroid
+        {
+            Type = game.Config.Asteroids.Types[0],
+            Size = AsteroidSize.Medium,
+            Position = at,
+            Radius = radius,
+            Hp = hp,
+            Shape = [new Vector2(radius, 0), new Vector2(0, radius), new Vector2(-radius, 0)],
+        };
+        game.Asteroids.Add(rock);
+        return rock;
+    }
+
+    [Fact]
+    public void TheSwordfishNeverStopsMoving()
+    {
+        var game = Flying("swordfish");
+        game.Ship.Invulnerable = 1e6f;
+        game.Ship.Velocity = Vector2.Zero;
+        for (var i = 0; i < 60 * 5; i++)
+            game.Step(default, Dt);
+        var min = game.Config.Ship.MinSpeed;
+        Assert.InRange(game.Ship.Velocity.Length(), min - 0.5f, min + 0.5f);
+        Assert.True(Vector2.Dot(Vector2.Normalize(game.Ship.Velocity), game.Ship.Forward) > 0.99f, "along its heading");
+        // The Pocket coasts to a stop
+        var pocket = Flying("pocket");
+        pocket.Ship.Invulnerable = 1e6f;
+        for (var i = 0; i < 60 * 5; i++)
+            pocket.Step(default, Dt);
+        Assert.True(pocket.Ship.Velocity.Length() < 1f);
+    }
+
+    [Fact]
+    public void TheSwordfishSlicesThroughRocksHeadOnButNotSideOn()
+    {
+        var game = Flying("swordfish");
+        var lives = game.Lives;
+        game.Ship.Angle = 0f;
+        var ahead = Rock(game, game.Ship.Position + new Vector2(0, -20f), hp: 5f);
+        game.Step(default, Dt);
+        Assert.DoesNotContain(ahead, game.Asteroids);
+        Assert.Equal(lives, game.Lives);
+        Assert.Equal(1, game.ArmorPlates); // not even the armour plate
+        Assert.True(game.Ship.Alive);
+
+        // A rock tougher than the ram: the ship is hit
+        var tough = Flying("swordfish");
+        tough.Ship.Angle = 0f;
+        Rock(tough, tough.Ship.Position + new Vector2(0, -20f), hp: 1000f);
+        tough.Step(default, Dt);
+        Assert.Equal(0, tough.ArmorPlates); // hit: the armour plate takes it
+
+        // Side on: hit, however weak the rock
+        var side = Flying("swordfish");
+        side.Ship.Angle = 0f;
+        Rock(side, side.Ship.Position + new Vector2(6f, 1f), hp: 1f, radius: 4f);
+        side.Step(default, Dt);
+        Assert.Equal(0, side.ArmorPlates);
+    }
+
+    [Fact]
+    public void TheTurretIsAnchoredInRoundsButFliesInTheHub()
+    {
+        var game = Flying("turret");
+        game.Ship.Invulnerable = 1e6f;
+        var at = game.Ship.Position;
+        var angle = game.Ship.Angle;
+        for (var i = 0; i < 60; i++)
+            game.Step(new InputState { Thrust = 1f, Turn = 1f }, Dt);
+        Assert.Equal(at, game.Ship.Position);
+        Assert.Equal(Vector2.Zero, game.Ship.Velocity);
+        Assert.NotEqual(angle, game.Ship.Angle);
+        Assert.False(game.Ship.Thrusting);
+
+        // In the hub it moves, to reach the base and the wormholes
+        var hub = new PocketSpaceGame(Config(), 3);
+        hub.Bank.ShipsUnlocked = 7;
+        ToHub(hub);
+        Assert.True(hub.SelectShip("turret"));
+        var start = hub.Ship.Position;
+        for (var i = 0; i < 30; i++)
+            hub.Step(new InputState { Thrust = 1f }, Dt);
+        Assert.NotEqual(start, hub.Ship.Position);
     }
 
     // ---------------------------------------------------------------- Workshop picker
