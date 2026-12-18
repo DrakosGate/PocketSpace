@@ -435,7 +435,7 @@ public static class ScreenRenderer
         {
             case HubTarget.Base when !game.Launching:
                 // Over the hull just inside the hangar, so it never covers the ship approaching the bay
-                InteractPrompt(game, canvas, game.MothershipPosition with { X = game.BasePosition.X }, "UPGRADES");
+                InteractPrompt(game, canvas, game.MothershipPosition with { X = game.BasePosition.X }, game.ShipsUnlocked > 1 ? "SHIPS + UPGRADES" : "UPGRADES");
                 break;
             case HubTarget.Base:
                 break;
@@ -468,6 +468,20 @@ public static class ScreenRenderer
             RoundOutcome.ReturnedEarly => ("RETURNED TO BASE", TextColor, "WARPED HOME EARLY  100% CARGO BANKED"),
             _ => ("SHIP LOST", WarningColor, $"OUT OF LIVES  {keep}% OF CARGO KEPT"),
         };
+        var noteColor = DimColor;
+        if (PocketSpaceGame.IsWin(r))
+        {
+            // Beat the game: the Motherlode cracked and the round survived (a new ship the first time with the newest)
+            title = "HIGH RISK BEATEN";
+            note = "MOTHERLODE CRACKED  FULL SURVIVE";
+            if (r.UnlockedShip is { } unlocked)
+            {
+                note = $"NEW SHIP UNLOCKED: {unlocked.Name}  FLY IT FROM THE WORKSHOP";
+                if (PixelFont.Measure(note) > canvas.Width - 8)
+                    note = $"NEW SHIP UNLOCKED: {unlocked.Name}";
+                noteColor = (int)(game.PhaseTime * 3f) % 2 == 0 ? unlocked.Handling.ColorValue : HighlightColor;
+            }
+        }
         var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
         var ox = (canvas.Width - PocketSpaceGame.BaseWidth) / 2;
         // Top to bottom (normal text size: sector +6, title +18, note +42, stats +58, table +78)
@@ -481,7 +495,7 @@ public static class ScreenRenderer
         y += line + 4;
         canvas.TextCentered(title, y, color, 3);
         y += PixelFont.Height(3) + 9;
-        canvas.TextCentered(note, y, DimColor);
+        canvas.TextCentered(note, y, noteColor);
         y += line + 8;
         canvas.TextCentered($"TIME {Clock(r.Seconds)}   ASTEROIDS {r.AsteroidsBroken}   LEVEL {r.Level}", y, TextColor);
         y += line + 12;

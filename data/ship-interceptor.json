@@ -1,0 +1,135 @@
+{
+  // The Interceptor (ships.json): a tiny, fast, twitchy dart with a small hitbox and only two lives. It drifts a long
+  // way on its momentum and lives on forward guns. No magnets, mining tools or shield.
+  "name": "INTERCEPTOR",
+  "desc": "TINY, FAST AND TWITCHY. SMALL TO HIT, BUT ONLY 2 LIVES",
+  "ship": {
+    "color": "#ff6a8a",
+    "turnSpeed": 7.2,
+    "thrustAccel": 360,
+    "drag": 0.35,
+    "maxSpeed": 380,
+    "radius": 3.5,
+    "lives": 2,
+    "invulnerability": 1.6,
+    "magnetRadius": 30,
+    "xpMagnetRadius": 48,
+    "shape": [[0,-8,2,0],[2,0,6,6],[6,6,1,4],[1,4,-1,4],[-1,4,-6,6],[-6,6,-2,0],[-2,0,0,-8]],
+    "flames": [[0,4]]
+  },
+  "startingWeapon": "needler",
+  "shared": {
+    "weapons": ["spread", "chain", "seeker"],
+    "passives": ["engine", "servos", "overcharge", "heavy", "prospector", "damper", "spare"]
+  },
+  "weapons": [
+    {
+      "id": "needler", "name": "NEEDLER", "kind": "blaster", "color": "#ff9ab0", "weight": 1,
+      "desc": "RAPID, FAST, SHORT-RANGE NEEDLES",
+      "evolution": { "requiresPassive": "servos", "result": "raildriver" },
+      "icon": [[8,1,8,9],[7,3,8,1],[9,3,8,1],[8,10,8,12],[5,14,11,14]],
+      "levels": [
+        { "cooldown": 0.1, "damage": 1, "count": 1, "speed": 460, "life": 0.55, "maxActive": 7 },
+        { "cooldown": 0.088, "desc": "FASTER FIRE" },
+        { "speed": 520, "life": 0.6, "maxActive": 9, "desc": "LONGER RANGE" }
+      ],
+      "branches": [
+        { "id": "stream", "name": "STREAM", "desc": "TWIN NEEDLES, EVEN FASTER FIRE",
+          "icon": [[6,1,6,9],[10,1,10,9],[6,11,6,12],[10,11,10,12],[5,14,11,14]],
+          "levels": [
+            { "cooldown": 0.08, "count": 2, "maxActive": 16, "desc": "TWIN NEEDLES" },
+            { "cooldown": 0.07, "maxActive": 18 }
+          ] },
+        { "id": "rail", "name": "RAIL", "desc": "SLOWER HIGH-VELOCITY ROUNDS THAT PIERCE",
+          "icon": [[8,0,8,12],[6,4,10,4],[6,8,10,8],[5,14,11,14]],
+          "levels": [
+            { "cooldown": 0.28, "damage": 4, "speed": 640, "life": 0.7, "pierce": 3, "maxActive": 5, "desc": "PIERCE 3" },
+            { "damage": 5, "pierce": 5 }
+          ] }
+      ]
+    },
+    {
+      "id": "raildriver", "name": "RAIL DRIVER", "kind": "blaster", "color": "#ffc0cc", "evolutionOnly": true,
+      "desc": "TWIN RAILS THAT PIERCE EVERYTHING",
+      "icon": [[6,0,6,12],[10,0,10,12],[4,4,12,4],[4,8,12,8],[5,14,11,14]],
+      "levels": [
+        { "cooldown": 0.16, "damage": 4, "count": 2, "speed": 720, "life": 0.75, "pierce": 5, "maxActive": 14 }
+      ]
+    },
+    {
+      "id": "flakstorm", "name": "FLAK STORM", "kind": "spread", "color": "#ff8a5a", "evolutionOnly": true,
+      "desc": "A DENSE, FAST WALL OF PIERCING FLAK",
+      "icon": [[8,14,2,4],[8,14,5,2],[8,14,8,1],[8,14,11,2],[8,14,14,4],[3,7,4,6],[12,7,13,6],[6,4,7,3],[9,4,10,3]],
+      "levels": [
+        { "cooldown": 0.45, "damage": 3, "count": 9, "speed": 320, "life": 0.5, "spread": 56, "pierce": 2 }
+      ]
+    }
+  ],
+  "passives": [
+    {
+      "id": "targeting", "name": "TARGETING CPU", "desc": "-5% COOLDOWNS, +5% DAMAGE", "color": "#ff6a8a",
+      "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.05 }, { "stat": "damage", "op": "pct", "value": 0.05 } ],
+      "icon": [[8,1,8,5],[8,11,8,15],[1,8,5,8],[11,8,15,8],[5,5,11,5],[11,5,11,11],[11,11,5,11],[5,11,5,5]]
+    }
+  ],
+  "evolutions": {
+    // The Spread Cannon has no evolution of its own: here it becomes Flak Storm with the Targeting CPU
+    "spread": { "requiresPassive": "targeting", "result": "flakstorm" }
+  },
+  "upgrades": {
+    "costGrowth": 1.5,
+    "costScale": 1.8,
+    "holdSeconds": 0.6,
+    "maxDeathKeep": 0.8,
+    "branches": [
+      { "id": "burn",    "name": "AFTERBURN", "color": "#e07a3a" },
+      { "id": "guns",    "name": "GUNS",      "color": "#ffd24a" },
+      { "id": "pilot",   "name": "PILOT",     "color": "#ff6a8a" },
+      { "id": "salvage", "name": "SALVAGE",   "color": "#4fe3e0" }
+    ],
+    "upgrades": [
+      { "id": "ibAfterburner", "branch": "burn", "name": "AFTERBURNER", "short": "BURNER", "maxLevel": 5,
+        "desc": "+6% THRUST AND MAX SPEED", "cost": { "iron": 30 },
+        "effects": [ { "stat": "thrust", "op": "pct", "value": 0.06 }, { "stat": "maxSpeed", "op": "pct", "value": 0.06 } ] },
+      { "id": "ibVectoring", "branch": "burn", "name": "VECTORED THRUST", "short": "VECTORING", "maxLevel": 5,
+        "desc": "+6% ROTATION SPEED", "cost": { "iron": 30 },
+        "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.06 } ] },
+      { "id": "ibAirbrakes", "branch": "burn", "name": "AIRBRAKES", "maxLevel": 3,
+        "desc": "+25% BRAKING DRAG OFF THRUST", "cost": { "copper": 35 }, "prereq": "ibAfterburner", "prereqLevel": 2,
+        "effects": [ { "stat": "brakeDrag", "op": "pct", "value": 0.25 } ] },
+      { "id": "ibCalibration", "branch": "guns", "name": "GUN CALIBRATION", "short": "CALIBRATE", "maxLevel": 5,
+        "desc": "+7% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "damage", "op": "pct", "value": 0.07 } ] },
+      { "id": "ibCyclers", "branch": "guns", "name": "FAST CYCLERS", "short": "CYCLERS", "maxLevel": 5,
+        "desc": "-5% WEAPON COOLDOWNS", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.05 } ] },
+      { "id": "ibHardpoint", "branch": "guns", "name": "HARDPOINT", "maxLevel": 1,
+        "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "ibCalibration", "prereqLevel": 3,
+        "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
+      { "id": "ibDropTank", "branch": "guns", "name": "DROP TANK", "maxLevel": 3,
+        "desc": "START WITH A RANDOM WEAPON. LV2: AT LEVEL 2. LV3: CHOOSE 1 OF 2",
+        "cost": { "silver": 35, "crystal": 30 }, "prereq": "ibCyclers", "prereqLevel": 2,
+        "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ] },
+      { "id": "ibEjector", "branch": "pilot", "name": "EJECTOR SEAT", "short": "EJECTOR", "maxLevel": 2,
+        "desc": "+1 STARTING LIFE", "cost": { "iron": 50, "copper": 15 },
+        "effects": [ { "stat": "extraLives", "op": "add", "value": 1 } ] },
+      { "id": "ibReflexes", "branch": "pilot", "name": "REFLEXES", "maxLevel": 3,
+        "desc": "+0.4 S RESPAWN INVULNERABILITY", "cost": { "iron": 40, "copper": 20 }, "prereq": "ibEjector",
+        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.4 } ] },
+      { "id": "ibFlightSim", "branch": "pilot", "name": "FLIGHT SIM", "maxLevel": 5,
+        "desc": "+6% XP GAIN", "cost": { "iron": 35 },
+        "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.06 } ] },
+      { "id": "ibWingman", "branch": "pilot", "name": "WINGMAN", "maxLevel": 3,
+        "desc": "+1 LEVEL-UP REROLL PER ROUND (ON THE LEVEL-UP CARDS)", "cost": { "silver": 30, "gold": 10 },
+        "prereq": "ibFlightSim", "prereqLevel": 2,
+        "effects": [ { "stat": "rerolls", "op": "add", "value": 1 } ] },
+      { "id": "ibScoop", "branch": "salvage", "name": "SCOOP", "maxLevel": 5,
+        "desc": "+15% PICKUP RADIUS", "cost": { "iron": 20 },
+        "effects": [ { "stat": "magnet", "op": "pct", "value": 0.15 } ] },
+      { "id": "ibBlackBox", "branch": "salvage", "name": "BLACK BOX", "maxLevel": 3,
+        "desc": "+10% CARGO KEPT WHEN THE SHIP IS LOST", "cost": { "gold": 30, "copper": 50 },
+        "prereq": "ibScoop", "prereqLevel": 2,
+        "effects": [ { "stat": "deathKeep", "op": "add", "value": 0.1 } ] }
+    ]
+  }
+}

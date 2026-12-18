@@ -222,6 +222,7 @@ public sealed partial class PocketSpaceGame
         Lives = Config.Ship.Lives + Stats.ExtraLives;
         RerollsLeft = Stats.Rerolls;
         ShieldCharges = Stats.Shield;
+        ArmorPlates = Stats.Armor;
         _shieldTimer = 0f;
         _respawnTimer = 0f;
         _lastLifeWarned = false;
@@ -475,8 +476,11 @@ public sealed partial class PocketSpaceGame
             ChestAmount = chestAmount,
             DeathKeep = keep,
             MotherlodesCracked = MotherlodesCrackedThisRound,
+            Boss = Sector.Boss,
+            Ship = CurrentShip.Id,
         };
         Bank.Add(LastResult);
+        LastResult.UnlockedShip = UnlockAfter(LastResult); // a win with the newest ship unlocks the next
         _hubLayoutStale = true; // the hub's structures move after every round
         Save(); // autosave the banked cargo before the warp-out (round end, never mid-round)
         DiscardRun(); // no run snapshot outlives its round

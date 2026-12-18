@@ -14,7 +14,7 @@ public static class RunSnapshot
     public const string FileName = "run.snapshot";
 
     /// <summary>Bumped whenever the payload layout changes; a snapshot of another version is discarded, not migrated.</summary>
-    public const int Version = 1;
+    public const int Version = 2; // 2: the ship flown, armour plates
 
     private const string Magic = "POCKETSPACE-RUN";
 

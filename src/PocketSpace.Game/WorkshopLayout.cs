@@ -29,6 +29,12 @@ public sealed class WorkshopLayout
     /// <summary>Touch close button (where the pause button usually is).</summary>
     public UiRect Close { get; private init; }
 
+    /// <summary>The ship picker on the title line (right): the ship flown, with previous / next arrows at its ends.</summary>
+    public UiRect Ship { get; private init; }
+    public UiRect ShipPrev => new(Ship.X, Ship.Y, ArrowWidth, Ship.H);
+    public UiRect ShipNext => new(Ship.X + Ship.W - ArrowWidth, Ship.Y, ArrowWidth, Ship.H);
+    public const int ArrowWidth = 16;
+
     public UiRect Node(int branch, int row) =>
         new(Left + branch * ColumnWidth + 1, GridY + row * RowHeight, ColumnWidth - 2, CellHeight);
 
@@ -56,12 +62,14 @@ public sealed class WorkshopLayout
         var buyY = Math.Min(height - 36, detailY + 80);
         var detailBottom = buyY + 23;
         var buyWidth = Math.Min(170, contentWidth - 8);
+        var shipWidth = Math.Clamp(contentWidth - 104, 90, 150);
+        var left = dx + (width - contentWidth) / 2;
         return new WorkshopLayout
         {
             CanvasWidth = canvasWidth,
             CanvasHeight = canvasHeight,
             Frame = (safe, stripBottom),
-            Left = dx + (width - contentWidth) / 2,
+            Left = left,
             Width = contentWidth,
             ColumnWidth = column,
             TitleY = dy + top + 2,
@@ -74,6 +82,7 @@ public sealed class WorkshopLayout
             Buy = new UiRect(dx + (width - buyWidth) / 2, dy + buyY, buyWidth, 17),
             // Where the pause button is, inside the strip
             Close = new UiRect(canvasWidth - 20 - safe.Right, Math.Max(safe.Top, stripBottom - 19), 18, 16),
+            Ship = new UiRect(left + contentWidth - shipWidth, dy + top - 2, shipWidth, 17),
         };
     }
 }

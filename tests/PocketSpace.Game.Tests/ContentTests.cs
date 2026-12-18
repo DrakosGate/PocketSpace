@@ -411,11 +411,17 @@ public class ContentTests
     [InlineData("mines", "clustermines")]
     [InlineData("chain", "stormcoil")]
     [InlineData("nova", "supernova")]
-    public void EachEvolutionIsAPowerSpikeOverItsMaxedWeapon(string weapon, string result)
+    [InlineData("breaker", "orecrusher", "hauler")]
+    [InlineData("nova", "quake", "hauler")]
+    [InlineData("needler", "raildriver", "interceptor")]
+    [InlineData("spread", "flakstorm", "interceptor")]
+    [InlineData("escort", "carrierwing", "carrier")]
+    public void EachEvolutionIsAPowerSpikeOverItsMaxedWeapon(string weapon, string result, string ship = "pocket")
     {
+        var config = Config().FindShip(ship).View;
         float Damage(string id, string? branch, int level)
         {
-            var game = Started();
+            var game = Started(config);
             Arm(game, id, branch, level);
             // A spread of rocks around the nose; mines get one behind, where they drop (a rock pinned that close would
             // only make missiles circle it)
@@ -435,7 +441,7 @@ public class ContentTests
             return rocks.Sum(r => 1e5f - r.Hp);
         }
         var evolved = Damage(result, null, 1);
-        var maxed = Config().FindWeapon(weapon)!.Branches.Select(b => (b.Id, Damage: Damage(weapon, b.Id, 5))).ToList();
+        var maxed = config.FindWeapon(weapon)!.Branches.Select(b => (b.Id, Damage: Damage(weapon, b.Id, 5))).ToList();
         Assert.True(maxed.All(m => evolved > m.Damage * 1.2f), $"{result} {evolved} vs {weapon} L5 {string.Join(", ", maxed)}");
     }
 

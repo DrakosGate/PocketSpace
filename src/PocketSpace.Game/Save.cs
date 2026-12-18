@@ -365,9 +365,20 @@ public sealed class SaveSystem(ISaveStorage storage)
                 foreach (var (id, value) in bySector)
                     if (Number(value) is { } n && n > 0)
                         bank.RoundsBySector[id] = (int)Math.Min(n, int.MaxValue);
+            bank.WinsByShip.Clear();
+            if (stats["winsByShip"] is JsonObject byShip)
+                foreach (var (id, value) in byShip)
+                    if (Number(value) is { } n && n > 0)
+                        bank.WinsByShip[id] = (int)Math.Min(n, int.MaxValue);
             if (stats["oreByType"] is JsonObject byType)
                 for (var i = 0; i < resources.Count && i < bank.LifetimeOre.Length; i++)
                     bank.LifetimeOre[i] = (long)Math.Max(0, Number(byType[resources[i].Id]) ?? 0);
+        }
+        if (root["ships"] is JsonObject ships)
+        {
+            // How many are unlocked and which one is flown (a ship that's gone or locked falls back to the first)
+            bank.ShipsUnlocked = (int)Math.Clamp(Number(ships["unlocked"]) ?? 1, 1, 1000);
+            bank.SelectedShip = ships["selected"] is JsonValue sel && sel.TryGetValue<string>(out var id) ? id : "";
         }
         if (root["settings"] is JsonObject s)
         {
@@ -452,7 +463,16 @@ public sealed class SaveSystem(ISaveStorage storage)
         foreach (var (id, rounds) in bank.RoundsBySector.OrderBy(p => p.Key, StringComparer.Ordinal))
             bySector[id] = rounds;
         stats["roundsBySector"] = bySector;
+        var byShip = new JsonObject();
+        foreach (var (id, wins) in bank.WinsByShip.OrderBy(p => p.Key, StringComparer.Ordinal))
+            byShip[id] = wins;
+        stats["winsByShip"] = byShip;
         root["stats"] = stats;
+
+        var ships = root["ships"] as JsonObject ?? new JsonObject();
+        ships["unlocked"] = Math.Max(1, bank.ShipsUnlocked);
+        ships["selected"] = bank.SelectedShip;
+        root["ships"] = ships;
 
         var s = root["settings"] as JsonObject ?? new JsonObject();
         void Set(string key, JsonNode? value)

@@ -154,6 +154,7 @@ public sealed partial class PocketSpaceGame
         if (Saves == null)
             return;
         Saves.Load(Config, Bank, Upgrades, Settings);
+        SelectSavedShip();
         ApplyTextSize();
         ApplyPermanent();
         RebuildStats();
@@ -740,13 +741,16 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    /// <summary>The highlighted node, or null if upgrades.json is empty.</summary>
+    /// <summary>The ship picker (above the tree) is highlighted: left / right change ship.</summary>
+    public bool WorkshopShipRow => _wsRow < 0;
+
+    /// <summary>The highlighted node, or null on the ship picker or if the tree is empty.</summary>
     public UpgradeDef? WorkshopSelected
     {
         get
         {
             var branches = Config.Upgrades.Branches;
-            if (branches.Count == 0)
+            if (branches.Count == 0 || _wsRow < 0)
                 return null;
             var branch = branches[Math.Clamp(_wsBranch, 0, branches.Count - 1)];
             return branch.Nodes[Math.Clamp(_wsRow, 0, branch.Nodes.Count - 1)];
@@ -765,6 +769,13 @@ public sealed partial class PocketSpaceGame
     /// <summary>The last node bought (console log, demo pilot).</summary>
     public UpgradeDef? LastBought { get; private set; }
 
+    /// <summary>Highlights the ship picker.</summary>
+    public void SelectWorkshopShipRow()
+    {
+        _wsRow = -1;
+        _buyHold = 0f;
+    }
+
     /// <summary>Moves the Workshop highlight (also used by tests and the demo pilot).</summary>
     public void SelectWorkshopNode(int branch, int row)
     {
@@ -782,7 +793,8 @@ public sealed partial class PocketSpaceGame
         _buyHold = 0f;
         _buyLatched = true;
         _deniedFlash = _boughtFlash = 0f;
-        SelectWorkshopNode(_wsBranch, _wsRow);
+        if (_wsRow >= 0)
+            SelectWorkshopNode(_wsBranch, _wsRow);
         Audio.Play(Sfx.MenuConfirm);
     }
 
@@ -818,6 +830,17 @@ public sealed partial class PocketSpaceGame
             ClosePanel();
             return;
         }
+        // Touch: the ship picker's arrows change ship; tapping its name highlights it
+        if (input.Tap && layout.Ship.Contains(input.TapPosition))
+        {
+            if (layout.ShipPrev.Contains(input.TapPosition) || layout.ShipNext.Contains(input.TapPosition))
+                CycleShip(layout.ShipPrev.Contains(input.TapPosition) ? -1 : 1);
+            else
+                Audio.Play(Sfx.MenuMove);
+            SelectWorkshopShipRow();
+            _buyLatched = true;
+            return;
+        }
         var branches = Config.Upgrades.Branches;
         if (branches.Count == 0)
             return;
@@ -832,10 +855,27 @@ public sealed partial class PocketSpaceGame
                         Audio.Play(Sfx.MenuMove);
                     }
 
-        // Stick / D-pad / arrows: left-right between branches, up-down within one (hold to repeat)
+        // Stick / D-pad / arrows: left-right between branches, up-down within one (hold to repeat). Up from the top
+        // row reaches the ship picker, where left-right change ship.
         var dx = _navX.Step(input.Turn, dt);
         var dy = dx != 0 ? 0 : _navY.Step(input.Vertical, dt);
-        if (dx != 0 || dy != 0)
+        if (_wsRow < 0)
+        {
+            if (dx != 0)
+                CycleShip(dx);
+            else if (dy != 0)
+            {
+                var column = branches[Math.Clamp(_wsBranch, 0, branches.Count - 1)].Nodes.Count;
+                SelectWorkshopNode(_wsBranch, dy > 0 ? 0 : column - 1);
+                Audio.Play(Sfx.MenuMove);
+            }
+        }
+        else if (dy < 0 && _wsRow == 0)
+        {
+            SelectWorkshopShipRow();
+            Audio.Play(Sfx.MenuMove);
+        }
+        else if (dx != 0 || dy != 0)
         {
             var branch = (_wsBranch + dx + branches.Count) % branches.Count;
             var count = branches[branch].Nodes.Count;
@@ -850,6 +890,14 @@ public sealed partial class PocketSpaceGame
         {
             _buyLatched = false;
             _buyHold = 0f;
+            return;
+        }
+        if (_wsRow < 0)
+        {
+            // On the ship picker the button (fire, or the touch button) flies the next unlocked ship
+            if (!_buyLatched)
+                CycleShip(1);
+            _buyLatched = true;
             return;
         }
         if (_buyLatched || WorkshopSelected is not { } def)

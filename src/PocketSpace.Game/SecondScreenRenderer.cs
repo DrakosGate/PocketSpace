@@ -98,7 +98,7 @@ public static class SecondScreenRenderer
         else
             hint = game.NearbyTarget switch
             {
-                HubTarget.Base => "INTERACT: UPGRADES",
+                HubTarget.Base => game.ShipsUnlocked > 1 ? "INTERACT: SHIPS + UPGRADES" : "INTERACT: UPGRADES",
                 HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.Wormholes.Count => $"INTERACT: LAUNCH {game.Wormholes[i].Label}",
                 _ => "FLY TO A WORMHOLE TO LAUNCH",
             };
@@ -166,8 +166,7 @@ public static class SecondScreenRenderer
         var x = pad + 6;
         var lifeColor = LifeIconColor(game);
         for (var i = 0; i < Math.Min(game.Lives, 8); i++, x += 12)
-            foreach (var (a, b) in PocketSpaceGame.ShipSegments())
-                DrawSegment(canvas, new Vector2(x, rowMid + 1), 0f, a, b, lifeColor, wrap: false);
+            DrawShipIcon(canvas, game.Config.Ship, new Vector2(x, rowMid + 1), lifeColor, wrap: false);
         if (game.Lives > 8)
             canvas.Text($"+{game.Lives - 8}", x - 4, rowMid - PixelFont.Height() / 2, DimColor);
         if (game.ShieldCharges > 0)

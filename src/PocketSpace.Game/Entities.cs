@@ -170,6 +170,9 @@ public enum GameEvent
     SwarmWarning,
     SwarmSpawned,
     ShieldHit,
+
+    /// <summary>Another ship was picked in the Workshop.</summary>
+    ShipChanged,
     ShipDestroyed,
     Explosion,
     Paused,

@@ -1,0 +1,25 @@
+{
+  // Ships in unlock order. The first is the original Pocket: it is made of the main data files (ship.json,
+  // weapons.json, passives.json, upgrades.json and levelup.json "startingWeapon") and only takes a name and desc here.
+  // Winning HIGH RISK (crack the Motherlode, then last to the round end) with the newest unlocked ship unlocks the
+  // next one. Every later ship has its own file ("file", in data/) laid out like this:
+  //   "name", "desc"
+  //   "ship":           overrides of ship.json (any of its keys; the rest comes from ship.json), plus
+  //                     "shape" (outline segments [x0,y0,x1,y1], nose up toward -y), "flames" (nozzles [x,y]),
+  //                     "color" (hull), "armor" (extra hits per life, whole again on respawn), "shield" (built-in
+  //                     Phase Shield charges)
+  //   "startingWeapon": the weapon each round starts with (and the hub flies with)
+  //   "shared":         { "weapons": [...], "passives": [...] } ids from weapons.json / passives.json it also uses
+  //   "weapons":        its own weapons and evolution results, like weapons.json (ids unique across every file)
+  //   "passives":       its own passives, like passives.json
+  //   "evolutions":     { weaponId: { requiresPassive, result } } replacing a weapon's own (null removes it). A shared
+  //                     weapon keeps its own evolution only when the ship has the passive it needs.
+  //   "upgrades":       its Workshop tree, like upgrades.json (node ids unique across every tree)
+  // Weapon mods are shared by every ship.
+  "ships": [
+    { "id": "pocket", "name": "POCKET", "desc": "THE ALL-ROUNDER. EVERY WEAPON AND SYSTEM FITS ITS HULL" },
+    { "id": "hauler", "file": "ship-hauler.json" },
+    { "id": "interceptor", "file": "ship-interceptor.json" },
+    { "id": "carrier", "file": "ship-carrier.json" }
+  ]
+}

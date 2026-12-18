@@ -1,0 +1,140 @@
+{
+  // The Hauler (ships.json): an armoured mining freighter. Big, slow to turn and to get going, but each life takes an
+  // extra hit (armour) and it pulls ore in from further away. Heavy guns and mining tools; no engine, turning,
+  // cooldown or shield passives.
+  "name": "HAULER",
+  "desc": "ARMOURED ORE FREIGHTER. SLOW AND HEAVY, TAKES AN EXTRA HIT EACH LIFE",
+  "ship": {
+    "color": "#f2c94c",
+    "turnSpeed": 3.4,
+    "thrustAccel": 170,
+    "drag": 0.75,
+    "maxSpeed": 190,
+    "radius": 7,
+    "magnetRadius": 50,
+    "xpMagnetRadius": 72,
+    "armor": 1,
+    "shape": [
+      [-3,-7,3,-7],[3,-7,7,-3],[7,-3,7,6],[7,6,-7,6],[-7,6,-7,-3],[-7,-3,-3,-7],[-4,0,4,0],
+      [-7,1,-9,1],[-9,1,-9,5],[-9,5,-7,5],[7,1,9,1],[9,1,9,5],[9,5,7,5]
+    ],
+    "flames": [[-4,6],[4,6]]
+  },
+  "startingWeapon": "breaker",
+  "shared": {
+    "weapons": ["spread", "beam", "mines", "nova"],
+    "passives": ["heavy", "magnet", "yield", "prospector", "hooks", "spare", "damper"]
+  },
+  "weapons": [
+    {
+      "id": "breaker", "name": "BREAKER CANNON", "kind": "blaster", "color": "#f2c94c", "weight": 1,
+      "desc": "SLOW HEAVY SLUGS THAT CRACK ROCKS",
+      "evolution": { "requiresPassive": "yield", "result": "orecrusher" },
+      "icon": [[6,2,10,2],[10,2,10,9],[10,9,6,9],[6,9,6,2],[8,9,8,13],[5,14,11,14]],
+      "levels": [
+        { "cooldown": 0.38, "damage": 2, "count": 1, "speed": 250, "life": 0.95, "size": 2, "maxActive": 4 },
+        { "cooldown": 0.33, "desc": "FASTER FIRE" },
+        { "damage": 3, "maxActive": 5 }
+      ],
+      "branches": [
+        { "id": "rivet", "name": "RIVET GUN", "desc": "TWO LIGHTER SLUGS, MUCH FASTER FIRE",
+          "icon": [[5,2,5,10],[11,2,11,10],[4,2,6,2],[10,2,12,2],[5,14,11,14],[8,10,8,14]],
+          "levels": [
+            { "cooldown": 0.2, "damage": 2, "count": 2, "size": 1, "speed": 300, "maxActive": 10, "desc": "TWIN RIVETS" },
+            { "cooldown": 0.17, "maxActive": 12 }
+          ] },
+        { "id": "wrecker", "name": "WRECKER", "desc": "HUGE SLUGS THAT PIERCE",
+          "icon": [[4,2,12,2],[12,2,12,10],[12,10,4,10],[4,10,4,2],[8,10,8,14],[5,14,11,14],[8,0,8,2]],
+          "levels": [
+            { "cooldown": 0.42, "damage": 5, "speed": 220, "pierce": 2, "size": 3, "desc": "PIERCING SLUGS" },
+            { "damage": 6, "pierce": 3 }
+          ] }
+      ]
+    },
+    {
+      "id": "orecrusher", "name": "ORE CRUSHER", "kind": "blaster", "color": "#ffb347", "evolutionOnly": true,
+      "desc": "PIERCING SLUGS. ORE FROM THEIR BREAKS FLIES TO YOU",
+      "icon": [[4,2,12,2],[12,2,12,9],[12,9,4,9],[4,9,4,2],[2,12,5,11],[5,11,7,14],[7,14,3,15],[3,15,2,12],[11,12,14,12],[14,12,13,15],[13,15,10,15]],
+      "levels": [
+        { "cooldown": 0.3, "damage": 6, "count": 1, "speed": 260, "life": 1.0, "size": 3, "pierce": 3, "maxActive": 6, "collect": 420 }
+      ]
+    },
+    {
+      "id": "quake", "name": "QUAKE", "kind": "nova", "color": "#e0a050", "evolutionOnly": true,
+      "desc": "A HEAVY PULSE THAT SHOVES ROCKS. THE ONES IT HITS BURST",
+      "icon": [[8,2,12,4],[12,4,14,8],[14,8,12,12],[12,12,8,14],[8,14,4,12],[4,12,2,8],[2,8,4,4],[4,4,8,2],[8,5,7,8],[7,8,9,9],[9,9,8,12]],
+      "levels": [
+        { "cooldown": 2.6, "damage": 6, "radius": 95, "push": 140, "echo": 26, "echoDamage": 3, "echoDepth": 1, "delay": 0.35 }
+      ]
+    }
+  ],
+  "passives": [
+    {
+      "id": "plating", "name": "HULL PLATING", "desc": "+1 ARMOUR: ONE MORE HIT EACH LIFE", "color": "#c8a05a", "maxLevel": 2,
+      "effects": [ { "stat": "armor", "op": "add", "value": 1 } ],
+      "icon": [[3,3,13,3],[13,3,13,13],[13,13,3,13],[3,13,3,3],[3,8,13,8],[8,3,8,13]]
+    }
+  ],
+  "evolutions": {
+    // Nova Pulse turns into the Quake with Hull Plating (the Hauler has no Phase Shield)
+    "nova": { "requiresPassive": "plating", "result": "quake" }
+  },
+  "upgrades": {
+    "costGrowth": 1.5,
+    "costScale": 1.5,
+    "holdSeconds": 0.6,
+    "maxDeathKeep": 0.9,
+    "branches": [
+      { "id": "hull",  "name": "HULL",  "color": "#f2c94c" },
+      { "id": "cargo", "name": "CARGO", "color": "#4fe3e0" },
+      { "id": "drive", "name": "DRIVE", "color": "#e07a3a" },
+      { "id": "tools", "name": "TOOLS", "color": "#ff5a5a" }
+    ],
+    "upgrades": [
+      { "id": "hlPlates", "branch": "hull", "name": "ARMOUR PLATES", "short": "PLATES", "maxLevel": 2,
+        "desc": "+1 ARMOUR: ONE MORE HIT EACH LIFE", "cost": { "gold": 40, "crystal": 20 },
+        "effects": [ { "stat": "armor", "op": "add", "value": 1 } ] },
+      { "id": "hlSpareHulls", "branch": "hull", "name": "SPARE HULLS", "short": "SPARE HULL", "maxLevel": 2,
+        "desc": "+1 STARTING LIFE", "cost": { "iron": 45, "copper": 10 },
+        "effects": [ { "stat": "extraLives", "op": "add", "value": 1 } ] },
+      { "id": "hlBlastDoors", "branch": "hull", "name": "BLAST DOORS", "short": "BLAST DOOR", "maxLevel": 3,
+        "desc": "+0.5 S RESPAWN INVULNERABILITY", "cost": { "iron": 40, "copper": 20 }, "prereq": "hlSpareHulls",
+        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.5 } ] },
+      { "id": "hlVault", "branch": "cargo", "name": "CARGO VAULT", "short": "VAULT", "maxLevel": 4,
+        "desc": "+10% CARGO KEPT WHEN THE SHIP IS LOST", "cost": { "gold": 25, "copper": 40 },
+        "effects": [ { "stat": "deathKeep", "op": "add", "value": 0.1 } ] },
+      { "id": "hlTractor", "branch": "cargo", "name": "TRACTOR FIELD", "short": "TRACTOR", "maxLevel": 5,
+        "desc": "+12% PICKUP RADIUS", "cost": { "iron": 25 },
+        "effects": [ { "stat": "magnet", "op": "pct", "value": 0.12 } ] },
+      { "id": "hlSmelter", "branch": "cargo", "name": "SMELTER", "maxLevel": 5,
+        "desc": "+6% CHANCE OF EXTRA ORE", "cost": { "iron": 45, "copper": 15 }, "prereq": "hlTractor",
+        "effects": [ { "stat": "oreYield", "op": "add", "value": 0.06 } ] },
+      { "id": "hlSurvey", "branch": "cargo", "name": "SURVEY ARRAY", "short": "SURVEY", "maxLevel": 3,
+        "desc": "+10% WEIGHT FOR ROCKS RICHER THAN IRON", "cost": { "gold": 45, "crystal": 25 },
+        "prereq": "hlSmelter", "prereqLevel": 2,
+        "effects": [ { "stat": "rareWeight", "op": "pct", "value": 0.10 } ] },
+      { "id": "hlThrusters", "branch": "drive", "name": "HEAVY THRUSTERS", "short": "THRUSTERS", "maxLevel": 5,
+        "desc": "+7% THRUST, +5% MAX SPEED", "cost": { "iron": 30 },
+        "effects": [ { "stat": "thrust", "op": "pct", "value": 0.07 }, { "stat": "maxSpeed", "op": "pct", "value": 0.05 } ] },
+      { "id": "hlRudders", "branch": "drive", "name": "RCS RUDDERS", "short": "RUDDERS", "maxLevel": 5,
+        "desc": "+7% ROTATION SPEED", "cost": { "iron": 30 },
+        "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.07 } ] },
+      { "id": "hlAnchor", "branch": "drive", "name": "GRAV ANCHOR", "short": "ANCHOR", "maxLevel": 3,
+        "desc": "+20% BRAKING DRAG OFF THRUST", "cost": { "copper": 35 }, "prereq": "hlThrusters", "prereqLevel": 2,
+        "effects": [ { "stat": "brakeDrag", "op": "pct", "value": 0.20 } ] },
+      { "id": "hlDrillBits", "branch": "tools", "name": "DRILL BITS", "short": "DRILL BITS", "maxLevel": 5,
+        "desc": "+6% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "damage", "op": "pct", "value": 0.06 } ] },
+      { "id": "hlAutoFeed", "branch": "tools", "name": "AUTO FEED", "maxLevel": 5,
+        "desc": "-4% WEAPON COOLDOWNS", "cost": { "iron": 30, "copper": 10 },
+        "effects": [ { "stat": "cooldown", "op": "pct", "value": -0.04 } ] },
+      { "id": "hlLocker", "branch": "tools", "name": "TOOL LOCKER", "short": "LOCKER", "maxLevel": 1,
+        "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "hlDrillBits", "prereqLevel": 3,
+        "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
+      { "id": "hlSpareKit", "branch": "tools", "name": "SPARE KIT", "short": "KIT", "maxLevel": 3,
+        "desc": "START WITH A RANDOM WEAPON. LV2: AT LEVEL 2. LV3: CHOOSE 1 OF 2",
+        "cost": { "silver": 35, "crystal": 30 }, "prereq": "hlAutoFeed", "prereqLevel": 2,
+        "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ] }
+    ]
+  }
+}

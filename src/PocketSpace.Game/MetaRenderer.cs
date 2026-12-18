@@ -19,9 +19,7 @@ public static class MetaRenderer
         canvas.FillRect(0, below, canvas.Width, canvas.Height - below, Background);
 
         canvas.Text("WORKSHOP", l.Left + 1, l.TitleY, HighlightColor, 2);
-        var subtitle = "PERMANENT UPGRADES";
-        if (PixelFont.Measure("WORKSHOP", 2) + PixelFont.Measure(subtitle) + 12 <= l.Width)
-            canvas.Text(subtitle, l.Left + l.Width - PixelFont.Measure(subtitle) - 1, l.TitleY + 4, DimColor);
+        DrawShipPicker(game, canvas, l);
         if (game.TouchUi)
         {
             var c = l.Close;
@@ -44,6 +42,8 @@ public static class MetaRenderer
 
         if (selected != null)
             PixelFont.WithSizeFitting(() => DetailsFit(game, l, selected), () => DrawDetails(game, canvas, l, selected));
+        else if (game.WorkshopShipRow)
+            PixelFont.WithSizeFitting(() => ShipDetailsFit(game, l), () => DrawShipDetails(game, canvas, l));
 
         var hint = game.ActiveDevice switch
         {
@@ -57,6 +57,114 @@ public static class MetaRenderer
             hint = game.ActiveDevice == InputDevice.Touch ? "TAP  HOLD BUY  X CLOSES" : "MOVE  HOLD FIRE BUY  R-ESC CLOSE";
         canvas.TextCentered(hint, l.HintY, DimColor);
     }
+
+    // The ship picker on the title line: < icon NAME >, framed when highlighted (fixed-size text, like the cells)
+    private static void DrawShipPicker(PocketSpaceGame game, Canvas canvas, WorkshopLayout l)
+    {
+        var r = l.Ship;
+        var ship = game.CurrentShip;
+        var focused = game.WorkshopShipRow;
+        canvas.FillRect(r.X, r.Y, r.W, r.H, focused ? Panel : Background);
+        canvas.Rect(r.X, r.Y, r.W, r.H, focused ? HighlightColor : PanelColor);
+        var many = game.ShipsUnlocked > 1;
+        var arrow = many ? (focused ? HighlightColor : TextColor) : LockedColor;
+        var ty = r.Y + (r.H - 5) / 2;
+        canvas.TextFixed("<", r.X + (WorkshopLayout.ArrowWidth - PixelFont.MeasurePixels("<", 1)) / 2, ty, arrow);
+        canvas.TextFixed(">", r.X + r.W - WorkshopLayout.ArrowWidth + (WorkshopLayout.ArrowWidth - PixelFont.MeasurePixels(">", 1)) / 2, ty, arrow);
+        var inner = r.W - 2 * WorkshopLayout.ArrowWidth;
+        var name = Fit(ship.Name, ship.Name, inner - 14, fixedSize: true);
+        var w = 12 + PixelFont.MeasurePixels(name, 1);
+        var x = r.X + WorkshopLayout.ArrowWidth + (inner - w) / 2;
+        DrawShipIcon(canvas, ship.Handling, new System.Numerics.Vector2(x + 4, r.Y + r.H / 2f), ship.Handling.ColorValue, 5f, wrap: false);
+        canvas.TextFixed(name, x + 12, ty, ship.Handling.ColorValue);
+    }
+
+    // Ship details (the picker highlighted): name, description, handling, how the next ship unlocks, and the button
+    private static bool ShipDetailsFit(PocketSpaceGame game, WorkshopLayout l)
+    {
+        var line = PixelFont.LineHeight();
+        var maxChars = Math.Max(10, PixelFont.CharsFitting(l.Width - 12));
+        var desc = Math.Min(2, WrapText(game.CurrentShip.Desc, maxChars).Count());
+        var specs = Math.Min(2, Pack(ShipSpecs(game.CurrentShip.Handling), maxChars).Count());
+        var unlock = Math.Min(2, WrapText(UnlockText(game), maxChars).Count());
+        var h = PixelFont.Height(2) + 9 + desc * line + 2 + specs * line + 2 + unlock * line;
+        return l.DetailY + 5 + h <= l.Buy.Y - 2;
+    }
+
+    private static void DrawShipDetails(PocketSpaceGame game, Canvas canvas, WorkshopLayout l)
+    {
+        var ship = game.CurrentShip;
+        int x = l.Left,
+            w = l.Width,
+            y = l.DetailY;
+        canvas.FillRect(x, y, w, l.DetailBottom - y, Panel);
+        canvas.Rect(x, y, w, l.DetailBottom - y, PanelColor);
+        var count = $"SHIP {ship.Index + 1}/{game.Ships.Count}";
+        var nameH = PixelFont.Height(2);
+        var nameScale = PixelFont.Measure(ship.Name, 2) <= w - 16 - PixelFont.Measure(count) ? 2 : 1;
+        canvas.Text(ship.Name, x + 6, y + 5 + (nameH - PixelFont.Height(nameScale)) / 2, ship.Handling.ColorValue, nameScale);
+        canvas.Text(count, x + w - 6 - PixelFont.Measure(count), y + 5 + (nameH - PixelFont.Height()) / 2, DimColor);
+        y += nameH + 9;
+
+        var lineH = PixelFont.LineHeight();
+        var maxChars = Math.Max(10, PixelFont.CharsFitting(w - 12));
+        foreach (var line in WrapText(ship.Desc, maxChars).Take(2))
+        {
+            canvas.Text(line, x + 6, y, TextColor);
+            y += lineH;
+        }
+        y += 2;
+        foreach (var line in Pack(ShipSpecs(ship.Handling), maxChars).Take(2))
+        {
+            canvas.Text(line, x + 6, y, HighlightColor);
+            y += lineH;
+        }
+        y += 2;
+        foreach (var line in WrapText(UnlockText(game), maxChars).Take(2))
+        {
+            canvas.Text(line, x + 6, y, game.NextLockedShip != null ? DimColor : GoColor);
+            y += lineH;
+        }
+
+        // The button flies the next unlocked ship
+        var buy = l.Buy;
+        var many = game.ShipsUnlocked > 1;
+        canvas.FillRect(buy.X, buy.Y, buy.W, buy.H, Background);
+        canvas.Rect(buy.X, buy.Y, buy.W, buy.H, many ? GoColor : PanelColor);
+        var label = !many ? "ONLY SHIP UNLOCKED"
+            : game.ActiveDevice switch
+            {
+                InputDevice.Touch => "NEXT SHIP",
+                InputDevice.Gamepad => "LEFT-RIGHT OR A: CHANGE SHIP",
+                _ => "LEFT-RIGHT: CHANGE SHIP",
+            };
+        if (PixelFont.Measure(label) > buy.W - 4)
+            label = many ? "CHANGE SHIP" : "1 SHIP";
+        CenterText(canvas, label, buy.X + 2, buy.W - 4, buy.Y + (buy.H - PixelFont.Height()) / 2, many ? TextColor : DimColor);
+    }
+
+    /// <summary>"SPEED 260" style lines for a ship's handling.</summary>
+    public static List<string> ShipSpecs(ShipConfig ship)
+    {
+        var lines = new List<string>
+        {
+            $"SPEED {WeaponStats.Format(ship.MaxSpeed)}",
+            $"THRUST {WeaponStats.Format(ship.ThrustAccel)}",
+            $"TURN {WeaponStats.Format(ship.TurnSpeed)}",
+            $"LIVES {ship.Lives}",
+        };
+        if (ship.Armor > 0)
+            lines.Add($"ARMOUR {ship.Armor}");
+        if (ship.Shield > 0)
+            lines.Add($"SHIELD {ship.Shield}");
+        return lines;
+    }
+
+    /// <summary>How the next ship unlocks (or that they all are).</summary>
+    public static string UnlockText(PocketSpaceGame game) =>
+        game.NextLockedShip == null
+            ? "EVERY SHIP UNLOCKED"
+            : $"NEXT SHIP: WIN HIGH RISK WITH THE {game.NewestShip.Name} (CRACK THE MOTHERLODE, LAST TO THE END)";
 
     private static void DrawNode(PocketSpaceGame game, Canvas canvas, UiRect r, BranchDef branch, UpgradeDef def, bool selected)
     {

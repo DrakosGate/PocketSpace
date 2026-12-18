@@ -172,7 +172,8 @@ public sealed class DemoPilot
             }
             return new InputState { Interact = close };
         }
-        var selected = game.WorkshopSelected!;
+        if (game.WorkshopSelected is not { } selected)
+            return new InputState { Vertical = _tick % 6 < 3 ? 1f : 0f }; // off the ship picker, into the tree
         if (selected != target)
         {
             // One step per press: alternate pressed / released ticks

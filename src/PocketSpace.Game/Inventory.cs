@@ -39,6 +39,15 @@ public sealed class RoundResult
 
     /// <summary>Motherlode bosses cracked this round.</summary>
     public int MotherlodesCracked { get; init; }
+
+    /// <summary>The sector sends the Motherlode (HIGH RISK).</summary>
+    public bool Boss { get; init; }
+
+    /// <summary>Id of the ship flown.</summary>
+    public string Ship { get; init; } = "";
+
+    /// <summary>The ship this round unlocked (a win with the newest ship), or null.</summary>
+    public ShipDef? UnlockedShip { get; set; }
 }
 
 /// <summary>The cargo outcome table (GDD 9.1).</summary>
@@ -100,6 +109,15 @@ public sealed class Inventory(int resourceCount)
     /// <summary>Rounds played per wormhole profile id.</summary>
     public Dictionary<string, int> RoundsBySector { get; } = new();
 
+    /// <summary>Ships unlocked (the first n of ships.json); at least 1.</summary>
+    public int ShipsUnlocked { get; set; } = 1;
+
+    /// <summary>Id of the ship picked in the Workshop ("" = the first).</summary>
+    public string SelectedShip { get; set; } = "";
+
+    /// <summary>HIGH RISK wins (Motherlode cracked, lasted to the end) per ship id.</summary>
+    public Dictionary<string, int> WinsByShip { get; } = new();
+
     /// <summary>Banks ore directly (hub pickups); doesn't count as a round.</summary>
     public void Deposit(int resource, int amount)
     {
@@ -147,6 +165,9 @@ public sealed class Inventory(int resourceCount)
         BestSeconds = 0f;
         TotalOre = 0;
         RoundsBySector.Clear();
+        ShipsUnlocked = 1;
+        SelectedShip = "";
+        WinsByShip.Clear();
     }
 
     /// <summary>Keeps amounts by index when resources.json gains or loses entries (hot reload).</summary>

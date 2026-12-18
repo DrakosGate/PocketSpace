@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using PocketSpace.Game.Audio;
@@ -32,6 +33,140 @@ public sealed class ShipConfig
 
     /// <summary>Invulnerability after the shield absorbs a hit.</summary>
     public float ShieldInvulnerability { get; set; } = 0.75f;
+
+    /// <summary>Phase Shield charges the ship has without the passive (it recharges like the passive's).</summary>
+    public int Shield { get; set; }
+
+    /// <summary>
+    /// Armour: extra hits each life can take. A hit with armour left costs one plate (a short invulnerability, like the
+    /// shield) instead of the life; the plates are whole again on every respawn.
+    /// </summary>
+    public int Armor { get; set; }
+
+    /// <summary>Hull colour (lines of the ship, its HUD life icons and its wreck).</summary>
+    public string Color { get; set; } = "#e8ecf4";
+
+    /// <summary>Hull outline in local space (nose up, toward -y), as segments [x0, y0, x1, y1]. Empty = the Pocket's chevron.</summary>
+    public float[][] Shape { get; set; } = [];
+
+    /// <summary>Engine nozzles (local [x, y]) where the thrust flames show. Empty = one at the centre of the tail.</summary>
+    public float[][] Flames { get; set; } = [];
+
+    [JsonIgnore]
+    public uint ColorValue { get; internal set; } = Canvas.ParseHex("#e8ecf4");
+
+    [JsonIgnore]
+    public (System.Numerics.Vector2 A, System.Numerics.Vector2 B)[] Segments { get; internal set; } = DefaultSegments;
+
+    [JsonIgnore]
+    public System.Numerics.Vector2[] Nozzles { get; internal set; } = [new(0f, 4f)];
+
+    /// <summary>How far the outline reaches from the centre (fits the HUD life icons).</summary>
+    [JsonIgnore]
+    public float Extent { get; internal set; } = 7f;
+
+    internal static readonly (System.Numerics.Vector2 A, System.Numerics.Vector2 B)[] DefaultSegments =
+    [
+        (new(0, -7), new(5, 5)), // nose to right
+        (new(0, -7), new(-5, 5)), // nose to left
+        (new(-3, 3), new(3, 3)), // notch
+    ];
+
+    /// <summary>Parses the colour, outline and nozzles; throws on bad data.</summary>
+    internal void Resolve(string file)
+    {
+        ColorValue = Canvas.ParseHex(Color);
+        if (Shape.Length == 0)
+            Segments = DefaultSegments;
+        else
+        {
+            Segments = new (System.Numerics.Vector2, System.Numerics.Vector2)[Shape.Length];
+            for (var i = 0; i < Shape.Length; i++)
+            {
+                var s = Shape[i];
+                if (s.Length != 4)
+                    throw new InvalidDataException($"{file}: each shape segment needs 4 numbers [x0, y0, x1, y1].");
+                Segments[i] = (new(s[0], s[1]), new(s[2], s[3]));
+            }
+        }
+        if (Flames.Length == 0)
+            Nozzles = [new(0f, 4f)];
+        else
+        {
+            Nozzles = new System.Numerics.Vector2[Flames.Length];
+            for (var i = 0; i < Flames.Length; i++)
+                Nozzles[i] = Flames[i].Length == 2
+                    ? new(Flames[i][0], Flames[i][1])
+                    : throw new InvalidDataException($"{file}: each flame needs 2 numbers [x, y].");
+        }
+        Extent = 0f;
+        foreach (var (a, b) in Segments)
+            Extent = MathF.Max(Extent, MathF.Max(a.Length(), b.Length()));
+        if (Radius <= 0f || Lives < 1 || Armor < 0 || Shield < 0)
+            throw new InvalidDataException($"{file}: radius must be > 0, lives >= 1, armor and shield >= 0.");
+    }
+}
+
+/// <summary>
+/// A ship the player can fly (ships.json). The first is the original Pocket, made of the main data files (ship.json,
+/// weapons.json, passives.json, upgrades.json, levelup.json startingWeapon). Each later ship lives in its own file
+/// (ships.json "file") and replaces some of those: handling (overrides of ship.json), its weapon and passive pools
+/// (shared ones by id plus its own), evolutions, starting weapon and Workshop tree.
+/// </summary>
+public sealed class ShipDef
+{
+    public string Id { get; set; } = "";
+
+    /// <summary>The ship's own data file (data/); empty for the original ship.</summary>
+    public string File { get; set; } = "";
+    public string Name { get; set; } = "POCKET";
+    public string Desc { get; set; } = "";
+
+    /// <summary>Overrides of ship.json (any of its keys); the rest comes from ship.json.</summary>
+    public JsonObject? Ship { get; set; }
+
+    /// <summary>Weapon that starts every round (and flies in the hub); empty = levelup.json startingWeapon.</summary>
+    public string StartingWeapon { get; set; } = "";
+
+    /// <summary>Weapons and passives from weapons.json / passives.json this ship also uses, by id.</summary>
+    public SharedPools Shared { get; set; } = new();
+
+    /// <summary>The ship's own weapons (and evolution results) and passives, defined like weapons.json / passives.json.</summary>
+    public List<WeaponDef> Weapons { get; set; } = [];
+    public List<PassiveDef> Passives { get; set; } = [];
+
+    /// <summary>
+    /// Evolutions by weapon id, replacing the weapon's own (null removes it). A shared weapon keeps its own evolution
+    /// only when the ship has the passive it needs.
+    /// </summary>
+    public Dictionary<string, EvolutionDef?> Evolutions { get; set; } = new();
+
+    /// <summary>The ship's Workshop tree (like upgrades.json); null = upgrades.json. Node ids are unique across every tree.</summary>
+    public UpgradesConfig? Upgrades { get; set; }
+
+    /// <summary>Position in ships.json: the unlock order.</summary>
+    [JsonIgnore]
+    public int Index { get; internal set; }
+
+    /// <summary>ship.json with this ship's overrides.</summary>
+    [JsonIgnore]
+    public ShipConfig Handling { get; internal set; } = new();
+
+    /// <summary>The game's tuning as seen flying this ship (its handling, pools, starting weapon and tree).</summary>
+    [JsonIgnore]
+    public GameConfig View { get; internal set; } = null!;
+}
+
+public sealed class SharedPools
+{
+    public List<string> Weapons { get; set; } = [];
+    public List<string> Passives { get; set; } = [];
+}
+
+/// <summary>ships.json: the roster in unlock order.</summary>
+public sealed class ShipsConfig
+{
+    public List<ShipDef> Ships { get; set; } = [];
 }
 
 public sealed class SizeDef
@@ -433,6 +568,16 @@ public sealed class GameConfig
     public JuiceConfig Juice { get; set; } = new();
     public BossConfig Boss { get; set; } = new();
 
+    /// <summary>ships.json: every ship in unlock order (the first is the original); each has its <see cref="ShipDef.View"/>.</summary>
+    public ShipsConfig Ships { get; set; } = new();
+
+    /// <summary>The ship this config is the view of (the first ship for the loaded config itself).</summary>
+    [JsonIgnore]
+    public ShipDef CurrentShip { get; private set; } = null!;
+
+    /// <summary>The ship with this id, or the first.</summary>
+    public ShipDef FindShip(string? id) => Ships.Ships.Find(s => s.Id == id) ?? Ships.Ships[0];
+
     public static GameConfig Default => new GameConfig().Resolve();
 
     /// <summary>Loads from a file reader (file name -> text, or null if missing), so Android can read assets.</summary>
@@ -461,7 +606,29 @@ public sealed class GameConfig
             Starfield = Read("starfield.json", json.StarfieldConfig),
             Juice = Read("juice.json", json.JuiceConfig),
             Boss = Read("boss.json", json.BossConfig),
+            Ships = ReadShips(readFile),
         }.Resolve();
+    }
+
+    // ships.json, with each later ship's own file read into its entry (id and file from the roster)
+    private static ShipsConfig ReadShips(Func<string, string?> readFile)
+    {
+        var json = ConfigJsonContext.Default;
+        if (readFile("ships.json") is not { } text)
+            return new ShipsConfig();
+        var roster = JsonSerializer.Deserialize(text, json.ShipsConfig) ?? new ShipsConfig();
+        for (var i = 0; i < roster.Ships.Count; i++)
+        {
+            var entry = roster.Ships[i];
+            if (entry.File.Length == 0)
+                continue;
+            var shipText = readFile(entry.File) ?? throw new InvalidDataException($"ships.json: ship '{entry.Id}' file '{entry.File}' is missing.");
+            var ship = JsonSerializer.Deserialize(shipText, json.ShipDef) ?? new ShipDef();
+            ship.Id = entry.Id;
+            ship.File = entry.File;
+            roster.Ships[i] = ship;
+        }
+        return roster;
     }
 
     public static GameConfig LoadDirectory(string directory) =>
@@ -525,9 +692,11 @@ public sealed class GameConfig
             if (w.SpeedMul <= 0f || w.BudgetMul < 0f || w.RareWeightMul < 0f || w.SwarmMul < 0f)
                 throw new InvalidDataException($"difficulty.json: wormhole '{w.Id}' has a negative or zero multiplier.");
         }
+        Ship.Resolve("ship.json");
         ResolveLoadout();
-        ResolveUpgrades();
+        ResolveUpgrades(Upgrades, "upgrades.json");
         Boss.Resolve(this);
+        ResolveShips();
         return this;
     }
 
@@ -544,9 +713,8 @@ public sealed class GameConfig
         }
     }
 
-    private void ResolveUpgrades()
+    private void ResolveUpgrades(UpgradesConfig tree, string file)
     {
-        var tree = Upgrades;
         foreach (var u in tree.Upgrades)
             if (!tree.Branches.Exists(b => b.Id == u.Branch))
                 tree.Branches.Add(new BranchDef { Id = u.Branch, Name = u.Branch.ToUpperInvariant() });
@@ -570,18 +738,18 @@ public sealed class GameConfig
         foreach (var u in tree.Upgrades)
         {
             if (u.MaxLevel < 1)
-                throw new InvalidDataException($"upgrades.json: '{u.Id}' needs maxLevel >= 1.");
+                throw new InvalidDataException($"{file}: '{u.Id}' needs maxLevel >= 1.");
             if (tree.Upgrades.Count(o => o.Id == u.Id) > 1)
-                throw new InvalidDataException($"upgrades.json: duplicate id '{u.Id}'.");
+                throw new InvalidDataException($"{file}: duplicate id '{u.Id}'.");
             if (u.Prereq.Length > 0 && (tree.Find(u.Prereq) == null || u.Prereq == u.Id))
-                throw new InvalidDataException($"upgrades.json: '{u.Id}' has unknown prereq '{u.Prereq}'.");
-            ParseEffects("upgrades.json", u.Id, u.Effects.Concat(u.FirstLevel));
+                throw new InvalidDataException($"{file}: '{u.Id}' has unknown prereq '{u.Prereq}'.");
+            ParseEffects(file, u.Id, u.Effects.Concat(u.FirstLevel));
             u.BaseCost = new int[Resources.Resources.Count];
             foreach (var (id, amount) in u.Cost)
             {
                 var index = Resources.Resources.FindIndex(r => r.Id == id);
                 if (index < 0)
-                    throw new InvalidDataException($"upgrades.json: '{u.Id}' costs unknown resource '{id}'.");
+                    throw new InvalidDataException($"{file}: '{u.Id}' costs unknown resource '{id}'.");
                 u.BaseCost[index] = amount;
             }
         }
@@ -598,32 +766,7 @@ public sealed class GameConfig
         if (Weapons.Weapons.Count == 0)
             Weapons.Weapons.Add(DefaultBlaster());
         foreach (var w in Weapons.Weapons)
-        {
-            w.ColorValue = Canvas.ParseHex(w.Color);
-            w.ParsedKind = Enum.TryParse<WeaponKind>(w.Kind, true, out var kind)
-                ? kind
-                : throw new InvalidDataException($"weapons.json: '{w.Id}' has unknown kind '{w.Kind}'.");
-            if (w.Levels.Count == 0)
-                throw new InvalidDataException($"weapons.json: '{w.Id}' needs at least one level.");
-            var stats = new WeaponStats[w.Levels.Count];
-            var previous = new WeaponStats();
-            for (var i = 0; i < stats.Length; i++)
-                previous = stats[i] = WeaponStats.Apply(previous, w.Levels[i]);
-            w.Stats = stats;
-            if (w.Branches.Count is not (0 or 2))
-                throw new InvalidDataException($"weapons.json: '{w.Id}' needs exactly two branches (or none).");
-            foreach (var b in w.Branches)
-            {
-                if (b.Levels.Count == 0 || b.Levels.Count != w.Branches[0].Levels.Count)
-                    throw new InvalidDataException($"weapons.json: '{w.Id}' branches need the same number of levels (>= 1).");
-                var all = new WeaponStats[stats.Length + b.Levels.Count];
-                Array.Copy(stats, all, stats.Length);
-                var prev = stats[^1];
-                for (var i = 0; i < b.Levels.Count; i++)
-                    prev = all[stats.Length + i] = WeaponStats.Apply(prev, b.Levels[i]);
-                b.Stats = all;
-            }
-        }
+            ResolveWeapon("weapons.json", w);
         foreach (var m in Weapons.Mods)
         {
             m.ColorValue = Canvas.ParseHex(m.Color);
@@ -639,26 +782,10 @@ public sealed class GameConfig
             m.Stats = ms;
         }
         foreach (var w in Weapons.Weapons)
-        {
-            if (w.Evolution is not { } evo)
-                continue;
-            if (FindWeapon(evo.Result) is not { EvolutionOnly: true })
-                throw new InvalidDataException(
-                    $"weapons.json: '{w.Id}' evolves into '{evo.Result}', which must exist with evolutionOnly: true.");
-            if (FindPassive(evo.RequiresPassive) == null)
-                throw new InvalidDataException(
-                    $"weapons.json: '{w.Id}' evolution needs unknown passive '{evo.RequiresPassive}'.");
-            foreach (var b in evo.Branches)
-                if (w.FindBranch(b) < 0)
-                    throw new InvalidDataException($"weapons.json: '{w.Id}' evolution accepts unknown branch '{b}'.");
-        }
+            if (w.Evolution is { } evo)
+                CheckEvolution("weapons.json", w, evo, FindWeapon, FindPassive);
         foreach (var p in Passives.Passives)
-        {
-            p.ColorValue = Canvas.ParseHex(p.Color);
-            if (p.MaxLevel < 1)
-                throw new InvalidDataException($"passives.json: '{p.Id}' needs maxLevel >= 1.");
-            ParseEffects("passives.json", p.Id, p.Effects.Concat(p.FirstLevel));
-        }
+            ResolvePassive("passives.json", p);
         foreach (var f in LevelUp.Fallbacks)
         {
             f.ColorValue = Canvas.ParseHex(f.Color);
@@ -668,6 +795,172 @@ public sealed class GameConfig
         }
         if (FindWeapon(LevelUp.StartingWeapon) == null)
             throw new InvalidDataException($"levelup.json: unknown startingWeapon '{LevelUp.StartingWeapon}'.");
+    }
+
+    private static void ResolveWeapon(string file, WeaponDef w)
+    {
+        w.ColorValue = Canvas.ParseHex(w.Color);
+        w.ParsedKind = Enum.TryParse<WeaponKind>(w.Kind, true, out var kind)
+            ? kind
+            : throw new InvalidDataException($"{file}: '{w.Id}' has unknown kind '{w.Kind}'.");
+        if (w.Levels.Count == 0)
+            throw new InvalidDataException($"{file}: '{w.Id}' needs at least one level.");
+        var stats = new WeaponStats[w.Levels.Count];
+        var previous = new WeaponStats();
+        for (var i = 0; i < stats.Length; i++)
+            previous = stats[i] = WeaponStats.Apply(previous, w.Levels[i]);
+        w.Stats = stats;
+        if (w.Branches.Count is not (0 or 2))
+            throw new InvalidDataException($"{file}: '{w.Id}' needs exactly two branches (or none).");
+        foreach (var b in w.Branches)
+        {
+            if (b.Levels.Count == 0 || b.Levels.Count != w.Branches[0].Levels.Count)
+                throw new InvalidDataException($"{file}: '{w.Id}' branches need the same number of levels (>= 1).");
+            var all = new WeaponStats[stats.Length + b.Levels.Count];
+            Array.Copy(stats, all, stats.Length);
+            var prev = stats[^1];
+            for (var i = 0; i < b.Levels.Count; i++)
+                prev = all[stats.Length + i] = WeaponStats.Apply(prev, b.Levels[i]);
+            b.Stats = all;
+        }
+    }
+
+    private static void CheckEvolution(string file, WeaponDef w, EvolutionDef evo, Func<string, WeaponDef?> findWeapon, Func<string, PassiveDef?> findPassive)
+    {
+        if (findWeapon(evo.Result) is not { EvolutionOnly: true })
+            throw new InvalidDataException(
+                $"{file}: '{w.Id}' evolves into '{evo.Result}', which must exist with evolutionOnly: true.");
+        if (findPassive(evo.RequiresPassive) == null)
+            throw new InvalidDataException($"{file}: '{w.Id}' evolution needs unknown passive '{evo.RequiresPassive}'.");
+        foreach (var b in evo.Branches)
+            if (w.FindBranch(b) < 0)
+                throw new InvalidDataException($"{file}: '{w.Id}' evolution accepts unknown branch '{b}'.");
+    }
+
+    private static void ResolvePassive(string file, PassiveDef p)
+    {
+        p.ColorValue = Canvas.ParseHex(p.Color);
+        if (p.MaxLevel < 1)
+            throw new InvalidDataException($"{file}: '{p.Id}' needs maxLevel >= 1.");
+        ParseEffects(file, p.Id, p.Effects.Concat(p.FirstLevel));
+    }
+
+    /// <summary>A shallow copy; the caller swaps what flying a ship changes.</summary>
+    private GameConfig ShallowCopy() => (GameConfig)MemberwiseClone();
+
+    // Resolves every ship's handling, pools and tree into its view; the first ship's view is this config itself
+    private void ResolveShips()
+    {
+        if (Ships.Ships.Count == 0)
+            Ships.Ships.Add(new ShipDef { Id = "pocket", Name = "POCKET" });
+        var weaponIds = new HashSet<string>(Weapons.Weapons.Select(w => w.Id));
+        var passiveIds = new HashSet<string>(Passives.Passives.Select(p => p.Id));
+        var nodeIds = new HashSet<string>(Upgrades.Upgrades.Select(u => u.Id));
+        var baseShip = JsonSerializer.SerializeToNode(Ship, ConfigJsonContext.Default.ShipConfig) as JsonObject ?? new JsonObject();
+        for (var i = 0; i < Ships.Ships.Count; i++)
+        {
+            var ship = Ships.Ships[i];
+            ship.Index = i;
+            if (Ships.Ships.FindIndex(s => s.Id == ship.Id) != i || ship.Id.Length == 0)
+                throw new InvalidDataException($"ships.json: ship ids must be unique and not empty ('{ship.Id}').");
+            if (i == 0)
+            {
+                // The original: the main data files as they are
+                ship.Handling = Ship;
+                ship.View = this;
+                CurrentShip = ship;
+                continue;
+            }
+            var file = ship.File.Length > 0 ? ship.File : "ships.json";
+
+            // Handling: ship.json with the overrides on top
+            var merged = (JsonObject)baseShip.DeepClone();
+            if (ship.Ship != null)
+                foreach (var (key, value) in ship.Ship)
+                {
+                    var existing = merged.Select(p => p.Key).FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
+                    if (existing != null)
+                        merged.Remove(existing);
+                    merged[key] = value?.DeepClone();
+                }
+            ship.Handling = merged.Deserialize(ConfigJsonContext.Default.ShipConfig) ?? new ShipConfig();
+            ship.Handling.Resolve(file);
+
+            // Its own weapons and passives (ids unique across every ship, so snapshots and saves can name them)
+            foreach (var w in ship.Weapons)
+            {
+                if (!weaponIds.Add(w.Id))
+                    throw new InvalidDataException($"{file}: weapon id '{w.Id}' is already used.");
+                ResolveWeapon(file, w);
+            }
+            foreach (var p in ship.Passives)
+            {
+                if (!passiveIds.Add(p.Id))
+                    throw new InvalidDataException($"{file}: passive id '{p.Id}' is already used.");
+                ResolvePassive(file, p);
+            }
+
+            // Pools: shared ones by id, then its own
+            var passives = new List<PassiveDef>();
+            foreach (var id in ship.Shared.Passives)
+                passives.Add(FindPassive(id) ?? throw new InvalidDataException($"{file}: unknown shared passive '{id}'."));
+            passives.AddRange(ship.Passives);
+            PassiveDef? FindIn(string id) => passives.Find(p => p.Id == id);
+            WeaponDef? FindAny(string id) => ship.Weapons.Find(w => w.Id == id) ?? FindWeapon(id);
+
+            var weapons = new List<WeaponDef>();
+            foreach (var id in ship.Shared.Weapons)
+                weapons.Add(FindWeapon(id) is { EvolutionOnly: false } shared
+                    ? shared
+                    : throw new InvalidDataException($"{file}: unknown shared weapon '{id}' (evolution results come with their weapon)."));
+            weapons.AddRange(ship.Weapons.Where(w => !w.EvolutionOnly));
+            foreach (var id in ship.Evolutions.Keys)
+                if (!weapons.Exists(w => w.Id == id))
+                    throw new InvalidDataException($"{file}: evolution for '{id}', which the ship doesn't have.");
+            for (var w = 0; w < weapons.Count; w++)
+            {
+                var def = weapons[w];
+                var overridden = ship.Evolutions.TryGetValue(def.Id, out var evo);
+                if (!overridden)
+                    evo = def.Evolution is { } shared && FindIn(shared.RequiresPassive) != null ? shared : null; // needs a passive it lacks
+                if (evo != null)
+                {
+                    CheckEvolution(file, def, evo, FindAny, FindIn);
+                    var result = FindAny(evo.Result)!;
+                    if (!weapons.Contains(result))
+                        weapons.Add(result);
+                }
+                if (!ReferenceEquals(evo, def.Evolution))
+                    weapons[w] = def.WithEvolution(evo);
+            }
+            foreach (var w in ship.Weapons)
+                if (w.EvolutionOnly && !weapons.Contains(w))
+                    throw new InvalidDataException($"{file}: '{w.Id}' is evolutionOnly but no weapon evolves into it.");
+
+            var starting = ship.StartingWeapon.Length > 0 ? ship.StartingWeapon : LevelUp.StartingWeapon;
+            if (weapons.Find(w => w.Id == starting) is not { EvolutionOnly: false })
+                throw new InvalidDataException($"{file}: startingWeapon '{starting}' isn't one of the ship's weapons.");
+
+            // Workshop tree (node ids unique across every tree: save.json keeps one list of levels)
+            var tree = Upgrades;
+            if (ship.Upgrades is { } own)
+            {
+                ResolveUpgrades(own, file);
+                foreach (var u in own.Upgrades)
+                    if (!nodeIds.Add(u.Id))
+                        throw new InvalidDataException($"{file}: upgrade id '{u.Id}' is already used by another ship.");
+                tree = own;
+            }
+
+            var view = ShallowCopy();
+            view.Ship = ship.Handling;
+            view.Weapons = new WeaponsConfig { Weapons = weapons, Mods = Weapons.Mods };
+            view.Passives = new PassivesConfig { Passives = passives };
+            view.Upgrades = tree;
+            view.LevelUp = LevelUp.WithStartingWeapon(starting);
+            view.CurrentShip = ship;
+            ship.View = view;
+        }
     }
 
     private static WeaponDef DefaultBlaster() =>
@@ -711,4 +1004,6 @@ public sealed class GameConfig
 [JsonSerializable(typeof(StarfieldConfig))]
 [JsonSerializable(typeof(JuiceConfig))]
 [JsonSerializable(typeof(BossConfig))]
+[JsonSerializable(typeof(ShipsConfig))]
+[JsonSerializable(typeof(ShipDef))]
 internal sealed partial class ConfigJsonContext : JsonSerializerContext;

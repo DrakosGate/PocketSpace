@@ -32,6 +32,8 @@ public sealed class ShipStats
     public int WeaponSlots => (int)MathF.Round(this[Stat.WeaponSlots]);
     public float RareWeight => this[Stat.RareWeight];
     public int StartingCache => (int)MathF.Round(this[Stat.StartingCache]);
+    public int Armor => (int)MathF.Round(this[Stat.Armor]);
+    public int Drones => (int)MathF.Round(this[Stat.Drones]);
 
     public static float Base(ShipConfig ship, Stat stat) =>
         stat switch
@@ -41,7 +43,10 @@ public sealed class ShipStats
             Stat.TurnSpeed => ship.TurnSpeed,
             Stat.ShieldRecharge => ship.ShieldRecharge,
             Stat.Invulnerability => ship.Invulnerability,
-            Stat.Shield or Stat.OreYield or Stat.Lives or Stat.ExtraLives or Stat.DeathKeep or Stat.Rerolls
+            Stat.Shield => ship.Shield,
+            Stat.Armor => ship.Armor,
+            Stat.Drones => 0f,
+            Stat.OreYield or Stat.Lives or Stat.ExtraLives or Stat.DeathKeep or Stat.Rerolls
                 or Stat.WeaponSlots or Stat.StartingCache => 0f,
             _ => 1f, // multipliers
         };

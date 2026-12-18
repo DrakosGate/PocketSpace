@@ -254,6 +254,14 @@ public sealed class WeaponDef
     }
 
     public int FindBranch(string id) => Branches.FindIndex(b => b.Id == id);
+
+    /// <summary>A copy with another evolution (a ship's own); everything else is shared.</summary>
+    public WeaponDef WithEvolution(EvolutionDef? evolution)
+    {
+        var copy = (WeaponDef)MemberwiseClone();
+        copy.Evolution = evolution;
+        return copy;
+    }
 }
 
 /// <summary>Weapon mod effect (weapons.json "mods": "effect"). Mods apply to every weapon's hits.</summary>
@@ -400,6 +408,12 @@ public enum Stat
 
     /// <summary>Starting Cache level: 1 = random weapon, 2 = at level 2, 3 = choose one of two.</summary>
     StartingCache,
+
+    /// <summary>Extra hits each life can take (base ship.json armor); the plates are whole again on respawn.</summary>
+    Armor,
+
+    /// <summary>Drones added to every drone weapon (Drone Bay).</summary>
+    Drones,
 }
 
 /// <summary>Something that feeds {stat, op, value} effects into the stat pipeline (passives and Workshop upgrades).</summary>
@@ -498,4 +512,12 @@ public sealed class LevelUpConfig
     /// <summary>Seconds after the cards appear before fire can pick (stops accidental picks while firing).</summary>
     public float InputGuard { get; set; } = 0.35f;
     public List<FallbackDef> Fallbacks { get; set; } = [];
+
+    /// <summary>A copy that starts rounds with another weapon (a ship's own).</summary>
+    public LevelUpConfig WithStartingWeapon(string id)
+    {
+        var copy = (LevelUpConfig)MemberwiseClone();
+        copy.StartingWeapon = id;
+        return copy;
+    }
 }

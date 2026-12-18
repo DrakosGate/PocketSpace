@@ -347,6 +347,7 @@ public static class CardRoller
             Stat.WeaponSlots => "WEAPON SLOTS",
             Stat.RareWeight => "RARE ROCKS",
             Stat.StartingCache => "CACHE",
+            Stat.Armor => "ARMOUR",
             _ => stat.ToString().ToUpperInvariant(),
         };
 }

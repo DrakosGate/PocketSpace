@@ -143,7 +143,7 @@ public sealed partial class PocketSpaceGame
             return null;
         try
         {
-            var trial = new PocketSpaceGame(Config, 1) { Width = Width, Height = Height };
+            var trial = new PocketSpaceGame(Ships[0].View, 1) { Width = Width, Height = Height };
             SnapshotStream.Read(payload, trial.SyncRun);
             return payload;
         }
@@ -181,6 +181,15 @@ public sealed partial class PocketSpaceGame
 
     private void SyncRun(SnapshotStream s)
     {
+        // The ship flown: its view names the weapons, passives and tree the rest refers to
+        var shipId = s.String(CurrentShip.Id);
+        if (s.Reading)
+        {
+            Config = Ships.FirstOrDefault(sh => sh.Id == shipId)?.View ?? throw new InvalidDataException($"unknown ship {shipId}");
+            Bank.SelectedShip = shipId;
+            _workshopLayout = null;
+        }
+
         // Where and when
         var sector = s.String(Sector.Id);
         if (s.Reading)
@@ -208,6 +217,7 @@ public sealed partial class PocketSpaceGame
         Lives = s.Int(Lives);
         _lastLifeWarned = s.Bool(_lastLifeWarned); // the heartbeat already played: don't replay it on resume
         ShieldCharges = s.Int(ShieldCharges);
+        ArmorPlates = s.Int(ArmorPlates);
         _shieldTimer = s.Float(_shieldTimer);
         _respawnTimer = s.Float(_respawnTimer);
         _spawnCooldown = s.Float(_spawnCooldown);

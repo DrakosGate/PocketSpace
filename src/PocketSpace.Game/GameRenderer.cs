@@ -117,8 +117,8 @@ public static class GameRenderer
             // Pulled into the wormhole: the ship shrinks and spins in
             var k = 1f - game.DepartProgress;
             if (k > 0.05f)
-                foreach (var (a, b) in PocketSpaceGame.ShipSegments())
-                    DrawSegment(canvas, ship.Position, ship.Angle, a * k, b * k, ShipColor);
+                foreach (var (a, b) in game.ShipSegments)
+                    DrawSegment(canvas, ship.Position, ship.Angle, a * k, b * k, game.Config.Ship.ColorValue);
             if (game.DepartingWormhole is var i and >= 0 && i < game.WormholePositions.Count)
             {
                 var def = game.Wormholes[i];
@@ -132,18 +132,20 @@ public static class GameRenderer
                 DrawFleeCharge(game, canvas);
             if (visible)
             {
-                foreach (var (a, b) in PocketSpaceGame.ShipSegments())
-                    DrawSegment(canvas, ship.Position, ship.Angle, a, b, ShipColor);
+                var hull = game.Config.Ship;
+                foreach (var (a, b) in game.ShipSegments)
+                    DrawSegment(canvas, ship.Position, ship.Angle, a, b, hull.ColorValue);
                 if (game.ShieldCharges > 0)
-                    WrappedCircle(canvas, ship.Position, 10f, PocketSpaceGame.ShieldColor, 16);
+                    WrappedCircle(canvas, ship.Position, MathF.Max(10f, hull.Extent + 3f), PocketSpaceGame.ShieldColor, 16);
                 if (ship.Thrusting && (int)(game.Time * 30f) % 2 == 0)
-                {
-                    Vector2 l = new(-2.5f, 4f),
-                        tip = new(0f, 9f),
-                        r = new(2.5f, 4f);
-                    DrawSegment(canvas, ship.Position, ship.Angle, l, tip, FlameColor);
-                    DrawSegment(canvas, ship.Position, ship.Angle, tip, r, FlameColor);
-                }
+                    foreach (var nozzle in hull.Nozzles)
+                    {
+                        Vector2 l = nozzle + new Vector2(-2.5f, 0f),
+                            tip = nozzle + new Vector2(0f, 5f),
+                            r = nozzle + new Vector2(2.5f, 0f);
+                        DrawSegment(canvas, ship.Position, ship.Angle, l, tip, FlameColor);
+                        DrawSegment(canvas, ship.Position, ship.Angle, tip, r, FlameColor);
+                    }
             }
         }
 
@@ -190,8 +192,8 @@ public static class GameRenderer
         var forward = ship.Forward;
         var scale = 1f - t;
         if (scale > 0.05f)
-            foreach (var (a, b) in PocketSpaceGame.ShipSegments())
-                DrawSegment(canvas, ship.Position, ship.Angle, a * scale, b * scale, ShipColor);
+            foreach (var (a, b) in game.ShipSegments)
+                DrawSegment(canvas, ship.Position, ship.Angle, a * scale, b * scale, game.Config.Ship.ColorValue);
         var length = 6f + t * 140f;
         var tail = ship.Position - forward * (length * 0.2f);
         var head = ship.Position + forward * length;
@@ -385,12 +387,13 @@ public static class GameRenderer
         var fill = (int)(barW * Math.Clamp(game.Xp / (float)game.XpToNext, 0f, 1f));
         canvas.FillRect(barX, barY, fill, barH, game.Config.Xp.OrbColorValue);
         var lifeColor = LifeIconColor(game);
-        for (var i = 0; i < Math.Min(game.Lives, 10); i++)
-        {
-            var pos = new Vector2(12 + safe.Left + i * 12, LivesY(game));
-            foreach (var (a, b) in PocketSpaceGame.ShipSegments())
-                DrawSegment(canvas, pos, 0f, a, b, lifeColor);
-        }
+        var lives = Math.Min(game.Lives, 10);
+        for (var i = 0; i < lives; i++)
+            DrawShipIcon(canvas, game.Config.Ship, new Vector2(12 + safe.Left + i * 12, LivesY(game)), lifeColor);
+        // Armour plates left this life: small bars after the lives
+        for (var i = 0; i < game.Stats.Armor && game.Phase is GamePhase.Countdown or GamePhase.Playing; i++)
+            canvas.FillRect(7 + safe.Left + lives * 12 + i * 4, LivesY(game) - 3, 3, 6,
+                i < game.ArmorPlates ? game.Config.Ship.ColorValue : PanelColor);
 
         // Top-centre: round timer counting down; warns in the last 30 s
         var remaining = game.RoundRemaining;
@@ -408,7 +411,15 @@ public static class GameRenderer
 
     /// <summary>The HUD's life icons: ship white, blinking warning red on the last life (also on the second screen).</summary>
     public static uint LifeIconColor(PocketSpaceGame game) =>
-        game.OnLastLife && (int)(game.Time * 3f) % 2 == 0 ? WarningColor : ShipColor;
+        game.OnLastLife && (int)(game.Time * 3f) % 2 == 0 ? WarningColor : game.Config.Ship.ColorValue;
+
+    /// <summary>A ship's outline at rest (nose up), scaled to fit about 12 px (HUD lives, the Workshop).</summary>
+    internal static void DrawShipIcon(Canvas canvas, ShipConfig ship, Vector2 at, uint color, float size = 6f, bool wrap = true)
+    {
+        var k = MathF.Min(1f, size / MathF.Max(1f, ship.Extent - 1f));
+        foreach (var (a, b) in ship.Segments)
+            DrawSegment(canvas, at, 0f, a * k, b * k, color, wrap);
+    }
 
     // Comet, Motherlode and swarm warnings on the field's edges, with their banners (the boss bar too unless split)
     private static void DrawFieldWarnings(PocketSpaceGame game, Canvas canvas, bool bossBar = true)

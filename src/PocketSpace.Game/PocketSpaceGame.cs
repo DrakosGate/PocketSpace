@@ -92,7 +92,14 @@ public sealed partial class PocketSpaceGame
         RunDirector(seed: true);
     }
 
+    /// <summary>The tuning as seen flying <see cref="CurrentShip"/> (its handling, pools, starting weapon and Workshop tree).</summary>
     public GameConfig Config { get; private set; }
+
+    /// <summary>The ship being flown (picked in the Workshop; saved).</summary>
+    public ShipDef CurrentShip => Config.CurrentShip;
+
+    /// <summary>Every ship in unlock order (ships.json).</summary>
+    public IReadOnlyList<ShipDef> Ships => Config.Ships.Ships;
 
     /// <summary>Sound output. Silent by default (tests); the platform attaches an <see cref="AudioEngine"/>.</summary>
     public IGameAudio Audio { get; set; } = NullGameAudio.Instance;
@@ -113,6 +120,9 @@ public sealed partial class PocketSpaceGame
 
     /// <summary>Phase Shield charges ready to absorb a hit.</summary>
     public int ShieldCharges { get; private set; }
+
+    /// <summary>Armour plates left this life (<see cref="ShipStats.Armor"/> when whole): each takes a hit instead of the life.</summary>
+    public int ArmorPlates { get; private set; }
 
     /// <summary>The level-up hand on screen (the sim is paused while non-null).</summary>
     public IReadOnlyList<Card>? Cards => _cards;
@@ -175,6 +185,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Swaps tuning at runtime (desktop hot-reload). Affects new spawns and stats from now on.</summary>
     public void ApplyConfig(GameConfig config)
     {
+        config = config.FindShip(CurrentShip.Id).View; // keep flying the same ship
         Config = config;
         if (Cargo.Length != config.Resources.Resources.Count)
         {
@@ -203,6 +214,7 @@ public sealed partial class PocketSpaceGame
         Ship.Alive = true;
         Ship.Thrusting = false;
         Ship.Invulnerable = Stats.Invulnerability;
+        ArmorPlates = Stats.Armor; // whole again on every (re)spawn
     }
 
     // ---------------------------------------------------------------- ship & weapons
@@ -234,11 +246,15 @@ public sealed partial class PocketSpaceGame
     private void RebuildStats()
     {
         var oldShield = Stats?.Shield ?? 0;
+        var oldArmor = Stats?.Armor ?? 0;
         Stats = Loadout.BuildStats(Config.Ship);
-        // A newly gained shield charge is ready at once
+        // A newly gained shield charge or armour plate is ready at once
         if (Stats.Shield > oldShield)
             ShieldCharges += Stats.Shield - oldShield;
         ShieldCharges = Math.Min(ShieldCharges, Stats.Shield);
+        if (Stats.Armor > oldArmor)
+            ArmorPlates += Stats.Armor - oldArmor;
+        ArmorPlates = Math.Clamp(ArmorPlates, 0, Stats.Armor);
     }
 
     private void UpdateShield(float dt)
@@ -842,6 +858,29 @@ public sealed partial class PocketSpaceGame
             Event?.Invoke(GameEvent.ShieldHit, ship.Position);
             Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
         }
+        else if (ArmorPlates > 0)
+        {
+            // Armour: a plate breaks off instead of the life
+            ArmorPlates--;
+            ship.Invulnerable = Config.Ship.ShieldInvulnerability;
+            AddEffect(EffectKind.Ring, ship.Position, ship.Position, Config.Ship.Extent + 5f, 0.35f, Config.Ship.ColorValue);
+            for (var i = 0; i < 8; i++)
+                AddParticle(
+                    new Particle
+                    {
+                        Position = ship.Position,
+                        Velocity = ship.Velocity * 0.4f + RandomDirection() * Rand(25f, 60f),
+                        Angle = Rand(0f, MathF.Tau),
+                        Spin = Rand(-6f, 6f),
+                        Length = Rand(1.5f, 3f),
+                        Life = Rand(0.5f, 0.9f),
+                    }
+                );
+            AddShake(Config.Juice.Shake.MediumBreak);
+            RaiseShockwave(ship.Position, ShockwaveSize.Small, Config.Ship.ColorValue);
+            Event?.Invoke(GameEvent.ShieldHit, ship.Position);
+            Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
+        }
         else
             KillShip();
     }
@@ -863,7 +902,7 @@ public sealed partial class PocketSpaceGame
         RaiseShockwave(ship.Position, ShockwaveSize.Large, ShockwaveColors.Blast);
 
         // Wreck: the hull's line segments tumble apart
-        foreach (var (a, b) in ShipSegments())
+        foreach (var (a, b) in ShipSegments)
         {
             var mid = (a + b) * 0.5f;
             var dir = mid.LengthSquared() > 0 ? Vector2.Normalize(mid) : RandomDirection();
@@ -969,15 +1008,8 @@ public sealed partial class PocketSpaceGame
 
     // ---------------------------------------------------------------- helpers
 
-    /// <summary>The ship outline in local space (pointing up), as line segments.</summary>
-    public static ReadOnlySpan<(Vector2 A, Vector2 B)> ShipSegments() => s_shipSegments;
-
-    private static readonly (Vector2 A, Vector2 B)[] s_shipSegments =
-    [
-        (new(0, -7), new(5, 5)), // nose to right
-        (new(0, -7), new(-5, 5)), // nose to left
-        (new(-3, 3), new(3, 3)), // notch
-    ];
+    /// <summary>The flown ship's outline in local space (pointing up), as line segments.</summary>
+    public ReadOnlySpan<(Vector2 A, Vector2 B)> ShipSegments => Config.Ship.Segments;
 
     public static Vector2 Rotate(Vector2 v, float angle)
     {

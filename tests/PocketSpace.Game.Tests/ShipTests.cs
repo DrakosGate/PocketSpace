@@ -1,0 +1,417 @@
+using System.Numerics;
+using System.Reflection;
+
+namespace PocketSpace.Game.Tests;
+
+/// <summary>Ships (ships.json): per-ship tuning, unlocking by winning HIGH RISK, the Workshop picker, saves and snapshots.</summary>
+public sealed class ShipTests
+{
+    private const float Dt = 1 / 60f;
+
+    private static GameConfig Config() => GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data"));
+
+    private static void EndRound(PocketSpaceGame game, RoundOutcome outcome) =>
+        typeof(PocketSpaceGame).GetMethod("EndRound", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(game, [outcome]);
+
+    private static void SetCracked(PocketSpaceGame game, int count) =>
+        typeof(PocketSpaceGame).GetProperty(nameof(PocketSpaceGame.MotherlodesCrackedThisRound))!.SetValue(game, count);
+
+    private static void ToHub(PocketSpaceGame game)
+    {
+        for (var i = 0; i < 30 && game.Phase is GamePhase.Title or GamePhase.Summary; i++)
+        {
+            game.Step(default, Dt);
+            game.Step(new InputState { Fire = true }, Dt);
+        }
+        if (game.Phase == GamePhase.RoundEnd)
+        {
+            for (var i = 0; i < 60 * 5 && game.Phase == GamePhase.RoundEnd; i++)
+                game.Step(default, Dt);
+            ToHub(game);
+        }
+        Assert.Equal(GamePhase.Home, game.Phase);
+    }
+
+    /// <summary>Plays a round in <paramref name="sector"/> to its end: a win cracks the Motherlode first.</summary>
+    private static RoundResult PlayRound(PocketSpaceGame game, string sector = "hard", bool crack = true, RoundOutcome outcome = RoundOutcome.Survived)
+    {
+        game.StartRound(countdown: false, sector: sector);
+        if (crack)
+            SetCracked(game, 1);
+        EndRound(game, outcome);
+        ToHub(game);
+        return game.LastResult!;
+    }
+
+    // ---------------------------------------------------------------- data
+
+    [Fact]
+    public void TheRosterIsThePocketThenThreeShipsInUnlockOrder()
+    {
+        var config = Config();
+        Assert.Equal(["pocket", "hauler", "interceptor", "carrier"], config.Ships.Ships.Select(s => s.Id));
+        // The Pocket is the main data files, untouched
+        var pocket = config.Ships.Ships[0];
+        Assert.Same(config, pocket.View);
+        Assert.Same(config.Ship, pocket.Handling);
+        Assert.Equal("blaster", config.LevelUp.StartingWeapon);
+        Assert.DoesNotContain(config.Weapons.Weapons, w => w.Id is "breaker" or "needler" or "escort");
+        Assert.DoesNotContain(config.Passives.Passives, p => p.Id is "plating" or "targeting" or "dronebay");
+    }
+
+    [Theory]
+    [InlineData("hauler", "breaker", "blaster", "engine")]
+    [InlineData("interceptor", "needler", "beam", "magnet")]
+    [InlineData("carrier", "escort", "spread", "servos")]
+    public void EachShipHasItsOwnStarterPoolsAndTree(string id, string starter, string missingWeapon, string missingPassive)
+    {
+        var config = Config();
+        var view = config.FindShip(id).View;
+        Assert.Equal(starter, view.LevelUp.StartingWeapon);
+        Assert.NotNull(view.FindWeapon(starter));
+        Assert.Null(view.FindWeapon(missingWeapon));
+        Assert.Null(view.FindPassive(missingPassive));
+        Assert.NotSame(config.Upgrades, view.Upgrades);
+        Assert.NotEmpty(view.Upgrades.Upgrades);
+        Assert.DoesNotContain(view.Upgrades.Upgrades, u => config.Upgrades.Find(u.Id) != null);
+        // Level-up cards only ever offer the ship's own pools
+        var game = new PocketSpaceGame(config, 2);
+        game.Bank.ShipsUnlocked = 4;
+        Assert.True(game.SelectShip(id));
+        game.StartRound(countdown: false, sector: "standard");
+        var weapons = view.Weapons.Weapons.Select(w => w.Id).ToHashSet();
+        var passives = view.Passives.Passives.Select(p => p.Id).ToHashSet();
+        for (var i = 0; i < 40; i++)
+            foreach (var (card, _) in CardRoller.Pool(game.Loadout, game.Config))
+                Assert.True(
+                    card.Kind is CardKind.NewMod or CardKind.ModUpgrade
+                    || (card.Kind is CardKind.NewPassive or CardKind.PassiveUpgrade ? passives : weapons).Contains(card.Id),
+                    $"{id} offered {card.Kind} {card.Id}");
+    }
+
+    [Fact]
+    public void ShipsLookAndFlyDifferently()
+    {
+        var ships = Config().Ships.Ships;
+        var pocket = ships[0].Handling;
+        var hauler = ships[1].Handling;
+        var interceptor = ships[2].Handling;
+        var carrier = ships[3].Handling;
+        Assert.True(hauler.MaxSpeed < pocket.MaxSpeed && hauler.TurnSpeed < pocket.TurnSpeed && hauler.Radius > pocket.Radius);
+        Assert.Equal(1, hauler.Armor);
+        Assert.True(interceptor.MaxSpeed > pocket.MaxSpeed && interceptor.TurnSpeed > pocket.TurnSpeed && interceptor.Radius < pocket.Radius);
+        Assert.True(interceptor.Lives < pocket.Lives);
+        Assert.Equal(1, carrier.Shield);
+        Assert.True(carrier.TurnSpeed < pocket.TurnSpeed);
+        // Every outline and colour differs; unspecified handling comes from ship.json
+        Assert.Equal(4, ships.Select(s => s.Handling.Color).Distinct().Count());
+        for (var i = 0; i < ships.Count; i++)
+            for (var j = i + 1; j < ships.Count; j++)
+                Assert.False(ships[i].Handling.Segments.SequenceEqual(ships[j].Handling.Segments), $"{ships[i].Id} and {ships[j].Id} share an outline");
+        Assert.Equal(pocket.RespawnDelay, hauler.RespawnDelay);
+        Assert.Equal(2, carrier.Nozzles.Length);
+    }
+
+    [Theory]
+    [InlineData("hauler", "nova", "plating", "quake")]
+    [InlineData("hauler", "breaker", "yield", "orecrusher")]
+    [InlineData("hauler", "beam", "hooks", "miningbeam")]
+    [InlineData("interceptor", "spread", "targeting", "flakstorm")]
+    [InlineData("interceptor", "needler", "servos", "raildriver")]
+    [InlineData("interceptor", "chain", "engine", "stormcoil")]
+    [InlineData("carrier", "escort", "dronebay", "carrierwing")]
+    [InlineData("carrier", "nova", "shield", "supernova")]
+    public void ThemedEvolutionsAreOfferedAndReplaceTheWeapon(string ship, string weapon, string passive, string result)
+    {
+        var config = Config().FindShip(ship).View;
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        var def = config.FindWeapon(weapon)!;
+        loadout.Weapons.RemoveAll(w => w.Def.Id == weapon);
+        loadout.Weapons.Add(new WeaponInstance(def, def.MaxLevel, def.HasBranches ? 0 : -1));
+        loadout.Passives.Add(new PassiveInstance(config.FindPassive(passive)!));
+        var evolution = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution && p.Card.Id == weapon).Card;
+        CardRoller.Apply(evolution, loadout, config);
+        Assert.Null(loadout.Weapon(weapon));
+        Assert.NotNull(loadout.Weapon(result));
+    }
+
+    [Fact]
+    public void ASharedWeaponLosesAnEvolutionWhoseRequiredPassiveTheShipLacks()
+    {
+        // The Pocket's Gatling needs Overcharge, which the Hauler doesn't have; its Nova goes to the Quake instead
+        var hauler = Config().FindShip("hauler").View;
+        Assert.Null(hauler.FindPassive("overcharge"));
+        Assert.Equal("quake", hauler.FindWeapon("nova")!.Evolution!.Result);
+        Assert.Equal("supernova", Config().FindWeapon("nova")!.Evolution!.Result); // the Pocket's own is unchanged
+        Assert.Null(hauler.FindWeapon("gatling"));
+    }
+
+    [Fact]
+    public void BadShipDataIsRefusedAtLoad()
+    {
+        string? Read(string name, string ship) =>
+            name switch
+            {
+                "ships.json" => """{ "ships": [ { "id": "pocket" }, { "id": "x", "file": "x.json" } ] }""",
+                "x.json" => ship,
+                _ => File.Exists(Path.Combine(AppContext.BaseDirectory, "data", name))
+                    ? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name))
+                    : null,
+            };
+        Assert.Throws<InvalidDataException>(() => GameConfig.Load(n => Read(n, """{ "startingWeapon": "nope" }""")));
+        Assert.Throws<InvalidDataException>(() => GameConfig.Load(n => Read(n, """{ "shared": { "weapons": ["nope"] } }""")));
+        Assert.Throws<InvalidDataException>(() => GameConfig.Load(n => Read(n, """{ "shared": { "weapons": ["blaster"] }, "weapons": [ { "id": "blaster", "levels": [ {} ] } ] }""")));
+        Assert.Throws<InvalidDataException>(() => GameConfig.Load(n => Read(n, """{ "shared": { "weapons": ["blaster"] }, "evolutions": { "blaster": { "requiresPassive": "heavy", "result": "gatling" } } }""")));
+        Assert.Throws<InvalidDataException>(() => GameConfig.Load(n => Read(n, """{ "shared": { "weapons": ["blaster"] }, "upgrades": { "upgrades": [ { "id": "spareParts", "branch": "a", "maxLevel": 1 } ] } }""")));
+        // A minimal valid ship: ship.json handling, the Pocket's tree
+        var ok = GameConfig.Load(n => Read(n, """{ "name": "X", "ship": { "maxSpeed": 99 }, "shared": { "weapons": ["blaster"] } }"""));
+        Assert.Equal(99, ok.FindShip("x").Handling.MaxSpeed);
+        Assert.Same(ok.Upgrades, ok.FindShip("x").View.Upgrades);
+    }
+
+    // ---------------------------------------------------------------- unlocking
+
+    [Fact]
+    public void WinningHighRiskWithTheNewestShipUnlocksTheNextOneAtATime()
+    {
+        var game = new PocketSpaceGame(Config(), 4);
+        ToHub(game);
+        Assert.Equal(1, game.ShipsUnlocked);
+        Assert.False(game.SelectShip("hauler"));
+
+        // Not a win: fleeing, dying, another sector, or no Motherlode cracked
+        Assert.Null(PlayRound(game, outcome: RoundOutcome.ReturnedEarly).UnlockedShip);
+        Assert.Null(PlayRound(game, sector: "standard").UnlockedShip);
+        Assert.Null(PlayRound(game, crack: false).UnlockedShip);
+        Assert.Equal(1, game.ShipsUnlocked);
+
+        // A win with the Pocket unlocks the Hauler
+        var win = PlayRound(game);
+        Assert.True(PocketSpaceGame.IsWin(win));
+        Assert.Equal("hauler", win.UnlockedShip!.Id);
+        Assert.Equal(2, game.ShipsUnlocked);
+
+        // Winning again with the Pocket unlocks nothing more: the newest ship has to win
+        Assert.Null(PlayRound(game).UnlockedShip);
+        Assert.Equal(2, game.ShipsUnlocked);
+        Assert.Equal(2, game.Bank.WinsByShip["pocket"]);
+
+        Assert.True(game.SelectShip("hauler"));
+        Assert.Equal("interceptor", PlayRound(game).UnlockedShip!.Id);
+        Assert.True(game.SelectShip("interceptor"));
+        Assert.Equal("carrier", PlayRound(game).UnlockedShip!.Id);
+        Assert.True(game.SelectShip("carrier"));
+        Assert.Null(PlayRound(game).UnlockedShip); // every ship unlocked
+        Assert.Equal(4, game.ShipsUnlocked);
+    }
+
+    [Fact]
+    public void CrackingTheRealMotherlodeAndLastingToTheEndUnlocks()
+    {
+        var game = new PocketSpaceGame(Config(), 3);
+        game.RoundStartTime = game.Config.Boss.SpawnTime - 0.001f;
+        game.StartRound(countdown: false, sector: "hard");
+        game.Ship.Invulnerable = 1e6f;
+        game.Step(default, Dt);
+        var boss = game.Boss!;
+        var damage = typeof(PocketSpaceGame).GetMethod("DamageAsteroid", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        for (var i = 0; i < game.Config.Boss.CoreExposedAfter; i++)
+            damage.Invoke(game, [boss.Segments[0], 1000f, Vector2.Zero, boss.Segments[0].Position]);
+        damage.Invoke(game, [boss.Core, 1e6f, Vector2.Zero, boss.Core.Position]);
+        Assert.Null(game.Boss);
+        // Run the clock out
+        var pilot = new DemoPilot();
+        for (var i = 0; i < 60 * 120 && game.Phase == GamePhase.Playing; i++)
+        {
+            game.Ship.Invulnerable = 1e6f;
+            game.Step(pilot.Read(game), Dt);
+        }
+        Assert.Equal(RoundOutcome.Survived, game.LastResult!.Outcome);
+        Assert.Equal("hauler", game.LastResult.UnlockedShip!.Id);
+    }
+
+    // ---------------------------------------------------------------- flying them
+
+    [Fact]
+    public void SwitchingShipChangesTheHubLoadoutHandlingAndTree()
+    {
+        var game = new PocketSpaceGame(Config(), 5);
+        game.Bank.ShipsUnlocked = 4;
+        ToHub(game);
+        Assert.Equal("blaster", game.Loadout.Weapons.Single().Def.Id);
+        Assert.True(game.SelectShip("carrier"));
+        Assert.Equal("carrier", game.CurrentShip.Id);
+        Assert.Equal("carrier", game.Bank.SelectedShip);
+        Assert.Equal("escort", game.Loadout.Weapons.Single().Def.Id);
+        Assert.Equal(game.Config.Ship.TurnSpeed, game.Stats.TurnSpeed);
+        Assert.Equal(3.0f, game.Stats.TurnSpeed);
+        Assert.NotNull(game.Config.Upgrades.Find("cvLaunchBay"));
+        Assert.Equal(game.Config.Ship.Segments, game.ShipSegments.ToArray());
+
+        // Round start: the ship's lives and built-in shield
+        game.StartRound(countdown: false, sector: "standard");
+        Assert.Equal(game.Config.Ship.Lives, game.Lives);
+        Assert.Equal(1, game.ShieldCharges);
+        Assert.False(game.SelectShip("pocket"), "no switching mid-round");
+    }
+
+    [Fact]
+    public void ArmourTakesAHitInsteadOfTheLifeAndIsWholeAgainOnRespawn()
+    {
+        var game = new PocketSpaceGame(Config(), 6);
+        game.Bank.ShipsUnlocked = 2;
+        Assert.True(game.SelectShip("hauler"));
+        game.StartRound(countdown: false, sector: "calm");
+        game.Asteroids.Clear();
+        var lives = game.Lives;
+        Assert.Equal(1, game.ArmorPlates);
+        var hit = typeof(PocketSpaceGame).GetMethod("HitShip", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        game.Ship.Invulnerable = 0f;
+        hit.Invoke(game, null);
+        Assert.Equal(lives, game.Lives);
+        Assert.Equal(0, game.ArmorPlates);
+        Assert.True(game.Ship.Alive && game.Ship.Invulnerable > 0f);
+        game.Ship.Invulnerable = 0f;
+        hit.Invoke(game, null);
+        Assert.Equal(lives - 1, game.Lives);
+        Assert.False(game.Ship.Alive);
+        for (var i = 0; i < 60 * 6 && !game.Ship.Alive; i++)
+            game.Step(default, Dt);
+        Assert.True(game.Ship.Alive);
+        Assert.Equal(1, game.ArmorPlates);
+    }
+
+    [Fact]
+    public void DroneBayAddsADroneToEveryDroneWeapon()
+    {
+        var game = new PocketSpaceGame(Config(), 7);
+        game.Bank.ShipsUnlocked = 4;
+        Assert.True(game.SelectShip("carrier"));
+        game.StartRound(countdown: false, sector: "calm");
+        game.Step(default, Dt);
+        var escort = game.Loadout.Weapons.Single();
+        Assert.Equal(2, escort.DroneCount);
+        var card = CardRoller.Pool(game.Loadout, game.Config).First(p => p.Card.Id == "dronebay").Card;
+        CardRoller.Apply(card, game.Loadout, game.Config);
+        typeof(PocketSpaceGame).GetMethod("RebuildStats", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(game, null);
+        game.Step(default, Dt);
+        Assert.Equal(3, escort.DroneCount);
+    }
+
+    // ---------------------------------------------------------------- Workshop picker
+
+    [Fact]
+    public void TheWorkshopShipPickerSwitchesShipsAndTheirTrees()
+    {
+        var game = new PocketSpaceGame(Config(), 6);
+        game.Bank.ShipsUnlocked = 2;
+        ToHub(game);
+        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
+        HubTests.Interact(game);
+        Assert.True(game.WorkshopOpen);
+        Assert.NotNull(game.WorkshopSelected);
+
+        // Up from the top row reaches the picker; right flies the next ship
+        game.Step(new InputState { Vertical = -1f }, Dt);
+        game.Step(default, Dt);
+        Assert.True(game.WorkshopShipRow);
+        Assert.Null(game.WorkshopSelected);
+        game.Step(new InputState { Turn = 1f }, Dt);
+        game.Step(default, Dt);
+        Assert.Equal("hauler", game.CurrentShip.Id);
+        Assert.Equal("breaker", game.Loadout.Weapons.Single().Def.Id);
+        // Fire on the picker cycles too (wrapping back to the Pocket), and never buys
+        var owned = game.Upgrades.All.Count;
+        game.Bank.Amounts[0] += 10000;
+        game.Step(new InputState { Fire = true }, Dt);
+        for (var i = 0; i < 60; i++)
+            game.Step(new InputState { Fire = true }, Dt);
+        game.Step(default, Dt);
+        Assert.Equal("pocket", game.CurrentShip.Id);
+        Assert.Equal(owned, game.Upgrades.All.Count);
+
+        // Down goes back into the (Pocket's) tree
+        game.Step(new InputState { Vertical = 1f }, Dt);
+        game.Step(default, Dt);
+        Assert.Equal("spareParts", game.WorkshopSelected!.Id);
+
+        // Touch: the picker's arrows
+        var next = game.WorkshopLayout.ShipNext;
+        game.Step(new InputState { Tap = true, TapPosition = new Vector2(next.X + next.W / 2f, next.Y + next.H / 2f) }, Dt);
+        Assert.Equal("hauler", game.CurrentShip.Id);
+        Assert.True(game.WorkshopShipRow);
+        Assert.NotNull(game.Config.Upgrades.Find("hlPlates"));
+    }
+
+    [Fact]
+    public void WithOneShipThePickerRefusesToChange()
+    {
+        var game = new PocketSpaceGame(Config(), 6);
+        ToHub(game);
+        Assert.False(game.CycleShip(1));
+        Assert.Equal("pocket", game.CurrentShip.Id);
+    }
+
+    // ---------------------------------------------------------------- saves and snapshots
+
+    [Fact]
+    public void UnlocksThePickedShipAndWinsAreSavedAndLoaded()
+    {
+        var storage = new MemorySaveStorage();
+        var game = new PocketSpaceGame(Config(), 8) { Saves = new SaveSystem(storage) };
+        ToHub(game);
+        PlayRound(game);
+        Assert.True(game.SelectShip("hauler"));
+        game.Upgrades["hlPlates"] = 1;
+        Assert.True(game.Save());
+
+        var loaded = new PocketSpaceGame(Config(), 9) { Saves = new SaveSystem(storage) };
+        loaded.LoadSave();
+        Assert.Equal(2, loaded.ShipsUnlocked);
+        Assert.Equal("hauler", loaded.CurrentShip.Id);
+        Assert.Equal(1, loaded.Bank.WinsByShip["pocket"]);
+        Assert.Equal(1, loaded.Upgrades["hlPlates"]);
+        Assert.Equal(2, loaded.Stats.Armor); // the Hauler's own armour plus the Workshop plate
+        // The Pocket's levels are kept apart from the Hauler's tree
+        Assert.DoesNotContain(loaded.Loadout.Permanent, p => loaded.Ships[0].View.Upgrades.Find(p.Def.Id) != null);
+    }
+
+    [Fact]
+    public void ALockedOrUnknownSavedShipFallsBackToThePocket()
+    {
+        var storage = new MemorySaveStorage();
+        storage.WriteAtomic(SaveSystem.FileName, """{ "version": 1, "ships": { "unlocked": 1, "selected": "carrier" } }""");
+        var game = new PocketSpaceGame(Config(), 1) { Saves = new SaveSystem(storage) };
+        game.LoadSave();
+        Assert.Equal("pocket", game.CurrentShip.Id);
+        // An old save without ships: just the Pocket
+        storage.WriteAtomic(SaveSystem.FileName, """{ "version": 1, "resources": { "iron": 5 } }""");
+        game.LoadSave();
+        Assert.Equal(1, game.ShipsUnlocked);
+        Assert.Equal("pocket", game.CurrentShip.Id);
+    }
+
+    [Fact]
+    public void ARunSnapshotRestoresTheShipItWasFlying()
+    {
+        var live = new PocketSpaceGame(Config(), 10);
+        live.Bank.ShipsUnlocked = 3;
+        Assert.True(live.SelectShip("interceptor"));
+        live.StartRound(countdown: false, sector: "standard");
+        var pilot = new DemoPilot();
+        for (var i = 0; i < 60 * 20 && live.Phase == GamePhase.Playing; i++)
+        {
+            live.Ship.Invulnerable = 1e6f;
+            live.Step(pilot.Read(live), Dt);
+        }
+        live.Pause();
+        var text = live.CaptureRun();
+
+        var restored = new PocketSpaceGame(Config(), 77);
+        Assert.True(restored.RestoreRun(text));
+        Assert.Equal("interceptor", restored.CurrentShip.Id);
+        Assert.Equal(live.Loadout.Weapons.Select(w => w.Def.Id), restored.Loadout.Weapons.Select(w => w.Def.Id));
+        Assert.Equal(live.CaptureRun(), restored.CaptureRun());
+    }
+}

@@ -456,6 +456,27 @@ Phase Shield Core: level 1 adds one shield charge at round start; every level al
 
 ---
 
+### 10.3 Ships (implemented)
+
+Beating HIGH RISK unlocks new ships, one at a time, each with its own feel and build space. A **win** is a HIGH RISK round (`"boss": true` wormhole) that ends **Survived** (5:00 reached) with the Motherlode cracked. A win with the **newest unlocked ship** unlocks the next one in `ships.json`; a win with an older ship counts in the stats but unlocks nothing. The summary then reads HIGH RISK BEATEN and NEW SHIP UNLOCKED: name.
+
+| Ship | Feel | Starts with | Weapons | Themed evolutions | Workshop |
+|------|------|-------------|---------|-------------------|----------|
+| POCKET | the original, unchanged | Blaster | all 8 | the six in 8.1 | `upgrades.json` |
+| HAULER (gold) | big boxy freighter, slow, heavy turning, 1 armour plate, big magnet | Breaker (slow hard slugs; RIVET / WRECKER) | Breaker, Spread, Beam, Mines, Nova | Breaker + Ore Yield = Ore Crusher (ore flies to you); Nova + Armour Plating = Quake; Beam + Hooks = Mining Beam | HULL / CARGO / DRIVE / TOOLS, `hl*` nodes |
+| INTERCEPTOR (pink) | tiny dart, very fast, twitchy, long drift, 2 lives | Needler (rapid short-range needles; STREAM / RAIL) | Needler, Spread, Chain, Seeker | Needler + Servos = Rail Driver; Spread + Targeting CPU = Flak Storm; Chain + Engine = Storm Coil | AFTERBURN / GUNS / PILOT / SALVAGE, `ib*` nodes |
+| CARRIER (blue) | slow hexagonal mothership, built-in Phase Shield charge, fights with drones | Escort Wing (drones that fly out to ram rocks; PICKET / STRIKE WING) | Escort Wing, Seeker, Mines, Nova | Escort Wing + Drone Bay = Carrier Wing (ore flies to you); Nova + Shield = Supernova | HANGAR / SHIELDS / LOGISTICS / ENGINES, `cv*` nodes |
+
+Each ship leaves some passives out (the Hauler has no Engine Tuning, Servos or Overcharge; the Interceptor no Magnet, Hooks or Shield; the Carrier no Engine or Servos), so its level-up cards differ. New passives: Armour Plating (`armor` +1, Hauler), Targeting CPU (Interceptor), Drone Bay (`drones` +1 in every drone weapon, Carrier).
+
+**Data.** `ships.json` lists the ships in unlock order; the first (the Pocket) uses the main data files unchanged. Every other entry names a `ship-<id>.json` with `name`, `desc`, `ship` (overrides on `ship.json`: handling, `lives`, `shield`, `armor`, `color`, `shape` line segments and engine `flames`), `startingWeapon`, `shared` (ids of main weapons and passives it may be offered), its own `weapons` and `passives` (ids unique across all ships), `evolutions` (override or add an evolution on a weapon it has, keyed by weapon id) and its own `upgrades` tree (node ids unique across all trees; the save keeps one flat levels list, so each ship keeps its own purchases). A shared weapon keeps its normal evolution only if the ship has the required passive. Load errors name the ship's file. Each ship gets a `GameConfig` view with its pools, tree and starting weapon; the game swaps `Config` to it, so the sim needs no per-ship branches.
+
+**New stats.** `armor`: plates per life; a hit takes a plate (shield first, then armour) with a ring and shield-hit sound and the respawn invulnerability, and a new life is whole again. HUD pips sit after the lives. `drones`: extra drones in every drone weapon.
+
+**Picking a ship.** The Workshop title row holds `< icon NAME >`. Up from the tree's top row (or a tap) selects it; Left / Right or Fire / Buy (and the arrows on touch) changes ship, and Down returns to the tree. The details box shows the ship's description, specs and what unlocks the next ship. Ships can only be changed outside a round. The hub prompt reads SHIPS + UPGRADES once two are unlocked.
+
+**Save.** `ships: { unlocked, selected }` and `stats.winsByShip`; a locked or unknown selected ship falls back to the Pocket, and old saves start with only the Pocket. The run snapshot (v2) stores the ship flown and its armour plates.
+
 ## 11. UI / HUD / Screens
 
 All rendered into the low-res target using a bitmap pixel font (3x5), so UI scales with the world. Screens lay out against the actual canvas size (centred, with vertical offsets from the 270 px reference layout), and level-up cards shrink to fit narrow canvases (checked at 360x360 and 600x270).
@@ -593,6 +614,8 @@ data/
   passives.json      per-level stat modifiers (in-round)
   levelup.json       hand size, slot limits, card weights, fallback cards
   upgrades.json      permanent tree: nodes, prereqs, costs, effects
+  ships.json         ship roster in unlock order (10.3)
+  ship-<id>.json     one per unlockable ship: handling, pools, evolutions, tree
   palette.json       colours
 ```
 

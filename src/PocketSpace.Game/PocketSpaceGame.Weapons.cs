@@ -210,7 +210,7 @@ public sealed partial class PocketSpaceGame
     private void UpdateDrones(WeaponInstance w, WeaponStats s, bool firing, float dt)
     {
         w.Phase = (w.Phase + s.Speed * dt) % MathF.Tau;
-        var n = Math.Clamp((int)s.Count, 1, WeaponInstance.MaxDrones);
+        var n = Math.Clamp((int)s.Count + Stats.Drones, 1, WeaponInstance.MaxDrones); // Drone Bay adds to every drone weapon
         var reset = w.DroneCount != n || s.Hunt <= 0f;
         w.DroneCount = n;
         for (var i = 0; i < n; i++)
@@ -244,8 +244,10 @@ public sealed partial class PocketSpaceGame
         if (_targets.Count == 0)
             return;
         var damage = WeaponDamage(s);
+        _orePull = s.Collect; // collect: rocks these hits break send their ore to the ship
         for (var i = 0; i < _targets.Count; i++)
             WeaponHit(_targets[i], damage, Vector2.Zero, _targets[i].Position);
+        _orePull = 0f;
         Audio.Play(Sfx.DroneHit, Pan(Ship.Position), 0.1f);
         w.Cooldown = s.Cooldown * Stats.Cooldown;
     }
@@ -611,7 +613,9 @@ public sealed partial class PocketSpaceGame
                 }
                 else
                     Bullets.RemoveAt(bi);
+                _orePull = b.Source?.Stats.Collect ?? 0f; // collect (Ore Crusher): its breaks send their ore to the ship
                 WeaponHit(asteroid, b.Damage, b.Velocity, b.Position);
+                _orePull = 0f;
                 break;
             }
         }
