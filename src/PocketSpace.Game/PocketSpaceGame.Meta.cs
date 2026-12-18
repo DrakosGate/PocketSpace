@@ -877,7 +877,7 @@ public sealed partial class PocketSpaceGame
         var level = Stats.StartingCache;
         if (level <= 0)
             return;
-        var pool = Config.Weapons.Weapons.Where(w => !w.EvolutionOnly && w.Weight > 0f && Loadout.Weapon(w.Id) == null).ToList();
+        var pool = Config.Weapons.Weapons.Where(w => !w.EvolutionOnly && w.Weight > 0f && !Loadout.OwnsWeapon(w)).ToList();
         if (pool.Count == 0 || Loadout.Weapons.Count >= Config.LevelUp.MaxWeapons + Stats.WeaponSlots)
             return;
         var weaponLevel = level >= 2 ? 2 : 1;

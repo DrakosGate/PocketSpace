@@ -51,7 +51,7 @@ public class LevelUpTests
                 switch (card.Kind)
                 {
                     case CardKind.NewWeapon:
-                        Assert.Null(loadout.Weapon(card.Id));
+                        Assert.False(loadout.OwnsWeapon(config.FindWeapon(card.Id)!));
                         Assert.True(loadout.Weapons.Count < rules.MaxWeapons);
                         Assert.False(config.FindWeapon(card.Id)!.EvolutionOnly);
                         break;
@@ -232,6 +232,23 @@ public class LevelUpTests
         CardRoller.Apply(evo, loadout, config);
         Assert.Equal("gatling", loadout.Weapons[0].Def.Id);
         Assert.Equal(3f, loadout.Weapons[0].Stats.Burst);
+    }
+
+    [Fact]
+    public void AnEvolvedWeaponIsNeverOfferedAgain()
+    {
+        var config = Config();
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        loadout.Weapons.Add(new WeaponInstance(config.FindWeapon("seeker")!, config.FindWeapon("seeker")!.MaxLevel));
+        loadout.Passives.Add(new PassiveInstance(config.FindPassive("overcharge")!));
+        var evo = CardRoller.Pool(loadout, config).Single(p => p.Card.Kind == CardKind.Evolution && p.Card.Id == "seeker").Card;
+        CardRoller.Apply(evo, loadout, config);
+        Assert.NotNull(loadout.Weapon("swarmrack"));
+
+        // Seeker Missiles became the Swarm Rack: it is still owned, so no NEW card for it
+        Assert.True(loadout.OwnsWeapon(config.FindWeapon("seeker")!));
+        Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Id == "seeker");
     }
 
     [Fact]

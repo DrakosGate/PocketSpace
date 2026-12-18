@@ -60,7 +60,7 @@ public static class CardRoller
             var owned = loadout.Weapon(def.Id);
             if (owned == null)
             {
-                if (def.EvolutionOnly || loadout.Weapons.Count >= maxWeapons || def.Weight <= 0f)
+                if (loadout.OwnsWeapon(def) || def.EvolutionOnly || loadout.Weapons.Count >= maxWeapons || def.Weight <= 0f)
                     continue;
                 pool.Add((
                     new Card(CardKind.NewWeapon, def.Id, def.Name, 1, def.Desc, [], def.ColorValue, def.Icon),

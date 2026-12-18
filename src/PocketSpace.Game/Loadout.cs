@@ -167,6 +167,13 @@ public sealed class Loadout
 
     public WeaponInstance? Weapon(string id) => Weapons.Find(w => w.Def.Id == id);
 
+    /// <summary>
+    /// The weapon is in the loadout as itself or as what it evolved into (an evolution swaps the instance's def,
+    /// so Seeker Missiles become the Swarm Rack): either way it is owned and never offered as a new weapon.
+    /// </summary>
+    public bool OwnsWeapon(WeaponDef def) =>
+        Weapon(def.Id) != null || def.Evolution is { } evo && Weapon(evo.Result) != null;
+
     public PassiveInstance? Passive(string id) => Passives.Find(p => p.Def.Id == id);
 
     public int PassiveLevel(string id) => Passive(id)?.Level ?? 0;
