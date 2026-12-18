@@ -1,0 +1,47 @@
+{
+  // The Mothership (GDD 10.3): Workshop upgrades that help every ship. Bought in the Workshop's FLEET page and paid
+  // from the hold of the ship flown, so ore piled up on any ship has a use. Laid out like upgrades.json (node ids
+  // unique across every tree). Deliberately expensive: they stack with each ship's own tree.
+  "costGrowth": 1.6,
+  "costScale": 3.0,
+  "holdSeconds": 0.8,
+  "maxDeathKeep": 0.8,
+  "branches": [
+    { "id": "refinery", "name": "REFINERY", "color": "#4fe3e0" },
+    { "id": "labs",     "name": "LABS",     "color": "#c080ff" },
+    { "id": "docks",    "name": "DOCKS",    "color": "#9aa4b8" }
+  ],
+  "upgrades": [
+    { "id": "flSmelter", "branch": "refinery", "name": "SMELTER", "maxLevel": 5,
+      "desc": "EVERY SHIP: +3% CHANCE OF EXTRA ORE", "cost": { "iron": 120, "silver": 20 },
+      "effects": [ { "stat": "oreYield", "op": "add", "value": 0.03 } ] },
+    { "id": "flAssay", "branch": "refinery", "name": "ASSAY LAB", "maxLevel": 3,
+      "desc": "EVERY SHIP: +4% WEIGHT FOR ROCKS RICHER THAN IRON", "cost": { "gold": 30, "crystal": 20 },
+      "prereq": "flSmelter", "prereqLevel": 2,
+      "effects": [ { "stat": "rareWeight", "op": "pct", "value": 0.04 } ] },
+    { "id": "flVault", "branch": "refinery", "name": "SHIP VAULT", "short": "VAULT", "maxLevel": 2,
+      "desc": "EVERY SHIP: +5% CARGO KEPT WHEN THE SHIP IS LOST", "cost": { "gold": 40, "plasma": 8 },
+      "prereq": "flSmelter", "prereqLevel": 3,
+      "effects": [ { "stat": "deathKeep", "op": "add", "value": 0.05 } ] },
+    { "id": "flSimulators", "branch": "labs", "name": "SIMULATORS", "maxLevel": 5,
+      "desc": "EVERY SHIP: +4% XP GAIN", "cost": { "iron": 100, "copper": 40 },
+      "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.04 } ] },
+    { "id": "flTestRange", "branch": "labs", "name": "TEST RANGE", "maxLevel": 5,
+      "desc": "EVERY SHIP: +2% WEAPON DAMAGE", "cost": { "iron": 120, "silver": 30 },
+      "effects": [ { "stat": "damage", "op": "pct", "value": 0.02 } ] },
+    { "id": "flWarRoom", "branch": "labs", "name": "WAR ROOM", "maxLevel": 2,
+      "desc": "EVERY SHIP: +1 LEVEL-UP REROLL PER ROUND", "cost": { "crystal": 40, "plasma": 10 },
+      "prereq": "flSimulators", "prereqLevel": 3,
+      "effects": [ { "stat": "rerolls", "op": "add", "value": 1 } ] },
+    { "id": "flDrydock", "branch": "docks", "name": "DRYDOCK", "maxLevel": 3,
+      "desc": "EVERY SHIP: +0.2 S RESPAWN INVULNERABILITY", "cost": { "iron": 100, "copper": 50 },
+      "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.2 } ] },
+    { "id": "flTugs", "branch": "docks", "name": "TRACTOR TUGS", "short": "TUGS", "maxLevel": 5,
+      "desc": "EVERY SHIP: +5% PICKUP RADIUS", "cost": { "iron": 90 },
+      "effects": [ { "stat": "magnet", "op": "pct", "value": 0.05 } ] },
+    { "id": "flSpareHull", "branch": "docks", "name": "SPARE HULL", "maxLevel": 1,
+      "desc": "EVERY SHIP: +1 STARTING LIFE", "cost": { "gold": 80, "crystal": 60, "plasma": 20 },
+      "prereq": "flDrydock", "prereqLevel": 3,
+      "effects": [ { "stat": "extraLives", "op": "add", "value": 1 } ] }
+  ]
+}

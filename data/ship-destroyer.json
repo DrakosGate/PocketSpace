@@ -40,7 +40,7 @@
         { "damage": 3, "desc": "HEAVIER SHELLS" },
         { "cooldown": 0.25, "maxActive": 5, "desc": "FASTER FIRE" }
       ],
-      "branches": [
+    "branches": [
         { "id": "salvo", "name": "SALVO", "desc": "BURSTS OF 3 FROM EACH GUN",
           "icon": [[5,1,5,6],[8,0,8,6],[11,1,11,6],[5,10,5,15],[8,10,8,16],[11,10,11,15]],
           "levels": [
@@ -88,6 +88,22 @@
     "costScale": 2.3,
     "holdSeconds": 0.6,
     "maxDeathKeep": 0.8,
+    // Masteries (GDD 10.3): open once every node above is maxed; each level costs masteryGrowth times the last
+    "masteryGrowth": 1.3,
+    "masteries": [
+      { "id": "ddmHelm", "branch": "helm", "name": "HELM MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1.5% ROTATION SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.015 } ] },
+      { "id": "ddmGunnery", "branch": "gunnery", "name": "GUNNERY MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
+      { "id": "ddmHull", "branch": "hull", "name": "HULL MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+0.05 S RESPAWN INVULNERABILITY PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] },
+      { "id": "ddmSalvage", "branch": "salvage", "name": "SALVAGE MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+2% PICKUP RADIUS PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "magnet", "op": "pct", "value": 0.02 } ] }
+    ],
     "branches": [
       { "id": "helm",    "name": "HELM",    "color": "#5fe0b0" },
       { "id": "gunnery", "name": "GUNNERY", "color": "#ffd24a" },

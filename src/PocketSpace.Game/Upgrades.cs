@@ -24,6 +24,12 @@ public sealed class UpgradeDef : IEffectSource
     public List<EffectDef> Effects { get; set; } = [];
     public List<EffectDef> FirstLevel { get; set; } = [];
 
+    /// <summary>Paint (paint.json): the colour it paints its slot (the branch: hull, flame or trail).</summary>
+    public string Color { get; set; } = "";
+
+    [JsonIgnore]
+    public uint ColorValue { get; internal set; }
+
     [JsonIgnore]
     public int BranchIndex { get; internal set; }
 
@@ -34,6 +40,14 @@ public sealed class UpgradeDef : IEffectSource
     /// <summary>Level-1 cost indexed like resources.json.</summary>
     [JsonIgnore]
     public int[] BaseCost { get; internal set; } = [];
+
+    /// <summary>A copy under another id (each ship's own paint shop).</summary>
+    internal UpgradeDef CopyAs(string id)
+    {
+        var copy = (UpgradeDef)MemberwiseClone();
+        copy.Id = id;
+        return copy;
+    }
 }
 
 public sealed class BranchDef
@@ -66,7 +80,27 @@ public sealed class UpgradesConfig
     public List<BranchDef> Branches { get; set; } = [];
     public List<UpgradeDef> Upgrades { get; set; } = [];
 
+    /// <summary>
+    /// Masteries (GDD 10.3): endless-feeling nodes, one per branch (named by branch id), that open once every node of
+    /// this tree is maxed. Each level costs <see cref="MasteryGrowth"/> times the last.
+    /// </summary>
+    public List<UpgradeDef> Masteries { get; set; } = [];
+    public float MasteryGrowth { get; set; } = 1.3f;
+
+    /// <summary>The masteries as a tree of their own (null if there are none).</summary>
+    [JsonIgnore]
+    public UpgradesConfig? Mastery { get; internal set; }
+
+    /// <summary>Every node of this tree must be maxed before any of these can be bought (masteries).</summary>
+    [JsonIgnore]
+    public UpgradesConfig? RequiresMaxed { get; internal set; }
+
     public UpgradeDef? Find(string id) => Upgrades.Find(u => u.Id == id);
+
+    public bool Contains(UpgradeDef def) => Upgrades.Contains(def);
+
+    /// <summary>Every node is at its max level.</summary>
+    public bool Complete(UpgradeLevels levels) => Upgrades.TrueForAll(u => levels[u.Id] >= u.MaxLevel);
 }
 
 /// <summary>Why a node can or can't be bought right now.</summary>
@@ -126,7 +160,8 @@ public static class UpgradeRules
         Cost(config, def, levels[def.Id] + 1);
 
     public static bool PrereqMet(UpgradesConfig config, UpgradeDef def, UpgradeLevels levels) =>
-        string.IsNullOrEmpty(def.Prereq) || levels[def.Prereq] >= def.PrereqLevel;
+        (string.IsNullOrEmpty(def.Prereq) || levels[def.Prereq] >= def.PrereqLevel)
+        && (config.RequiresMaxed == null || config.RequiresMaxed.Complete(levels));
 
     public static PurchaseStatus Status(UpgradesConfig config, UpgradeDef def, UpgradeLevels levels, int[] bank)
     {

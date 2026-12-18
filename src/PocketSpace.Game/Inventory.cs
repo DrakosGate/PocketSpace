@@ -152,6 +152,9 @@ public sealed class Inventory
     /// <summary>HIGH RISK wins (Motherlode cracked, lasted to the end) per ship id.</summary>
     public Dictionary<string, int> WinsByShip { get; } = new();
 
+    /// <summary>Paint worn per ship id: slot (hull, flame, trail) to the paint node's id.</summary>
+    public Dictionary<string, Dictionary<string, string>> Wearing { get; } = new();
+
     /// <summary>Banks ore directly (hub pickups); doesn't count as a round.</summary>
     public void Deposit(int resource, int amount)
     {
@@ -205,6 +208,7 @@ public sealed class Inventory
         ShipsUnlocked = 1;
         SelectedShip = "";
         WinsByShip.Clear();
+        Wearing.Clear();
     }
 
     /// <summary>Keeps amounts by index when resources.json gains or loses entries (hot reload).</summary>

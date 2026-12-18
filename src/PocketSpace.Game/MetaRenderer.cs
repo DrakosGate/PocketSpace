@@ -14,12 +14,13 @@ public static class MetaRenderer
     public static void DrawWorkshop(PocketSpaceGame game, Canvas canvas)
     {
         var l = game.WorkshopLayout;
-        var tree = game.Config.Upgrades;
+        var tree = game.WorkshopTree;
         var below = ScreenRenderer.HubStripHeight(game) + 1 + game.UiSafe.Top; // the inventory strip stays visible above
         canvas.FillRect(0, below, canvas.Width, canvas.Height - below, Background);
 
         canvas.Text("WORKSHOP", l.Left + 1, l.TitleY, HighlightColor, 2);
         DrawShipPicker(game, canvas, l);
+        DrawTabs(game, canvas, l);
         if (game.TouchUi)
         {
             var c = l.Close;
@@ -44,6 +45,8 @@ public static class MetaRenderer
             PixelFont.WithSizeFitting(() => DetailsFit(game, l, selected), () => DrawDetails(game, canvas, l, selected));
         else if (game.WorkshopShipRow)
             PixelFont.WithSizeFitting(() => ShipDetailsFit(game, l), () => DrawShipDetails(game, canvas, l));
+        else if (game.WorkshopTabsRow)
+            PixelFont.WithSizeFitting(() => PageDetailsFit(game, l), () => DrawPageDetails(game, canvas, l));
 
         var hint = game.ActiveDevice switch
         {
@@ -75,8 +78,90 @@ public static class MetaRenderer
         var name = Fit(ship.Name, ship.Name, inner - 14, fixedSize: true);
         var w = 12 + PixelFont.MeasurePixels(name, 1);
         var x = r.X + WorkshopLayout.ArrowWidth + (inner - w) / 2;
-        DrawShipIcon(canvas, ship.Handling, new System.Numerics.Vector2(x + 4, r.Y + r.H / 2f), ship.Handling.ColorValue, 5f, wrap: false);
+        DrawShipIcon(canvas, ship.Handling, new System.Numerics.Vector2(x + 4, r.Y + r.H / 2f), game.HullColor, 5f, wrap: false);
         canvas.TextFixed(name, x + 12, ty, ship.Handling.ColorValue);
+    }
+
+    // The page tabs under the title: the page shown is filled; framed in the highlight colour while the tabs are focused
+    private static void DrawTabs(PocketSpaceGame game, Canvas canvas, WorkshopLayout l)
+    {
+        if (l.Tabs < 2)
+            return;
+        var pages = game.WorkshopPages;
+        for (var i = 0; i < pages.Count && i < l.Tabs; i++)
+        {
+            var r = l.Tab(i);
+            var shown = pages[i] == game.WorkshopPageShown;
+            canvas.FillRect(r.X, r.Y, r.W, r.H, shown ? Panel : Background);
+            canvas.Rect(r.X, r.Y, r.W, r.H, shown ? (game.WorkshopTabsRow ? HighlightColor : TextColor) : PanelColor);
+            var label = PocketSpaceGame.PageLabel(pages[i]);
+            if (PixelFont.MeasurePixels(label, 1) > r.W - 4)
+                label = label[..Math.Min(label.Length, 4)];
+            var locked = pages[i] == WorkshopPage.Mastery && !game.Config.Upgrades.Complete(game.Upgrades);
+            var color = shown ? HighlightColor : locked ? LockedColor : DimColor;
+            canvas.TextFixed(label, r.X + (r.W - PixelFont.MeasurePixels(label, 1)) / 2, r.Y + (r.H - 5) / 2, color);
+        }
+    }
+
+    /// <summary>What a Workshop page is for (the tabs highlighted).</summary>
+    public static string PageText(PocketSpaceGame game, WorkshopPage page)
+    {
+        var ship = game.CurrentShip.Name;
+        switch (page)
+        {
+            case WorkshopPage.Mastery:
+            {
+                var tree = game.Config.Upgrades;
+                var done = tree.Upgrades.Count(u => game.Upgrades[u.Id] >= u.MaxLevel);
+                return tree.Complete(game.Upgrades)
+                    ? "A LITTLE STRONGER EVERY LEVEL, UP TO 15. EACH LEVEL COSTS MORE THAN THE LAST"
+                    : $"OPENS WHEN EVERY {ship} UPGRADE IS MAXED ({done}/{tree.Upgrades.Count} DONE)";
+            }
+            case WorkshopPage.Fleet:
+                return $"MOTHERSHIP UPGRADES: THEY HELP EVERY SHIP. PAID FROM THE {ship} HOLD";
+            case WorkshopPage.Paint:
+                return "LOOKS ONLY. EACH SHIP BUYS ITS OWN PAINT. PRESS ONE IT OWNS TO WEAR IT OR TAKE IT OFF";
+            default:
+                return $"THE {ship} UPGRADES, PAID FROM ITS OWN HOLD";
+        }
+    }
+
+    private static bool PageDetailsFit(PocketSpaceGame game, WorkshopLayout l)
+    {
+        var maxChars = Math.Max(10, PixelFont.CharsFitting(l.Width - 12));
+        var text = Math.Min(3, WrapText(PageText(game, game.WorkshopPageShown), maxChars).Count());
+        return l.DetailY + 5 + PixelFont.Height(2) + 9 + text * PixelFont.LineHeight() <= l.Buy.Y - 2;
+    }
+
+    private static void DrawPageDetails(PocketSpaceGame game, Canvas canvas, WorkshopLayout l)
+    {
+        var page = game.WorkshopPageShown;
+        int x = l.Left,
+            w = l.Width,
+            y = l.DetailY;
+        canvas.FillRect(x, y, w, l.DetailBottom - y, Panel);
+        canvas.Rect(x, y, w, l.DetailBottom - y, PanelColor);
+        var name = PocketSpaceGame.PageLabel(page);
+        canvas.Text(name, x + 6, y + 5, HighlightColor, 2);
+        y += PixelFont.Height(2) + 9;
+        var maxChars = Math.Max(10, PixelFont.CharsFitting(w - 12));
+        foreach (var line in WrapText(PageText(game, page), maxChars).Take(3))
+        {
+            canvas.Text(line, x + 6, y, TextColor);
+            y += PixelFont.LineHeight();
+        }
+        var buy = l.Buy;
+        canvas.FillRect(buy.X, buy.Y, buy.W, buy.H, Background);
+        canvas.Rect(buy.X, buy.Y, buy.W, buy.H, GoColor);
+        var label = game.ActiveDevice switch
+        {
+            InputDevice.Touch => "NEXT PAGE",
+            InputDevice.Gamepad => "LEFT-RIGHT OR A: PAGE",
+            _ => "LEFT-RIGHT: CHANGE PAGE",
+        };
+        if (PixelFont.Measure(label) > buy.W - 4)
+            label = "PAGE";
+        CenterText(canvas, label, buy.X + 2, buy.W - 4, buy.Y + (buy.H - PixelFont.Height()) / 2, TextColor);
     }
 
     // Ship details (the picker highlighted): name, description, handling, how the next ship unlocks, and the button
@@ -184,17 +269,32 @@ public static class MetaRenderer
         // Fixed-size cells: node names stay 1x whatever the text size (the details panel below shows them big)
         canvas.TextFixed(Fit(def.Name, def.Short, r.W - 6 - (hasMarker ? 5 : 0), fixedSize: true), r.X + 3, r.Y + 3, textColor);
 
-        // Level pips, filled in the branch colour
-        for (var i = 0; i < def.MaxLevel; i++)
-        {
-            var px = r.X + 3 + i * 5;
-            if (i < level)
-                canvas.FillRect(px, r.Y + 10, 4, 2, branch.ColorValue);
-            else
-                canvas.FillRect(px, r.Y + 10, 4, 2, PanelColor);
-        }
-        // Affordable now: a green plus; locked: a small padlock
         var mx = r.X + r.W - 6;
+        if (game.IsPaint(def))
+        {
+            // Paint: a swatch of its colour; worn: a green square
+            canvas.FillRect(r.X + 3, r.Y + 10, Math.Min(24, r.W - 6), 2, def.ColorValue);
+            if (game.IsWorn(def))
+                canvas.FillRect(mx - 1, r.Y + 4, 4, 4, GoColor);
+        }
+        else if (def.MaxLevel * 5 > r.W - 6)
+        {
+            // Too many levels for pips (masteries): a bar
+            var bar = r.W - 6;
+            canvas.FillRect(r.X + 3, r.Y + 10, bar, 2, PanelColor);
+            canvas.FillRect(r.X + 3, r.Y + 10, bar * level / def.MaxLevel, 2, branch.ColorValue);
+        }
+        else
+            // Level pips, filled in the branch colour
+            for (var i = 0; i < def.MaxLevel; i++)
+            {
+                var px = r.X + 3 + i * 5;
+                if (i < level)
+                    canvas.FillRect(px, r.Y + 10, 4, 2, branch.ColorValue);
+                else
+                    canvas.FillRect(px, r.Y + 10, 4, 2, PanelColor);
+            }
+        // Affordable now: a green plus; locked: a small padlock
         if (status == PurchaseStatus.Ok)
             canvas.TextFixed("+", mx - 1, r.Y + 3, GoColor);
         else if (status == PurchaseStatus.Locked)
@@ -217,7 +317,9 @@ public static class MetaRenderer
 
     private static void DrawDetails(PocketSpaceGame game, Canvas canvas, WorkshopLayout l, UpgradeDef def)
     {
-        var tree = game.Config.Upgrades;
+        var tree = game.TreeOf(def);
+        var paint = game.IsPaint(def);
+        var owned = game.Upgrades[def.Id] > 0;
         var branch = tree.Branches[Math.Clamp(def.BranchIndex, 0, tree.Branches.Count - 1)];
         var level = Math.Min(game.Upgrades[def.Id], def.MaxLevel);
         var status = game.WorkshopStatus(def);
@@ -227,11 +329,11 @@ public static class MetaRenderer
         canvas.FillRect(x, y, w, l.DetailBottom - y, Panel);
         canvas.Rect(x, y, w, l.DetailBottom - y, game.DeniedFlash > 0f ? WarningColor : PanelColor);
 
-        var levelText = $"LV {level}/{def.MaxLevel}";
+        var levelText = paint ? (game.IsWorn(def) ? "WORN" : owned ? "OWNED" : "") : $"LV {level}/{def.MaxLevel}";
         var nameRoom = w - 16 - PixelFont.Measure(levelText);
         var nameScale = PixelFont.Measure(def.Name, 2) <= nameRoom ? 2 : 1;
         var nameH = PixelFont.Height(2);
-        canvas.Text(def.Name, x + 6, y + 5 + (nameH - PixelFont.Height(nameScale)) / 2, branch.ColorValue, nameScale);
+        canvas.Text(def.Name, x + 6, y + 5 + (nameH - PixelFont.Height(nameScale)) / 2, paint ? def.ColorValue : branch.ColorValue, nameScale);
         canvas.Text(levelText, x + w - 6 - PixelFont.Measure(levelText), y + 5 + (nameH - PixelFont.Height()) / 2,
             level >= def.MaxLevel ? HighlightColor : TextColor);
         y += nameH + 9;
@@ -274,11 +376,13 @@ public static class MetaRenderer
         }
         else
         {
-            canvas.Text("FULLY UPGRADED", x + 6, y, HighlightColor);
+            canvas.Text(paint ? (game.IsWorn(def) ? "PRESS TO TAKE IT OFF" : "PRESS TO WEAR IT") : "FULLY UPGRADED", x + 6, y, HighlightColor);
             y += lineH + 2;
         }
-        if (status == PurchaseStatus.Locked && tree.Find(def.Prereq) is { } prereq)
+        if (status == PurchaseStatus.Locked && tree.Find(def.Prereq) is { } prereq && game.Upgrades[prereq.Id] < def.PrereqLevel)
             canvas.Text($"REQUIRES {prereq.Name} LV {def.PrereqLevel}", x + 6, y, WarningColor);
+        else if (status == PurchaseStatus.Locked && tree.RequiresMaxed != null)
+            canvas.Text("REQUIRES EVERY UPGRADE ON THIS SHIP MAXED", x + 6, y, WarningColor);
 
         // Hold-to-buy button: fills while held
         var buy = l.Buy;
@@ -287,7 +391,7 @@ public static class MetaRenderer
         canvas.FillRect(buy.X, buy.Y, buy.W, buy.H, Background);
         if (ready && game.BuyProgress > 0f)
             canvas.FillRect(buy.X + 1, buy.Y + 1, (int)((buy.W - 2) * game.BuyProgress), buy.H - 2, Scale(GoColor, 0.45f));
-        var frame = bought ? HighlightColor : game.DeniedFlash > 0f ? WarningColor : ready ? GoColor : PanelColor;
+        var frame = bought ? HighlightColor : game.DeniedFlash > 0f ? WarningColor : ready || (paint && owned) ? GoColor : PanelColor;
         canvas.Rect(buy.X, buy.Y, buy.W, buy.H, frame);
         var label = bought ? "BOUGHT!"
             : status switch
@@ -300,6 +404,7 @@ public static class MetaRenderer
                 },
                 PurchaseStatus.TooExpensive => "NEED MORE ORE",
                 PurchaseStatus.Locked => "LOCKED",
+                _ when paint => game.IsWorn(def) ? "TAKE IT OFF" : "WEAR IT",
                 _ => "MAXED",
             };
         var labelColor = bought ? HighlightColor : ready ? TextColor : status == PurchaseStatus.Maxed ? HighlightColor : DimColor;
@@ -310,7 +415,7 @@ public static class MetaRenderer
     public static List<string> Preview(PocketSpaceGame game, UpgradeDef def)
     {
         var config = game.Config;
-        var owned = game.Upgrades.Owned(config.Upgrades).ToList();
+        var owned = game.OwnedPermanent().ToList();
         var level = game.Upgrades[def.Id];
         var next = owned.Where(o => o.Def != def).Append((Def: def, Level: level + 1)).ToList();
         var before = ShipStats.Build(config.Ship, owned.Select(o => ((IEffectSource)o.Def, o.Level)));

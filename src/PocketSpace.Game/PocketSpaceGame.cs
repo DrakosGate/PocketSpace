@@ -237,13 +237,41 @@ public sealed partial class PocketSpaceGame
         ShipThrust = thrust;
         ship.Thrusting = thrust > 0.05f;
         if (ship.Thrusting)
+        {
             ship.Velocity += ship.Forward * (stats.Thrust * thrust * dt);
+            EmitTrail(dt);
+        }
         var drag = ship.Thrusting ? cfg.Drag : cfg.Drag * stats.BrakeDrag;
         ship.Velocity *= MathF.Exp(-drag * dt);
         var speed = ship.Velocity.Length();
         if (speed > stats.MaxSpeed)
             ship.Velocity *= stats.MaxSpeed / speed;
         ship.Position = Wrap(ship.Position + ship.Velocity * dt);
+    }
+
+    private float _trailTimer;
+
+    // Paint: a worn trail leaves sparks behind each engine while thrusting (looks only; no randomness, so the sim and
+    // its snapshots are unchanged)
+    private void EmitTrail(float dt)
+    {
+        if (TrailColor is not { } color)
+            return;
+        _trailTimer -= dt;
+        if (_trailTimer > 0f)
+            return;
+        _trailTimer = 1f / 30f;
+        var ship = Ship;
+        foreach (var nozzle in Config.Ship.Nozzles)
+            AddParticle(
+                new Particle
+                {
+                    Position = ShipPoint(nozzle + new Vector2(0f, 4f)),
+                    Velocity = ship.Velocity * 0.3f - ship.Forward * 35f,
+                    Life = 0.7f,
+                    Color = color,
+                }
+            );
     }
 
     private void RebuildStats()
@@ -885,7 +913,7 @@ public sealed partial class PocketSpaceGame
             // Armour: a plate breaks off instead of the life
             ArmorPlates--;
             ship.Invulnerable = Config.Ship.ShieldInvulnerability;
-            AddEffect(EffectKind.Ring, ship.Position, ship.Position, Config.Ship.Extent + 5f, 0.35f, Config.Ship.ColorValue);
+            AddEffect(EffectKind.Ring, ship.Position, ship.Position, Config.Ship.Extent + 5f, 0.35f, HullColor);
             for (var i = 0; i < 8; i++)
                 AddParticle(
                     new Particle
@@ -899,7 +927,7 @@ public sealed partial class PocketSpaceGame
                     }
                 );
             AddShake(Config.Juice.Shake.MediumBreak);
-            RaiseShockwave(ship.Position, ShockwaveSize.Small, Config.Ship.ColorValue);
+            RaiseShockwave(ship.Position, ShockwaveSize.Small, HullColor);
             Event?.Invoke(GameEvent.ShieldHit, ship.Position);
             Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
         }

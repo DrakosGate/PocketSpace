@@ -33,7 +33,7 @@
         { "cooldown": 0.088, "desc": "FASTER FIRE" },
         { "speed": 520, "life": 0.6, "maxActive": 9, "desc": "LONGER RANGE" }
       ],
-      "branches": [
+    "branches": [
         { "id": "stream", "name": "STREAM", "desc": "TWIN NEEDLES, EVEN FASTER FIRE",
           "icon": [[6,1,6,9],[10,1,10,9],[6,11,6,12],[10,11,10,12],[5,14,11,14]],
           "levels": [
@@ -81,6 +81,22 @@
     "costScale": 1.8,
     "holdSeconds": 0.6,
     "maxDeathKeep": 0.8,
+    // Masteries (GDD 10.3): open once every node above is maxed; each level costs masteryGrowth times the last
+    "masteryGrowth": 1.3,
+    "masteries": [
+      { "id": "ibmBurn", "branch": "burn", "name": "AFTERBURN MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1% THRUST AND MAX SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "thrust", "op": "pct", "value": 0.01 }, { "stat": "maxSpeed", "op": "pct", "value": 0.01 } ] },
+      { "id": "ibmGuns", "branch": "guns", "name": "GUNS MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
+      { "id": "ibmPilot", "branch": "pilot", "name": "PILOT MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1% XP GAIN PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.01 } ] },
+      { "id": "ibmSalvage", "branch": "salvage", "name": "SALVAGE MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+2% PICKUP RADIUS PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "magnet", "op": "pct", "value": 0.02 } ] }
+    ],
     "branches": [
       { "id": "burn",    "name": "AFTERBURN", "color": "#e07a3a" },
       { "id": "guns",    "name": "GUNS",      "color": "#ffd24a" },

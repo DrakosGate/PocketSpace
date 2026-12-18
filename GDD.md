@@ -480,7 +480,13 @@ Each ship leaves some passives out (the Hauler has no Engine Tuning, Servos or O
 
 **Each ship has its own bank.** Ore a ship banks (rounds, hub pickups) goes into its own hold, and its Workshop only spends that hold, so grinding the Pocket can't buy a new ship's tree: a newly unlocked ship starts with an empty hold. The inventory strip shows the hold of the ship flown. Old saves' ore belongs to the Pocket.
 
-**Save.** `resources` is the first ship's hold and `banks: { shipId: { resource: n } }` the others'; `ships: { unlocked, selected }` and `stats.winsByShip`; a locked or unknown selected ship falls back to the Pocket, and old saves start with only the Pocket. The run snapshot (v2) stores the ship flown and its armour plates.
+**Workshop pages.** A tab line under the title holds four pages; Up from the tree reaches the tabs (Left / Right or Fire change page, or tap one), Up again the ship picker.
+- **UPGRADES:** the ship's own tree, paid from its hold.
+- **MASTERY:** one node per branch of the ship's tree (`masteries` in each tree, `masteryGrowth` 1.3), 15 levels of a small bonus in the branch's theme (+1% damage, +1% thrust and speed, +2% pickup radius, +0.05 s respawn invulnerability, ...). They open only once every node of that ship's tree is maxed, and each level costs 1.3 times the last (80 Iron, 10 Gold and 2 Plasma times the tree's `costScale` at level 1; level 15 is about 40 times that), so a maxed ship keeps a use for its ore.
+- **FLEET:** the Mothership tree (`data/fleet.json`, REFINERY / LABS / DOCKS): small bonuses for every ship (extra ore chance, rarer rocks, death keep, XP, damage, a reroll, respawn invulnerability, pickup radius, a spare life), paid from the hold of the ship flown, `costScale` 3 and `costGrowth` 1.6.
+- **PAINT:** cosmetics (`data/paint.json`, slots HULL / FLAMES / TRAILS), bought per ship from its hold (each ship's copy has ids `<ship>.<paint>`). Bought paint goes on at once; a press on owned paint takes it off or puts it back on (no hold, nothing spent). Hull paint colours the outline, life icons, armour pips and hit rings; flame paint the engine flames; a trail leaves sparks behind each engine while thrusting (particles only, no randomness, so the sim and snapshots don't change). Paint changes nothing in play.
+
+**Save.** Worn paint is `ships.paint: { shipId: { slot: nodeId } }`. `resources` is the first ship's hold and `banks: { shipId: { resource: n } }` the others'; `ships: { unlocked, selected }` and `stats.winsByShip`; a locked or unknown selected ship falls back to the Pocket, and old saves start with only the Pocket. The run snapshot (v2) stores the ship flown and its armour plates.
 
 ## 11. UI / HUD / Screens
 
@@ -621,6 +627,8 @@ data/
   upgrades.json      permanent tree: nodes, prereqs, costs, effects
   ships.json         ship roster in unlock order (10.3)
   ship-<id>.json     one per unlockable ship: handling, pools, evolutions, tree
+  fleet.json         the Mothership tree: upgrades for every ship (10.3)
+  paint.json         cosmetics, bought per ship (10.3)
   palette.json       colours
 ```
 

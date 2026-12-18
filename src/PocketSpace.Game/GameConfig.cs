@@ -198,6 +198,10 @@ public sealed class ShipDef
     /// <summary>The game's tuning as seen flying this ship (its handling, pools, starting weapon and tree).</summary>
     [JsonIgnore]
     public GameConfig View { get; internal set; } = null!;
+
+    /// <summary>The ship's own paint shop (paint.json, ids prefixed with the ship's).</summary>
+    [JsonIgnore]
+    public UpgradesConfig PaintTree { get; internal set; } = new();
 }
 
 public sealed class SharedPools
@@ -607,6 +611,12 @@ public sealed class GameConfig
     public AudioSettings Audio { get; set; } = new();
     public MusicData Music { get; set; } = new();
     public UpgradesConfig Upgrades { get; set; } = new();
+
+    /// <summary>fleet.json: the Mothership tree (GDD 10.3); its upgrades help every ship and any ship's hold pays.</summary>
+    public UpgradesConfig Fleet { get; set; } = new();
+
+    /// <summary>paint.json: cosmetics (branches hull, flame, trail); each ship buys its own (<see cref="ShipDef.PaintTree"/>).</summary>
+    public UpgradesConfig Paint { get; set; } = new();
     public StarfieldConfig Starfield { get; set; } = new();
     public JuiceConfig Juice { get; set; } = new();
     public BossConfig Boss { get; set; } = new();
@@ -646,6 +656,8 @@ public sealed class GameConfig
             Audio = Read("audio.json", json.AudioSettings),
             Music = Read("music.json", json.MusicData),
             Upgrades = Read("upgrades.json", json.UpgradesConfig),
+            Fleet = Read("fleet.json", json.UpgradesConfig),
+            Paint = Read("paint.json", json.UpgradesConfig),
             Starfield = Read("starfield.json", json.StarfieldConfig),
             Juice = Read("juice.json", json.JuiceConfig),
             Boss = Read("boss.json", json.BossConfig),
@@ -738,6 +750,9 @@ public sealed class GameConfig
         Ship.Resolve("ship.json");
         ResolveLoadout();
         ResolveUpgrades(Upgrades, "upgrades.json");
+        ResolveMastery(Upgrades, "upgrades.json");
+        ResolveUpgrades(Fleet, "fleet.json");
+        ResolvePaint();
         Boss.Resolve(this);
         ResolveShips();
         return this;
@@ -754,6 +769,71 @@ public sealed class GameConfig
                 ? op
                 : throw new InvalidDataException($"{file}: '{id}' uses unknown op '{e.Op}'.");
         }
+    }
+
+    // The tree's masteries as a tree of their own, with its branches, opening when the tree is complete
+    private void ResolveMastery(UpgradesConfig tree, string file)
+    {
+        tree.Mastery = null;
+        if (tree.Masteries.Count == 0)
+            return;
+        foreach (var m in tree.Masteries)
+            if (!tree.Branches.Exists(b => b.Id == m.Branch))
+                throw new InvalidDataException($"{file}: mastery '{m.Id}' names unknown branch '{m.Branch}'.");
+        if (tree.MasteryGrowth < 1f)
+            throw new InvalidDataException($"{file}: masteryGrowth must be >= 1.");
+        var mastery = new UpgradesConfig
+        {
+            CostGrowth = tree.MasteryGrowth,
+            CostScale = tree.CostScale,
+            HoldSeconds = tree.HoldSeconds,
+            MaxDeathKeep = tree.MaxDeathKeep,
+            Branches = tree.Branches.Select(b => new BranchDef { Id = b.Id, Name = b.Name, Color = b.Color }).ToList(),
+            Upgrades = tree.Masteries,
+            RequiresMaxed = tree,
+        };
+        ResolveUpgrades(mastery, file);
+        tree.Mastery = mastery;
+    }
+
+    /// <summary>Paint slots (paint.json branch ids).</summary>
+    public static readonly string[] PaintSlots = ["hull", "flame", "trail"];
+
+    private void ResolvePaint()
+    {
+        ResolveUpgrades(Paint, "paint.json");
+        foreach (var p in Paint.Upgrades)
+        {
+            if (!PaintSlots.Contains(p.Branch))
+                throw new InvalidDataException($"paint.json: '{p.Id}' is in branch '{p.Branch}'; use hull, flame or trail.");
+            if (p.Color.Length == 0 || p.MaxLevel != 1 || p.Effects.Count > 0 || p.FirstLevel.Count > 0 || p.Prereq.Length > 0)
+                throw new InvalidDataException($"paint.json: '{p.Id}' needs a color, maxLevel 1, and no effects or prereq.");
+            p.ColorValue = Canvas.ParseHex(p.Color);
+        }
+    }
+
+    // A ship's own paint shop: paint.json with its ids prefixed by the ship's ("hauler.pnGold")
+    private UpgradesConfig PaintFor(ShipDef ship)
+    {
+        var tree = new UpgradesConfig
+        {
+            CostGrowth = Paint.CostGrowth,
+            CostScale = Paint.CostScale,
+            HoldSeconds = Paint.HoldSeconds,
+            MaxDeathKeep = Paint.MaxDeathKeep,
+        };
+        foreach (var b in Paint.Branches)
+        {
+            var branch = new BranchDef { Id = b.Id, Name = b.Name, Color = b.Color, ColorValue = b.ColorValue };
+            foreach (var node in b.Nodes)
+            {
+                var copy = node.CopyAs($"{ship.Id}.{node.Id}");
+                branch.Nodes.Add(copy);
+                tree.Upgrades.Add(copy);
+            }
+            tree.Branches.Add(branch);
+        }
+        return tree;
     }
 
     private void ResolveUpgrades(UpgradesConfig tree, string file)
@@ -898,7 +978,18 @@ public sealed class GameConfig
             Ships.Ships.Add(new ShipDef { Id = "pocket", Name = "POCKET" });
         var weaponIds = new HashSet<string>(Weapons.Weapons.Select(w => w.Id));
         var passiveIds = new HashSet<string>(Passives.Passives.Select(p => p.Id));
-        var nodeIds = new HashSet<string>(Upgrades.Upgrades.Select(u => u.Id));
+        var nodeIds = new HashSet<string>();
+        void AddNodes(string file, UpgradesConfig? tree)
+        {
+            if (tree == null)
+                return;
+            foreach (var u in tree.Upgrades)
+                if (!nodeIds.Add(u.Id))
+                    throw new InvalidDataException($"{file}: upgrade id '{u.Id}' is already used by another tree.");
+        }
+        AddNodes("upgrades.json", Upgrades);
+        AddNodes("upgrades.json", Upgrades.Mastery);
+        AddNodes("fleet.json", Fleet);
         var baseShip = JsonSerializer.SerializeToNode(Ship, ConfigJsonContext.Default.ShipConfig) as JsonObject ?? new JsonObject();
         for (var i = 0; i < Ships.Ships.Count; i++)
         {
@@ -906,6 +997,7 @@ public sealed class GameConfig
             ship.Index = i;
             if (Ships.Ships.FindIndex(s => s.Id == ship.Id) != i || ship.Id.Length == 0)
                 throw new InvalidDataException($"ships.json: ship ids must be unique and not empty ('{ship.Id}').");
+            ship.PaintTree = PaintFor(ship);
             if (i == 0)
             {
                 // The original: the main data files as they are
@@ -989,9 +1081,9 @@ public sealed class GameConfig
             if (ship.Upgrades is { } own)
             {
                 ResolveUpgrades(own, file);
-                foreach (var u in own.Upgrades)
-                    if (!nodeIds.Add(u.Id))
-                        throw new InvalidDataException($"{file}: upgrade id '{u.Id}' is already used by another ship.");
+                ResolveMastery(own, file);
+                AddNodes(file, own);
+                AddNodes(file, own.Mastery);
                 tree = own;
             }
 

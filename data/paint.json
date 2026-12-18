@@ -1,0 +1,29 @@
+{
+  // Paint (GDD 10.3): cosmetics bought in the Workshop's PAINT page. Each ship buys its own from its own hold; press
+  // on a paint it owns to wear it or take it off. Branches are the slots: "hull" (the outline and life icons),
+  // "flame" (engine flames) and "trail" (sparks left behind while thrusting). Each needs a "color", maxLevel 1 and
+  // no effects. They change nothing in play.
+  "costGrowth": 1.0,
+  "costScale": 1.0,
+  "holdSeconds": 0.6,
+  "branches": [
+    { "id": "hull",  "name": "HULL",   "color": "#e8ecf4" },
+    { "id": "flame", "name": "FLAMES", "color": "#e07a3a" },
+    { "id": "trail", "name": "TRAILS", "color": "#4fe3e0" }
+  ],
+  "upgrades": [
+    { "id": "pnCrimson", "branch": "hull", "name": "CRIMSON", "color": "#ff4a5a", "desc": "HULL PAINT", "cost": { "iron": 300, "copper": 100 } },
+    { "id": "pnViolet",  "branch": "hull", "name": "VIOLET",  "color": "#b070ff", "desc": "HULL PAINT", "cost": { "silver": 120, "gold": 40 } },
+    { "id": "pnGilded",  "branch": "hull", "name": "GILDED",  "color": "#ffd24a", "desc": "HULL PAINT", "cost": { "gold": 150, "crystal": 40 } },
+    { "id": "pnGlacier", "branch": "hull", "name": "GLACIER", "color": "#a8f0ff", "desc": "HULL PAINT", "cost": { "crystal": 120, "plasma": 20 } },
+    { "id": "pnStarlight", "branch": "hull", "name": "STARLIGHT", "short": "STARLT", "color": "#ffffff", "desc": "HULL PAINT", "cost": { "crystal": 100, "plasma": 60 } },
+    { "id": "fmBlue",  "branch": "flame", "name": "BLUE FLAME",  "short": "BLUE",  "color": "#4fa3ff", "desc": "ENGINE FLAME COLOUR", "cost": { "iron": 250, "copper": 80 } },
+    { "id": "fmGreen", "branch": "flame", "name": "GREEN FLAME", "short": "GREEN", "color": "#6cf06a", "desc": "ENGINE FLAME COLOUR", "cost": { "silver": 100, "copper": 60 } },
+    { "id": "fmPink",  "branch": "flame", "name": "PINK FLAME",  "short": "PINK",  "color": "#ff6ad5", "desc": "ENGINE FLAME COLOUR", "cost": { "gold": 80, "crystal": 30 } },
+    { "id": "fmWhite", "branch": "flame", "name": "WHITE FLAME", "short": "WHITE", "color": "#ffffff", "desc": "ENGINE FLAME COLOUR", "cost": { "plasma": 40 } },
+    { "id": "trEmber",  "branch": "trail", "name": "EMBERS",  "color": "#e07a3a", "desc": "A TRAIL OF SPARKS WHILE THRUSTING", "cost": { "iron": 400, "copper": 150 } },
+    { "id": "trGold",   "branch": "trail", "name": "GOLD DUST", "short": "GOLD", "color": "#ffd24a", "desc": "A TRAIL OF SPARKS WHILE THRUSTING", "cost": { "gold": 100, "silver": 60 } },
+    { "id": "trAurora", "branch": "trail", "name": "AURORA",  "color": "#4fe3e0", "desc": "A TRAIL OF SPARKS WHILE THRUSTING", "cost": { "crystal": 100, "plasma": 20 } },
+    { "id": "trPlasma", "branch": "trail", "name": "PLASMA",  "color": "#ff4ab0", "desc": "A TRAIL OF SPARKS WHILE THRUSTING", "cost": { "plasma": 80 } }
+  ]
+}

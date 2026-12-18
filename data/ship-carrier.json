@@ -36,7 +36,7 @@
         { "count": 3, "desc": "3 DRONES" },
         { "damage": 2, "length": 100, "hunt": 150 }
       ],
-      "branches": [
+    "branches": [
         { "id": "picket", "name": "PICKET", "desc": "MANY DRONES GUARDING CLOSE IN",
           "icon": [[8,1,14,5],[14,5,14,11],[14,11,8,15],[8,15,2,11],[2,11,2,5],[2,5,8,1],[7,7,9,7],[7,9,9,9]],
           "levels": [
@@ -72,6 +72,22 @@
     "costScale": 2.1,
     "holdSeconds": 0.6,
     "maxDeathKeep": 0.8,
+    // Masteries (GDD 10.3): open once every node above is maxed; each level costs masteryGrowth times the last
+    "masteryGrowth": 1.3,
+    "masteries": [
+      { "id": "cvmHangar", "branch": "hangar", "name": "HANGAR MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
+      { "id": "cvmShields", "branch": "shields", "name": "SHIELDS MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "SHIELD RECHARGES 1.5% FASTER PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.015 } ] },
+      { "id": "cvmLogistics", "branch": "logistics", "name": "LOGISTICS MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1% XP GAIN PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.01 } ] },
+      { "id": "cvmEngines", "branch": "engines", "name": "ENGINES MASTERY", "short": "MASTERY", "maxLevel": 15,
+        "desc": "+1.5% ROTATION SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.015 } ] }
+    ],
     "branches": [
       { "id": "hangar",    "name": "HANGAR",    "color": "#8ab4ff" },
       { "id": "shields",   "name": "SHIELDS",   "color": "#4fa3ff" },

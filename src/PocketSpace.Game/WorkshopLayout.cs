@@ -35,12 +35,18 @@ public sealed class WorkshopLayout
     public UiRect ShipNext => new(Ship.X + Ship.W - ArrowWidth, Ship.Y, ArrowWidth, Ship.H);
     public const int ArrowWidth = 16;
 
+    /// <summary>The page tabs, a line under the title (one per page, left to right).</summary>
+    public int Tabs { get; private init; }
+    public int TabY { get; private init; }
+    public int TabWidth { get; private init; }
+    public UiRect Tab(int index) => new(Left + index * TabWidth, TabY, TabWidth - 2, 11);
+
     public UiRect Node(int branch, int row) =>
         new(Left + branch * ColumnWidth + 1, GridY + row * RowHeight, ColumnWidth - 2, CellHeight);
 
     /// <param name="safe">Safe-area insets: everything but the full-screen backdrop stays inside them.</param>
     /// <param name="stripBottom">The first row below the hub's inventory strip (16 with no safe area or touch UI).</param>
-    public static WorkshopLayout For(int width, int height, int branches, int rows, SafeInsets safe = default, int stripBottom = 16)
+    public static WorkshopLayout For(int width, int height, int branches, int rows, SafeInsets safe = default, int stripBottom = 16, int tabs = 1)
     {
         var canvasWidth = width;
         var canvasHeight = height;
@@ -56,7 +62,8 @@ public sealed class WorkshopLayout
         var spare = Math.Max(0, height - 270);
         var rowHeight = CellHeight + 2 + Math.Min(4, spare / 30);
         var top = 18 + spare / 6;
-        var gridY = top + 25;
+        var tabRoom = tabs > 1 ? 12 : 0; // the page tabs' line
+        var gridY = top + 25 + tabRoom;
         var detailY = gridY + rows * rowHeight + 3;
         // The Buy button sits under the details text (about 78 px of it); spare height stays below the panel
         var buyY = Math.Min(height - 36, detailY + 80);
@@ -73,7 +80,10 @@ public sealed class WorkshopLayout
             Width = contentWidth,
             ColumnWidth = column,
             TitleY = dy + top + 2,
-            HeaderY = dy + top + 16,
+            HeaderY = dy + top + 16 + tabRoom,
+            Tabs = tabs,
+            TabY = dy + top + 16,
+            TabWidth = Math.Min(84, contentWidth / Math.Max(1, tabs)),
             GridY = dy + gridY,
             RowHeight = rowHeight,
             DetailY = dy + detailY,

@@ -400,7 +400,10 @@ public sealed class ShipTests
         Assert.True(game.WorkshopOpen);
         Assert.NotNull(game.WorkshopSelected);
 
-        // Up from the top row reaches the picker; right flies the next ship
+        // Up from the top row reaches the page tabs, then the picker; right flies the next ship
+        game.Step(new InputState { Vertical = -1f }, Dt);
+        game.Step(default, Dt);
+        Assert.True(game.WorkshopTabsRow);
         game.Step(new InputState { Vertical = -1f }, Dt);
         game.Step(default, Dt);
         Assert.True(game.WorkshopShipRow);
@@ -419,7 +422,10 @@ public sealed class ShipTests
         Assert.Equal("pocket", game.CurrentShip.Id);
         Assert.Equal(owned, game.Upgrades.All.Count);
 
-        // Down goes back into the (Pocket's) tree
+        // Down goes back through the tabs into the (Pocket's) tree
+        game.Step(new InputState { Vertical = 1f }, Dt);
+        game.Step(default, Dt);
+        Assert.True(game.WorkshopTabsRow);
         game.Step(new InputState { Vertical = 1f }, Dt);
         game.Step(default, Dt);
         Assert.Equal("spareParts", game.WorkshopSelected!.Id);
@@ -439,6 +445,162 @@ public sealed class ShipTests
         ToHub(game);
         Assert.False(game.CycleShip(1));
         Assert.Equal("pocket", game.CurrentShip.Id);
+    }
+
+    // ---------------------------------------------------------------- Workshop pages: masteries, the Mothership, paint
+
+    private static PocketSpaceGame InWorkshop(int unlocked = 1)
+    {
+        var game = new PocketSpaceGame(Config(), 6) { Saves = new SaveSystem(new MemorySaveStorage()) };
+        game.Bank.ShipsUnlocked = unlocked;
+        ToHub(game);
+        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
+        HubTests.Interact(game);
+        Assert.True(game.WorkshopOpen);
+        return game;
+    }
+
+    private static void Rich(PocketSpaceGame game) => Array.Fill(game.Bank.Amounts, 1_000_000);
+
+    private static void Press(PocketSpaceGame game, InputState input)
+    {
+        game.Step(input, Dt);
+        game.Step(default, Dt);
+    }
+
+    [Fact]
+    public void EveryShipHasTheFourPages()
+    {
+        var config = Config();
+        foreach (var ship in config.Ships.Ships)
+        {
+            Assert.NotNull(ship.View.Upgrades.Mastery);
+            Assert.Equal(ship.View.Upgrades.Branches.Count, ship.View.Upgrades.Mastery!.Upgrades.Count);
+            Assert.Same(ship.View.Upgrades, ship.View.Upgrades.Mastery.RequiresMaxed);
+            Assert.All(ship.PaintTree.Upgrades, p => Assert.StartsWith(ship.Id + ".", p.Id));
+        }
+        var game = InWorkshop();
+        Assert.Equal([WorkshopPage.Upgrades, WorkshopPage.Mastery, WorkshopPage.Fleet, WorkshopPage.Paint], game.WorkshopPages);
+    }
+
+    [Fact]
+    public void TheTabsChangePageByKeysAndTouch()
+    {
+        var game = InWorkshop();
+        Press(game, new InputState { Vertical = -1f });
+        Assert.True(game.WorkshopTabsRow);
+        Press(game, new InputState { Turn = 1f });
+        Assert.Equal(WorkshopPage.Mastery, game.WorkshopPageShown);
+        Press(game, new InputState { Turn = 1f });
+        Assert.Equal(WorkshopPage.Fleet, game.WorkshopPageShown);
+        Press(game, new InputState { Vertical = 1f });
+        Assert.Equal("flSmelter", game.WorkshopSelected!.Id);
+        Assert.Same(game.Config.Fleet, game.WorkshopTree);
+        // Fire on the tabs shows the next page (wrapping)
+        Press(game, new InputState { Vertical = -1f });
+        game.Step(new InputState { Fire = true }, Dt);
+        game.Step(default, Dt);
+        Assert.Equal(WorkshopPage.Paint, game.WorkshopPageShown);
+        game.Step(new InputState { Fire = true }, Dt);
+        game.Step(default, Dt);
+        Assert.Equal(WorkshopPage.Upgrades, game.WorkshopPageShown);
+        // Touch: tap a tab
+        var tab = game.WorkshopLayout.Tab(3);
+        game.Step(new InputState { Tap = true, TapPosition = new Vector2(tab.X + tab.W / 2f, tab.Y + tab.H / 2f) }, Dt);
+        Assert.Equal(WorkshopPage.Paint, game.WorkshopPageShown);
+    }
+
+    [Fact]
+    public void MasteriesOpenOnlyOnceTheShipsTreeIsMaxedAndStackSmallBonuses()
+    {
+        var game = InWorkshop();
+        Rich(game);
+        var mastery = game.Config.Upgrades.Mastery!.Find("msWeapons")!;
+        Assert.Equal(PurchaseStatus.Locked, game.WorkshopStatus(mastery));
+        foreach (var u in game.Config.Upgrades.Upgrades)
+            game.Upgrades[u.Id] = u.MaxLevel;
+        Assert.Equal(PurchaseStatus.Ok, game.WorkshopStatus(mastery));
+        var iron = game.Bank.Amounts[0];
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(mastery));
+        Assert.Equal(80, iron - game.Bank.Amounts[0]); // level 1 at the Pocket's costScale 1
+        var first = game.Stats.Damage;
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(mastery));
+        Assert.Equal(first + 0.01f, game.Stats.Damage, 3); // +1% damage a level (additive with the tree's)
+        // Each level costs masteryGrowth times the last
+        var tree = game.TreeOf(mastery);
+        Assert.Equal(Math.Round(80 * 1.3 * 1.3), UpgradeRules.NextCost(tree, mastery, game.Upgrades)[0]);
+        for (var i = 2; i < mastery.MaxLevel; i++)
+            Assert.Equal(PurchaseStatus.Ok, game.Buy(mastery));
+        Assert.Equal(PurchaseStatus.Maxed, game.WorkshopStatus(mastery));
+        // Masteries belong to their ship: the Hauler's tree isn't touched
+        Assert.Equal(PurchaseStatus.Locked, UpgradeRules.Status(game.Ships[1].View.Upgrades.Mastery!, game.Ships[1].View.Upgrades.Mastery!.Upgrades[0], game.Upgrades, game.Bank.Amounts));
+    }
+
+    [Fact]
+    public void MothershipUpgradesHelpEveryShipAndArePaidFromTheShipFlown()
+    {
+        var game = InWorkshop(unlocked: 2);
+        Rich(game);
+        var range = game.Config.Fleet.Find("flTestRange")!;
+        var pocketDamage = game.Stats.Damage;
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(range));
+        Assert.Equal(pocketDamage * 1.02f, game.Stats.Damage, 3);
+        // The Hauler pays from its own (empty) hold, and gets the bonus too
+        Assert.True(game.SelectShip("hauler"));
+        Assert.Equal(PurchaseStatus.TooExpensive, game.WorkshopStatus(range));
+        Assert.Equal(1f * 1.02f, game.Stats.Damage, 3);
+    }
+
+    [Fact]
+    public void PaintIsBoughtPerShipWornAtOnceAndTakenOffWithAPress()
+    {
+        var game = InWorkshop(unlocked: 2);
+        Rich(game);
+        var normal = game.HullColor;
+        Assert.Equal(game.Config.Ship.ColorValue, normal);
+        game.ShowWorkshopPage(WorkshopPage.Paint);
+        game.SelectWorkshopNode(0, 0);
+        var crimson = game.WorkshopSelected!;
+        Assert.Equal("pocket.pnCrimson", crimson.Id);
+        for (var i = 0; i < 60; i++)
+            game.Step(new InputState { Fire = true }, Dt);
+        game.Step(default, Dt);
+        Assert.Equal(1, game.Upgrades[crimson.Id]);
+        Assert.Equal(Canvas.ParseHex("#ff4a5a"), game.HullColor);
+        // Paint changes nothing in play
+        Assert.Equal(1f, game.Stats.Damage);
+        // A press on owned paint takes it off, another puts it back, and nothing more is spent
+        var iron = game.Bank.Amounts[0];
+        Press(game, new InputState { Fire = true });
+        Assert.Equal(normal, game.HullColor);
+        Press(game, new InputState { Fire = true });
+        Assert.Equal(Canvas.ParseHex("#ff4a5a"), game.HullColor);
+        Assert.Equal(iron, game.Bank.Amounts[0]);
+        // Each ship buys its own: the Hauler hasn't got it
+        Assert.True(game.SelectShip("hauler"));
+        Assert.Equal(game.Config.Ship.ColorValue, game.HullColor);
+        Assert.Equal(0, game.Upgrades["hauler.pnCrimson"]);
+        // Worn paint is saved
+        Assert.True(game.SelectShip("pocket"));
+        Assert.True(game.Save());
+        var loaded = new PocketSpaceGame(Config(), 2) { Saves = game.Saves };
+        loaded.LoadSave();
+        Assert.Equal(Canvas.ParseHex("#ff4a5a"), loaded.HullColor);
+    }
+
+    [Fact]
+    public void AWornTrailLeavesSparksWhileThrusting()
+    {
+        var game = InWorkshop();
+        Rich(game);
+        var trail = game.CurrentShip.PaintTree.Find("pocket.trAurora")!;
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(trail));
+        Assert.Equal(Canvas.ParseHex("#4fe3e0"), game.TrailColor);
+        game.StartRound(countdown: false, sector: "calm");
+        game.Particles.Clear();
+        for (var i = 0; i < 20; i++)
+            game.Step(new InputState { Thrust = 1f }, Dt);
+        Assert.Contains(game.Particles, p => p.Color == Canvas.ParseHex("#4fe3e0"));
     }
 
     // ---------------------------------------------------------------- saves and snapshots

@@ -388,6 +388,17 @@ public sealed class SaveSystem(ISaveStorage storage)
             // How many are unlocked and which one is flown (a ship that's gone or locked falls back to the first)
             bank.ShipsUnlocked = (int)Math.Clamp(Number(ships["unlocked"]) ?? 1, 1, 1000);
             bank.SelectedShip = ships["selected"] is JsonValue sel && sel.TryGetValue<string>(out var id) ? id : "";
+            bank.Wearing.Clear();
+            if (ships["paint"] is JsonObject paint)
+                foreach (var (ship, value) in paint)
+                    if (value is JsonObject slots)
+                    {
+                        var worn = new Dictionary<string, string>();
+                        foreach (var (slot, node) in slots)
+                            if (node is JsonValue v && v.TryGetValue<string>(out var nodeId) && nodeId.Length > 0)
+                                worn[slot] = nodeId;
+                        bank.Wearing[ship] = worn;
+                    }
         }
         if (root["settings"] is JsonObject s)
         {
@@ -491,6 +502,15 @@ public sealed class SaveSystem(ISaveStorage storage)
         var ships = root["ships"] as JsonObject ?? new JsonObject();
         ships["unlocked"] = Math.Max(1, bank.ShipsUnlocked);
         ships["selected"] = bank.SelectedShip;
+        var paintWorn = new JsonObject();
+        foreach (var (ship, worn) in bank.Wearing.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            var slots = new JsonObject();
+            foreach (var (slot, node) in worn.OrderBy(p => p.Key, StringComparer.Ordinal))
+                slots[slot] = node;
+            paintWorn[ship] = slots;
+        }
+        ships["paint"] = paintWorn;
         root["ships"] = ships;
 
         var s = root["settings"] as JsonObject ?? new JsonObject();
