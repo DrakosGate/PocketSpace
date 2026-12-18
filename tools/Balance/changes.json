@@ -147,17 +147,17 @@
   },
   "13": {
     "date": "2026-12-19",
-    "title": "Brake while aiming and preview incoming rocks",
-    "commit": "68ac927, e1e2529, 8195898",
-    "weapons": "All aimed guns, pellets and forward beams benefit from braking.",
-    "supports": "Damper Field increases braking strength.",
-    "reason": "Let pilots turn in place and plan around lethal edge spawns on a phone.",
+    "title": "Cut thrust while aiming and preview incoming rocks",
+    "commit": "68ac927, e1e2529, 8195898, 1dbb30e",
+    "weapons": "Aimed guns, pellets and forward beams can track targets while coasting.",
+    "supports": "Damper Field still applies its normal off-thrust drag.",
+    "reason": "Let pilots aim without thrust or sudden stops and plan around lethal edge spawns on a phone.",
     "changes": [],
     "shared": [
-      [["passive/damper"], "Brake drag applied off thrust.", "Drag also scales active braking. Swordfish keeps its minimum speed."]
+      [["passive/damper"], "The first brake build scaled extra deceleration with Damper Field.", "Only normal off-thrust drag applies. Holding Brake while steering preserves the same drift as releasing the stick."]
     ],
     "encounters": [
-      ["Brake", "Directional steering also accelerated.", "Hold the square button, B on keyboard or unbound LT to brake and rotate while firing."],
+      ["Brake", "The first build stopped a moving ship in about a quarter second.", "Hold the square button, B on keyboard or unbound LT to cut thrust while steering and firing. Release to resume thrust."],
       ["Rocks", "Live rocks appeared on the seam.", "Reserve 0.85 s of lead time. Chevron size shows rock size. The growing tail and brightness show approach. Cancel an unsafe arrival."],
       ["Comets and swarms", "Blinking arrows with fixed size.", "Predict comet entry along its velocity and show actual swarm sizes before arrival."]
     ]

@@ -2,7 +2,7 @@
 
 19 December 2026 · [Flight controls and warnings](https://github.com/DrakosGate/PocketSpace/issues/13) · [Ship Feats](https://github.com/DrakosGate/PocketSpace/issues/14) · [Bosses](https://github.com/DrakosGate/PocketSpace/issues/15) · [Rewards](https://github.com/DrakosGate/PocketSpace/issues/16) · [Recovery](https://github.com/DrakosGate/PocketSpace/issues/17)
 
-**Watch boss entry and contact first.** Boss contact ended 31 of 41 failed High Risk runs and 30 of 37 failed Mid Risk runs. A full shield cannot save the pilot from a boss. Before changing damage or healing, watch whether a player can read the incoming path, stop and turn, then find a safe gap on a phone.
+**Watch boss entry and contact first.** Boss contact ended 31 of 41 failed High Risk runs and 30 of 37 failed Mid Risk runs. A full shield cannot save the pilot from a boss. Before changing damage or healing, watch whether a player can read the incoming path, turn while coasting, then find a safe gap on a phone.
 
 ## Matched results
 
@@ -38,7 +38,7 @@ One qualifying return is half a Feat. The second needs a different method. Early
 
 1. Try an unguided Low run. Check whether the launch prompt, Brake and the next Feat are discoverable. Record any accidental thrust or seed edits.
 2. On a damaged ship, watch the left hull arc and the right shield arc during a quiet stretch. A full layer should leave one dot. After a resume, verify the shield continues from the saved value.
-3. For an aimed comparison, use the same seed and upgrades twice. Brake and rotate to line up Charged, Choke or Lance in one run. Try a free-moving automatic route in the other. Record the first boss contact, missed warnings and any awkward simultaneous presses.
+3. For an aimed comparison, use the same seed and upgrades twice. Hold Brake to turn without thrust and line up Charged, Choke or Lance while drifting. Check that letting go restores thrust with the stick still tilted. Try a free-moving automatic route in the other run. Record the first boss contact, missed warnings and any awkward simultaneous presses.
 4. On Mid, watch the safe lane between Splitjaw's shots. On High, check whether the Crown's three lanes remain readable over the HUD. The [evolution actives](evolution-actives.md) are still a design proposal.
 
 Use the [balance runner](../tools/Balance/README.md) with `match <profile> 3621 12`, appending `90` or `180` for the extraction checks. Keep the automated records separate from the player's four historical runs in the workbook.
