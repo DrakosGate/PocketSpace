@@ -241,14 +241,14 @@ public sealed partial class PocketSpaceGame
         ApplyPermanent();
         Stats = Loadout.BuildStats(Config.Ship);
         RerollsLeft = Stats.Rerolls;
-        ShieldCharges = Stats.Shield;
+        ShieldCharges = 0;
         ArmorPlates = Stats.Armor;
-        _shieldTimer = 0f;
         _hullWarned = false;
         _spawnCooldown = 0f;
         _endTimer = 0f;
         _nextSwarm = Config.Difficulty.Swarms.Count(sw => sw.Time - Config.Difficulty.SwarmWarning < StageTime);
         _swarmMarkers.Clear();
+        _approaches.Clear();
         SwarmsSpawned = 0;
         LastSwarmTypes.Clear();
         _pendingBlasts.Clear();
@@ -387,8 +387,9 @@ public sealed partial class PocketSpaceGame
             NextStage();
         UpdateShip(input, dt);
         UpdateWeapons(Firing(input) && Ship.Alive, dt);
-        UpdateShield(dt);
+        UpdateRecovery(dt);
         UpdateSwarms();
+        AdvanceApproaches(dt);
 
         UpdateBullets(dt);
         UpdateEffects(dt);
@@ -534,6 +535,7 @@ public sealed partial class PocketSpaceGame
         CacheHand = false;
         PendingLevelUps = 0;
         _swarmMarkers.Clear();
+        _approaches.Clear();
         _pendingBlasts.Clear();
         Bullets.Clear();
         EnemyShots.Clear();

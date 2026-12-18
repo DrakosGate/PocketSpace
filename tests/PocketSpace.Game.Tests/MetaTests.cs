@@ -165,7 +165,9 @@ public class MetaTests : IDisposable
         Assert.Equal(0.05f, game.Stats.OreYield, 3);
         Assert.Equal(1.15f, game.Stats.BrakeDrag, 3);
         Assert.Equal(ship.Invulnerability + 0.5f, game.Stats.Invulnerability, 3);
-        Assert.Equal(1, game.ShieldCharges);
+        Assert.Equal(0, game.ShieldCharges);
+        Assert.Equal(0, game.ShieldHp);
+        Assert.Equal(1, game.Stats.Shield);
         Assert.Equal(ship.ShieldRecharge * 0.85f, game.Stats.ShieldRecharge, 3);
         Assert.Equal(plain.HullHp + 20, game.HullHp);
         Assert.Equal(0, plain.ShieldCharges);

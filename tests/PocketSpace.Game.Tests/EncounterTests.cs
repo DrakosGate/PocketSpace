@@ -272,6 +272,9 @@ public class EncounterTests
         g.Config.Weapons.Mods.ForEach(m => m.Weight = 0);
         g.AddXp(g.XpToNext);
         g.ChooseCard(g.Cards!.ToList().FindIndex(c => c.Id == "spare"));
+        Assert.Equal(0, g.ShieldHp);
+        for (int i = 0; i < 60 * 28; i++)
+            g.Step(default, Dt);
         Assert.Equal(24, g.ShieldHp);
         Assert.Equal(20, g.ArmorHp);
         void Hit()
@@ -332,5 +335,96 @@ public class EncounterTests
         tough.Hp = 4;
         g.Step(default, Dt);
         Assert.Same(larger, Assert.Single(g.Bullets).Target);
+    }
+    [Fact]
+    public void EmptyShieldChargesVisiblyAndResumesWithoutGivingFreeHealth()
+    {
+        var g = Arena();
+        g.Upgrades["phaseShieldCore"] = 1;
+        g.StartRound(42, false, "calm");
+        Assert.Equal(0, g.ShieldHp);
+        Assert.Equal(0, g.ShieldCharges);
+        for (int i = 0; i < 240; i++)
+            g.Step(default, Dt);
+        Assert.InRange(g.ShieldHp, 3, 5);
+        var resumed = Arena();
+        resumed.Upgrades["phaseShieldCore"] = 1;
+        Assert.True(resumed.RestoreRun(g.CaptureRun()));
+        Assert.Equal(g.ShieldHp, resumed.ShieldHp);
+        Assert.Equal(0, resumed.ShieldCharges);
+        var canvas = new Canvas(g.Width, g.Height);
+        GameRenderer.Draw(g, canvas);
+        var x = (int)g.Ship.Position.X;
+        var y = (int)g.Ship.Position.Y;
+        var radius = (int)MathF.Round(Math.Max(11, g.Config.Ship.Extent + 4));
+        var full = canvas.Pixels[y * canvas.Width + x - radius];
+        var empty = canvas.Pixels[y * canvas.Width + x + radius];
+        for (int i = 0; i < 60 * 23; i++)
+            g.Step(default, Dt);
+        Assert.Equal(g.MaxShieldHp, g.ShieldHp);
+        GameRenderer.Draw(g, canvas);
+        Assert.Equal(full, canvas.Pixels[y * canvas.Width + x - radius]);
+        Assert.NotEqual(empty, canvas.Pixels[y * canvas.Width + x + radius]);
+    }
+
+    [Fact]
+    public void RepairWaitsForSafetyAndLifeStealCapsActualDamageAcrossHits()
+    {
+        BalanceLog? log = null;
+        var g = Arena(log: l => log = l);
+        g.Upgrades["flRepair"] = 2;
+        g.StartRound(42, false, "calm");
+        g.Config.Passives.Passives.ForEach(p => p.Weight = p.Id == "leech" ? 1 : 0);
+        g.Config.Weapons.Weapons.ForEach(w => w.Weight = 0);
+        g.Config.Weapons.Mods.ForEach(m => m.Weight = 0);
+        g.AddXp(g.XpToNext);
+        g.ChooseCard(g.Cards!.ToList().FindIndex(c => c.Id == "leech"));
+        for (int i = 0; i < 100; i++)
+            g.Step(default, Dt);
+        g.Ship.Invulnerable = 0;
+        g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position });
+        g.Step(default, Dt);
+        var after = g.HullHp;
+        Assert.True(after < g.Stats.Hull);
+        var point = g.Ship.Position + new Vector2(60, 0);
+        Fire(g, Rock(g, point, AsteroidSize.Small, 1), 500);
+        Assert.Equal(after + 0.05f, g.HullHp, 3);
+        for (int i = 0; i < 5; i++)
+            Fire(g, Rock(g, point, AsteroidSize.Small, 100), 90);
+        Assert.InRange(g.HullHp - after, 0.49f, 0.56f);
+        var healed = g.HullHp;
+        for (int i = 0; i < 5 * 60; i++)
+            g.Step(default, Dt);
+        Assert.Equal(healed, g.HullHp);
+        for (int i = 0; i < 3 * 60; i++)
+            g.Step(default, Dt);
+        Assert.InRange(g.HullHp - healed, 0.99f, 1.1f);
+        g.ReturnEarly();
+        Assert.InRange(log!.LifeStolen, 0.49f, 0.56f);
+        Assert.InRange(log.HullRegenerated, 0.99f, 1.1f);
+    }
+
+    [Fact]
+    public void EdgeApproachReservesThreatAndSurvivesResumeBeforeEntry()
+    {
+        var g = Arena();
+        g.Config.Difficulty.BudgetBase = 1;
+        g.Step(default, Dt);
+        Assert.Empty(g.Asteroids);
+        Assert.True(g.ThreatCurrent > 0);
+        var copy = Arena();
+        copy.Config.Difficulty.BudgetBase = 1;
+        Assert.True(copy.RestoreRun(g.CaptureRun()));
+        copy.Resume();
+        for (int i = 0; i < 60; i++)
+        {
+            if (i < 45)
+                Assert.Empty(g.Asteroids);
+            g.Step(default, Dt);
+            copy.Step(default, Dt);
+        }
+        var rock = Assert.Single(g.Asteroids);
+        Assert.Equal(rock.Position, Assert.Single(copy.Asteroids).Position);
+        Assert.Equal(rock.Size, copy.Asteroids[0].Size);
     }
 }

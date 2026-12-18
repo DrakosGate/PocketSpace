@@ -446,38 +446,51 @@ public static class GameRenderer
     // Comet, Motherlode and swarm warnings on the field's edges, with their banners (the boss bar too unless split)
     private static void DrawFieldWarnings(PocketSpaceGame game, Canvas canvas, bool bossBar = true)
     {
-        // Comet warning: a blinking icy chevron on the edge where it will enter
-        if ((int)(game.Time * 8f) % 2 == 0)
-            foreach (var a in game.Asteroids)
-            {
-                if (!game.CometIncoming(a))
-                    continue;
-                var dir = Vector2.Normalize(a.Velocity + new Vector2(0.001f, 0f));
-                var m = new Vector2(Math.Clamp(a.Position.X, 3f, canvas.Width - 4f), Math.Clamp(a.Position.Y, 3f, canvas.Height - 4f));
-                var tip = m + dir * 8f;
-                var side = new Vector2(-dir.Y, dir.X) * 4f;
-                canvas.Line(m.X + side.X, m.Y + side.Y, tip.X, tip.Y, PocketSpaceGame.CometTail);
-                canvas.Line(m.X - side.X, m.Y - side.Y, tip.X, tip.Y, PocketSpaceGame.CometTail);
-                canvas.Line(m.X + side.X - dir.X * 4f, m.Y + side.Y - dir.Y * 4f, tip.X - dir.X * 4f, tip.Y - dir.Y * 4f, PocketSpaceGame.CometCore);
-                canvas.Line(m.X - side.X - dir.X * 4f, m.Y - side.Y - dir.Y * 4f, tip.X - dir.X * 4f, tip.Y - dir.Y * 4f, PocketSpaceGame.CometCore);
-            }
+        foreach (var entry in game.Approaches)
+            Mark(entry.Rock.Position, entry.Rock.Size, 1 - entry.Remaining / PocketSpaceGame.ApproachSeconds, HighlightColor);
+
+        foreach (var a in game.Asteroids)
+        {
+            if (!game.CometIncoming(a))
+                continue;
+            // Ray entry, including oblique and corner approaches. Clamping the current position drifts.
+            var p = a.Position;
+            var v = a.Velocity;
+            static float Entry(float x, float dx, int limit) =>
+                x < 0 && dx > 0 ? -x / dx : x > limit && dx < 0 ? (limit - x) / dx : 0;
+            var eta = MathF.Max(Entry(p.X, v.X, game.Width), Entry(p.Y, v.Y, game.Height));
+            var lead = a.Type.WarnSeconds + (a.Radius + 2) / MathF.Max(1, v.Length());
+            Mark(p + v * eta, a.Size, 1 - eta / lead, PocketSpaceGame.CometTail);
+        }
 
         BossRenderer.DrawHud(game, canvas, bossBar);
-
-        // Swarm warning: blinking chevrons on the edge pointing inward, plus a banner
-        if (game.SwarmMarkers.Count > 0 && (int)(game.Time * 6f) % 2 == 0)
+        if (game.SwarmMarkers.Count > 0)
         {
-            var centre = new Vector2(canvas.Width / 2f, canvas.Height / 2f);
-            foreach (var m in game.SwarmMarkers)
-            {
-                var inward = Vector2.Normalize(centre - m);
-                var tip = m + inward * 9f;
-                var side = new Vector2(-inward.Y, inward.X) * 4f;
-                var back = m + inward * 3f;
-                canvas.Line(back.X + side.X, back.Y + side.Y, tip.X, tip.Y, WarningColor);
-                canvas.Line(back.X - side.X, back.Y - side.Y, tip.X, tip.Y, WarningColor);
-            }
-            canvas.TextCentered("SWARM INCOMING", BossRenderer.BannerY(game, canvas), WarningColor, 2);
+            for (int i = 0; i < game.SwarmMarkers.Count; i++)
+                Mark(game.SwarmMarkers[i], game.SwarmSizes[i], game.SwarmProgress, WarningColor);
+            if ((int)(game.Time * 6f) % 2 == 0)
+                canvas.TextCentered("SWARM INCOMING", BossRenderer.BannerY(game, canvas), WarningColor, 2);
+        }
+
+        // Wider chevrons for bigger rocks. A growing tail and higher contrast show time to entry
+        // even with flashes disabled. Keep the tips inside the phone's safe area.
+        void Mark(Vector2 p, AsteroidSize size, float progress, uint color)
+        {
+            var dir = Math.Min(p.X, game.Width - p.X) < Math.Min(p.Y, game.Height - p.Y)
+                ? (p.X < game.Width / 2 ? Vector2.UnitX : -Vector2.UnitX)
+                : (p.Y < game.Height / 2 ? Vector2.UnitY : -Vector2.UnitY);
+            var span = size switch { AsteroidSize.Small => 2, AsteroidSize.Medium => 4, _ => 6 };
+            var side = new Vector2(-dir.Y, dir.X) * span;
+            var safe = game.Safe;
+            var start = new Vector2(Math.Clamp(p.X, safe.Left + 2, game.Width - safe.Right - 3),
+                Math.Clamp(p.Y, safe.Top + 2, game.Height - safe.Bottom - 3));
+            progress = Math.Clamp(progress, 0, 1);
+            var ink = Scale(color, 0.52f + 0.48f * progress);
+            var back = start + dir * MathF.Round(6 * progress);
+            var tip = back + dir * span;
+            canvas.Line(start.X, start.Y, tip.X, tip.Y, ink);
+            canvas.Line(back.X + side.X, back.Y + side.Y, tip.X, tip.Y, ink);
+            canvas.Line(back.X - side.X, back.Y - side.Y, tip.X, tip.Y, ink);
         }
     }
 

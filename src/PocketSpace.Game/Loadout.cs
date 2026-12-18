@@ -52,7 +52,7 @@ public sealed class ShipStats
             Stat.Hull => ship.HullHp,
             Stat.BaseCapacity => 999,
             Stat.HoldCapacity => 99,
-            Stat.OreYield or Stat.RefitDiscount or Stat.WarpReduction or Stat.Rerolls
+            Stat.OreYield or Stat.HullRegen or Stat.LifeSteal or Stat.RefitDiscount or Stat.WarpReduction or Stat.Rerolls
                 or Stat.WeaponSlots or Stat.StartingCache => 0f,
             _ => 1f, // multipliers
         };
@@ -102,7 +102,7 @@ public sealed class ShipStats
     /// <summary>Stats shown as percentages on cards.</summary>
     public static bool IsPercent(Stat stat) =>
         stat is Stat.BrakeDrag or Stat.FireRate or Stat.Damage or Stat.Ram or Stat.Magnet or Stat.OreMagnet or Stat.XpGain
-            or Stat.OreYield or Stat.RefitDiscount or Stat.RareWeight;
+            or Stat.OreYield or Stat.LifeSteal or Stat.RefitDiscount or Stat.RareWeight;
 
     public static string Format(Stat stat, float value) =>
         IsPercent(stat)

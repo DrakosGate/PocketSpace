@@ -70,7 +70,6 @@ public sealed partial class PocketSpaceGame
     private bool _previousFire;
     private float _spawnCooldown;
     private float _xpRemainder; // fractional XP from the xpGain multiplier
-    private float _shieldTimer;
     private List<Card>? _cards;
     private float _cardGuard;
     private bool _cardArmed;
@@ -298,15 +297,10 @@ public sealed partial class PocketSpaceGame
 
     private void RebuildStats()
     {
-        var oldShield = Stats?.Shield ?? 0;
         var oldArmor = Stats?.Armor ?? 0;
         Stats = Loadout.BuildStats(Config.Ship);
-        // A newly gained shield charge or armour plate is ready at once
-        if (Stats.Shield > oldShield)
-        {
-            ShieldCharges += Stats.Shield - oldShield;
-            ShieldHp += (Stats.Shield - oldShield) * Config.Ship.ShieldHp;
-        }
+        // New shield capacity starts empty. Keep any existing charge.
+        ShieldHp = Math.Min(ShieldHp, MaxShieldHp);
         ShieldCharges = Math.Min(ShieldCharges, Stats.Shield);
         if (Stats.Armor > oldArmor)
         {
@@ -316,20 +310,44 @@ public sealed partial class PocketSpaceGame
         ArmorPlates = Math.Clamp(ArmorPlates, 0, Stats.Armor);
     }
 
-    private void UpdateShield(float dt)
+    private void UpdateRecovery(float dt)
     {
-        if (ShieldCharges >= Stats.Shield)
-        {
-            _shieldTimer = 0f;
+        if (!Ship.Alive)
             return;
-        }
-        _shieldTimer += dt;
-        if (_shieldTimer >= Stats.ShieldRecharge)
+        var cfg = Config.Ship;
+        _screenDelay = Math.Max(0, _screenDelay - dt);
+        if (_screenDelay <= 0 && ShieldHp < MaxShieldHp)
         {
-            _shieldTimer = 0f;
-            ShieldCharges++;
-            ShieldHp = MathF.Min(MaxShieldHp, ShieldHp + Config.Ship.ShieldHp);
+            // Gunfire drains stored HP. A new cell or one spent on an impact charges at the slower phase rate.
+            var charged = ShieldCharges * cfg.ShieldHp;
+            var recovering = ShieldHp < charged;
+            var rate = recovering ? cfg.ShieldRate : cfg.ShieldHp / Math.Max(0.1f, Stats.ShieldRecharge);
+            ShieldHp = Math.Min(recovering ? charged : MaxShieldHp, ShieldHp + dt * rate);
+            if (ShieldCharges < Stats.Shield && ShieldHp >= (ShieldCharges + 1) * cfg.ShieldHp)
+                ShieldCharges++;
         }
+        _repairDelay = Math.Max(0, _repairDelay - dt);
+        if (_repairDelay == 0 && Stats[Stat.HullRegen] > 0)
+            Repair(Stats[Stat.HullRegen] * dt, stolen: false);
+        // At most one second of credit, shared across projectiles, targets and weapons.
+        var cap = Stats[Stat.LifeSteal] * 10;
+        _stealCredit = Math.Min(cap, _stealCredit + cap * dt);
+    }
+
+    private float _repairDelay, _stealCredit;
+
+    private void Repair(float hp, bool stolen)
+    {
+        if (hp <= 0 || HullHp >= Stats.Hull || HullHp <= 0 || !Ship.Alive || Phase != GamePhase.Playing)
+            return;
+        var before = HullHp;
+        HullHp = Math.Min(Stats.Hull, before + hp);
+        if (_balance == null)
+            return;
+        if (stolen)
+            _balance.LifeStolen += HullHp - before;
+        else
+            _balance.HullRegenerated += HullHp - before;
     }
 
     // ---------------------------------------------------------------- asteroids
@@ -553,6 +571,8 @@ public sealed partial class PocketSpaceGame
         {
             // The Motherlode counts as budgetCost while alive, not part by part
             var sum = Boss != null ? Config.Boss.BudgetCost : 0f;
+            foreach (var entry in _approaches)
+                sum += Config.Asteroids.Sizes.Get(entry.Rock.Size).Cost * entry.Rock.Type.ThreatMul;
             foreach (var a in Asteroids)
                 if (a.BossPart == BossPart.None)
                     sum += Config.Asteroids.Sizes.Get(a.Size).Cost * a.Type.ThreatMul;
@@ -569,7 +589,7 @@ public sealed partial class PocketSpaceGame
         var sizes = Config.Asteroids.Sizes;
         var target = ThreatTarget;
         var current = ThreatCurrent;
-        while (current < target && Asteroids.Count < MaxAsteroids)
+        while (current < target && Asteroids.Count + _approaches.Count < MaxAsteroids)
         {
             // Comets only join a live round, one at a time
             var type = PickType(comets: !seed && Phase == GamePhase.Playing && !CometAlive());
@@ -587,7 +607,7 @@ public sealed partial class PocketSpaceGame
                 size = AsteroidSize.Large;
             else if (sizes.Medium.Cost * type.ThreatMul <= deficit)
                 size = AsteroidSize.Medium;
-            SpawnAtEdge(type, size);
+            SpawnAtEdge(type, size, warn: !seed && Phase == GamePhase.Playing);
             current += sizes.Get(size).Cost * type.ThreatMul;
             _spawnCooldown = diff.SpawnInterval;
             if (!seed)
@@ -634,7 +654,7 @@ public sealed partial class PocketSpaceGame
         return last ?? types[0];
     }
 
-    private void SpawnAtEdge(AsteroidTypeDef type, AsteroidSize size)
+    private void SpawnAtEdge(AsteroidTypeDef type, AsteroidSize size, bool warn = false)
     {
         // On an edge of the wrapped field, heading inward with a random offset
         var position = _rng.Next(4) switch
@@ -671,7 +691,10 @@ public sealed partial class PocketSpaceGame
             }
         }
         asteroid.Velocity = asteroid.BaseVelocity;
-        Asteroids.Add(asteroid);
+        if (warn)
+            _approaches.Add(new(asteroid, ApproachSeconds));
+        else
+            Asteroids.Add(asteroid);
     }
 
     // ---------------------------------------------------------------- pickups, XP, cargo
@@ -1013,13 +1036,13 @@ public sealed partial class PocketSpaceGame
         DamageDisplay = 2.5f;
         // A small rock destroys an unmodified Pocket. A full Hauler survives on hull alone.
         var impact = size == AsteroidSize.Small ? 110f : 220f;
-        var shielded = ShieldCharges > 0 && ShieldHp > 0;
+        _repairDelay = 6f;
+        var shielded = ShieldCharges > 0 && ShieldHp >= Config.Ship.ShieldHp;
         _balance?.Hit(this, cause, shielded ? "shield" : ArmorPlates > 0 ? "armour" : HullHp > impact ? "hull" : "life", size);
         if (shielded)
         {
             ShieldCharges--;
             ShieldHp = MathF.Max(0, ShieldHp - Config.Ship.ShieldHp);
-            _shieldTimer = 0f;
             ship.Invulnerable = Config.Ship.ShieldInvulnerability;
             AddEffect(EffectKind.Ring, ship.Position, ship.Position, 14f, 0.4f, ShieldColor);
             Event?.Invoke(GameEvent.ShieldHit, ship.Position);

@@ -445,6 +445,8 @@ public enum Stat
     OreYield,
     Shield,
     ShieldRecharge,
+    HullRegen,
+    LifeSteal,
 
     /// <summary>Instant: granted when the card is picked, not part of the pipeline.</summary>
 

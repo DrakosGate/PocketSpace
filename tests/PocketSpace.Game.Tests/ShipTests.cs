@@ -817,4 +817,28 @@ public sealed class ShipTests
         Assert.Equal(live.Loadout.Weapons.Select(w => w.Def.Id), restored.Loadout.Weapons.Select(w => w.Def.Id));
         Assert.Equal(live.CaptureRun(), restored.CaptureRun());
     }
+
+    [Fact]
+    public void RiskUnlocksFollowEachHullAndRequireABossAndASafeFinish()
+    {
+        var g = new PocketSpaceGame(Config(), 11);
+        Assert.True(g.CanLaunch(0));
+        Assert.False(g.CanLaunch(1));
+        PlayRound(g, "calm", crack: false);
+        PlayRound(g, "calm", outcome: RoundOutcome.ReturnedEarly);
+        Assert.False(g.CanLaunch(1));
+        PlayRound(g, "calm");
+        Assert.True(g.CanLaunch(1));
+        Assert.False(g.CanLaunch(2));
+        PlayRound(g, "standard");
+        Assert.True(g.CanLaunch(2));
+        g.Bank.ShipsUnlocked = 2;
+        Assert.True(g.SelectShip("hauler"));
+        Assert.False(g.CanLaunch(1));
+        Assert.True(g.SelectShip("pocket"));
+        Assert.True(g.CanLaunch(2));
+        g.Bank.ClearedRisk.Clear();
+        g.Bank.WinsByShip["pocket"] = 1;
+        Assert.True(g.CanLaunch(2));
+    }
 }

@@ -36,9 +36,7 @@ internal static class EncounterRenderer
                 canvas.PlotWrapped((int)MathF.Round(p.X + side * r), (int)MathF.Round(p.Y), Scale(color, 0.78f));
                 return;
             }
-            if (game.DamageDisplay <= 0)
-                return;
-            var opacity = MathF.Min(1f, game.DamageDisplay / 0.55f);
+            var opacity = 0.8f + 0.2f * MathF.Min(1f, game.DamageDisplay / 0.55f);
             var steps = (int)MathF.Ceiling(r * 2);
             var fill = (int)MathF.Ceiling(steps * hp / max);
             for (var i = 0; i <= steps; i++)
@@ -46,7 +44,7 @@ internal static class EncounterRenderer
                 var angle = 0.79f - i * 1.58f / steps;
                 var x = (int)MathF.Round(p.X + side * r * MathF.Cos(angle));
                 var y = (int)MathF.Round(p.Y + r * MathF.Sin(angle));
-                canvas.PlotWrapped(x, y, Scale(i < fill ? color : PanelColor, opacity));
+                canvas.PlotWrapped(x, y, Scale(i < fill ? color : DimColor, opacity));
             }
         }
     }

@@ -50,7 +50,16 @@ public sealed partial class PocketSpaceGame
             if (ModOf(ModKind.Fragmenting) is { } frag && _rng.NextDouble() < frag.Stats.Chance)
                 SpawnShrapnel(asteroid, at, (int)frag.Stats.Count, frag.Stats.Value * Stats.Damage, frag.Def.ColorValue);
         }
-        return DealDamage(asteroid, damage, impactVelocity, at, key, sparks: true, kind);
+        var before = asteroid.Hp;
+        var excess = DealDamage(asteroid, damage, impactVelocity, at, key, sparks: true, kind);
+        if (_stealCredit > 0 && HullHp < Stats.Hull)
+        {
+            var dealt = Math.Clamp(before - asteroid.Hp, 0, before);
+            var stolen = Math.Min(_stealCredit, dealt * Stats[Stat.LifeSteal]);
+            _stealCredit -= stolen;
+            Repair(stolen, stolen: true);
+        }
+        return excess;
     }
 
     /// <summary>

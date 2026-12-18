@@ -28,7 +28,7 @@
   "startingWeapon": "harpoon",
   "shared": {
     "weapons": ["spread", "chain", "seeker", "nova"],
-    "passives": ["engine", "servos", "heavy", "overcharge", "magnet", "yield", "spare", "damper"]
+    "passives": ["engine", "servos", "heavy", "overcharge", "magnet", "yield", "spare", "damper", "leech"]
   },
   "weapons": [
     {

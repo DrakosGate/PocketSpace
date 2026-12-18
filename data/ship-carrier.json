@@ -23,7 +23,7 @@
   "startingWeapon": "escort",
   "shared": {
     "weapons": ["seeker", "mines", "nova"],
-    "passives": ["overcharge", "heavy", "magnet", "prospector", "yield", "shield", "hooks", "spare"]
+    "passives": ["overcharge", "heavy", "magnet", "prospector", "yield", "shield", "hooks", "spare", "leech"]
   },
   "weapons": [
     {

@@ -20,7 +20,7 @@
   "startingWeapon": "needler",
   "shared": {
     "weapons": ["spread", "chain", "seeker"],
-    "passives": ["engine", "servos", "overcharge", "heavy", "prospector", "damper", "spare"]
+    "passives": ["engine", "servos", "overcharge", "heavy", "prospector", "damper", "spare", "leech"]
   },
   "weapons": [
     {

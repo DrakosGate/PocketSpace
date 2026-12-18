@@ -27,7 +27,7 @@
   "startingWeapon": "autocannon",
   "shared": {
     "weapons": ["drones", "beam", "chain", "nova", "seeker"],
-    "passives": ["overcharge", "heavy", "servos", "shield", "damper", "spare", "yield", "prospector"]
+    "passives": ["overcharge", "heavy", "servos", "shield", "damper", "spare", "yield", "prospector", "leech"]
   },
   "weapons": [
     {

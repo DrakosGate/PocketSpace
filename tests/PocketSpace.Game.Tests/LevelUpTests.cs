@@ -346,6 +346,10 @@ public class LevelUpTests
 
         game.AddXp(game.XpToNext);
         game.ChooseCard(game.Cards!.ToList().FindIndex(c => c.Id == "shield"));
+        Assert.Equal(0, game.ShieldHp);
+        game.Ship.Invulnerable = 60;
+        for (int i = 0; i < 60 * 29; i++)
+            game.Step(default, 1 / 60f);
         Assert.Equal(1, game.ShieldCharges);
 
         // Ram a rock: the shield breaks instead of the ship

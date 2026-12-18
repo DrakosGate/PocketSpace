@@ -24,7 +24,7 @@
   "startingWeapon": "breaker",
   "shared": {
     "weapons": ["spread", "beam", "mines", "nova"],
-    "passives": ["heavy", "magnet", "yield", "prospector", "hooks", "spare", "damper"]
+    "passives": ["heavy", "magnet", "yield", "prospector", "hooks", "spare", "damper", "leech"]
   },
   "weapons": [
     {

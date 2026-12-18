@@ -13,8 +13,8 @@ public static class RunSnapshot
 {
     public const string FileName = "run.snapshot";
 
-    /// <summary>Bumped whenever the payload layout changes; the reader also accepts v3 through v5 snapshots.</summary>
-    public const int Version = 7; // v4 stores RNG positions, v5 adds support state, v6 adds encounters, v7 flak shells
+    /// <summary>Bumped whenever the payload layout changes; the reader also accepts v3 through v6 snapshots.</summary>
+    public const int Version = 7; // v4 stores RNG positions, v5 adds support state, v6 adds encounters, v7 adds approaches and Feats
 
     private const string Magic = "POCKETSPACE-RUN";
 

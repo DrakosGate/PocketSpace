@@ -80,7 +80,9 @@ public sealed partial class PocketSpaceGame
     {
         HullHp = Stats.Hull;
         ArmorHp = MaxArmorHp;
-        ShieldHp = MaxShieldHp;
+        ShieldHp = 0;
+        ShieldCharges = 0;
+        _stealCredit = _repairDelay = 0;
         DamageDisplay = 0;
         _screenDelay = _gunGrace = 0;
     }
@@ -127,9 +129,6 @@ public sealed partial class PocketSpaceGame
         var cfg = Config.Difficulty.Combat;
         _gunGrace = MathF.Max(0, _gunGrace - dt);
         DamageDisplay = MathF.Max(0, DamageDisplay - dt);
-        _screenDelay = MathF.Max(0, _screenDelay - dt);
-        if (Ship.Alive && _screenDelay == 0)
-            ShieldHp = MathF.Min(ShieldCharges * Config.Ship.ShieldHp, ShieldHp + dt * Config.Ship.ShieldRate);
         // At most two hunters can share a small playfield.
         if (_nextElite < cfg.EliteTimes.Length && StageTime >= cfg.EliteTimes[_nextElite])
         {
@@ -274,6 +273,7 @@ public sealed partial class PocketSpaceGame
         DamageDisplay = 2.5f;
         _gunGrace = 0.45f; // a bolt can never grant immunity to an asteroid
         _screenDelay = Config.Ship.ShieldDelay;
+        _repairDelay = 6f;
         var shield = MathF.Min(ShieldHp, damage);
         ShieldHp -= shield;
         damage -= shield;

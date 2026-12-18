@@ -25,7 +25,7 @@ public class HullLossTests
     }
 
     [Fact]
-    public void CriticalHullWarnsAfterGunfireAndArcsFadeWithoutRestoringHealth()
+    public void CriticalHullWarnsAfterGunfireWithoutRestoringHealth()
     {
         var game = new PocketSpaceGame(Config(), 9);
         game.StartRound(9, false, "calm");

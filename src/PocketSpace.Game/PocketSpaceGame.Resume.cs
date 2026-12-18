@@ -270,7 +270,7 @@ public sealed partial class PocketSpaceGame
         _hullWarned = s.Bool(_hullWarned); // the heartbeat already played: don't replay it on resume
         ShieldCharges = s.Int(ShieldCharges);
         ArmorPlates = s.Int(ArmorPlates);
-        _shieldTimer = s.Float(_shieldTimer);
+        s.Float(0); // legacy discrete shield timer
         s.Float(0); // former respawn timer
         _spawnCooldown = s.Float(_spawnCooldown);
         RerollsLeft = s.Int(RerollsLeft);
@@ -341,19 +341,42 @@ public sealed partial class PocketSpaceGame
             // Older rounds could start with free defences. Only restore earned layers.
             ShieldCharges = Math.Min(ShieldCharges, Stats.Shield);
             ArmorPlates = Math.Min(ArmorPlates, Stats.Armor);
-            ShieldHp = Math.Min(ShieldHp, ShieldCharges * Config.Ship.ShieldHp);
+            ShieldHp = Math.Clamp(ShieldHp, 0, MaxShieldHp);
             ArmorHp = Math.Min(ArmorHp, ArmorPlates * Config.Ship.ArmorHp);
             DamageDisplay = 0;
         }
 
+        if (s.Reading)
+        {
+            _stealCredit = _repairDelay = 0;
+            _approaches.Clear();
+            _swarmSizes.Clear();
+        }
+        if (version >= 7)
+        {
+            _repairDelay = s.Float(_repairDelay);
+            _stealCredit = s.Float(_stealCredit);
+            var count = s.Count(_approaches.Count, MaxAsteroids);
+            for (int i = 0; i < count; i++)
+            {
+                var rock = SyncAsteroid(s, s.Reading ? null : _approaches[i].Rock);
+                var remaining = s.Float(s.Reading ? 0 : _approaches[i].Remaining);
+                if (s.Reading)
+                    _approaches.Add(new(rock, remaining));
+            }
+        }
         var markers = s.Count(_swarmMarkers.Count);
         if (s.Reading)
             _swarmMarkers.Clear();
         for (var i = 0; i < markers; i++)
         {
             var p = s.Vector(s.Reading ? default : _swarmMarkers[i]);
+            var size = version >= 7 ? s.Enum(s.Reading ? AsteroidSize.Small : _swarmSizes[i]) : AsteroidSize.Small;
             if (s.Reading)
+            {
                 _swarmMarkers.Add(p);
+                _swarmSizes.Add(size);
+            }
         }
     }
 

@@ -27,7 +27,7 @@
   "startingWeapon": "battery",
   "shared": {
     "weapons": ["spread", "seeker", "mines", "chain"],
-    "passives": ["overcharge", "heavy", "servos", "magnet", "prospector", "spare", "damper", "shield"]
+    "passives": ["overcharge", "heavy", "servos", "magnet", "prospector", "spare", "damper", "shield", "leech"]
   },
   "weapons": [
     {

@@ -166,6 +166,7 @@ public sealed partial class PocketSpaceGame
         CacheHand = false;
         PendingLevelUps = 0;
         _swarmMarkers.Clear();
+        _approaches.Clear();
         _pendingBlasts.Clear();
         // The hub flies with the base ship (plus Workshop upgrades) and starting weapon; round loadouts don't carry over
         Loadout.Reset(Config);

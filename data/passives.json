@@ -51,10 +51,16 @@
       "icon": [[2,4,14,4],[2,8,10,8],[2,12,6,12]]
     },
     {
-      "id": "shield", "name": "PHASE SHIELD", "desc": "+1 SHIELD CHARGE. BLOCKS SMALL AND MID ROCKS", "color": "#4fa3ff",
+      "id": "shield", "name": "PHASE SHIELD", "desc": "CHARGE A SHIELD. FULL CHARGES BLOCK SMALL AND MID ROCKS", "color": "#4fa3ff",
       "firstLevel": [ { "stat": "shield", "op": "add", "value": 1 } ],
       "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.10 } ],
       "icon": [[8,1,14,4],[14,4,13,10],[13,10,8,15],[8,15,3,10],[3,10,2,4],[2,4,8,1]]
+    },
+    {
+      "id": "leech", "name": "LIFE STEAL", "desc": "WEAPON HITS REPAIR HULL. LIMIT +0.5 HP/S PER RANK", "color": "#80edb3",
+      "maxLevel": 3, "weight": 0.75,
+      "effects": [ { "stat": "lifeSteal", "op": "add", "value": 0.05 } ],
+      "icon": [[2,7,6,7],[6,7,6,3],[6,3,10,3],[10,3,10,7],[10,7,14,7],[14,7,14,10],[14,10,10,10],[10,10,10,14],[10,14,6,14],[6,14,6,10],[6,10,2,10],[2,10,2,7]]
     },
     {
       "id": "hooks", "name": "CARGO HOOKS", "desc": "ORE MAGNET RANGE X2", "color": "#f2c94c", "maxLevel": 1,

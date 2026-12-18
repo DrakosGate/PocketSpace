@@ -7,6 +7,34 @@ namespace PocketSpace.Game;
 // edges toward the ship, telegraphed by edge markers for swarmWarning seconds.
 public sealed partial class PocketSpaceGame
 {
+    internal const float ApproachSeconds = 0.85f;
+    internal readonly record struct Approach(Asteroid Rock, float Remaining);
+    private readonly List<Approach> _approaches = new();
+    internal IReadOnlyList<Approach> Approaches => _approaches;
+    private readonly List<AsteroidSize> _swarmSizes = new();
+    internal IReadOnlyList<AsteroidSize> SwarmSizes => _swarmSizes;
+    internal float SwarmProgress => _swarmMarkers.Count == 0 ? 0 :
+        1 - (Config.Difficulty.Swarms[_nextSwarm].Time - StageTime) / Math.Max(0.01f, Config.Difficulty.SwarmWarning);
+
+    // Reserve the threat immediately. Only live rocks can be targeted, wrap or deal damage.
+    private void AdvanceApproaches(float dt)
+    {
+        for (int i = _approaches.Count - 1; i >= 0; --i)
+        {
+            var (rock, remaining) = _approaches[i];
+            if (remaining > dt)
+            {
+                _approaches[i] = new(rock, remaining - dt);
+                continue;
+            }
+            _approaches.RemoveAt(i);
+            var margin = rock.Radius + Config.Ship.Extent + Config.Difficulty.SpawnClearance;
+            // The pilot may have crossed the advertised seam. Never relocate to an unmarked spot.
+            if (Asteroids.Count < MaxAsteroids && WrappedDistanceSq(rock.Position, Ship.Position) >= margin * margin)
+                Asteroids.Add(rock);
+        }
+    }
+
     private int _nextSwarm;
     private readonly List<Vector2> _swarmMarkers = new();
 
@@ -30,8 +58,12 @@ public sealed partial class PocketSpaceGame
             var count = _rng.Next(swarm.CountMin, Math.Max(swarm.CountMin, swarm.CountMax) + 1);
             count = Math.Max(1, (int)MathF.Round(count * ActiveProfile.SwarmMul)); // sector profile
             var start = Rand(0f, MathF.Tau);
+            _swarmSizes.Clear();
             for (var i = 0; i < count; i++)
+            {
                 _swarmMarkers.Add(EdgePoint(start + i * MathF.Tau / count));
+                _swarmSizes.Add(_rng.NextDouble() < swarm.MediumChance ? AsteroidSize.Medium : AsteroidSize.Small);
+            }
             Event?.Invoke(GameEvent.SwarmWarning, Centre);
             Audio.Play(Sfx.SwarmSiren);
         }
@@ -53,7 +85,7 @@ public sealed partial class PocketSpaceGame
             if (Asteroids.Count >= MaxAsteroids && !(i == 0 && rare != null))
                 break;
             var type = i == 0 && rare != null ? rare : PickType();
-            var size = _rng.NextDouble() < swarm.MediumChance ? AsteroidSize.Medium : AsteroidSize.Small;
+            var size = _swarmSizes[i];
             var position = _swarmMarkers[i];
             var direction = WrappedDelta(position, target);
             direction = direction.LengthSquared() > 0.01f ? Vector2.Normalize(direction) : RandomDirection();

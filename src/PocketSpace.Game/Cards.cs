@@ -395,6 +395,8 @@ public static class CardRoller
             Stat.OreYield => "EXTRA ORE",
             Stat.ShieldRecharge => "RECHARGE",
             Stat.Hull => "HULL HP",
+            Stat.HullRegen => "REPAIR HP/S",
+            Stat.LifeSteal => "LIFE STEAL",
             Stat.Invulnerability => "LAUNCH SHIELD",
             Stat.WarpReduction => "WARP TIME SAVED",
             Stat.HoldCapacity => "HOLD PER ORE",

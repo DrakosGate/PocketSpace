@@ -43,7 +43,7 @@
     },
     {
       "id": "phaseShieldCore", "branch": "survival", "name": "PHASE SHIELD CORE", "short": "SHIELD CORE", "maxLevel": 3,
-      "desc": "START WITH A 1-HIT SHIELD. EACH LEVEL RECHARGES IT FASTER", "cost": { "silver": 40, "copper": 30 },
+      "desc": "ADD A SHIELD THAT CHARGES FROM EMPTY. EACH LEVEL CHARGES FASTER", "cost": { "silver": 40, "copper": 30 },
       "prereq": "respawnShielding",
       "firstLevel": [ { "stat": "shield", "op": "add", "value": 1 } ],
       "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.15 } ]

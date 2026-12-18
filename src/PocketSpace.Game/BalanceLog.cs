@@ -54,6 +54,8 @@ public sealed class BalanceLog
         [JsonInclude] public float? Defeated { get; internal set; }
         [JsonInclude] public int Regenerations { get; internal set; }
     }
+    [JsonInclude] public float HullRegenerated { get; internal set; }
+    [JsonInclude] public float LifeStolen { get; internal set; }
     [JsonInclude] public int EnemyShots { get; internal set; }
     [JsonInclude] public int EnemyRockKills { get; internal set; }
     [JsonInclude] public float? BossCrackedAt { get; internal set; }
