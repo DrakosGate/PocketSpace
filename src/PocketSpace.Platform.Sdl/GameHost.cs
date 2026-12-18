@@ -57,6 +57,9 @@ public sealed class GameHostOptions
     /// </summary>
     public int? LockstepSeed { get; init; }
 
+    /// <summary>Seed the next actual round, independent of hub activity and frame rate.</summary>
+    public int? RoundSeed { get; init; }
+
     /// <summary>Seconds between [Perf] log lines (frame rate, CPU and GPU ms); 0 = only at exit.</summary>
     public double PerfLogSeconds { get; init; }
 
@@ -145,6 +148,7 @@ public static class GameHost
 
         var game = new PocketSpaceGame(options.LoadConfig(), options.LockstepSeed ?? 0);
         game.RecordBalance = options.RecordBalance;
+        game.NextRoundSeed = options.RoundSeed;
         if (options.BossTest)
         {
             var boss = game.Config.Boss;

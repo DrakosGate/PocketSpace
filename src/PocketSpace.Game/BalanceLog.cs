@@ -23,6 +23,8 @@ public sealed class BalanceLog
     private static readonly string BuildVersion = typeof(BalanceLog).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
     public string Version => BuildVersion;
+    public int? Seed { get; }
+    public bool SeedSelected { get; }
     public string Ship { get; }
     public string Sector { get; }
     public string Controls { get; }
@@ -69,6 +71,8 @@ public sealed class BalanceLog
 
     internal BalanceLog(PocketSpaceGame game)
     {
+        Seed = game.RoundSeed;
+        SeedSelected = game.SeedSelected;
         Ship = game.CurrentShip.Id;
         Sector = game.Sector.Id;
         Controls = game.Controls.ToString();

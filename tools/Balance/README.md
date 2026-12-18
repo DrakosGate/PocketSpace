@@ -35,6 +35,28 @@ Tracking leads the target and never dodges. Balanced prioritises predicted close
 
 Draft priorities use the named passive whenever offered, then evolution, then owned weapon, new weapon and other cards. Aimed and auto prioritise their category over ordinary weapon upgrades, favour evolutions and break ties randomly. Aimed includes forward blaster, spread and beam families, including their branches. Auto includes all others. This coarse preference does not capture the difference between Sweep and Lance. Use the path tests for that. The independent policy RNG does not consume game RNG.
 
+## Play a seed against the bot
+
+In an iPhone playtest build or a desktop session with recording enabled, open **Home Base → Pause → Round Seed**. Enter a number from 0 to 2147483647 and choose **Set**. Resume and enter the desired wormhole. The countdown confirms your selection. It applies to one new round. **Last → Set** repeats the previous seed during this session. **Random** clears the pending choice and **Back** cancels editing. Pausing mid-round shows the current seed, including randomly generated ones. Rewards, upgrades and saves work normally. Desktop also accepts `--round-seed 3557` independently of `--lockstep`.
+
+For the December Pocket comparison, use **High Risk**, Starting Cache 3 and seed **3557**. The cache offers level 2 Seeker Missiles and level 2 Beam Laser. Keep the controls, playfield and permanent upgrades the same between runs. Try Beam Laser first. The bot picked Beam Laser, Beam Laser, Lance, Heavy Rounds, Beam Laser, Chain Arc, Chain Arc, Cargo Hooks and Mining Beam through its first evolution. Try Seeker Missiles on the repeat. This seed was chosen to make both builds available. Draw conclusions about overall balance from a broader sample.
+
+To prepare an opening in advance, use a previous local player log as the settings profile. The runner reads the last player round in the file and uses the current game code and data. It reproduces the ship, sector, permanent levels, canvas dimensions, control scheme and initial auto-fire setting. Use the same build and tuning for the actual comparison. In manual mode the bot holds fire during flight.
+
+```sh
+dotnet build tools/Balance -c Release
+runner=tools/Balance/bin/Release/net10.0/Balance.dll
+out=tools/Balance/bin/seed-3557
+mkdir -p "$out"
+dotnet "$runner" match "$PROFILE" 3557 > "$out/bot.jsonl"
+python3 tools/Balance/report.py --source simulation --seed 3557 --out "$out/bot" "$out/bot.jsonl"
+python3 tools/Balance/report.py --source player --seed 3557 --out "$out/player" "$PLAYTEST"
+```
+
+Set `PROFILE` to the reference player JSONL and `PLAYTEST` to the new player JSONL. An optional count after the first seed runs consecutive seeds. On Pocket, `match` plays two full rounds per seed, one prioritising Swarm Rack and one prioritising Mining Beam with Storm Coil. Other hulls use the ordinary weapons-first pilot. The bot uses the real card offers without rerolls. Check the actual builds in **rounds.csv**, which keeps each attempt separate. The aggregate player report groups selected seeds separately from random rounds. Earlier logs without seeds remain readable and are excluded when filtering by seed.
+
+The seed fixes the opening field and independent card stream. Identical choices with the same eligible pool and rerolls give the same offers. Choices change the eligible pool. Steering, kills, pickups and combat consume different random draws and change later encounters. A seed cannot replay another pilot's inputs. Background saves preserve stream positions. Restored runs still lack complete telemetry.
+
 ## Record on iPhone
 
 Install a signed development build with `tools/build-ios.sh --playtest --out <dedicated-output-directory>`. The script replaces its output directory, so use a new, dedicated path. The corresponding MSBuild property is `-p:PlaytestTelemetry=true`. The regular build omits recording and the playtest file-sharing settings. Only distribute recording-enabled builds to testers who agree to local logging.

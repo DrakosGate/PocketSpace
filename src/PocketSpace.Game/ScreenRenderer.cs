@@ -569,6 +569,8 @@ public static class ScreenRenderer
                 {
                     canvas.TextCentered("GET READY", oy + 96, DimColor, 2);
                     canvas.TextCentered(n.ToString(), oy + 116, HighlightColor, 6);
+                    if (game.SeedSelected && game.RoundSeed is { } seed)
+                        canvas.TextCentered($"SEED {seed}", oy + 116 + PixelFont.Height(6) + 8, TextColor, 2);
                 }
                 break;
             }
@@ -658,11 +660,38 @@ public static class ScreenRenderer
             CenterText(canvas, game.ControlsHintFooter, box.X + 4, box.W - 8, box.Y + box.H - PixelFont.Height() - 9, DimColor);
     }
 
+    private static void DrawSeedPanel(PocketSpaceGame game, Canvas canvas)
+    {
+        var first = game.SeedKeyRect(0);
+        var last = game.SeedKeyRect(PocketSpaceGame.SeedKeys.Length - 1);
+        var top = first.Y - PixelFont.Height(2) * 2 - 10;
+        var width = last.X + last.W - first.X;
+        canvas.FillRect(first.X - 4, top - 4, width + 8, last.Y + last.H - top + 8, Background);
+        CenterText(canvas, "NEXT ROUND SEED", first.X, width, top, TextColor, 2);
+        CenterText(canvas, game.SeedDigits.Length == 0 ? "RANDOM" : game.SeedDigits,
+            first.X, width, first.Y - PixelFont.Height(2) - 5, HighlightColor, 2);
+        for (var i = 0; i < PocketSpaceGame.SeedKeys.Length; i++)
+        {
+            var rect = game.SeedKeyRect(i);
+            var selected = i == game.SeedKey;
+            var enabled = game.SeedKeyEnabled(i);
+            var key = PocketSpaceGame.SeedKeys[i];
+            var color = !enabled ? DimColor : key == "SET" ? HighlightColor : TextColor;
+            var scale = key.Length == 1 || PixelFont.Measure(key, 2) <= rect.W - 6 ? 2 : 1;
+            canvas.FillRect(rect.X, rect.Y, rect.W, rect.H, enabled ? Panel : Background);
+            canvas.Rect(rect.X, rect.Y, rect.W, rect.H, selected ? HighlightColor : PanelColor);
+            CenterText(canvas, key, rect.X, rect.W, rect.Y + (rect.H - PixelFont.Height(scale)) / 2, color, scale);
+        }
+    }
+
     internal static void DrawPause(PocketSpaceGame game, Canvas canvas)
     {
         canvas.Dim(90);
         switch (game.Panel)
         {
+            case HubPanel.RoundSeed:
+                DrawSeedPanel(game, canvas);
+                return;
             case HubPanel.Stats:
                 MetaRenderer.DrawStats(game, canvas);
                 return;
@@ -678,19 +707,22 @@ public static class ScreenRenderer
         var last = menu.ItemRect(menu.Items.Length - 1);
         var bottom = last.Y + last.H;
         // Title and subtitle above the menu (normal text size: top - 40 and top - 18)
-        var subY = Math.Max(20, top - PixelFont.Height() - 13);
+        var showSeed = game.Phase != GamePhase.Home && game.RecordBalance != null && game.RoundSeed.HasValue;
+        var subY = Math.Max(20, top - PixelFont.Height() - 13 - (showSeed ? PixelFont.Height() : 0));
         canvas.TextCentered("PAUSED", Math.Max(2, subY - PixelFont.Height(3) - 7), TextColor, 3);
         var diff = game.Config.Difficulty;
         string note;
         if (game.Phase == GamePhase.Home)
         {
-            canvas.TextCentered("HOME BASE", subY, DimColor);
-            note = menu.Selection == 3 ? "BANKED ORE AND UPGRADES ARE SAVED" : "";
+            canvas.TextCentered(game.NextRoundSeed is { } seed ? $"NEXT SEED {seed}" : "HOME BASE", subY, DimColor);
+            note = menu.Selection == menu.Items.Length - 1 ? "BANKED ORE AND UPGRADES ARE SAVED" : "";
         }
         else
         {
             var remaining = (int)MathF.Ceiling(game.RoundRemaining);
             canvas.TextCentered($"{remaining / 60}:{remaining % 60:00} LEFT   CARGO {game.Cargo.Sum()}", subY, DimColor);
+            if (showSeed)
+                canvas.TextCentered($"SEED {game.RoundSeed}", top - PixelFont.Height() - 3, HighlightColor);
             var hold = game.ActiveDevice switch
             {
                 InputDevice.Gamepad => PadBindings.Label(game.PadBindings.Leave),

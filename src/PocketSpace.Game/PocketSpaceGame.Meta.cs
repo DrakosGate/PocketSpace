@@ -21,6 +21,7 @@ public enum HubPanel
 
     /// <summary>Controller button bindings (opened from Settings; closing returns to Settings).</summary>
     Buttons,
+    RoundSeed,
 }
 
 /// <summary>Rows of the Settings panel.</summary>
@@ -474,6 +475,11 @@ public sealed partial class PocketSpaceGame
             _settingsFirst = 0;
             _settingsDirty = false;
         }
+        else if (panel == HubPanel.RoundSeed)
+        {
+            SeedDigits = NextRoundSeed?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            SeedKey = 0;
+        }
         else if (panel == HubPanel.Buttons)
         {
             ButtonsSelection = ButtonsRow.Thrust;
@@ -523,6 +529,11 @@ public sealed partial class PocketSpaceGame
         if (Panel == HubPanel.Buttons)
         {
             StepButtonsPanel(input, dt, pressed && _panelArmed);
+            return;
+        }
+        if (Panel == HubPanel.RoundSeed)
+        {
+            StepSeedPanel(input, dt, pressed && _panelArmed);
             return;
         }
         if (Panel == HubPanel.Stats)

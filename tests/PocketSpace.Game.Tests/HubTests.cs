@@ -157,6 +157,7 @@ public class HubTests
     public void HoldingInteractForFiveSecondsWarpsHomeBankingAllCargo()
     {
         var game = new PocketSpaceGame(Config(), 9);
+        game.Config.Juice.HitStop.Max = 0; // measure five seconds of flight without random impact freezes
         game.StartRound(countdown: false);
         Run(game, 30);
         game.Cargo[1] += 9;

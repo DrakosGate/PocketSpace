@@ -113,7 +113,7 @@ def build_rows(builds):
                    Wins=stats["Won"], Bank=round(stats["Banked"] / n, 2))
 
 
-def read(paths, source):
+def read(paths, source, only_seed=None, rounds=None):
     version = None
     builds = defaultdict(Counter)
     groups, choices, minutes = defaultdict(dict), defaultdict(Counter), defaultdict(Counter)
@@ -126,6 +126,11 @@ def read(paths, source):
                 r = record["Round"]
                 if r["Schema"] != 1:
                     raise ValueError(f"{path}:{number} unsupported schema")
+                round_seed = r.get("Seed", record.get("Seed"))
+                if "Trial" in record and round_seed != record["Seed"]:
+                    raise ValueError(f"{path}:{number} trial and round seeds disagree")
+                if only_seed is not None and round_seed != only_seed:
+                    continue
                 identity = r["Version"]
                 if record.get("AppBuild"):
                     identity += " · " + record["AppBuild"]
@@ -140,12 +145,19 @@ def read(paths, source):
                     # Never join users or expose an identifier. Keep control, viewport and progression separate.
                     control = f'{r["Controls"]} {"auto-fire" if r["AutoFire"] else "manual"} {r["Width"]}x{r["Height"]}'
                     upgrades = sum(r["Permanent"].values())
-                    group = (source, r["Ship"], r["Sector"], control, "", f"{upgrades // 10 * 10}+ levels", "", "", 0, "")
+                    # Selected openings are a biased sample. Keep retries, separate from ordinary play.
+                    policy = f"seed {round_seed}" if r.get("SeedSelected") else ""
+                    group = (source, r["Ship"], r["Sector"], control, policy, f"{upgrades // 10 * 10}+ levels", "", "", 0, "")
                     seed = len(groups[group])
                 if seed in groups[group]:
                     raise ValueError(f"{path}:{number} duplicate seed for {group}")
                 result = describe(r)
                 groups[group][seed] = result
+                if rounds is not None and (source != "simulation" or group[0] == "match"):
+                    rounds.append(dict(Source=source, Seed=round_seed, Selected=r.get("SeedSelected"),
+                                       Ship=r["Ship"], Sector=r["Sector"], Policy=group[4], Controls=r["Controls"],
+                                       AutoFire=r["AutoFire"], Width=r["Width"], Height=r["Height"],
+                                       Build=" ".join(r["Build"]), Outcome=r["Outcome"], **result))
                 if group[0] in ("player", "draft", "demo"):
                     observe_builds(builds, group, r)
                 for minute, data in r["Minutes"].items():
@@ -171,12 +183,16 @@ def main():
     parser.add_argument("logs", type=Path, nargs="+")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--source", choices=["player", "simulation", "demo", "test"], required=True)
+    parser.add_argument("--seed", type=int, help="Include only rounds played with this seed")
     args = parser.parse_args()
-    version, groups, choices, minutes, builds = read(args.logs, args.source)
+    rounds = []
+    version, groups, choices, minutes, builds = read(args.logs, args.source, args.seed, rounds)
     args.out.mkdir(parents=True, exist_ok=True)
     rows = [summary(k, runs) for k, runs in sorted(groups.items())]
     pairs = list(contrasts(groups))
     write(args.out / "outcomes.csv", rows)
+    if rounds:
+        write(args.out / "rounds.csv", rounds)
     write(args.out / "effects.csv", pairs)
     write(args.out / "builds.csv", build_rows(builds))
     write(args.out / "minutes.csv", (dict(zip(FIELDS, k), Minute=m, **{f: round(v[f] / len(groups[k]), 3)

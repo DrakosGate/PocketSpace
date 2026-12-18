@@ -16,6 +16,7 @@ public sealed partial class PocketSpaceGame
     private readonly Menu _titleMenu = new(150, 160);
     private readonly Menu _pauseMenu = new(150, 150, "RESUME");
     private readonly Menu _hubPauseMenu = new(150, 150, "RESUME", "STATS", "SETTINGS", "QUIT TO TITLE");
+    private readonly Menu _playtestPauseMenu = new(150, 150, "RESUME", "STATS", "SETTINGS", "ROUND SEED", "QUIT TO TITLE");
     private readonly Menu _summaryMenu = new(0, 0);
     private readonly List<(Vector2 Position, float Radius, float Damage, uint Color)> _pendingBlasts = new();
     private readonly List<Asteroid> _blastTargets = new();
@@ -30,7 +31,7 @@ public sealed partial class PocketSpaceGame
     /// The pause menu on screen: just Resume in a round (the only ways out are the Interact warp, losing every
     /// life, or surviving to the end), Resume / Quit to Title in the hub.
     /// </summary>
-    public Menu PauseMenu => Phase == GamePhase.Home ? _hubPauseMenu : _pauseMenu;
+    public Menu PauseMenu => Phase != GamePhase.Home ? _pauseMenu : RecordBalance != null ? _playtestPauseMenu : _hubPauseMenu;
     public Menu SummaryMenu => _summaryMenu;
 
     /// <summary>The game is paused (pause menu on screen). Only during Countdown / Playing / the hub.</summary>
@@ -77,7 +78,7 @@ public sealed partial class PocketSpaceGame
 
     private void LayoutMenus()
     {
-        foreach (var menu in new[] { _titleMenu, _pauseMenu, _hubPauseMenu, _summaryMenu, _resumeMenu })
+        foreach (var menu in new[] { _titleMenu, _pauseMenu, _hubPauseMenu, _playtestPauseMenu, _summaryMenu, _resumeMenu })
         {
             menu.ScreenWidth = UiWidth;
             menu.CentreY = UiHeight / 2 + 15;
@@ -178,20 +179,30 @@ public sealed partial class PocketSpaceGame
             EndRound(RoundOutcome.ReturnedEarly);
     }
 
+    // Keep the original test harness sequence, including integer wraparound for large seeds.
+    private static int CardSeed(int seed) => unchecked(seed * 7919 + 1);
+
+    /// <summary>One-shot override for the next wormhole. Never persisted in save.json.</summary>
+    public int? NextRoundSeed { get; set; }
+    public int? RoundSeed { get; private set; }
+    public bool SeedSelected { get; private set; }
+
     /// <summary>
     /// Starts a round from a completely fresh in-round state (GDD 7.4: no cross-round difficulty).
-    /// <paramref name="seed"/> reseeds the field and card RNGs (tests); <paramref name="countdown"/> false skips the 3-2-1.
+    /// <paramref name="seed"/> overrides the queued seed for the field and cards; <paramref name="countdown"/> false skips the 3-2-1.
     /// <paramref name="sector"/> picks the wormhole difficulty profile by id (default: the one last entered).
     /// </summary>
     public void StartRound(int? seed = null, bool countdown = true, string? sector = null)
     {
         if (sector != null)
             _sectorId = sector;
-        if (seed is { } s)
-        {
-            _rng = new Random(s);
-            _cardRng = new Random(s * 7919 + 1);
-        }
+        seed ??= NextRoundSeed;
+        NextRoundSeed = null;
+        SeedSelected = seed.HasValue;
+        var startSeed = seed ?? _roundSeeds.Next();
+        RoundSeed = startSeed;
+        _rng = new RoundRandom(startSeed);
+        _cardRng = new RoundRandom(CardSeed(startSeed));
         Phase = countdown && Config.Difficulty.CountdownSeconds > 0f ? GamePhase.Countdown : GamePhase.Playing;
         // Each wormhole sector has its own sky (the hub keeps seed 0); a counter, so the sim's RNG is untouched
         _sector++;

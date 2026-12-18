@@ -10,12 +10,12 @@ namespace PocketSpace.Game;
 //
 // Everything the simulation reads is saved: the field, the ship, the loadout, the level-up hand and queue, the timers,
 // cargo, XP, the boss and the swarms. Presentation is dropped (particles, shockwaves, shake, the level-up pulse and
-// arrival flash, the controls hint). System.Random's state can't be saved, so taking a snapshot reseeds the field and
-// card RNGs from themselves: the live run and a restored copy then draw the same numbers.
+// arrival flash, the controls hint). A snapshot stores the field and card streams without drawing from either.
 public sealed partial class PocketSpaceGame
 {
     private readonly Menu _resumeMenu = new(150, 160, "RESUME RUN", "ABANDON RUN");
-    private byte[]? _offeredRun;
+    private readonly record struct SavedRun(byte[] Payload, int Version);
+    private SavedRun? _offeredRun;
 
     /// <summary>A run interrupted by the OS is waiting: the title shows <see cref="ResumeMenu"/> instead of its prompt.</summary>
     public bool RunOffered => _offeredRun != null;
@@ -95,8 +95,8 @@ public sealed partial class PocketSpaceGame
     {
         var payload = _offeredRun;
         DiscardRun();
-        if (payload != null && Phase == GamePhase.Title)
-            Restore(payload);
+        if (payload is { } run && Phase == GamePhase.Title)
+            Restore(run);
     }
 
     /// <summary>ABANDON RUN: like quitting mid-round, nothing is banked. The snapshot is deleted.</summary>
@@ -116,12 +116,12 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    /// <summary>The round in progress as snapshot text (reseeds the RNGs, see above).</summary>
+    /// <summary>The round in progress as snapshot text.</summary>
     public string CaptureRun()
     {
         if (Phase is not (GamePhase.Countdown or GamePhase.Playing))
             throw new InvalidOperationException("no round in progress");
-        return SnapshotStream.Write(SyncRun);
+        return SnapshotStream.Write(s => SyncRun(s, RunSnapshot.Version));
     }
 
     /// <summary>
@@ -137,15 +137,15 @@ public sealed partial class PocketSpaceGame
     }
 
     /// <summary>The payload if it decodes and restores cleanly into a scratch game (so a bad one can't half-restore this one).</summary>
-    private byte[]? Validate(string text, out string error)
+    private SavedRun? Validate(string text, out string error)
     {
-        if (RunSnapshot.Decode(text, out error) is not { } payload)
+        if (RunSnapshot.Decode(text, out error, out var version) is not { } payload)
             return null;
         try
         {
             var trial = new PocketSpaceGame(Ships[0].View, 1) { Width = Width, Height = Height };
-            SnapshotStream.Read(payload, trial.SyncRun);
-            return payload;
+            SnapshotStream.Read(payload, s => trial.SyncRun(s, version));
+            return new SavedRun(payload, version);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or FormatException or OverflowException)
         {
@@ -154,9 +154,9 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    private void Restore(byte[] payload)
+    private void Restore(SavedRun run)
     {
-        SnapshotStream.Read(payload, SyncRun);
+        SnapshotStream.Read(run.Payload, s => SyncRun(s, run.Version));
         _balance = null;
         // What isn't saved starts clean
         Particles.Clear();
@@ -180,7 +180,7 @@ public sealed partial class PocketSpaceGame
 
     // ---------------------------------------------------------------- the snapshot layout (one routine, both ways)
 
-    private void SyncRun(SnapshotStream s)
+    private void SyncRun(SnapshotStream s, int version)
     {
         // The ship flown: its view names the weapons, passives and tree the rest refers to
         var shipId = s.String(CurrentShip.Id);
@@ -205,11 +205,11 @@ public sealed partial class PocketSpaceGame
         _sector = s.Int(_sector);
         Stars.Seed = s.Int(Stars.Seed);
 
-        // RNGs: reseeded from themselves when writing (their state can't be read), from the stored seeds when reading
-        var fieldSeed = s.Int(s.Reading ? 0 : _rng.Next());
-        var cardSeed = s.Int(s.Reading ? 0 : _cardRng.Next());
-        _rng = new Random(fieldSeed);
-        _cardRng = new Random(cardSeed);
+        _rng = RoundRandom.Sync(s, _rng, version == 3);
+        _cardRng = RoundRandom.Sync(s, _cardRng, version == 3);
+        SeedSelected = version >= 4 && s.Bool(SeedSelected);
+        if (s.Reading)
+            RoundSeed = _cardRng.Seed == CardSeed(_rng.Seed) ? _rng.Seed : null; // old snapshots lack the original seed
 
         // Progress
         Level = s.Int(Level);

@@ -39,6 +39,27 @@ class ReportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "No rounds"):
                 read([path], "player")
 
+    def test_selected_seeds_keep_retries_separate_from_random_and_unseeded_logs(self):
+        base = dict(Schema=1, Version="dev", Controls="Directional", AutoFire=False, Width=286, Height=407,
+                    Permanent={}, Ship="pocket", Sector="hard", Sources={}, Minutes={}, Start=0, Limit=300,
+                    Outcome="ReturnedEarly", Seconds=15, BossCrackedAt=None, Broken=1, Level=1,
+                    Collected=[3], Banked=[3], Decisions=[], Impacts=[], Build=["blaster//1"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rounds.jsonl"
+            rounds = [base, dict(base, Seed=0, SeedSelected=False), dict(base, Seed=7, SeedSelected=True)]
+            rounds += [dict(base, Seed=0, SeedSelected=True)] * 2
+            path.write_text("".join(json.dumps(dict(Source="player", Round=r)) + "\n" for r in rounds))
+            _, all_groups, *_ = read([path], "player")
+            self.assertEqual({"": 2, "seed 0": 2, "seed 7": 1}, {k[4]: len(v) for k, v in all_groups.items()})
+            details = []
+            _, groups, *_ = read([path], "player", 0, details)
+            self.assertEqual([False, True, True], [d["Selected"] for d in details])
+            self.assertTrue(all(d["Build"] == "blaster//1" and d["Seed"] == 0 for d in details))
+            self.assertEqual({"": 1, "seed 0": 2}, {k[4]: len(v) for k, v in groups.items()})
+            path.write_text(json.dumps(dict(Source="simulation", Seed=1, Trial={}, Round=rounds[-1])))
+            with self.assertRaisesRegex(ValueError, "seeds disagree"):
+                read([path], "simulation")
+
     def test_distinct_ios_builds_stay_separate_even_with_same_assembly_version(self):
         round_data = dict(Schema=1, Version="dev", Controls="Classic", AutoFire=False, Width=480, Height=270,
                           Permanent={}, Ship="pocket", Sector="standard", Sources={}, Minutes={}, Start=0, Limit=300,

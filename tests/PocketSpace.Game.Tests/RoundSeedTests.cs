@@ -1,0 +1,184 @@
+using System.Text.Json;
+
+namespace PocketSpace.Game.Tests;
+
+public class RoundSeedTests
+{
+    private const float Dt = 1 / 60f;
+
+    private static PocketSpaceGame Game(int seed = 23)
+    {
+        var game = new PocketSpaceGame(GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data")), seed)
+        {
+            ControlsHintEnabled = false,
+            TouchUi = true,
+        };
+        game.SetPlayfieldSize(286, 407);
+        game.Upgrades["startingCache"] = 3;
+        game.Upgrades["levelUpReroll"] = 2;
+        return game;
+    }
+
+    private static void Tap(PocketSpaceGame game, UiRect r) =>
+        game.Step(new InputState { Tap = true, TapPosition = new(r.X + r.W / 2, r.Y + r.H / 2) }, Dt);
+
+    private static void OpenSeed(PocketSpaceGame game)
+    {
+        game.Pause();
+        for (int i = 0; i < 20; i++)
+            game.Step(default, Dt);
+        Tap(game, game.PauseMenu.ItemRect(Array.IndexOf(game.PauseMenu.Items, "ROUND SEED")));
+        Assert.Equal(HubPanel.RoundSeed, game.Panel);
+        GameRenderer.Draw(game, new Canvas(game.Width, game.Height));
+    }
+
+    private static void Hub(PocketSpaceGame game)
+    {
+        for (int i = 0; i < 20; i++)
+            game.Step(default, Dt);
+        game.Step(new InputState { Confirm = true }, Dt);
+        for (int i = 0; i < 90; i++)
+            game.Step(default, Dt);
+        Assert.Equal(GamePhase.Home, game.Phase);
+    }
+
+    private static void Type(PocketSpaceGame game, string digits)
+    {
+        foreach (var digit in digits)
+            Tap(game, game.SeedKeyRect(digit == '0' ? 10 : digit - '1'));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(42)]
+    [InlineData(int.MaxValue)]
+    public void SeedEnteredInHubMatchesRunnerIncludingCacheDrawsAndRerolls(int seed)
+    {
+        var game = Game();
+        string? line = null;
+        game.RecordBalance = r => line = new BalanceRecord("player", r).ToJson();
+        Hub(game);
+        OpenSeed(game);
+        Type(game, seed.ToString());
+        Tap(game, game.SeedKeyRect(11)); // SET
+        Assert.Equal(seed, game.NextRoundSeed);
+        game.Resume();
+        HubTests.LaunchFromWormhole(game, 2);
+        Assert.Null(game.NextRoundSeed);
+        Assert.Equal(seed, game.RoundSeed);
+        var runner = Game(44);
+        runner.StartRound(seed, false, "hard");
+        Assert.Equal(runner.Sector.Id, game.Sector.Id);
+        Assert.Equal(runner.Asteroids.Select(a => (a.Type.Id, a.Position, a.Velocity, a.Hp)),
+            game.Asteroids.Select(a => (a.Type.Id, a.Position, a.Velocity, a.Hp)));
+        while (game.Phase == GamePhase.Countdown)
+            game.Step(default, Dt);
+        static string[] Hand(PocketSpaceGame g) => g.Cards!.Select(c => $"{c.Id}/{c.Level}/{c.Branch}").ToArray();
+        Assert.Equal(Hand(runner), Hand(game));
+        foreach (var g in new[] { game, runner })
+        {
+            g.ChooseCard(0);
+            g.AddXp(g.XpToNext);
+        }
+        Assert.Equal(Hand(runner), Hand(game));
+        Assert.True(game.Reroll());
+        Assert.True(runner.Reroll());
+        Assert.Equal(Hand(runner), Hand(game));
+        game.ReturnEarly();
+        using var doc = JsonDocument.Parse(line!);
+        var r = doc.RootElement.GetProperty("Round");
+        Assert.Equal(seed, r.GetProperty("Seed").GetInt32());
+        Assert.True(r.GetProperty("SeedSelected").GetBoolean());
+        game.StartRound();
+        Assert.False(game.SeedSelected);
+        Assert.NotNull(game.RoundSeed);
+    }
+
+    [Fact]
+    public void KeypadCanCancelClearRepeatAndRejectOverflow()
+    {
+        var game = Game();
+        Hub(game);
+        game.Pause();
+        Assert.DoesNotContain("ROUND SEED", game.PauseMenu.Items);
+        game.Resume();
+        game.RecordBalance = _ => { };
+        OpenSeed(game);
+        Type(game, "21474836479");
+        Tap(game, game.SeedKeyRect(9)); // DEL
+        Tap(game, game.SeedKeyRect(11));
+        Assert.Equal(214748364, game.NextRoundSeed);
+        OpenSeed(game);
+        Type(game, "4");
+        Tap(game, game.SeedKeyRect(12)); // BACK
+        Assert.Equal(214748364, game.NextRoundSeed);
+        OpenSeed(game);
+        Tap(game, game.SeedKeyRect(14)); // RANDOM
+        Assert.Null(game.NextRoundSeed);
+        game.StartRound(123);
+        game.ReturnEarly();
+        for (int i = 0; i < 180; i++)
+            game.Step(default, Dt);
+        Hub(game);
+        OpenSeed(game);
+        Tap(game, game.SeedKeyRect(13)); // LAST
+        Tap(game, game.SeedKeyRect(11));
+        Assert.Equal(123, game.NextRoundSeed);
+    }
+
+    [Fact]
+    public void PreparedPocketOpeningOffersBothLevelTwoWeapons()
+    {
+        var game = Game();
+        game.StartRound(3557, false, "hard");
+        Assert.True(game.CacheHand);
+        Assert.Equal(new[] { ("seeker", 2), ("beam", 2) }, game.Cards!.Select(c => (c.Id, c.Level)));
+    }
+
+    [Fact]
+    public void AGeneratedSeedReproducesTheFieldAndTheNextRandomRoundStaysIndependent()
+    {
+        var a = Game();
+        var b = Game();
+        a.StartRound(countdown: false);
+        b.StartRound(countdown: false);
+        Assert.False(a.SeedSelected);
+        var first = a.RoundSeed;
+        Assert.NotNull(first);
+        var opening = a.Asteroids.Select(r => (r.Position, r.Velocity)).ToArray();
+        a.StartRound(first, false);
+        Assert.Equal(opening, a.Asteroids.Select(r => (r.Position, r.Velocity)));
+        a.StartRound();
+        b.StartRound();
+        Assert.Equal(b.RoundSeed, a.RoundSeed);
+        Assert.NotEqual(first, a.RoundSeed);
+    }
+
+    [Fact]
+    public void BackgroundSnapshotsDontChangeTheNextHandOrField()
+    {
+        var a = Game();
+        var b = Game();
+        foreach (var g in new[] { a, b })
+        {
+            g.StartRound(81, false, "hard");
+            g.ChooseCard(0);
+        }
+        for (int i = 0; i < 1200; i++)
+        {
+            if (i % 100 == 0)
+                a.CaptureRun();
+            foreach (var g in new[] { a, b })
+            {
+                g.Ship.Invulnerable = 1;
+                if (g.CardsReady)
+                    g.ChooseCard(0);
+                g.Step(new InputState { Fire = i > 0, Turn = 0.4f }, Dt);
+            }
+        }
+        Assert.Equal(b.CaptureRun(), a.CaptureRun());
+        Assert.True(b.RestoreRun(a.CaptureRun()));
+        Assert.Equal(81, b.RoundSeed);
+        Assert.True(b.SeedSelected);
+    }
+}

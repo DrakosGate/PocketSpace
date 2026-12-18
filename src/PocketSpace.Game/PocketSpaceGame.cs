@@ -63,8 +63,9 @@ public sealed partial class PocketSpaceGame
             ClampHubToField();
     }
 
-    private Random _rng;
-    private Random _cardRng; // separate stream so card draws don't shift the field RNG
+    private readonly Random _roundSeeds; // independent of time spent in the hub and any chosen seed
+    private RoundRandom _rng;
+    private RoundRandom _cardRng; // separate stream so card draws don't shift the field RNG
     private bool _fireLatched; // fire must be released after starting a game
     private bool _previousFire;
     private float _respawnTimer;
@@ -79,8 +80,9 @@ public sealed partial class PocketSpaceGame
 
     public PocketSpaceGame(GameConfig? config = null, int seed = 0)
     {
-        _rng = seed == 0 ? new Random() : new Random(seed);
-        _cardRng = seed == 0 ? new Random() : new Random(seed * 7919 + 1);
+        _roundSeeds = seed == 0 ? new Random() : new Random(seed);
+        _rng = new RoundRandom(seed == 0 ? Random.Shared.Next() : seed);
+        _cardRng = new RoundRandom(CardSeed(_rng.Seed));
         Config = config ?? GameConfig.Default;
         Loadout.Reset(Config);
         Stats = Loadout.BuildStats(Config.Ship);

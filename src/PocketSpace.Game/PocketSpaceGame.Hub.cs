@@ -209,14 +209,16 @@ public sealed partial class PocketSpaceGame
                 StepPausePanel(input, dt, pausePressed, interactPressed);
                 return;
             }
-            var choice = UpdateMenu(_hubPauseMenu, input, dt);
+            var choice = UpdateMenu(PauseMenu, input, dt);
             if (pausePressed || choice == 0 || (input.Back && !_previousBack))
                 Resume();
             else if (choice == 1)
                 OpenPanel(HubPanel.Stats);
             else if (choice == 2)
                 OpenPanel(HubPanel.Settings);
-            else if (choice == 3)
+            else if (choice == 3 && RecordBalance != null)
+                OpenPanel(HubPanel.RoundSeed);
+            else if (choice == PauseMenu.Items.Length - 1)
                 EnterTitle();
             _previousBack = input.Back;
             return;
@@ -347,6 +349,7 @@ public sealed partial class PocketSpaceGame
     private void EnterTitle()
     {
         Save();
+        NextRoundSeed = null;
         Phase = GamePhase.Title;
         Paused = false;
         Panel = HubPanel.None;

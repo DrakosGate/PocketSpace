@@ -1,6 +1,9 @@
 using System.Text.Json;
 using PocketSpace.Game;
 
+if (args.FirstOrDefault() == "match")
+    return MatchedRound.Run(args);
+
 if (args.Length is < 2 or > 4 || !int.TryParse(args[1], out var count) || count < 1)
 {
     Console.Error.WriteLine("Usage: Balance <draft|arsenal|support|boss|build|all> <seed count> [first seed] [workers] > runs.jsonl");

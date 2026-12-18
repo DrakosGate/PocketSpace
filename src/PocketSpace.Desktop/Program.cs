@@ -14,6 +14,17 @@ var demo = args.Contains("--demo") || args.Contains("--demo-flee")
     ? new DemoPilot { Flee = args.Contains("--demo-flee"), Shop = true, Wormhole = bossTest ? "hard" : null }
     : null;
 string? balancePath = null;
+int? roundSeed = null;
+var seedIndex = Array.IndexOf(args, "--round-seed");
+if (seedIndex >= 0)
+{
+    if (seedIndex + 1 >= args.Length || !int.TryParse(args[seedIndex + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
+    {
+        Console.Error.WriteLine("--round-seed expects an integer from 0 to 2147483647");
+        return 1;
+    }
+    roundSeed = seed;
+}
 string? saveDir = null; // --save-dir <path>: where save.json lives (default: SDL_GetPrefPath)
 var resetSave = args.Contains("--reset-save"); // deletes save.json and its backup first (testing)
 var timeScale = 1.0; // --time-scale <x>: simulate x seconds per real second (testing full rounds quickly)
@@ -138,6 +149,7 @@ return GameHost.Run(
         FakeSafeArea = fakeSafeArea,
         SecondScreen = window => new SdlSecondWindow(window, forceSecondScreen),
         LockstepSeed = lockstepSeed,
+        RoundSeed = roundSeed,
         PerfLogSeconds = perfSeconds,
     }
 );

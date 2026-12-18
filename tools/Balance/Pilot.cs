@@ -1,7 +1,7 @@
 using System.Numerics;
 using PocketSpace.Game;
 
-// All pilots auto-fire. The only differences are how they spend steering time and how often they react.
+// Baseline pilots auto-fire. The only differences are how they spend steering time and how often they react.
 // Classic input still goes through the real hull turn limits, thrust and inertia.
 internal sealed class Pilot(string style)
 {
@@ -68,6 +68,13 @@ internal sealed class Pilot(string style)
         var turn = Math.Clamp(error * 5, -1, 1);
         if (cfg.TurnAccel > 0)
             turn = MathF.Sign(error) * Math.Min(1f, MathF.Sqrt(2 * cfg.TurnAccel * MathF.Abs(error)) / game.Stats.TurnSpeed);
+        if (game.Controls == ControlScheme.Directional)
+        {
+            // Just beyond the stick dead zone to rotate while coasting.
+            var tilt = Math.Abs(error) < 0.7f ? thrust : 0;
+            return _previous = new InputState { Move = aim == Vector2.Zero ? Vector2.Zero : ShipSteering.Direction(angle,
+                ShipSteering.DeadZone + Math.Max(0.01f, tilt * (1 - ShipSteering.DeadZone))) };
+        }
         return _previous = new InputState { Turn = turn, Thrust = Math.Abs(error) < 0.7f ? thrust : 0 };
     }
 

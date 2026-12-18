@@ -13,8 +13,8 @@ public static class RunSnapshot
 {
     public const string FileName = "run.snapshot";
 
-    /// <summary>Bumped whenever the payload layout changes; a snapshot of another version is discarded, not migrated.</summary>
-    public const int Version = 3; // 2: the ship flown, armour plates; 3: the turn rate (turn inertia)
+    /// <summary>Bumped whenever the payload layout changes; the reader also accepts v3 snapshots.</summary>
+    public const int Version = 4; // v4 stores RNG positions as well as seeds
 
     private const string Magic = "POCKETSPACE-RUN";
 
@@ -22,8 +22,11 @@ public static class RunSnapshot
         $"{Magic} {Version} {Checksum(payload):x16}\n{Convert.ToBase64String(payload)}\n";
 
     /// <summary>The payload, or null (with the reason) if the text isn't an intact snapshot of this version.</summary>
-    public static byte[]? Decode(string text, out string error)
+    public static byte[]? Decode(string text, out string error) => Decode(text, out error, out _);
+
+    internal static byte[]? Decode(string text, out string error, out int version)
     {
+        version = 0;
         error = "";
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var header = lines.Length == 2 ? lines[0].Split(' ') : [];
@@ -32,7 +35,7 @@ public static class RunSnapshot
             error = "not a run snapshot";
             return null;
         }
-        if (header[1] != Version.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        if (!int.TryParse(header[1], out version) || version is not (3 or Version))
         {
             error = $"version {header[1]}, expected {Version}";
             return null;
