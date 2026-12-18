@@ -1,5 +1,7 @@
 # Pocket Space — Game Design Document and Implementation Plan
 
+> The [elite playtest for #12](docs/elite-playtest.md) supersedes the original timing, combat, boss and evolution rules below on the support design branch. Low, Mid and High Risk last 5, 10 and 15 minutes respectively.
+
 Working title: **Pocket Space**. Status: Draft v0.2. Phases 1-3 are implemented; Phase 4 is next.
 
 ---

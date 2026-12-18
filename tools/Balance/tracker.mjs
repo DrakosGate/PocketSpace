@@ -12,11 +12,19 @@ const runs = JSON.parse(execFileSync("python3", ["-B", dir + "/tracker.py", ...l
 const items = new Map(catalog.map(e => [e.Id, e]));
 const pretty = text => text.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace("Cpu", "CPU");
 const label = id => pretty(items.get(id)?.Name ?? id.replace("fallback/", ""));
-const changes = [], index = [];
+const changes = [], index = [], encounters = [], trials = [];
 for (const [issue, rec] of issues) {
     assert.match(issue, /^[1-9]\d*$/);
     const key = "#" + issue;
     index.push([key, new Date(rec.date + "T00:00:00Z"), rec.title, rec.weapons, rec.supports, rec.reason, rec.commit, null]);
+    if (rec.simulation) {
+        const {seeds, sector, results} = rec.simulation;
+        for (const [profile, n, survived, allBosses, seconds, kills, seen, lives, hits, shots] of results) {
+            assert(survived <= n && allBosses <= n && kills <= seen && hits <= shots);
+            trials.push([key, seeds, sector, profile, n, survived, null, allBosses, seconds, kills, seen, lives, hits, shots]);
+        }
+    }
+    for (const row of rec.encounters ?? []) encounters.push([key, ...row]);
     const touched = new Set();
     for (const [scope, rows] of [["Direct", rec.changes], ["Shared", rec.shared ?? []]]) {
         for (const [ids, before, after] of rows) {
@@ -39,7 +47,8 @@ for (const r of runs) {
         r.selected == null ? "Unknown" : r.selected ? "Selected" : "Random",
         r.controls, r.auto ? "Auto" : "Manual", r.hands, r.rerolls, r.lives, r.bank, r.outcome,
         r.hauler.map(k=>label("passive/"+k)).join(", ") || "None", r.context,
-        r.boss ?? "No crack", r.pulls ?? "n.a."]);
+        r.boss ?? "No crack", r.pulls ?? "n.a.", r.limit ?? "n.a.", r.cracks, r.kills ?? "n.a.",
+        r.elites ?? "n.a.", r.gunHits ?? "n.a.", r.firstEvolution ?? "None"]);
     assert.equal((r.actions.Picked ?? 0) + (r.actions.Only ?? 0), r.hands-r.rerolls);
     assert.equal(r.cards,r.choices.reduce((sum,e)=>sum+e.Picked+e.Passed+e.Rerolled+e.Only,0));
     for (const e of r.choices) {
@@ -109,10 +118,19 @@ const issueSheet = records("Issues", ["GitHub issue","Date","Title","Weapons aff
 issueSheet.getRange(`B2:B${index.length + 1}`).setNumberFormat("dd mmm yyyy");
 const changeSheet = records("Changes", ["GitHub issue","Item ID","Weapons affected","Item","Scope","Before","After"],
     [105,169,220,172,99,255,365], changes, [2,5,6], []);
+if (encounters.length) records("Encounters", ["GitHub issue","System","Before","After"],
+    [115,195,292,507], encounters, [1,2,3], []);
 const ranges = (s, col, f) => {
     const {end} = sheets.get(s.name);
     s.getRange(`${col}2:${col}${end}`).formulas = Array.from({length:end-1}, (_,i)=>[f(i+2)]);
 };
+if (trials.length) {
+    const sim = records("Simulation", ["GitHub issue","Seeds","Risk","Workshop","Runs","Survived","Survival","Cracked all three","Mean time (s)","Elite kills","Elites seen","Lives lost","Gun hits","Shots fired by enemies"],
+        [108,124,79,178,78,91,97,106,110,90,89,92,88,122], trials, [], [4,5,6,7,8,9,10,11,12,13]);
+    ranges(sim,"G", i => `=IF(E${i}=0,"n.a.",F${i}/E${i})`);
+    sim.getRange(`G2:G${trials.length+1}`).setNumberFormat("0.0%");
+    sim.getRange(`I2:I${trials.length+1}`).setNumberFormat("0.0");
+}
 const tint = (s, col, value, bg, color) => {
     s.getRange(`${col}2:${col}${sheets.get(s.name).end}`).conditionalFormats.addCustom(
         `=${col}2="${value}"`, {fill:bg, font:{color,bold:true}});
@@ -129,8 +147,10 @@ tint(cover,"G","Untouched","#FCE7CE","#8B430A");
 tint(cover,"G","Shared only","#E4EDF9","#2D557A");
 tint(cover,"G","Direct","#D6F3E9","#125B51");
 if (runs.length) {
-    const rounds = records("Rounds", ["Run","App build","Ship","Sector","Seed","Seed choice","Steering","Fire","Hands","Rerolls","Lives lost","Banked ore","Outcome","Hauler Feat proposal","Guidance","Boss crack (s)","Gravity bursts"],
-        [75,150,100,95,120,116,128,95,82,82,90,106,129,172,135,105,106], runRows, [13], [8,9,10,11,15,16]);
+    const rounds = records("Rounds", ["Run","App build","Ship","Sector","Seed","Seed choice","Steering","Fire","Hands","Rerolls","Lives lost","Banked ore","Outcome","Hauler Feat proposal","Guidance","First boss crack (s)","Gravity bursts",
+        "Limit (s)","Bosses cracked","Elite kills","Elites seen","Gun hits","First evolution (s)"],
+        [75,150,100,95,120,116,128,95,82,82,90,106,129,172,135,105,106,98,98,98,98,90,119], runRows, [13], [8,9,10,11,15,16,17,18,19,20,21,22]);
+    rounds.getRange(`W2:W${runRows.length+1}`).setNumberFormat("0.0");
     rounds.getRange(`P2:P${runRows.length+1}`).setNumberFormat("0.0");
 }
 if(choiceRows.length) {
@@ -174,6 +194,12 @@ for(const [name, {s, end, cols, headers}] of sheets){
     const preview = await wb.render({sheetName:name,range:`A1:${letter(cols)}${Math.min(end,11)}`,scale:1,format:"png"});
     await fs.writeFile(`${temp}/${name}.png`,new Uint8Array(await preview.arrayBuffer()));
     console.log(name, end-1);
+}
+if (trials.length) {
+    const sim = reopened.worksheets.getItem("Simulation");
+    for (const [i, row] of trials.entries()) {
+        assert.equal(sim.getCell(i+1, 6).values[0][0], row[4] ? row[5] / row[4] : "n.a.");
+    }
 }
 const C = reopened.worksheets.getItem("Coverage");
 const I = reopened.worksheets.getItem("Issues");

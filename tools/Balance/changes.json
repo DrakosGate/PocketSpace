@@ -59,5 +59,68 @@
       [["blaster/twin", "blaster/charged", "spread/choke", "drones/ring", "drones/hunters", "beam/sweep", "beam/lance", "mines/field", "mines/charge", "chain/fork", "chain/overload", "nova/repulsor", "nova/echo", "breaker/rivet", "breaker/wrecker", "needler/stream", "needler/rail", "escort/picket", "escort/strike", "battery/salvo", "battery/shell", "harpoon/volley", "harpoon/barb", "autocannon/quad", "autocannon/rail"], "Rate bonuses reduced the interval directly.", "Inherits the new rate calculation. No path-specific numbers changed."],
       [["blaster", "spread", "beam", "drones", "seeker", "mines", "chain", "nova", "gatling", "swarmrack", "miningbeam", "clustermines", "stormcoil", "supernova", "breaker", "quake", "orecrusher", "needler", "flakstorm", "raildriver", "escort", "carrierwing", "battery", "dreadnought", "broadside", "harpoon", "trident", "autocannon", "lighthouse", "citadel"], "Rate bonuses reduced the interval directly.", "Divide the interval by one plus total rate bonus. Active durations and shot caps are unchanged."]
     ]
+  },
+  "12": {
+    "date": "2026-12-19",
+    "title": "Challenge dominant builds with pursuing elites, layered defences and longer sectors",
+    "commit": "8a9e190",
+    "weapons": "Torpedo, Siege Torpedo, guns, pellets, beams, Chain Arc, Nova and every evolution. See Encounters for round rules.",
+    "supports": "All evolution partners, Piercing, Cryo, Incendiary, Damper Field, Turn Servos, Phase Shield and collision plates",
+    "reason": "Make heavy hits, piercing and sustained pressure useful at different times. Measure elite kills and survival by Workshop progress.",
+    "partners": {
+      "mod/piercing": "Bolts and pellets",
+      "mod/cryo": "All weapon hits",
+      "mod/incendiary": "All weapon hits",
+      "passive/damper": "Direct guns, pellets and forward beams",
+      "passive/servos": "Guns, beams, missiles and Hunters",
+      "passive/shield": "Nova Pulse and collision protection",
+      "passive/plating": "Nova Pulse and Hauler protection",
+      "passive/bunker": "Turret protection",
+      "passive/heavy": "Seeker Missiles and Twin Battery",
+      "passive/overcharge": "Seeker Missiles and Autocannon",
+      "passive/magnet": "Mine Layer",
+      "passive/engine": "Chain Arc and Harpoon",
+      "passive/yield": "Breaker Cannon",
+      "passive/dronebay": "Escort Wing",
+      "passive/hooks": "Beam Laser",
+      "passive/targeting": "Spread Cannon",
+      "passive/firecontrol": "Spread Cannon"
+    },
+    "changes": [
+      [["seeker/torpedo", "siege"], "Lock a reachable target and follow marks.", "Reacquire highest current HP each step. Break ties by radius, then distance. Ignore protected cores."],
+      [["mod/piercing"], "Pass through small rocks.", "Bolts and pellets with pierce left also strip armour at four times raw damage."],
+      [["mod/cryo", "mod/incendiary"], "All weapon hits can apply status.", "Live elite shields block freeze and burn. Shield recovery clears both."],
+      [["passive/damper", "passive/servos"], "Direct hits can mark or prime any exposed target.", "Shielded elites resist marks and delayed bursts. Torpedoes ignore marks."],
+      [["passive/shield", "passive/plating", "passive/bunker"], "Absorb any collision.", "Block small or medium rocks and volatile blasts. Large rocks and boss contact cost a life."],
+      [["beam", "beam/lance", "beam/sweep", "miningbeam", "lighthouse"], "No layered defences.", "Beams strip plating as piercing weapons. Elite shields take 40% of beam damage."],
+      [["chain", "stormcoil", "nova", "supernova", "quake"], "No elemental resistance.", "Elite shields take 40% of arc and pulse damage."]
+    ],
+    "shared": [
+      [["gatling", "swarmrack", "siege", "miningbeam", "clustermines", "stormcoil", "supernova", "quake", "orecrusher", "flakstorm", "raildriver", "carrierwing", "dreadnought", "broadside", "trident", "lighthouse", "citadel", "passive/heavy", "passive/overcharge", "passive/magnet", "passive/engine", "passive/yield", "passive/dronebay", "passive/hooks", "passive/targeting", "passive/firecontrol"], "A maxed weapon and one rank of its partner could evolve.", "Max both the weapon and its matching support. Evolutions appear from 1:00."],
+      [["blaster", "blaster/twin", "blaster/charged", "spread", "spread/wide", "spread/choke", "breaker", "breaker/rivet", "breaker/wrecker", "needler", "needler/stream", "needler/rail", "battery", "battery/salvo", "battery/shell", "harpoon", "harpoon/volley", "harpoon/barb", "autocannon", "autocannon/quad", "autocannon/rail"], "No hostile bolts or breakable armour.", "Guns and pellets can intercept enemy bolts. Remaining pierce strips armour faster."],
+      [["seeker", "seeker/swarm", "mines", "mines/field", "mines/charge", "drones", "drones/ring", "drones/hunters", "escort", "escort/picket", "escort/strike", "chain/fork", "chain/overload", "nova/repulsor", "nova/echo"], "No elite target.", "Hits delay shield recovery. Active armour absorbs 1.5 per hit while wearing down."]
+    ],
+    "simulation": {
+      "seeds": "3621–3632",
+      "sector": "High",
+      "results": [
+        ["Fresh Pocket", 60, 6, 6, 462.0, 285, 301, 184, 120, 1138],
+        ["Starting Cache", 60, 11, 12, 520.0, 315, 333, 186, 185, 1733],
+        ["Cache and defence", 60, 60, 60, 900, 540, 540, 146, 283, 2933],
+        ["Duo Workshop", 60, 60, 60, 900, 540, 540, 86, 87, 1329]
+      ]
+    },
+    "encounters": [
+      ["Round length", "5 minutes on every risk.", "Low 5, Mid 10 and High 15 minutes. Cargo, build and lives carry between stages."],
+      ["Motherlode", "One encounter on High Risk.", "Arrives at 4:00, 9:00 and 14:00 as applicable. Unbroken bosses withdraw at the stage boundary."],
+      ["Elite hunters", "No pursuit encounters.", "At 1:00, 2:00 and 3:00 each stage. Up to two at once. Hull 85, 165 and 245 by stage. A kill grants one bonus card."],
+      ["Elite armour", "Only rock armour.", "40 plating, yellow bar, flat 1.5 reduction. Pierce strips four times raw damage. Light hits still erode plates."],
+      ["Elite shield", "No rechargeable enemy shields.", "40 shield, blue bar. Resists 60% of elemental damage and blocks status. Recovers 6 per second after 3 seconds without damage."],
+      ["Hostile weapons", "Contact only.", "0.85 seconds of warning. Elite hits deal 24, boss hits 32. Guns deal 12 to rocks. No rewards on enemy kills."],
+      ["Pilot defences", "Lives, Phase Shield and collision plates.", "Against fire, 24 shield, 20 armour and 100 hull. Hauler has 45 armour and 135 hull. Shields recover 4 per second after 6 seconds."],
+      ["Asteroid collision", "Armour, Phase Shield or ramming could protect against large rocks.", "Large rocks destroy every vulnerable hull. Small and medium rocks consume collision protection or a life."],
+      ["Spawn pressure", "Five-minute speed and budget ramp with uncapped level pressure.", "Speed and budget ramp across the sector. Level contribution stops at 20. Edge spawns clear hull and rock radii by 24 px."],
+      ["Evolution", "A maxed weapon and rank one of its partner.", "Both must be maxed. No evolution cards before 1:00."]
+    ]
   }
 }

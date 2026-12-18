@@ -25,6 +25,10 @@ def hauler_trial(r):
     return methods
 
 
+def high_risk_win(r):
+    return r["Outcome"] == "Survived" and r.get("Sector") == "hard" and r["BossCrackedAt"] is not None
+
+
 def describe(r):
     direct = [v for k, v in r["Sources"].items() if k not in ("volatile", "ram")]
     def total(k):
@@ -37,7 +41,7 @@ def describe(r):
                   and d["Offered"][d["Pick"]].startswith("Evolution/")]
     elites = r.get("Elites", [])
     return dict(
-        Seconds=r["Seconds"], Survival=100 * survived, Win=100 * (survived and r["BossCrackedAt"] is not None),
+        Seconds=r["Seconds"], Survival=100 * survived, Win=100 * high_risk_win(r),
         Crack=100 * (r["BossCrackedAt"] is not None), CrackAt=r["BossCrackedAt"],
         EndLevel=r["Level"], Breaks=r["Broken"], Bank=sum(r["Banked"]), Ore=sum(r["Collected"]),
         XP=sum(v["Xp"] for v in r["Minutes"].values()), LivesLost=sum(i["Lost"] == "life" for i in r["Impacts"]),
@@ -127,7 +131,7 @@ def observe_builds(builds, group, r):
                 bucket = builds[group, cutoff, weapon, support]
                 bucket["N"] += 1
                 bucket["Survived"] += r["Outcome"] == "Survived"
-                bucket["Won"] += r["Outcome"] == "Survived" and r["BossCrackedAt"] is not None
+                bucket["Won"] += high_risk_win(r)
                 bucket["Banked"] += sum(r["Banked"])
 
 

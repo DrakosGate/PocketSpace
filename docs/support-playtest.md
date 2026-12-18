@@ -1,5 +1,7 @@
 # Support playtest · first playable pass
 
+> Historical build for #11. The [current elite playtest](elite-playtest.md) uses a different evolution requirement. On 3593 the first six picks remain valid. Siege requires maximum Heavy Rounds and at least one minute of flight.
+
 **Try Pocket on High Risk with Starting Cache 3.** Hold Launch at the wormhole for half a second and enter **3593**. Use Directional controls and auto-fire to match the reference settings. Take the following seven picks without rerolling.
 
 1. Seeker Missiles from the cache, then Seeker Missiles again

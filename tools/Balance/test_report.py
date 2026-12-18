@@ -112,7 +112,9 @@ class ReportTests(unittest.TestCase):
                  Banked=[150], Collected=[150], Build=["siege//1", "passive/heavy/5"], Elites=[
                      dict(Defeated=80, Regenerations=0), dict(Defeated=None, Regenerations=2)],
                  Decisions=[dict(Time=130, Before=["seeker/torpedo/5"], Pick=0, Offered=["Evolution/seeker/siege/1"])])
-        result = describe(r)
+        result = describe(dict(r, Sector="hard"))
+        self.assertEqual(100, result["Win"])
+        self.assertEqual(0, describe(dict(r, Sector="standard"))["Win"])
         self.assertEqual((3, 2, 1, 2, 1, 130), tuple(result[k] for k in (
             "Bosses", "Elites", "EliteKills", "ShieldRecoveries", "GunHits", "FirstEvolution")))
         groups = defaultdict(Counter)

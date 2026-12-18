@@ -53,7 +53,14 @@ def playtests(files):
                              hands=len(r["Decisions"]), rerolls=sum(d["Pick"] is None for d in r["Decisions"]),
                              context=context, choices=decisions, cards=len(events), actions=actions,
                              hauler=hauler_trial(r), boss=r.get("BossCrackedAt"),
-                             pulls=r.get("Sources", {}).get("magnet", {}).get("Activations")))
+                             pulls=r.get("Sources", {}).get("magnet", {}).get("Activations"),
+                             firstEvolution=next((e["Time"] for e in events if e["Stage"] == "Evolution"
+                                                  and e["Action"] in ("Picked", "Only")), None),
+                             limit=r.get("Limit"), cracks=len(r["BossCracks"]) if "BossCracks" in r
+                             else int(r.get("BossCrackedAt") is not None),
+                             kills=sum(e["Defeated"] is not None for e in r["Elites"]) if "Elites" in r else None,
+                             elites=len(r["Elites"]) if "Elites" in r else None,
+                             gunHits=sum(i["Cause"].endswith("-gun") for i in r["Impacts"]) if "EnemyShots" in r else None))
         if guidance:
             raise ValueError(f"{path.name} has guidance notes for missing runs")
     return runs
