@@ -63,11 +63,12 @@
   "12": {
     "date": "2026-12-19",
     "title": "Challenge dominant builds with pursuing elites, layered defences and longer sectors",
-    "commit": "8a9e190",
+    "commit": "8a9e190, 7623e13, 4db042b, 123c701",
     "weapons": "Torpedo, Siege Torpedo, guns, pellets, beams, Chain Arc, Nova and every evolution. See Encounters for round rules.",
-    "supports": "All evolution partners, Piercing, Cryo, Incendiary, Damper Field, Turn Servos, Phase Shield and collision plates",
+    "supports": "All evolution partners, Piercing, Cryo, Incendiary, Damper Field, Turn Servos, Phase Shield, Spare Plate, Repair, hull upgrades, mastery and fleet research",
     "reason": "Make heavy hits, piercing and sustained pressure useful at different times. Measure elite kills and survival by Workshop progress.",
     "partners": {
+      "passive/spare": "All hulls",
       "mod/piercing": "Bolts and pellets",
       "mod/cryo": "All weapon hits",
       "mod/incendiary": "All weapon hits",
@@ -87,11 +88,19 @@
       "passive/firecontrol": "Spread Cannon"
     },
     "changes": [
+      [["passive/spare"], "Spare Part added a life.", "Spare Plate grants one armour plate. It still uses no support slot."],
+      [["fallback/repair"], "Extra Life could add another life.", "Repair restores up to 35 HP and only appears with hull damage."],
+      [["workshop/spareParts", "workshop/hlSpareHulls", "workshop/ibEjector", "workshop/cvLifeboats", "workshop/ddLifeboats", "workshop/sfRoe", "workshop/tuSpares", "fleet/flSpareHull"], "One more life per rank.", "Add 20 maximum hull HP per rank. The fleet bonus survives destruction."],
+      [["workshop/emergencyBeacon", "workshop/hlVault", "workshop/ibBlackBox", "workshop/ddBeacon", "workshop/sfShoal", "workshop/tuVault"], "Keep more ore on destruction.", "Each Warp Relay rank reduces the escape charge by 0.5 seconds."],
+      [["fleet/flVault"], "Retain more cargo after destruction.", "Cargo Bays add 50 per ore before ship multipliers, up to two ranks."],
+      [["fleet/baseStorage"], "Uncapped ore at base.", "Start with 999 per ore. Each of three ranks adds 999 for every ship."],
+      [["fleet/flSalvage"], "No replacement purchases.", "Salvage Crew saves 10% per rank, capped at 30%. Pocket stays free."],
+      [["mastery/msSurvival", "mastery/msEngines", "mastery/msWeapons", "mastery/msMining", "mastery/hlmHull", "mastery/hlmCargo", "mastery/hlmDrive", "mastery/hlmTools", "mastery/ibmBurn", "mastery/ibmGuns", "mastery/ibmPilot", "mastery/ibmSalvage", "mastery/cvmHangar", "mastery/cvmShields", "mastery/cvmLogistics", "mastery/cvmEngines", "mastery/ddmHelm", "mastery/ddmGunnery", "mastery/ddmHull", "mastery/ddmSalvage", "mastery/sfmSpeed", "mastery/sfmBill", "mastery/sfmSpears", "mastery/sfmSurvival", "mastery/tumGuns", "mastery/tumMount", "mastery/tumRadar", "mastery/tumSupply"], "Ranks grew 30% in price and used ship price multipliers.", "Keep earned ranks on loss. Each new rank costs 32% more before rounding, with one price curve across hulls."],
       [["seeker/torpedo", "siege"], "Lock a reachable target and follow marks.", "Reacquire highest current HP each step. Break ties by radius, then distance. Ignore protected cores."],
       [["mod/piercing"], "Pass through small rocks.", "Bolts and pellets with pierce left also strip armour at four times raw damage."],
       [["mod/cryo", "mod/incendiary"], "All weapon hits can apply status.", "Live elite shields block freeze and burn. Shield recovery clears both."],
       [["passive/damper", "passive/servos"], "Direct hits can mark or prime any exposed target.", "Shielded elites resist marks and delayed bursts. Torpedoes ignore marks."],
-      [["passive/shield", "passive/plating", "passive/bunker"], "Absorb any collision.", "Block small or medium rocks and volatile blasts. Large rocks and boss contact cost a life."],
+      [["passive/shield", "passive/plating", "passive/bunker"], "Absorb any collision.", "Only earned layers block smaller impacts and blasts. Shield and armour also absorb gunfire. Large rocks and boss contact destroy the hull."],
       [["beam", "beam/lance", "beam/sweep", "miningbeam", "lighthouse"], "No layered defences.", "Beams strip plating as piercing weapons. Elite shields take 40% of beam damage."],
       [["chain", "stormcoil", "nova", "supernova", "quake"], "No elemental resistance.", "Elite shields take 40% of arc and pulse damage."]
     ],
@@ -104,21 +113,32 @@
       "seeds": "3621–3632",
       "sector": "High",
       "results": [
-        ["Fresh Pocket", 60, 6, 6, 462.0, 285, 301, 184, 120, 1138],
-        ["Starting Cache", 60, 11, 12, 520.0, 315, 333, 186, 185, 1733],
-        ["Cache and defence", 60, 60, 60, 900, 540, 540, 146, 283, 2933],
-        ["Duo Workshop", 60, 60, 60, 900, 540, 540, 86, 87, 1329]
+        ["Fresh Pocket (lives)", 60, 6, 6, 462.0, 285, 301, 184, 120, 1138],
+        ["Starting Cache (lives)", 60, 11, 12, 520.0, 315, 333, 186, 185, 1733],
+        ["Cache and defence (lives)", 60, 60, 60, 900, 540, 540, 146, 283, 2933],
+        ["Duo Workshop (lives)", 60, 60, 60, 900, 540, 540, 86, 87, 1329]
       ]
     },
+    "comparisons": [
+      {"seeds": "3621–3632", "sector": "Low", "results": [["Fresh Pocket (lives)", 60, 49, 51, 289.1, 176, 179, 91, 51, 477], ["Fresh Pocket (one hull)", 60, 9, 12, 188.8, 111, 138, 51, 22, 240]]},
+      {"seeds": "3621–3632", "sector": "Mid", "results": [["Upgraded Pocket (lives)", 60, 60, 60, 600.0, 360, 360, 44, 76, 785], ["Upgraded Pocket (one hull)", 60, 27, 30, 476.0, 302, 303, 33, 60, 618]]},
+      {"seeds": "3621–3632", "sector": "High", "results": [["Upgraded Pocket (lives)", 60, 60, 60, 900.0, 540, 540, 78, 122, 1315], ["Upgraded Pocket (one hull)", 60, 13, 14, 522.7, 336, 337, 47, 83, 768]]}
+    ],
     "encounters": [
-      ["Round length", "5 minutes on every risk.", "Low 5, Mid 10 and High 15 minutes. Cargo, build and lives carry between stages."],
+      ["Ship loss", "Respawn until out of lives. Keep upgrades, paint and at least half the cargo.", "Lose the hull, its equipment, paint and cargo. Keep other hulls, banked ore, research, mastery and unlocked designs."],
+      ["Replacement iron", "Unlocked hulls were always available.", "Pocket 0, Hauler 80, Interceptor 60, Carrier 140, Destroyer 120, Swordfish 90 and Turret 100. Hold to confirm. Pocket covers a shortfall."],
+      ["Storage per ore", "Uncapped cargo and reserves.", "Carry 99 per ore. Hauler carries double, Carrier 1.5 times and Destroyer 1.25 times. Existing excess balances stay intact."],
+      ["Workshop controls", "Select an item, then hold Buy.", "Tap to inspect. Hold the item to buy one rank. Sliding off cancels the hold."],
+      ["Resume telemetry", "Resuming interrupted choice logging.", "Continue the same attempt with earlier picks and passes. Mark incomplete histories as partial and record both cargo and bank overflow."],
+      ["Low Risk extraction", "Old loss rules funded upgrades after death.", "Of 60 fresh attempts per strategy, 39 returned after starting warp at 90 s, 31 at 180 s and 9 by staying. Successful 90 s trips funded two or three starter ranks."],
+      ["Round length", "5 minutes on every risk.", "Low 5, Mid 10 and High 15 minutes. Cargo, build and hull carry between stages."],
       ["Motherlode", "One encounter on High Risk.", "Arrives at 4:00, 9:00 and 14:00 as applicable. Unbroken bosses withdraw at the stage boundary."],
       ["Elite hunters", "No pursuit encounters.", "At 1:00, 2:00 and 3:00 each stage. Up to two at once. Hull 85, 165 and 245 by stage. A kill grants one bonus card."],
       ["Elite armour", "Only rock armour.", "40 plating, yellow bar, flat 1.5 reduction. Pierce strips four times raw damage. Light hits still erode plates."],
       ["Elite shield", "No rechargeable enemy shields.", "40 shield, blue bar. Resists 60% of elemental damage and blocks status. Recovers 6 per second after 3 seconds without damage."],
       ["Hostile weapons", "Contact only.", "0.85 seconds of warning. Elite hits deal 24, boss hits 32. Guns deal 12 to rocks. No rewards on enemy kills."],
-      ["Pilot defences", "Lives, Phase Shield and collision plates.", "Against fire, 24 shield, 20 armour and 100 hull. Hauler has 45 armour and 135 hull. Shields recover 4 per second after 6 seconds."],
-      ["Asteroid collision", "Armour, Phase Shield or ramming could protect against large rocks.", "Large rocks destroy every vulnerable hull. Small and medium rocks consume collision protection or a life."],
+      ["Pilot defences", "Lives, Phase Shield and collision plates.", "Bare hulls start with no defences. Earn 24 shield HP per charge and 20 armour HP per plate, or 45 on Hauler. Damage reveals arcs for 2.5 seconds."],
+      ["Asteroid collision", "Armour, Phase Shield or ramming could protect against large rocks.", "Large rocks destroy the ship. Unblocked small and medium rocks deal 110 and 220 hull damage. Pocket starts at 100 HP and Hauler at 135."],
       ["Spawn pressure", "Five-minute speed and budget ramp with uncapped level pressure.", "Speed and budget ramp across the sector. Level contribution stops at 20. Edge spawns clear hull and rock radii by 24 px."],
       ["Evolution", "A maxed weapon and rank one of its partner.", "Both must be maxed. No evolution cards before 1:00."]
     ]

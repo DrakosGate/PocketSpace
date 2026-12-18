@@ -30,8 +30,14 @@ internal static class Catalog
                 Add($"passive/{p.Id}", "Support", p.Name);
             foreach (var m in view.Weapons.Mods)
                 Add($"mod/{m.Id}", "Mod", m.Name);
-            foreach (var u in view.Upgrades.Upgrades.Where(u => u.Effects.Any(e => e.ParsedStat == Stat.FireRate)))
-                Add($"workshop/{u.Id}", "Loader", u.Name);
+            foreach (var u in view.Upgrades.Upgrades)
+                Add($"workshop/{u.Id}", u.Effects.Any(e => e.ParsedStat == Stat.FireRate) ? "Loader" : "Workshop", u.Name);
+            foreach (var u in view.Fleet.Upgrades)
+                Add($"fleet/{u.Id}", "Fleet", u.Name);
+            foreach (var u in view.Upgrades.Masteries)
+                Add($"mastery/{u.Id}", "Mastery", u.Name);
+            foreach (var f in view.LevelUp.Fallbacks)
+                Add($"fallback/{f.Id}", "Fallback", f.Name);
         }
         return items.Values;
     }

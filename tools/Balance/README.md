@@ -91,6 +91,7 @@ runner=tools/Balance/bin/Release/net10.0/Balance.dll
 out=tools/Balance/bin/seed-3557
 mkdir -p "$out"
 dotnet "$runner" match "$PROFILE" 3557 > "$out/bot.jsonl"
+dotnet "$runner" match "$PROFILE" 3621 12 90 > "$out/warp-90.jsonl"
 python3 tools/Balance/report.py --source simulation --seed 3557 --out "$out/bot" "$out/bot.jsonl"
 python3 tools/Balance/report.py --source player --seed 3557 --out "$out/player" "$PLAYTEST"
 ```
@@ -98,6 +99,10 @@ python3 tools/Balance/report.py --source player --seed 3557 --out "$out/player" 
 Set `PROFILE` to the reference player JSONL and `PLAYTEST` to the new player JSONL. An optional count after the first seed runs consecutive seeds. On Pocket, `match` plays five full rounds per seed. The original `rack` and `beam` strategies retain their old priorities. The `salvo`, `siege` and `echo` strategies prioritise Swarm, Torpedo and Lance respectively with the same defensive and starter priorities. Other hulls use the ordinary weapons-first pilot. The bot uses the real card offers without rerolls. Check the actual builds in **rounds.csv**, which keeps each attempt separate. The aggregate player report groups selected seeds separately from random rounds. Earlier logs without seeds remain readable and are excluded when filtering by seed.
 
 The seed fixes the opening field and independent card stream. Identical choices with the same eligible pool and rerolls give the same offers. Choices change the eligible pool. Steering, kills, pickups and combat consume different random draws and change later encounters. A seed cannot replay another pilot's inputs. Background saves preserve stream positions. Restored runs still lack complete telemetry.
+
+The optional fourth argument after `match` starts charging warp at that round second. The pilot keeps flying during the charge and can die before reaching home. `WarpAt` is zero for a full attempt. `AffordableFirstLevels` counts distinct starter upgrades the banked payout alone funds using the game's cheapest-first rule. It assumes a fresh tree and excludes previously banked ore.
+
+See the [single-hull playtest](../../docs/ship-loss-playtest.md) for the profiles, results and shop recommendation.
 
 ## Record on iPhone
 
@@ -133,7 +138,9 @@ dotnet run --project src/PocketSpace.Desktop -c Release -- --balance-log "$PWD/t
 python3 tools/Balance/report.py --source player --out tools/Balance/bin/player-report tools/Balance/bin/playtest/session.jsonl
 ```
 
-Use a dedicated, writable JSONL file per build. Launch without the flag to switch recording off. Inform playtesters and get their consent before asking for exported files. Neither platform logs player identity, keystrokes or device identifiers. A failed write reports an error and leaves the game running. One line is appended per ended round, including early returns and losses. Exiting mid-run or restoring a snapshot excludes that run. Track this potential bias when interpreting success rates. Each record contains the assembly version, which can be shared by uncommitted data edits. Keep separate builds and hot-reloaded sessions in separate logs.
+Use a dedicated, writable JSONL file per build. Launch without the flag to switch recording off. Inform playtesters and get their consent before asking for exported files. Neither platform logs player identity, keystrokes or device identifiers. A failed write reports an error and leaves the game running. One line is appended per ended round, including early returns and losses. A resumed round can carry its original decisions. Exclude partial histories from full-run comparisons. Each record contains the assembly version, which can be shared by uncommitted data edits. Keep separate builds and hot-reloaded sessions in separate logs.
+
+`HoldCapacity` and `BaseCapacity` apply to each ore type. `HoldOverflow` counts units that could not fit aboard. `BaseOverflow` counts units lost to the bank limit after applying any survival rewards. A destroyed ship banks nothing. The legacy impact code `life` still denotes a destroyed hull so old and new logs can be compared.
 
 Use `--source demo` for the autopilot, `test` for test switches and `simulation` for the runner. The report filters to the requested source, rejects mixed versions and duplicate simulation seeds, and never joins players across sessions. Player data yields CSVs only. Playtesters decide whether to share their files.
 

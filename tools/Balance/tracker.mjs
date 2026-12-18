@@ -17,8 +17,7 @@ for (const [issue, rec] of issues) {
     assert.match(issue, /^[1-9]\d*$/);
     const key = "#" + issue;
     index.push([key, new Date(rec.date + "T00:00:00Z"), rec.title, rec.weapons, rec.supports, rec.reason, rec.commit, null]);
-    if (rec.simulation) {
-        const {seeds, sector, results} = rec.simulation;
+    for (const {seeds, sector, results} of [rec.simulation, ...rec.comparisons ?? []].filter(Boolean)) {
         for (const [profile, n, survived, allBosses, seconds, kills, seen, lives, hits, shots] of results) {
             assert(survived <= n && allBosses <= n && kills <= seen && hits <= shots);
             trials.push([key, seeds, sector, profile, n, survived, null, allBosses, seconds, kills, seen, lives, hits, shots]);
@@ -35,7 +34,8 @@ for (const [issue, rec] of issues) {
                 assert(!touched.has(id), `Duplicate item ${id} on ${key}`);
                 touched.add(id);
                 const target = pretty(e.Weapon) || rec.partners?.[id] ||
-                    (e.Kind === "Loader" ? "All " + pretty(e.Hulls[0]) + " weapons" : "");
+                    (e.Kind === "Loader" ? "All " + pretty(e.Hulls[0]) + " weapons" :
+                     ["Workshop", "Fleet", "Mastery", "Fallback"].includes(e.Kind) ? "No direct weapon change" : "");
                 changes.push([key, id, target, label(id), scope, before, after]);
             }
         }
@@ -107,17 +107,17 @@ function records(name, headers, widths, values, wrap, right) {
     sheets.set(name, {s, end, cols, headers, values});
     return s;
 }
-const order = ["Support", "Mod", "Weapon", "Path", "Evolution", "Loader"];
+const order = ["Support", "Mod", "Weapon", "Path", "Evolution", "Loader", "Workshop", "Fleet", "Mastery", "Fallback"];
 catalog.sort((a,b) => order.indexOf(a.Kind) - order.indexOf(b.Kind) || a.Weapon.localeCompare(b.Weapon)
     || a.Name.localeCompare(b.Name));
 const cover = records("Coverage", ["Item ID","Type","Item","Weapon","Direct issues","Shared only","Tuning","Available on"],
     [168,102,178,166,102,101,132,311], catalog.map(e => [e.Id,e.Kind,label(e.Id),pretty(e.Weapon),null,null,null,
-        e.Hulls.length === 7 ? "All seven hulls" : e.Hulls.map(pretty).join(", ")]), [7], [4,5]);
+        e.Hulls.length === 7 ? "All seven hulls" : e.Hulls.map(pretty).join(", ")]), [0,2,7], [4,5]);
 const issueSheet = records("Issues", ["GitHub issue","Date","Title","Weapons affected","Supports affected","Why it changed","Commits","GitHub"],
     [106,114,214,285,263,254,143,117], index, [2,3,4,5,6], [1]);
 issueSheet.getRange(`B2:B${index.length + 1}`).setNumberFormat("dd mmm yyyy");
 const changeSheet = records("Changes", ["GitHub issue","Item ID","Weapons affected","Item","Scope","Before","After"],
-    [105,169,220,172,99,255,365], changes, [2,5,6], []);
+    [105,169,220,172,99,255,365], changes, [1,2,3,5,6], []);
 if (encounters.length) records("Encounters", ["GitHub issue","System","Before","After"],
     [115,195,292,507], encounters, [1,2,3], []);
 const ranges = (s, col, f) => {
@@ -125,8 +125,8 @@ const ranges = (s, col, f) => {
     s.getRange(`${col}2:${col}${end}`).formulas = Array.from({length:end-1}, (_,i)=>[f(i+2)]);
 };
 if (trials.length) {
-    const sim = records("Simulation", ["GitHub issue","Seeds","Risk","Workshop","Runs","Survived","Survival","Cracked all three","Mean time (s)","Elite kills","Elites seen","Lives lost","Gun hits","Shots fired by enemies"],
-        [108,124,79,178,78,91,97,106,110,90,89,92,88,122], trials, [], [4,5,6,7,8,9,10,11,12,13]);
+    const sim = records("Simulation", ["GitHub issue","Seeds","Risk","Workshop and rules","Runs","Survived","Survival","All bosses cracked","Mean time (s)","Elite kills","Elites seen","Hulls lost","Gun hits","Shots fired by enemies"],
+        [108,124,79,208,78,91,97,116,110,90,89,92,88,122], trials, [3], [4,5,6,7,8,9,10,11,12,13]);
     ranges(sim,"G", i => `=IF(E${i}=0,"n.a.",F${i}/E${i})`);
     sim.getRange(`G2:G${trials.length+1}`).setNumberFormat("0.0%");
     sim.getRange(`I2:I${trials.length+1}`).setNumberFormat("0.0");
@@ -191,7 +191,7 @@ for(const [name, {s, end, cols, headers}] of sheets){
     const sheet = reopened.worksheets.getItem(name);
     assert.deepEqual(sheet.getRangeByIndexes(0,0,1,cols).values[0],headers);
     assert(sheet.tables.items.length===1);
-    const preview = await wb.render({sheetName:name,range:`A1:${letter(cols)}${Math.min(end,11)}`,scale:1,format:"png"});
+    const preview = await wb.render({sheetName:name,range:`A1:${letter(cols)}${name === "Encounters" ? end : Math.min(end,11)}`,scale:1,format:"png"});
     await fs.writeFile(`${temp}/${name}.png`,new Uint8Array(await preview.arrayBuffer()));
     console.log(name, end-1);
 }
