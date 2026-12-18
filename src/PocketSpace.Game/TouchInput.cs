@@ -80,6 +80,7 @@ public sealed class TouchInput
     private float _dragY;
     private bool _pendingFire; // a press that lifts within the frame still counts once (no lost inputs)
     private bool _pendingInteract;
+    private bool _interactCanceled;
     private bool _pendingToggle;
     private bool _flight = true;
 
@@ -109,7 +110,7 @@ public sealed class TouchInput
             _pendingTap = null;
             _pendingFieldTap = null;
             _dragY = 0f;
-            _pendingFire = _pendingInteract = _pendingToggle = false;
+            _pendingFire = _pendingInteract = _pendingToggle = _interactCanceled = false;
         }
     }
 
@@ -119,7 +120,7 @@ public sealed class TouchInput
         _pendingTap = null;
         _pendingFieldTap = null;
         _dragY = 0f;
-        _pendingFire = _pendingInteract = _pendingToggle = false;
+        _pendingFire = _pendingInteract = _pendingToggle = _interactCanceled = false;
     }
 
     /// <summary>A finger on the second screen (split mode), in its canvas pixels: a UI pointer, never fire or the stick.</summary>
@@ -223,6 +224,11 @@ public sealed class TouchInput
     {
         if (!_fingers.Remove(finger, out var f))
             return;
+        if (f.Role == Role.Interact)
+        {
+            _pendingInteract = false;
+            _interactCanceled = true;
+        }
         if (_stickFinger == finger)
             _stickFinger = null;
         _pointers.Remove(f);
@@ -261,7 +267,7 @@ public sealed class TouchInput
         _pendingTap = null;
         _pendingFieldTap = null;
         _dragY = 0f;
-        _pendingFire = _pendingInteract = _pendingToggle = false;
+        _pendingFire = _pendingInteract = _pendingToggle = _interactCanceled = false;
     }
 
     /// <summary>A finger is driving the virtual stick (the overlay circle is drawn).</summary>
@@ -280,6 +286,7 @@ public sealed class TouchInput
         {
             Fire = firing || _pendingFire,
             Interact = interacting || _pendingInteract,
+            InteractCanceled = _interactCanceled,
             Tap = _pendingTap.HasValue,
             TapPosition = _pendingTap ?? default,
             FieldTap = _pendingFieldTap.HasValue,

@@ -34,6 +34,9 @@ public struct InputState
     /// </summary>
     public bool Interact;
 
+    /// <summary>The OS cancelled the Interact touch. A pending launch must not treat this as a tap.</summary>
+    public bool InteractCanceled;
+
     /// <summary>Held pause button (Esc/P, gamepad Start); the game reacts to the press edge.</summary>
     public bool Pause;
 
@@ -87,6 +90,7 @@ public struct InputState
             Vertical = Math.Clamp(a.Vertical + b.Vertical, -1f, 1f),
             Confirm = a.Confirm || b.Confirm,
             Interact = a.Interact || b.Interact,
+            InteractCanceled = a.InteractCanceled || b.InteractCanceled,
             Pause = a.Pause || b.Pause,
             Back = a.Back || b.Back,
             Tap = a.Tap || b.Tap,

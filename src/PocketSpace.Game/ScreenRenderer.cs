@@ -344,8 +344,10 @@ public static class ScreenRenderer
         canvas.Line(cx, cy + d, cx - d, cy, color);
     }
 
-    private static void InteractPrompt(PocketSpaceGame game, Canvas canvas, Vector2 at, string label, string extra = "", uint extraColor = 0)
+    private static void InteractPrompt(PocketSpaceGame game, Canvas canvas, Vector2 at, string label, string extra = "", uint extraColor = 0,
+        bool seedHint = false)
     {
+        const string hint = "HOLD FOR SEED";
         var labelWidth = PixelFont.Measure(label);
         var textWidth = PixelFont.Measure(label + extra);
         var glyphW = game.ActiveDevice == InputDevice.Gamepad && PadBindings.Label(game.PadBindings.Leave).Length > 1 ? 14 : 11;
@@ -355,12 +357,28 @@ public static class ScreenRenderer
         var textY = y + 2 - (PixelFont.Height() - 1) / 2; // text centred on the glyph (y at normal size)
         var boxY = Math.Min(y - 4, textY - 4);
         var boxH = Math.Max(y + 9, textY + PixelFont.Height() + 4) - boxY;
+        var hintH = seedHint ? PixelFont.Height() + 7 : 0;
+        if (seedHint)
+        {
+            var minY = game.Safe.Top + (game.SplitScreen ? 0 : HubStripHeight(game)) + 2;
+            var shift = Math.Max(-hintH, minY - boxY);
+            y += shift;
+            textY += shift;
+            boxY += shift;
+            boxH += hintH;
+        }
         canvas.FillRect(x - 3, boxY, total + 6, boxH, Background);
         canvas.Rect(x - 3, boxY, total + 6, boxH, PanelColor);
         var w = DrawInteractGlyph(game, canvas, x, y);
         canvas.Text(label, x + w + 3, textY, TextColor);
         if (extra.Length > 0)
             canvas.Text(extra, x + w + 3 + labelWidth + 1, textY, extraColor);
+        if (seedHint)
+        {
+            CenterText(canvas, hint, x, total, boxY + boxH - hintH, HighlightColor);
+            canvas.FillRect(x, boxY + boxH - 4, total, 2, PanelColor);
+            canvas.FillRect(x, boxY + boxH - 4, (int)(total * game.SeedHoldProgress), 2, HighlightColor);
+        }
     }
 
     /// <summary>Hub HUD: banked inventory across the top, the Interact prompt, stats and the Workshop panel.</summary>
@@ -443,7 +461,7 @@ public static class ScreenRenderer
             {
                 var def = game.Wormholes[i];
                 var at = game.WormholePositions[i] - new Vector2(0, HubLayout.WormholeExtent(def.Size) + 10);
-                InteractPrompt(game, canvas, at, "LAUNCH ", def.Label, def.ColorValue);
+                InteractPrompt(game, canvas, at, "LAUNCH ", def.Label, def.ColorValue, seedHint: game.RecordBalance != null);
                 break;
             }
         }
@@ -667,7 +685,9 @@ public static class ScreenRenderer
         var top = first.Y - PixelFont.Height(2) * 2 - 10;
         var width = last.X + last.W - first.X;
         canvas.FillRect(first.X - 4, top - 4, width + 8, last.Y + last.H - top + 8, Background);
-        CenterText(canvas, "NEXT ROUND SEED", first.X, width, top, TextColor, 2);
+        var title = game.SeedWormhole is { } sector && (uint)sector < (uint)game.Wormholes.Count
+            ? $"{game.Wormholes[sector].Label} SEED" : "NEXT ROUND SEED";
+        CenterText(canvas, title, first.X, width, top, TextColor, 2);
         CenterText(canvas, game.SeedDigits.Length == 0 ? "RANDOM" : game.SeedDigits,
             first.X, width, first.Y - PixelFont.Height(2) - 5, HighlightColor, 2);
         for (var i = 0; i < PocketSpaceGame.SeedKeys.Length; i++)
@@ -677,6 +697,8 @@ public static class ScreenRenderer
             var enabled = game.SeedKeyEnabled(i);
             var key = PocketSpaceGame.SeedKeys[i];
             var color = !enabled ? DimColor : key == "SET" ? HighlightColor : TextColor;
+            if (key == "SET" && game.SeedWormhole.HasValue)
+                key = "LAUNCH";
             var scale = key.Length == 1 || PixelFont.Measure(key, 2) <= rect.W - 6 ? 2 : 1;
             canvas.FillRect(rect.X, rect.Y, rect.W, rect.H, enabled ? Panel : Background);
             canvas.Rect(rect.X, rect.Y, rect.W, rect.H, selected ? HighlightColor : PanelColor);

@@ -151,6 +151,7 @@ public sealed partial class PocketSpaceGame
     {
         if (Paused || Phase is not (GamePhase.Countdown or GamePhase.Playing or GamePhase.Home) || Departing)
             return;
+        CancelLaunchHold();
         Paused = true;
         Panel = HubPanel.None;
         _fleeTimer = 0f;
@@ -196,6 +197,8 @@ public sealed partial class PocketSpaceGame
     {
         if (sector != null)
             _sectorId = sector;
+        CancelLaunchHold();
+        SeedWormhole = null;
         seed ??= NextRoundSeed;
         NextRoundSeed = null;
         SeedSelected = seed.HasValue;

@@ -503,6 +503,11 @@ public sealed partial class PocketSpaceGame
         }
         if (Panel == HubPanel.Settings && _settingsDirty)
             Save();
+        if (Panel == HubPanel.RoundSeed && SeedWormhole.HasValue)
+        {
+            SeedWormhole = null;
+            Resume(); // the shortcut was opened directly from flight
+        }
         Panel = HubPanel.None;
         _fireLatched = true;
         Audio.Play(Sfx.MenuMove);

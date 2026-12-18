@@ -258,6 +258,10 @@ public sealed partial class PocketSpaceGame
             return;
         }
 
+        // Keep the ship at the selected wormhole until we know whether this is a tap or a hold.
+        if (RecordBalance != null && StepLaunchButton(input, interactPressed, dt))
+            return;
+
         if (!input.Fire)
             _fireLatched = false;
         // Coasting out of the hangar; any steering, thrust or fire takes over at once

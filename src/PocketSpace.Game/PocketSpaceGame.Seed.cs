@@ -6,6 +6,50 @@ namespace PocketSpace.Game;
 // One round at a time. The editor lives in the playtest hub, out of the saved settings and normal builds.
 public sealed partial class PocketSpaceGame
 {
+    public const float SeedHoldSeconds = 0.5f;
+    private int _heldWormhole = -1;
+    private InputDevice _holdDevice;
+    private float _launchHold;
+    public float SeedHoldProgress => _launchHold / SeedHoldSeconds;
+    internal int? SeedWormhole { get; private set; }
+
+    private void CancelLaunchHold()
+    {
+        _heldWormhole = -1;
+        _launchHold = 0f;
+    }
+
+    private bool StepLaunchButton(in InputState input, bool pressed, float dt)
+    {
+        if (pressed)
+        {
+            _heldWormhole = NearbyWormhole;
+            _holdDevice = ActiveDevice;
+        }
+        if (_heldWormhole < 0)
+            return false;
+
+        var wormhole = _heldWormhole;
+        if (input.InteractCanceled || input.Back || ActiveDevice != _holdDevice)
+            CancelLaunchHold();
+        else if (!input.Interact)
+        {
+            CancelLaunchHold();
+            Interact(HubTarget.Wormhole, wormhole);
+        }
+        else
+        {
+            _launchHold += dt;
+            if (_launchHold >= SeedHoldSeconds - 1e-6f)
+            {
+                Pause();
+                SeedWormhole = wormhole;
+                OpenPanel(HubPanel.RoundSeed);
+            }
+        }
+        return true;
+    }
+
     internal static readonly string[] SeedKeys = [
         "1", "2", "3",
         "4", "5", "6",
@@ -30,7 +74,8 @@ public sealed partial class PocketSpaceGame
 
     internal bool SeedKeyEnabled(int index) => SeedKeys[index] switch
     {
-        "DEL" or "SET" => SeedDigits.Length > 0,
+        "DEL" => SeedDigits.Length > 0,
+        "SET" => SeedWormhole.HasValue || SeedDigits.Length > 0,
         "LAST" => RoundSeed >= 0,
         "RANDOM" or "BACK" => true,
         _ => SeedDigits.Length < 9 || (SeedDigits.Length == 9 &&
@@ -66,11 +111,18 @@ public sealed partial class PocketSpaceGame
             case "BACK":
                 ClosePanel();
                 return;
+            case "RANDOM" when SeedWormhole.HasValue:
+                SeedDigits = "";
+                break;
             case "RANDOM":
             case "SET":
-                NextRoundSeed = key == "SET" ? int.Parse(SeedDigits, CultureInfo.InvariantCulture) : null;
+                NextRoundSeed = key == "SET" && SeedDigits.Length > 0 ? int.Parse(SeedDigits, CultureInfo.InvariantCulture) : null;
+                var launch = SeedWormhole;
                 ClosePanel();
-                PauseMenu.Open();
+                if (launch is { } wormhole)
+                    Interact(HubTarget.Wormhole, wormhole);
+                else
+                    PauseMenu.Open();
                 return;
             case "LAST":
                 SeedDigits = RoundSeed!.Value.ToString(CultureInfo.InvariantCulture);
