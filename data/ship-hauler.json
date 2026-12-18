@@ -61,7 +61,7 @@
     },
     {
       "id": "quake", "name": "QUAKE", "kind": "nova", "color": "#e0a050", "evolutionOnly": true,
-      "desc": "A HEAVY PULSE THAT SHOVES ROCKS. THE ONES IT HITS BURST",
+      "desc": "PUSH ROCKS AWAY. HITS ECHO",
       "icon": [[8,2,12,4],[12,4,14,8],[14,8,12,12],[12,12,8,14],[8,14,4,12],[4,12,2,8],[2,8,4,4],[4,4,8,2],[8,5,7,8],[7,8,9,9],[9,9,8,12]],
       "levels": [
         { "cooldown": 2.6, "damage": 6, "radius": 95, "push": 140, "echo": 26, "echoDamage": 3, "echoDepth": 1, "delay": 0.35 }

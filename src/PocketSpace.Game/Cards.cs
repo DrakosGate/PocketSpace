@@ -40,6 +40,31 @@ public sealed record Card(
             CardKind.Fallback => "",
             _ => $"LV {Level}",
         };
+
+    // Classify the offered weapon, including a path or evolution the pilot hasn't picked yet.
+    // Derive this at display time so the save format and the contents of a seeded hand stay unchanged.
+    public string WeaponKeywords(GameConfig config)
+    {
+        if (Kind is not (CardKind.NewWeapon or CardKind.WeaponUpgrade or CardKind.WeaponBranch or CardKind.Evolution))
+            return "";
+        var weapon = config.FindWeapon(Id);
+        if (Kind == CardKind.Evolution && weapon != null)
+            weapon = config.FindWeapon(weapon.OfferedEvolution(Branch).Result);
+        if (weapon == null)
+            return "";
+        var path = Kind == CardKind.Evolution ? -1 : Branch;
+        var stats = weapon.StatsAt(path, Level);
+        return weapon.ParsedKind switch
+        {
+            WeaponKind.Blaster or WeaponKind.Spread => "AIMED SHOT",
+            WeaponKind.Beam => stats.Sweep > 0 ? "SWEEPING BEAM" : "AIMED BEAM",
+            WeaponKind.Seeker => weapon.WarheadFor(path) == Warhead.Standard ? "HOMING" : "WARHEAD",
+            WeaponKind.Drones => stats.Hunt > 0 ? "HOMING DRONE" : "ORBITING DRONE",
+            WeaponKind.Chain or WeaponKind.Nova => "ELEMENTAL",
+            WeaponKind.Mine => "MINE",
+            _ => "",
+        };
+    }
 }
 
 /// <summary>Builds level-up hands (GDD 8): weighted pool, slot limits, no duplicates, fallbacks.</summary>
@@ -80,8 +105,8 @@ public static class CardRoller
                             def.Id,
                             branch.Name,
                             owned.Level + 1,
-                            BranchText(branch, config),
-                            WeaponStats.Delta(owned.Stats, next),
+                            branch.Desc,
+                            WeaponStats.Delta(owned.Stats, next, def.ParsedKind),
                             def.ColorValue,
                             branch.Icon.Length > 0 ? branch.Icon : def.Icon,
                             b
@@ -100,7 +125,7 @@ public static class CardRoller
                         def.Name,
                         owned.Level + 1,
                         next.Desc,
-                        WeaponStats.Delta(owned.Stats, next),
+                        WeaponStats.Delta(owned.Stats, next, def.ParsedKind),
                         def.ColorValue,
                         owned.BranchDef is { Icon.Length: > 0 } bd ? bd.Icon : def.Icon,
                         owned.EffectiveBranch
@@ -137,14 +162,14 @@ public static class CardRoller
             foreach (var stat in Enum.GetValues<Stat>())
                 if (MathF.Abs(before[stat] - after[stat]) > 0.0001f)
                     delta.Add($"{StatLabel(stat)} {ShipStats.Format(stat, before[stat])}>{ShipStats.Format(stat, after[stat])}");
-            AddPartnerHint(delta, def.Id, loadout, config);
+            var effect = SupportEffect(def, level, loadout, delta);
             pool.Add((
                 new Card(
                     level == 0 ? CardKind.NewPassive : CardKind.PassiveUpgrade,
                     def.Id,
                     def.Name,
                     level + 1,
-                    def.Desc,
+                    effect,
                     delta,
                     def.ColorValue,
                     def.Icon
@@ -168,7 +193,7 @@ public static class CardRoller
                     def.Name,
                     level + 1,
                     level == 0 ? def.Desc : next.Desc.Length > 0 ? next.Desc : def.Desc,
-                    ModStats.Delta(level == 0 ? null : def.Stats[level - 1], next),
+                    ModStats.Delta(level == 0 ? null : def.Stats[level - 1], next, def.ParsedEffect),
                     def.ColorValue,
                     def.Icon
                 ),
@@ -178,45 +203,29 @@ public static class CardRoller
         return pool;
     }
 
-    private static string BranchText(WeaponBranchDef branch, GameConfig config) => branch.Id switch
+    // A new support can grant a rule. Later ranks only advertise what improves.
+    private static string SupportEffect(PassiveDef def, int level, Loadout loadout, List<string> delta)
     {
-        "torpedo" when config.FindPassive("magnet") != null => "HIGHEST HP. MAX HEAVY > SIEGE. MAGNET PULL",
-        "torpedo" => "HIGHEST HP. MAX HEAVY > SIEGE",
-        "twin" or "charged" when config.FindWeapon("blaster")?.Evolution?.Result == "gatling"
-            => $"{branch.Desc}. MAX SERVOS > GATLING",
-        _ => branch.Desc
-    };
-
-    // Leave the stat change visible. The Duo fits three short lines below the description.
-    private static void AddPartnerHint(List<string> lines, string passive, Loadout loadout, GameConfig config)
-    {
-        var seeker = loadout.Weapon("seeker");
-        var torpedo = loadout.Weapons.Any(w => w.Warhead != Warhead.Standard);
-        var undecided = seeker is { BranchDef: null };
-        switch (passive)
+        if (level > 0 && def.Id == "shield")
+            return "SHORTER SHIELD RECHARGE";
+        if (def.Id == "magnet" && loadout.Weapons.Any(w => w.Warhead != Warhead.Standard))
         {
-            case "magnet" when torpedo || undecided:
-                lines.Add(torpedo ? "6 ORE SPARKS ARM" : "TORPEDO PATH");
-                lines.Add(torpedo ? "TORPEDO PULL" : "6 SPARKS > PULL");
-                break;
-            case "heavy" when torpedo || undecided:
-                lines.Add(seeker == null ? "SIEGE PIERCES" : "MAX + TORP > SIEGE");
-                lines.Add("PASS 2 SMALL ROCKS");
-                break;
-            case "overcharge" when undecided || seeker?.BranchDef?.Id == "swarm":
-                lines.Add("MAX + SWARM > RACK");
-                break;
-            case "damper":
-                lines.Add("DIRECT HITS ECHO");
-                lines.Add("AFTER 0.25 S");
-                break;
-            case "servos":
-                if (loadout.Weapon("blaster") != null)
-                    lines.Add("PULSE > GATLING");
-                if (config.FindWeapon("seeker") != null)
-                    lines.Add("HITS GUIDE HOMING");
-                break;
+            var pull = PocketSpaceGame.CoilPull(level + 1);
+            delta.Add(level == 0 ? $"PULL {pull}" : $"PULL {PocketSpaceGame.CoilPull(level)}>{pull}");
+            return level == 0
+                ? $"{def.Desc}. WITH {PocketSpaceGame.CoilCapacity} ORE SPARKS, WARHEADS PULL ROCKS IN"
+                : $"{def.Desc}. STRONGER WARHEAD PULL";
         }
+        if (level > 0)
+            return def.Desc;
+        return def.Id switch
+        {
+            "heavy" when loadout.Weapons.Any(w => w.Warhead != Warhead.Standard)
+                => $"{def.Desc}. WARHEADS PASS THROUGH {PocketSpaceGame.WarheadPasses} SMALL ROCKS",
+            "servos" => $"{def.Desc}. AIMED HITS MARK TARGETS FOR {WeaponStats.Format(PocketSpaceGame.MarkSeconds)}S",
+            "damper" => $"{def.Desc}. AIMED HITS ECHO AFTER {WeaponStats.Format(PocketSpaceGame.DamperDelay)}S",
+            _ => def.Desc,
+        };
     }
 
     /// <summary>An upgrade of something the loadout already owns: a weapon level, a passive level or an evolution.</summary>

@@ -50,7 +50,7 @@
     },
     {
       "id": "raildriver", "name": "RAIL DRIVER", "kind": "blaster", "color": "#ffc0cc", "evolutionOnly": true,
-      "desc": "TWIN RAILS THAT PIERCE EVERYTHING",
+      "desc": "TWIN RAILS PIERCE 5 TARGETS",
       "icon": [[6,0,6,12],[10,0,10,12],[4,4,12,4],[4,8,12,8],[5,14,11,14]],
       "levels": [
         { "cooldown": 0.16, "damage": 4, "count": 2, "speed": 720, "life": 0.75, "pierce": 5, "maxActive": 14 }

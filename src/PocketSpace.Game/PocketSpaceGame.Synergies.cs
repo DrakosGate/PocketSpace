@@ -5,6 +5,11 @@ namespace PocketSpace.Game;
 public sealed partial class PocketSpaceGame
 {
     public const int CoilCapacity = 6;
+    internal const int WarheadPasses = 2;
+    internal const float MarkSeconds = 1.25f;
+    internal const float DamperDelay = 0.25f;
+    internal const float DamperCooldown = 0.6f;
+    internal static int CoilPull(int level) => 40 + 4 * level;
     public static readonly uint CoilColor = Canvas.ParseHex("#4fe3e0");
     public static readonly uint MarkColor = Canvas.ParseHex("#b9d4ee");
     public int CoilCharge { get; private set; }
@@ -52,10 +57,10 @@ public sealed partial class PocketSpaceGame
         }
         if (_echoCooldown <= 0f && Loadout.PassiveLevel("damper") > 0)
         {
-            _echoCooldown = 0.6f;
+            _echoCooldown = DamperCooldown;
             PrimeEcho(a, new EchoFuse
             {
-                Kind = EchoKind.Damper, Delay = 0.25f, Radius = 32f, Damage = 3f, Color = MarkColor,
+                Kind = EchoKind.Damper, Delay = DamperDelay, Radius = 32f, Damage = 3f, Color = MarkColor,
             });
         }
         var count = Asteroids.Count;
@@ -73,7 +78,7 @@ public sealed partial class PocketSpaceGame
         if (target != null)
         {
             _mark = target;
-            _markTime = 1.25f;
+            _markTime = MarkSeconds;
         }
     }
 
@@ -119,7 +124,7 @@ public sealed partial class PocketSpaceGame
         _coilLock = 3f;
         if (_balance != null)
             _balance.Source("magnet").Activations++;
-        var pull = 40f + 4f * Loadout.PassiveLevel("magnet");
+        var pull = CoilPull(Loadout.PassiveLevel("magnet"));
         AddEffect(EffectKind.Ring, centre, centre, radius + pull, 0.3f, CoilColor);
         foreach (var a in Asteroids)
         {

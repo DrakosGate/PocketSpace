@@ -792,11 +792,13 @@ public static class GameRenderer
     // The name's logical size: 2 if it fits the card, else 1
     private static int CardNameScale(Card card, int cardW) => PixelFont.Measure(card.Name, 2) <= cardW - 8 ? 2 : 1;
 
-    // Card text below the icon band, top to bottom (normal size: name +54, tag +70, effect +84, deltas from +112)
+    // Reserve a line for the weapon family even when the next level only changes numbers.
     private static int CardTextHeight(Card card, int cardW)
     {
         var line = PixelFont.LineHeight();
         var h = PixelFont.Height(CardNameScale(card, cardW)) + 6 + PixelFont.Height() + 9;
+        if (card.Kind is CardKind.NewWeapon or CardKind.WeaponUpgrade or CardKind.WeaponBranch or CardKind.Evolution)
+            h += line;
         h += Wrap(card.Effect, PixelFont.CharsFitting(cardW - 10)).Count() * line + 4;
         h += Math.Min(3, card.Delta.Count) * line + 4;
         return h;
@@ -854,11 +856,6 @@ public static class GameRenderer
                 canvas.TextCentered($"{game.PendingLevelUps - 1} MORE TO PICK", subtitleY, DimColor);
             else if (game.EliteHand)
                 canvas.TextCentered("CHOOSE A BONUS UPGRADE", subtitleY, DimColor);
-            else if (game.RoundTime < game.Config.LevelUp.EvolutionTime)
-            {
-                var gate = (int)MathF.Ceiling(game.Config.LevelUp.EvolutionTime);
-                canvas.TextCentered($"EVOLVE FROM {gate / 60}:{gate % 60:00}  MAX BOTH CARDS", subtitleY, DimColor);
-            }
         }
 
         var line = PixelFont.LineHeight();
@@ -896,6 +893,12 @@ public static class GameRenderer
                 CenterText(canvas, card.Tag, x, cardW, tagY, card.Kind == CardKind.Evolution ? HighlightColor : card.Color);
 
             var ty = tagY + PixelFont.Height() + 9;
+            var keywords = card.WeaponKeywords(game.Config);
+            if (keywords.Length > 0)
+            {
+                CenterText(canvas, keywords, x, cardW, tagY + line, card.Color);
+                ty += line;
+            }
             foreach (var text in Wrap(card.Effect, PixelFont.CharsFitting(cardW - 10)))
             {
                 if (ty + PixelFont.Height() > bottom)

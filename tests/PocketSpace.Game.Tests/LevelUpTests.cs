@@ -9,6 +9,38 @@ public class LevelUpTests
 
     private static GameConfig Config() => GameConfig.LoadDirectory(DataDir);
 
+    [Fact]
+    public void CardsNameTheMechanicWithoutRevealingRecipes()
+    {
+        var config = Config();
+        var loadout = new Loadout();
+        loadout.Reset(config);
+        Card Find(string id) => CardRoller.Pool(loadout, config).Single(p => p.Card.Id == id).Card;
+        Assert.Contains("AIMED HITS MARK", Find("servos").Effect);
+        Assert.Contains("AIMED HITS ECHO", Find("damper").Effect);
+        Assert.DoesNotContain("WARHEAD", Find("heavy").Effect);
+        Assert.Contains("SHOTS PIERCE", Find("piercing").Effect);
+        Assert.Contains("SLOW 40%", Find("cryo").Delta);
+        Assert.Contains("BURN DPS 1", Find("incendiary").Delta);
+        loadout.Weapons.Add(new WeaponInstance(config.FindWeapon("seeker")!, 3));
+        var paths = CardRoller.Pool(loadout, config).Select(p => p.Card).Where(c => c.Id == "seeker").ToArray();
+        Assert.Equal(new[] { "HOMING", "WARHEAD" }, paths.Select(c => c.WeaponKeywords(config)));
+        Assert.Contains("HIGHEST HP", paths[1].Effect);
+        CardRoller.Apply(paths[1], loadout, config);
+        Assert.Contains("WARHEADS PASS", Find("heavy").Effect);
+        Assert.Contains("ORE SPARKS", Find("magnet").Effect);
+        CardRoller.Apply(Find("magnet"), loadout, config);
+        Assert.Contains("PULL 44>48", Find("magnet").Delta);
+        CardRoller.Apply(Find("heavy"), loadout, config);
+        Assert.DoesNotContain("WARHEADS PASS", Find("heavy").Effect);
+        foreach (var c in paths.Concat(CardRoller.Pool(loadout, config).Select(p => p.Card)))
+        {
+            var text = c.Effect + " " + string.Join(" ", c.Delta);
+            foreach (var hint in new[] { "EVOLVE", "MAX +", "GATLING", "TORPEDO PATH", "SIEGE", "> RACK", "STRIP ARMOUR" })
+                Assert.DoesNotContain(hint, text);
+        }
+    }
+
     private static PocketSpaceGame StartedGame(int seed = 11)
     {
         var game = new PocketSpaceGame(Config(), seed);

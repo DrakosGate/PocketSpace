@@ -548,7 +548,7 @@ public sealed partial class PocketSpaceGame
                 Arm = kind == ProjectileKind.Mine ? s.Arm : 0f,
                 Size = s.Size,
                 Push = kind == ProjectileKind.Mine ? s.Push : 0f,
-                SmallPierce = w.Warhead != Warhead.Standard && Loadout.PassiveLevel("heavy") > 0 ? 2
+                SmallPierce = w.Warhead != Warhead.Standard && Loadout.PassiveLevel("heavy") > 0 ? WarheadPasses
                     : kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Piercing)?.Stats.Count ?? 0f) : 0,
                 Bounces = kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Ricochet)?.Stats.Count ?? 0f) : 0,
             }

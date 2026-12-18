@@ -166,12 +166,28 @@ public sealed record WeaponStats
     ];
 
     /// <summary>Card delta lines such as "DAMAGE 1>2" for the stats that differ.</summary>
-    public static List<string> Delta(WeaponStats from, WeaponStats to)
+    public static List<string> Delta(WeaponStats from, WeaponStats to, WeaponKind kind)
     {
         var lines = new List<string>();
         foreach (var (label, get) in Fields)
+        {
             if (MathF.Abs(get(from) - get(to)) > 0.0001f)
-                lines.Add($"{label} {Format(get(from))}>{Format(get(to))}");
+            {
+                var stat = (kind, label) switch
+                {
+                    (WeaponKind.Chain, "COUNT") => "CHAINS",
+                    (WeaponKind.Chain, "LENGTH") => "CHAIN RANGE",
+                    (_, "ECHO") => "ECHO RADIUS",
+                    _ => label
+                };
+                if (label == "RAMP")
+                    lines.Add($"PER CHAIN +{Format(get(from) * 100)}%>+{Format(get(to) * 100)}%");
+                else if (label == "FORK")
+                    lines.Add($"FORK {Format(1 + get(from))}>{Format(1 + get(to))}");
+                else
+                    lines.Add($"{stat} {Format(get(from))}>{Format(get(to))}");
+            }
+        }
         return lines;
     }
 
@@ -269,6 +285,9 @@ public sealed class WeaponDef
 
     public int FindBranch(string id) => Branches.FindIndex(b => b.Id == id);
 
+    public Warhead WarheadFor(int branch) => Id == "siege" ? Warhead.Siege
+        : (uint)branch < (uint)Branches.Count && Branches[branch].Id == "torpedo" ? Warhead.Torpedo : Warhead.Standard;
+
     /// <summary>A copy with another evolution (a ship's own); everything else is shared.</summary>
     public WeaponDef WithEvolution(EvolutionDef? evolution, EvolutionDef? alternate)
     {
@@ -332,7 +351,7 @@ public sealed record ModStats
         ("RANGE", s => s.Range, false),
     ];
 
-    public static List<string> Delta(ModStats? from, ModStats to)
+    public static List<string> Delta(ModStats? from, ModStats to, ModKind kind)
     {
         var lines = new List<string>();
         foreach (var (label, get, percent) in Fields)
@@ -343,8 +362,25 @@ public sealed record ModStats
                 continue;
             if (from == null && (b == 0f || (percent && b >= 1f)))
                 continue;
-            string F(float v) => percent ? $"{MathF.Round(v * 100f).ToString(CultureInfo.InvariantCulture)}%" : WeaponStats.Format(v);
-            lines.Add(from == null ? $"{label} {F(b)}" : $"{label} {F(a)}>{F(b)}");
+            var stat = (kind, label) switch
+            {
+                (ModKind.Piercing, "COUNT") => "PIERCE",
+                (ModKind.Ricochet, "COUNT") => "BOUNCES",
+                (ModKind.Fragmenting, "COUNT") => "SHARDS",
+                (ModKind.Fragmenting, "POWER") => "SHARD DMG",
+                (ModKind.Cryo, "POWER") => "SLOW",
+                (ModKind.Incendiary, "POWER") => "BURN DPS",
+                (ModKind.Magnetised, "POWER") => "PULL",
+                (ModKind.Critical, "POWER") => "DAMAGE",
+                _ => label,
+            };
+            string F(float v) => stat switch
+            {
+                "SLOW" => $"{WeaponStats.Format((1 - v) * 100)}%",
+                "DAMAGE" => $"{WeaponStats.Format(v)}X",
+                _ => percent ? $"{MathF.Round(v * 100f).ToString(CultureInfo.InvariantCulture)}%" : WeaponStats.Format(v)
+            };
+            lines.Add(from == null ? $"{stat} {F(b)}" : $"{stat} {F(a)}>{F(b)}");
         }
         return lines;
     }

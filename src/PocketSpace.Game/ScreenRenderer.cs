@@ -793,7 +793,7 @@ public static class ScreenRenderer
             DrawModsRow(game, canvas, Math.Min(canvas.Height - 22, row));
             row += Math.Max(14, PixelFont.LineHeight() + 3);
         }
-        void Partner(string hint, uint color)
+        void Hint(string hint, uint color)
         {
             if (row + PixelFont.Height() > canvas.Height - game.UiSafe.Bottom - 3)
                 return;
@@ -802,17 +802,26 @@ public static class ScreenRenderer
         }
         var l = game.Loadout;
         if (game.CoilActive)
-            Partner($"COIL {game.CoilCharge}/6   SPARK ORE ARMS TORPEDO PULL", PocketSpaceGame.CoilColor);
+            Hint($"ORE SPARKS {game.CoilCharge}/{PocketSpaceGame.CoilCapacity}   AT FULL CHARGE WARHEADS PULL ROCKS IN", PocketSpaceGame.CoilColor);
         if (l.PassiveLevel("heavy") > 0 && l.Weapons.Any(w => w.Warhead != Warhead.Standard))
-            Partner("HEAVY   TORPEDO PASSES 2 SMALL ROCKS", WarningColor);
+            Hint($"WARHEADS PASS THROUGH {PocketSpaceGame.WarheadPasses} SMALL ROCKS", WarningColor);
         if (l.PassiveLevel("damper") > 0)
-            Partner("DAMPER   DIRECT HITS ECHO AFTER 0.25 S", TextColor);
+            Hint($"AIMED HITS ECHO AFTER {WeaponStats.Format(PocketSpaceGame.DamperDelay)}S   COOLDOWN {WeaponStats.Format(PocketSpaceGame.DamperCooldown)}S", TextColor);
         if (l.PassiveLevel("servos") > 0)
-            Partner("SERVOS   AIM MARKS TARGETS FOR 1.25 S", PocketSpaceGame.MarkColor);
+            Hint($"AIMED HITS MARK FOR {WeaponStats.Format(PocketSpaceGame.MarkSeconds)}S   HOMING FAVOURS MARKED TARGETS", PocketSpaceGame.MarkColor);
+        var header = false;
         foreach (var weapon in l.Weapons)
             if (weapon.Def.EvolutionFor(weapon.EffectiveBranch) is { } e)
-                Partner($"{weapon.BranchDef?.Name ?? weapon.Def.Name} + {game.Config.FindPassive(e.RequiresPassive)!.Name} > {game.Config.FindWeapon(e.Result)!.Name}",
+            {
+                if (!header)
+                {
+                    var gate = (int)MathF.Ceiling(game.Config.LevelUp.EvolutionTime);
+                    Hint($"EVOLUTIONS   MAX BOTH FROM {gate / 60}:{gate % 60:00}", DimColor);
+                    header = true;
+                }
+                Hint($"{weapon.BranchDef?.Name ?? weapon.Def.Name} + {game.Config.FindPassive(e.RequiresPassive)!.Name} > {game.Config.FindWeapon(e.Result)!.Name}",
                     weapon.Def.ColorValue);
+            }
     }
 
     /// <summary>Owned weapon mods (round pause): icon, name and level, centred.</summary>

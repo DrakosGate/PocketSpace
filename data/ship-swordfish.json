@@ -48,7 +48,7 @@
             { "count": 2, "cooldown": 0.34, "maxActive": 8, "desc": "TWIN SPEARS" },
             { "cooldown": 0.28 }
           ] },
-        { "id": "barb", "name": "BARBED", "desc": "BIG BARBED SPEARS, PIERCE 5",
+        { "id": "barb", "name": "BARBED", "desc": "HEAVY SPEARS PIERCE MORE TARGETS",
           "icon": [[8,0,8,14],[5,4,8,0],[11,4,8,0],[5,4,8,6],[11,4,8,6]],
           "levels": [
             { "damage": 7, "pierce": 4, "size": 2, "cooldown": 0.5, "desc": "BARBED SPEARS" },
@@ -58,7 +58,7 @@
     },
     {
       "id": "trident", "name": "TRIDENT", "kind": "blaster", "color": "#ffe0c0", "evolutionOnly": true,
-      "desc": "THREE SPEARS THAT PIERCE EVERYTHING",
+      "desc": "THREE SPEARS PIERCE 6 TARGETS EACH",
       "icon": [[8,0,8,14],[4,1,4,7],[12,1,12,7],[4,7,12,7],[6,14,10,14]],
       "levels": [
         { "cooldown": 0.26, "damage": 6, "count": 3, "speed": 480, "life": 0.75, "pierce": 6, "maxActive": 15 }

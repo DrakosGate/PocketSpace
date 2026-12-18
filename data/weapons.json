@@ -14,7 +14,7 @@
   //            hunt (Cluster Mines): armed mines drift at this px/s toward the nearest rock within `length`
   //   chain:   strikes the nearest rock within `radius`, then jumps `count` times within `length`
   //   nova:    shockwave hitting everything within `radius`, pushing rocks out at `push` px/s
-  // evolution: { requiresPassive, result, branches? } - at max level with that passive owned (and, if `branches` is
+  // evolution: { requiresPassive, result, branches? } - at max level with that passive maxed (and, if `branches` is
   // given, on one of those level-4 paths), a card evolves the weapon into `result` (evolutionOnly: true). Use alternateEvolution
   // for a different recipe on the other path. The two branch lists must be disjoint.
   // branches: two level-4 paths. When the weapon would reach the first branch level, the hand deals both as a pair of
@@ -26,7 +26,7 @@
   "weapons": [
     {
       "id": "blaster", "name": "PULSE BLASTER", "kind": "blaster", "color": "#fff6a8", "weight": 1,
-      "desc": "FIRES FORWARD WHILE FIRE IS HELD",
+      "desc": "FIRES BOLTS STRAIGHT AHEAD",
       "evolution": { "requiresPassive": "servos", "result": "gatling" },
       "icon": [[8,1,8,11],[6,4,8,1],[10,4,8,1],[5,14,11,14],[8,11,8,14]],
       "levels": [
@@ -41,7 +41,7 @@
             { "cooldown": 0.117, "count": 2, "maxActive": 12, "desc": "TWIN SHOT" },
             { "cooldown": 0.1, "maxActive": 14, "desc": "FASTER TWIN SHOT" }
           ] },
-        { "id": "charged", "name": "CHARGED", "desc": "BIG SLOW BOLTS THAT HIT HARD AND PIERCE",
+        { "id": "charged", "name": "CHARGED", "desc": "SLOW, HEAVY BOLTS PIERCE TARGETS",
           "icon": [[8,2,11,5],[11,5,8,8],[8,8,5,5],[5,5,8,2],[8,8,8,12],[5,14,11,14]],
           "levels": [
             { "cooldown": 0.24, "damage": 4, "speed": 270, "pierce": 1, "size": 2, "maxActive": 4, "desc": "CHARGED BOLTS" },
@@ -97,7 +97,7 @@
             { "count": 5, "radius": 18, "speed": 4.8, "desc": "5 DRONES, TIGHT RING" },
             { "count": 6, "damage": 2 }
           ] },
-        { "id": "hunters", "name": "HUNTERS", "desc": "DRONES DETACH AND CHASE NEARBY ROCKS",
+        { "id": "hunters", "name": "HUNTERS", "desc": "CHASE NEARBY TARGETS. FAVOUR MARKS",
           "icon": [[2,13,6,9],[6,9,4,9],[6,9,6,11],[9,6,14,2],[12,2,14,2],[14,2,14,4],[7,7,9,7],[7,9,9,9]],
           "levels": [
             { "count": 3, "hunt": 150, "length": 100, "desc": "3 HUNTER DRONES" },
@@ -107,7 +107,7 @@
     },
     {
       "id": "seeker", "name": "SEEKER MISSILES", "kind": "seeker", "color": "#d94fc8", "weight": 1,
-      "desc": "HOMING MISSILES WITH A SMALL BLAST",
+      "desc": "MISSILES SEEK THE NEAREST TARGET. MARKS TAKE PRIORITY",
       "evolution": { "requiresPassive": "overcharge", "result": "swarmrack", "branches": ["swarm"] },
       "alternateEvolution": { "requiresPassive": "heavy", "result": "siege", "branches": ["torpedo"] },
       "icon": [[3,13,11,5],[11,5,13,3],[11,5,9,4],[11,5,12,7],[3,13,2,11],[3,13,5,14]],
@@ -117,13 +117,13 @@
         { "radius": 18, "turnRate": 4.5 }
       ],
       "branches": [
-        { "id": "swarm", "name": "SWARM", "desc": "6 MINIS. MAX OVERCHARGE > RACK",
+        { "id": "swarm", "name": "SWARM", "desc": "6 MINI MISSILES. MARKS TAKE PRIORITY",
           "icon": [[2,14,5,9],[6,14,9,9],[10,14,13,9],[4,7,6,3],[8,7,10,3],[12,7,14,3]],
           "levels": [
             { "count": 6, "damage": 1, "radius": 10, "cooldown": 1.8, "speed": 170, "desc": "6 MINI MISSILES" },
             { "count": 8, "turnRate": 5.5 }
           ] },
-        { "id": "torpedo", "name": "TORPEDO", "desc": "HEAVY WARHEAD, LARGE BLAST",
+        { "id": "torpedo", "name": "TORPEDO", "desc": "TARGETS HIGHEST HP. LARGE BLAST",
           "icon": [[3,13,11,5],[4,10,8,14],[11,5,14,2],[9,4,12,7],[2,12,4,14]],
           "levels": [
             { "count": 1, "damage": 8, "radius": 48, "speed": 145, "life": 3, "turnRate": 5, "size": 2, "cooldown": 1.65, "desc": "BIG BLAST TORPEDO" },
@@ -133,7 +133,7 @@
     },
     {
       "id": "siege", "name": "SIEGE TORPEDO", "kind": "seeker", "color": "#ff9666", "evolutionOnly": true,
-      "desc": "OVERKILL FUELS AN AFTERSHOCK",
+      "desc": "TARGETS HIGHEST HP. OVERKILL FUELS AN ECHO",
       "icon": [[2,13,8,4],[8,4,14,2],[14,2,12,8],[12,8,3,14],[3,14,2,13],[6,7,9,10],[9,4,12,7],[2,8,6,7],[9,10,8,14]],
       "levels": [
         { "cooldown": 0.95, "damage": 14, "count": 1, "radius": 68, "speed": 175, "life": 3, "turnRate": 6, "size": 3 }
@@ -141,7 +141,7 @@
     },
     {
       "id": "swarmrack", "name": "SWARM RACK", "kind": "seeker", "color": "#ff7ad9", "evolutionOnly": true,
-      "desc": "RACKS OF 6 FAST HOMING MISSILES",
+      "desc": "6 FAST MISSILES. MARKS TAKE PRIORITY",
       "icon": [[2,14,14,14],[3,12,3,5],[6,12,6,3],[10,12,10,3],[13,12,13,5],[2,6,3,4],[4,6,3,4],[5,4,6,2],[7,4,6,2],[9,4,10,2],[11,4,10,2],[12,6,13,4],[14,6,13,4]],
       "levels": [
         { "cooldown": 1.2, "damage": 2, "count": 6, "speed": 190, "life": 2.5, "radius": 18, "turnRate": 7 }
@@ -149,7 +149,7 @@
     },
     {
       "id": "beam", "name": "BEAM LASER", "kind": "beam", "color": "#ff5a5a", "weight": 1,
-      "desc": "PIERCING BEAM FROM THE NOSE",
+      "desc": "PIERCES ALL TARGETS IN A LINE",
       "evolution": { "requiresPassive": "hooks", "result": "miningbeam" },
       "icon": [[8,15,8,1],[7,15,7,4],[9,15,9,4],[5,12,11,12]],
       "levels": [
@@ -158,7 +158,7 @@
         { "width": 6 }
       ],
       "branches": [
-        { "id": "sweep", "name": "SWEEP", "desc": "THE BEAM SWINGS AROUND THE SHIP",
+        { "id": "sweep", "name": "SWEEP", "desc": "ROTATES AROUND THE SHIP. PIERCES ALL TARGETS",
           "icon": [[8,8,14,4],[8,8,2,12],[8,2,14,8],[14,8,8,14],[8,14,2,8],[2,8,8,2]],
           "levels": [
             { "sweep": 7.5, "duration": 0.85, "length": 85, "width": 4, "desc": "ROTATING BEAM" },
@@ -215,7 +215,7 @@
     },
     {
       "id": "chain", "name": "CHAIN ARC", "kind": "chain", "color": "#b9d4ee", "weight": 1,
-      "desc": "LIGHTNING JUMPS BETWEEN ROCKS",
+      "desc": "LIGHTNING CHAINS TO NEARBY TARGETS",
       "evolution": { "requiresPassive": "engine", "result": "stormcoil" },
       "icon": [[9,1,5,8],[5,8,10,8],[10,8,6,15]],
       "levels": [
@@ -224,13 +224,13 @@
         { "length": 90 }
       ],
       "branches": [
-        { "id": "fork", "name": "FORK", "desc": "EACH JUMP SPLITS TO MORE ROCKS",
+        { "id": "fork", "name": "FORK", "desc": "EACH CHAIN FORKS TO TWO TARGETS",
           "icon": [[8,1,8,6],[8,6,3,11],[8,6,13,11],[3,11,2,15],[13,11,14,15],[8,6,8,15]],
           "levels": [
             { "count": 3, "fork": 1, "desc": "JUMPS SPLIT IN TWO" },
             { "fork": 2, "damage": 3 }
           ] },
-        { "id": "overload", "name": "OVERLOAD", "desc": "FEWER JUMPS, DAMAGE RAMPS EACH JUMP",
+        { "id": "overload", "name": "OVERLOAD", "desc": "GAIN DAMAGE WITH EACH CHAIN",
           "icon": [[9,1,5,8],[5,8,10,8],[10,8,6,15],[12,3,14,3],[13,2,13,4],[12,7,15,7],[13,6,13,9]],
           "levels": [
             { "count": 2, "ramp": 0.6, "damage": 3, "length": 110, "desc": "+60% DAMAGE PER JUMP" },
@@ -240,7 +240,7 @@
     },
     {
       "id": "stormcoil", "name": "STORM COIL", "kind": "chain", "color": "#8ab4ff", "evolutionOnly": true,
-      "desc": "FAST FORKING LIGHTNING THAT BUILDS",
+      "desc": "LIGHTNING FORKS AND GAINS DAMAGE WITH EACH CHAIN",
       "icon": [[2,2,14,4],[14,4,2,6],[2,6,14,8],[14,8,2,10],[8,10,6,12],[6,12,10,12],[10,12,8,15]],
       "levels": [
         { "cooldown": 0.9, "damage": 4, "count": 4, "radius": 150, "length": 110, "fork": 1, "ramp": 0.25 }
@@ -263,7 +263,7 @@
             { "radius": 85, "push": 150, "damage": 1, "cooldown": 3.0, "desc": "BIG PUSH" },
             { "radius": 100, "push": 190 }
           ] },
-        { "id": "echo", "name": "CHAIN NOVA", "desc": "HIT ROCKS EXPLODE, SETTING OFF MORE",
+        { "id": "echo", "name": "CHAIN NOVA", "desc": "HITS ECHO. ECHOES CHAIN TO NEARBY TARGETS",
           "icon": [[6,6,10,6],[10,6,10,10],[10,10,6,10],[6,10,6,6],[8,7,8,9],[3,1,1,3],[13,1,15,3],[1,13,3,15],[15,13,13,15]],
           "levels": [
             { "radius": 65, "damage": 4, "push": 20, "echo": 26, "echoDamage": 2, "echoDepth": 2, "delay": 0.45, "desc": "CHAIN REACTION" },
@@ -273,7 +273,7 @@
     },
     {
       "id": "supernova", "name": "SUPERNOVA", "kind": "nova", "color": "#e8ecf4", "evolutionOnly": true,
-      "desc": "HUGE PULSE. ROCKS IT HITS EXPLODE",
+      "desc": "HUGE PULSE. ECHOES CHAIN TO NEARBY TARGETS",
       "icon": [[8,1,8,5],[8,11,8,15],[1,8,5,8],[11,8,15,8],[3,3,6,6],[13,3,10,6],[3,13,6,10],[13,13,10,10],[7,7,9,7],[9,7,9,9],[9,9,7,9],[7,9,7,7]],
       "levels": [
         { "cooldown": 2.8, "damage": 5, "radius": 100, "push": 110, "echo": 30, "echoDamage": 3, "echoDepth": 2, "delay": 0.4 }
@@ -291,43 +291,43 @@
   "mods": [
     {
       "id": "piercing", "name": "PIERCING", "effect": "piercing", "color": "#e8ecf4",
-      "desc": "PIERCE SMALL ROCKS. STRIP ARMOUR",
+      "desc": "SHOTS PIERCE SMALL ROCKS",
       "icon": [[1,8,15,8],[12,5,15,8],[15,8,12,11],[6,4,6,12],[9,4,9,12]],
       "levels": [ { "count": 1 }, { "count": 2 }, { "count": 3 } ]
     },
     {
       "id": "ricochet", "name": "RICOCHET", "effect": "ricochet", "color": "#ffd24a",
-      "desc": "SHOTS BOUNCE TO ANOTHER ROCK",
+      "desc": "SHOTS BOUNCE TO A NEARBY TARGET",
       "icon": [[1,14,7,3],[7,3,14,12],[11,12,14,12],[14,12,14,9],[5,3,9,3]],
       "levels": [ { "count": 1, "range": 70 }, { "range": 100 }, { "count": 2, "range": 110, "desc": "BOUNCE TWICE" } ]
     },
     {
       "id": "fragmenting", "name": "FRAGMENTING", "effect": "fragmenting", "color": "#e07a3a",
-      "desc": "HITS THROW SHRAPNEL",
+      "desc": "HITS CAN RELEASE SHARDS",
       "icon": [[7,7,9,9],[8,6,8,2],[10,8,14,8],[8,10,8,14],[6,8,2,8],[10,6,13,3],[6,10,3,13]],
       "levels": [ { "chance": 0.35, "count": 3, "value": 0.5 }, { "chance": 0.5 }, { "chance": 0.65, "count": 4 } ]
     },
     {
       "id": "cryo", "name": "CRYO", "effect": "cryo", "color": "#5aa0ff",
-      "desc": "HIT ROCKS SLOW DOWN BRIEFLY",
+      "desc": "HITS CHILL TARGETS",
       "icon": [[8,1,8,15],[2,4,14,12],[2,12,14,4],[6,2,8,4],[10,2,8,4],[6,14,8,12],[10,14,8,12]],
       "levels": [ { "value": 0.6, "duration": 1.5 }, { "value": 0.5, "duration": 1.8 }, { "value": 0.4, "duration": 2.2 } ]
     },
     {
       "id": "incendiary", "name": "INCENDIARY", "effect": "incendiary", "color": "#e8463e",
-      "desc": "HIT ROCKS BURN OVER TIME",
+      "desc": "HITS BURN TARGETS",
       "icon": [[8,1,12,7],[12,7,12,11],[12,11,8,15],[8,15,4,11],[4,11,4,7],[4,7,6,9],[6,9,8,1],[8,9,10,12],[10,12,8,13],[8,13,6,12],[6,12,8,9]],
       "levels": [ { "value": 1, "duration": 2 }, { "value": 1.5 }, { "value": 2, "duration": 2.5 } ]
     },
     {
       "id": "magnetised", "name": "MAGNETISED", "effect": "magnetised", "color": "#d94fc8",
-      "desc": "ORE FROM BROKEN ROCKS FLIES TO YOU",
+      "desc": "PULL ORE FROM ANY DISTANCE",
       "icon": [[3,2,3,10],[3,10,8,14],[8,14,13,10],[13,10,13,2],[6,2,6,9],[10,2,10,9],[1,2,6,2],[10,2,15,2]],
       "levels": [ { "value": 260 }, { "value": 420 }, { "value": 640 } ]
     },
     {
       "id": "critical", "name": "CRITICAL", "effect": "critical", "color": "#fff6a8",
-      "desc": "CHANCE OF DOUBLE DAMAGE HITS",
+      "desc": "HITS CAN DEAL CRITICAL DAMAGE",
       "icon": [[8,1,8,15],[1,8,15,8],[4,4,12,12],[12,4,4,12],[6,8,8,6],[8,6,10,8],[10,8,8,10],[8,10,6,8]],
       "levels": [ { "chance": 0.1, "value": 2 }, { "chance": 0.15 }, { "chance": 0.2 } ]
     }

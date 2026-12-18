@@ -11,7 +11,7 @@
       "icon": [[8,1,13,11],[13,11,3,11],[3,11,8,1],[6,13,8,15],[10,13,8,15]]
     },
     {
-      "id": "servos", "name": "TURN SERVOS", "desc": "+8% ROTATION SPEED", "color": "#b9d4ee",
+      "id": "servos", "name": "TURN SERVOS", "desc": "+8% TURN SPEED", "color": "#b9d4ee",
       "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.08 } ],
       "icon": [[8,2,13,5],[13,5,14,10],[14,10,11,14],[11,14,5,14],[8,2,6,1],[8,2,7,4]]
     },
@@ -46,12 +46,12 @@
       "icon": [[8,2,13,13],[13,13,3,13],[3,13,8,2],[8,6,8,11],[6,9,10,9]]
     },
     {
-      "id": "damper", "name": "DAMPER FIELD", "desc": "+10% BRAKING DRAG OFF THRUST", "color": "#8a93b8",
+      "id": "damper", "name": "DAMPER FIELD", "desc": "+10% BRAKING OFF THRUST", "color": "#8a93b8",
       "effects": [ { "stat": "brakeDrag", "op": "pct", "value": 0.10 } ],
       "icon": [[2,4,14,4],[2,8,10,8],[2,12,6,12]]
     },
     {
-      "id": "shield", "name": "PHASE SHIELD", "desc": "BLOCKS SMALL AND MID ROCKS. RECHARGES", "color": "#4fa3ff",
+      "id": "shield", "name": "PHASE SHIELD", "desc": "+1 SHIELD CHARGE. BLOCKS SMALL AND MID ROCKS", "color": "#4fa3ff",
       "firstLevel": [ { "stat": "shield", "op": "add", "value": 1 } ],
       "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.10 } ],
       "icon": [[8,1,14,4],[14,4,13,10],[13,10,8,15],[8,15,3,10],[3,10,2,4],[2,4,8,1]]

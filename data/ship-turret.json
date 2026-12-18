@@ -47,7 +47,7 @@
             { "count": 2, "cooldown": 0.12, "maxActive": 18, "desc": "TWIN ROUNDS" },
             { "count": 3, "maxActive": 24 }
           ] },
-        { "id": "rail", "name": "RAILGUN", "desc": "SLOW, HUGE, PIERCES THE FIELD",
+        { "id": "rail", "name": "RAILGUN", "desc": "HEAVY SLUGS PIERCE 4 TARGETS",
           "icon": [[8,0,8,12],[6,2,10,2],[6,6,10,6],[6,10,10,10],[5,14,11,14]],
           "levels": [
             { "cooldown": 0.5, "damage": 8, "speed": 600, "life": 0.9, "pierce": 4, "size": 2, "maxActive": 3, "desc": "RAIL SLUGS" },

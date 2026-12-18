@@ -123,8 +123,7 @@ public sealed class WeaponInstance(WeaponDef def, int level = 1, int branch = -1
 
     public WeaponStats Stats => Def.StatsAt(Branch, Level);
 
-    public Warhead Warhead => Def.Id == "siege" ? Warhead.Siege
-        : BranchDef?.Id == "torpedo" ? Warhead.Torpedo : Warhead.Standard;
+    public Warhead Warhead => Def.WarheadFor(EffectiveBranch);
 
     /// <summary>Drones: positions (orbiting or hunting), kept between ticks for Hunters.</summary>
     public readonly System.Numerics.Vector2[] Drones = new System.Numerics.Vector2[MaxDrones];

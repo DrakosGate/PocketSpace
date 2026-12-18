@@ -62,7 +62,7 @@
   ],
   "passives": [
     {
-      "id": "dronebay", "name": "DRONE BAY", "desc": "+1 DRONE IN EVERY DRONE WEAPON", "color": "#8ab4ff", "maxLevel": 2,
+      "id": "dronebay", "name": "DRONE BAY", "desc": "+1 DRONE PER DRONE WEAPON", "color": "#8ab4ff", "maxLevel": 2,
       "effects": [ { "stat": "drones", "op": "add", "value": 1 } ],
       "icon": [[2,4,14,4],[14,4,14,13],[2,13,14,13],[2,4,2,13],[5,8,7,8],[9,8,11,8],[6,13,6,10],[10,13,10,10]]
     }
