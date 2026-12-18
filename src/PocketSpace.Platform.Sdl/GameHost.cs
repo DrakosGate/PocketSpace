@@ -393,7 +393,7 @@ public static class GameHost
                         break;
                 }
                 input.ProcessEvent(ev, ToCanvas, game.InteractButtonVisible ? game.InteractButton : null, canvas.Width,
-                    game.InteractButtonVisible ? game.AutoFireButton : null);
+                    game.InteractButtonVisible ? game.AutoFireButton : null, game.BrakeButtonVisible ? game.BrakeButton : null);
             }
             if (input.ActiveDevice != lastMode)
             {

@@ -16,7 +16,6 @@ public sealed partial class PocketSpaceGame
     private readonly Menu _titleMenu = new(150, 160);
     private readonly Menu _pauseMenu = new(150, 150, "RESUME");
     private readonly Menu _hubPauseMenu = new(150, 150, "RESUME", "STATS", "SETTINGS", "QUIT TO TITLE");
-    private readonly Menu _playtestPauseMenu = new(150, 150, "RESUME", "STATS", "SETTINGS", "ROUND SEED", "QUIT TO TITLE");
     private readonly Menu _summaryMenu = new(0, 0);
     private readonly List<(Vector2 Position, float Radius, float Damage, uint Color)> _pendingBlasts = new();
     private readonly List<Asteroid> _blastTargets = new();
@@ -31,7 +30,7 @@ public sealed partial class PocketSpaceGame
     /// The pause menu on screen: just Resume in a round (the only ways out are the Interact warp, losing every
     /// life, or surviving to the end), Resume / Quit to Title in the hub.
     /// </summary>
-    public Menu PauseMenu => Phase != GamePhase.Home ? _pauseMenu : RecordBalance != null ? _playtestPauseMenu : _hubPauseMenu;
+    public Menu PauseMenu => Phase != GamePhase.Home ? _pauseMenu : _hubPauseMenu;
     public Menu SummaryMenu => _summaryMenu;
 
     /// <summary>The game is paused (pause menu on screen). Only during Countdown / Playing / the hub.</summary>
@@ -82,7 +81,7 @@ public sealed partial class PocketSpaceGame
 
     private void LayoutMenus()
     {
-        foreach (var menu in new[] { _titleMenu, _pauseMenu, _hubPauseMenu, _playtestPauseMenu, _summaryMenu, _resumeMenu })
+        foreach (var menu in new[] { _titleMenu, _pauseMenu, _hubPauseMenu, _summaryMenu, _resumeMenu })
         {
             menu.ScreenWidth = UiWidth;
             menu.CentreY = UiHeight / 2 + 15;

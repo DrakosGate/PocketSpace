@@ -3,14 +3,14 @@ using PocketSpace.Game.Audio;
 
 namespace PocketSpace.Game;
 
-// One round at a time. The editor lives in the playtest hub, out of the saved settings and normal builds.
+// Seeds belong to a single departure. Editing the seed never commits a launch.
 public sealed partial class PocketSpaceGame
 {
-    public const float SeedHoldSeconds = 0.5f;
+    public const float LaunchHoldSeconds = 0.5f;
     private int _heldWormhole = -1;
     private InputDevice _holdDevice;
     private float _launchHold;
-    public float SeedHoldProgress => _launchHold / SeedHoldSeconds;
+    public float LaunchHoldProgress => _launchHold / LaunchHoldSeconds;
     internal int? SeedWormhole { get; private set; }
 
     private void CancelLaunchHold()
@@ -19,33 +19,65 @@ public sealed partial class PocketSpaceGame
         _launchHold = 0f;
     }
 
+    public int ClearedRisk => Bank.WinsByShip.GetValueOrDefault(CurrentShip.Id) > 0
+        ? 3 : Bank.ClearedRisk.GetValueOrDefault(CurrentShip.Id);
+
+    public bool CanLaunch(int index) => (uint)index < (uint)Wormholes.Count && Wormholes[index].Stages <= ClearedRisk + 1;
+    public string RiskRequirement => $"BEAT {(ClearedRisk == 0 ? "LOW" : "MID")} WITH {CurrentShip.Name}";
+
+    // Use the same main-screen coordinates for the visible flight prompt and touch hit test.
+    public UiRect LaunchBox(int index)
+    {
+        var p = WormholePositions[index];
+        var w = Math.Min(Width - Safe.Left - Safe.Right - 6, Math.Max(154, PixelFont.Measure("HOLD TO LAUNCH HIGH RISK  15:00") + 24));
+        var h = PixelFont.Height() + 33;
+        var x = (int)Math.Clamp(p.X - w / 2, Safe.Left + 3, Width - Safe.Right - w - 3);
+        var top = Safe.Top + (SplitScreen ? 4 : ScreenRenderer.HubStripHeight(this) + 4);
+        var gap = (int)HubLayout.WormholeExtent(Wormholes[index].Size) + 5;
+        var y = (int)p.Y - gap - h;
+        if (y < top)
+            y = (int)p.Y + gap;
+        return new UiRect(x, Math.Clamp(y, top, Math.Max(top, InteractButton.Y - h - 4)), w, h);
+    }
+
+    public UiRect SeedButton(int index)
+    {
+        var box = LaunchBox(index);
+        return new UiRect(box.X + 2, box.Y + box.H - 25, box.W - 4, 21);
+    }
+
     private bool StepLaunchButton(in InputState input, bool pressed, float dt)
     {
-        if (pressed)
+        var nearby = NearbyWormhole;
+        var back = input.Back && !_previousBack;
+        _previousBack = input.Back;
+        if (CanLaunch(nearby) && (back || (input.FieldTap && SeedButton(nearby).Contains(input.FieldTapPosition))
+            || (input.Tap && SeedButton(nearby).Contains(input.TapPosition))))
         {
-            _heldWormhole = NearbyWormhole;
+            Pause();
+            SeedWormhole = nearby;
+            OpenPanel(HubPanel.RoundSeed);
+            _previousBack = input.Back;
+            return true;
+        }
+        if (pressed && nearby >= 0)
+        {
+            if (!CanLaunch(nearby))
+            {
+                Audio.Play(Sfx.Denied);
+                return true;
+            }
+            _heldWormhole = nearby;
             _holdDevice = ActiveDevice;
         }
         if (_heldWormhole < 0)
             return false;
-
-        var wormhole = _heldWormhole;
-        if (input.InteractCanceled || input.Back || ActiveDevice != _holdDevice)
+        if (input.InteractCanceled || input.Back || !input.Interact || ActiveDevice != _holdDevice || nearby != _heldWormhole)
             CancelLaunchHold();
-        else if (!input.Interact)
+        else if ((_launchHold += dt) >= LaunchHoldSeconds - 1e-6f)
         {
             CancelLaunchHold();
-            Interact(HubTarget.Wormhole, wormhole);
-        }
-        else
-        {
-            _launchHold += dt;
-            if (_launchHold >= SeedHoldSeconds - 1e-6f)
-            {
-                Pause();
-                SeedWormhole = wormhole;
-                OpenPanel(HubPanel.RoundSeed);
-            }
+            Interact(HubTarget.Wormhole, nearby);
         }
         return true;
     }
@@ -58,7 +90,7 @@ public sealed partial class PocketSpaceGame
         "BACK", "LAST", "RANDOM"
     ];
 
-    internal string SeedDigits { get; private set; } = "";
+    public string SeedDigits { get; private set; } = "";
     internal int SeedKey { get; private set; }
 
     public UiRect SeedKeyRect(int index)
@@ -75,7 +107,7 @@ public sealed partial class PocketSpaceGame
     internal bool SeedKeyEnabled(int index) => SeedKeys[index] switch
     {
         "DEL" => SeedDigits.Length > 0,
-        "SET" => SeedWormhole.HasValue || SeedDigits.Length > 0,
+        "SET" => true,
         "LAST" => RoundSeed >= 0,
         "RANDOM" or "BACK" => true,
         _ => SeedDigits.Length < 9 || (SeedDigits.Length == 9 &&
@@ -101,6 +133,17 @@ public sealed partial class PocketSpaceGame
             ActivateSeedKey();
     }
 
+    private void SeedBack()
+    {
+        if (SeedDigits.Length == 0)
+        {
+            ClosePanel();
+            return;
+        }
+        SeedDigits = SeedDigits[..^1];
+        Audio.Play(Sfx.MenuMove);
+    }
+
     private void ActivateSeedKey()
     {
         if (!SeedKeyEnabled(SeedKey))
@@ -109,20 +152,14 @@ public sealed partial class PocketSpaceGame
         switch (key)
         {
             case "BACK":
-                ClosePanel();
+                SeedBack();
                 return;
-            case "RANDOM" when SeedWormhole.HasValue:
+            case "RANDOM":
                 SeedDigits = "";
                 break;
-            case "RANDOM":
             case "SET":
-                NextRoundSeed = key == "SET" && SeedDigits.Length > 0 ? int.Parse(SeedDigits, CultureInfo.InvariantCulture) : null;
-                var launch = SeedWormhole;
+                NextRoundSeed = SeedDigits.Length > 0 ? int.Parse(SeedDigits, CultureInfo.InvariantCulture) : null;
                 ClosePanel();
-                if (launch is { } wormhole)
-                    Interact(HubTarget.Wormhole, wormhole);
-                else
-                    PauseMenu.Open();
                 return;
             case "LAST":
                 SeedDigits = RoundSeed!.Value.ToString(CultureInfo.InvariantCulture);

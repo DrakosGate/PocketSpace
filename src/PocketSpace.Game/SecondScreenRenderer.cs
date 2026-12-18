@@ -99,7 +99,7 @@ public static class SecondScreenRenderer
             hint = game.NearbyTarget switch
             {
                 HubTarget.Base => game.ShipsUnlocked > 1 ? "INTERACT: SHIPS + UPGRADES" : "INTERACT: UPGRADES",
-                HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.Wormholes.Count => $"INTERACT: LAUNCH {game.Wormholes[i].Label}",
+                HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.Wormholes.Count => game.CanLaunch(i) ? $"HOLD TO LAUNCH {game.Wormholes[i].Label}" : game.RiskRequirement,
                 _ => "FLY TO A WORMHOLE TO LAUNCH",
             };
         if (game.NearbyTarget == HubTarget.None && !game.Departing)

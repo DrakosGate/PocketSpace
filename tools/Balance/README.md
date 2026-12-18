@@ -77,9 +77,9 @@ Draft priorities use the named passive whenever offered, then evolution, then ow
 
 ## Play a seed against the bot
 
-In an iPhone playtest build or a desktop session with recording enabled, fly to a wormhole. Tap the launch button to depart normally. **Hold it for half a second** to open the seed keypad for that sector. Enter a seed or choose **Last**, then tap **Launch** to depart. **Random** clears the number in the keypad. **Back** returns to flight without launching or changing any previously queued seed.
+Fly to an unlocked wormhole. **Hold Launch for half a second** to depart. A short tap never launches. For a specific run, tap **Tap to set seed** in the flight prompt, enter a number from 0 to 2147483647 or use **Last**, then choose **Set**. The number replaces the prompt until departure. **Back** deletes one digit at a time and closes an empty keypad without changing the queued seed. **Random** followed by **Set** clears the selection. The keyboard or gamepad Back action at the wormhole opens the keypad.
 
-You can also queue a seed before flying to a wormhole. Open **Home Base → Pause → Round Seed**. Enter a number from 0 to 2147483647 and choose **Set**. Resume and enter the desired wormhole. The countdown confirms your selection. It applies to one new round. **Last → Set** repeats the previous seed during this session. **Random** clears the pending choice and **Back** cancels editing. Pausing mid-round shows the current seed, including randomly generated ones. Rewards, upgrades and saves work normally. Desktop also accepts `--round-seed 3557` independently of `--lockstep`.
+A seed applies to one new round. Rewards, upgrades and saves work normally. Desktop also accepts `--round-seed 3557` independently of `--lockstep`.
 
 For the December Pocket comparison, use **High Risk**, Starting Cache 3 and seed **3557**. The cache offers level 2 Seeker Missiles and level 2 Beam Laser. Keep the controls, playfield and permanent upgrades the same between runs. Try Beam Laser first. The bot picked Beam Laser, Beam Laser, Lance, Heavy Rounds, Beam Laser, Chain Arc, Chain Arc, Cargo Hooks and Mining Beam through its first evolution. Try Seeker Missiles on the repeat. This seed was chosen to make both builds available. Draw conclusions about overall balance from a broader sample.
 

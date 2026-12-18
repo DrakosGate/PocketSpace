@@ -125,6 +125,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>Touch AUTO FIRE button, left of the Interact button; shown with it (<see cref="InteractButtonVisible"/>).</summary>
     public UiRect AutoFireButton => new(InteractButton.X - 26, InteractButton.Y + 4, 22, 22);
 
+    public UiRect BrakeButton => new(AutoFireButton.X - 30, InteractButton.Y, 26, 26);
+    public bool BrakeButtonVisible => InteractButtonVisible && (Phase == GamePhase.Home || !Config.Ship.Anchored);
+
     /// <summary>The touch Interact button is on screen (hub flight and rounds; the cards have their own REROLL button).</summary>
     public bool InteractButtonVisible =>
         TouchUi && !Paused && Panel == HubPanel.None && !Departing
@@ -219,8 +222,6 @@ public sealed partial class PocketSpaceGame
                 OpenPanel(HubPanel.Stats);
             else if (choice == 2)
                 OpenPanel(HubPanel.Settings);
-            else if (choice == 3 && RecordBalance != null)
-                OpenPanel(HubPanel.RoundSeed);
             else if (choice == PauseMenu.Items.Length - 1)
                 EnterTitle();
             _previousBack = input.Back;
@@ -261,14 +262,14 @@ public sealed partial class PocketSpaceGame
             return;
         }
 
-        // Keep the ship at the selected wormhole until we know whether this is a tap or a hold.
-        if (RecordBalance != null && StepLaunchButton(input, interactPressed, dt))
+        // Keep the ship at the selected wormhole during the launch hold.
+        if (StepLaunchButton(input, interactPressed, dt))
             return;
 
         if (!input.Fire)
             _fireLatched = false;
         // Coasting out of the hangar; any steering, thrust or fire takes over at once
-        if (_launchTimer > 0f && (input.Turn != 0f || input.Thrust > 0f || input.Move != Vector2.Zero || (input.Fire && !_fireLatched)))
+        if (_launchTimer > 0f && (input.Brake || input.Turn != 0f || input.Thrust > 0f || input.Move != Vector2.Zero || (input.Fire && !_fireLatched)))
             _launchTimer = 0f;
         var launching = _launchTimer > 0f;
         if (launching)
@@ -284,11 +285,8 @@ public sealed partial class PocketSpaceGame
         _pendingBlasts.Clear();
         UpdateHubRocks(dt);
 
-        if (interactPressed)
-        {
-            var (target, wormhole) = FindNearby();
-            Interact(target, wormhole);
-        }
+        if (interactPressed && NearbyTarget == HubTarget.Base)
+            Interact(HubTarget.Base, -1);
     }
 
     private void Interact(HubTarget target, int wormhole)
@@ -298,7 +296,7 @@ public sealed partial class PocketSpaceGame
             case HubTarget.Base:
                 OpenWorkshop();
                 break;
-            case HubTarget.Wormhole when (uint)wormhole < (uint)Wormholes.Count:
+            case HubTarget.Wormhole when CanLaunch(wormhole):
                 Save(); // hub Iron picked up since the last save
                 _departWormhole = wormhole;
                 _sectorId = Wormholes[wormhole].Id; // the round uses this wormhole's difficulty profile

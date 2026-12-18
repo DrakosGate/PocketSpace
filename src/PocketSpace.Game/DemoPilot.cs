@@ -26,7 +26,8 @@ public sealed class DemoPilot
     {
         var count = game.Wormholes.Count;
         var fixedIndex = Wormhole == null ? -1 : game.Config.Difficulty.Wormholes.FindIndex(w => w.Id == Wormhole);
-        return fixedIndex >= 0 ? fixedIndex : game.Bank.RoundsPlayed % Math.Max(1, count);
+        var target = fixedIndex >= 0 ? fixedIndex : game.Bank.RoundsPlayed % Math.Max(1, count);
+        return game.CanLaunch(target) ? target : 0;
     }
 
     private int _shoppedAfterRound;
@@ -145,7 +146,7 @@ public sealed class DemoPilot
         {
             // Linger a moment (shows the prompt), then press Interact
             _inRange++;
-            return new InputState { Interact = _inRange > 45 && _tick % 20 < 10 };
+            return new InputState { Interact = _inRange > 45 && (!shopping || _tick % 20 < 10) };
         }
         _inRange = 0;
         var to = game.WrappedDelta(game.Ship.Position, shopping ? game.BasePosition : game.WormholePositions[wormhole]);

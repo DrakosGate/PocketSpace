@@ -35,6 +35,31 @@ public class TouchMenuTests
     }
 
     [Fact]
+    public void BrakeAllowsAimingAndFiringWithoutThrust()
+    {
+        var game = new PocketSpaceGame(Config(), 42) { TouchUi = true };
+        game.Settings.Controls = ControlScheme.Directional;
+        game.StartRound(42, false, "calm");
+        game.Ship.Velocity = new(90, 0);
+        var angle = game.Ship.Angle;
+        var touch = new TouchInput();
+        var button = game.BrakeButton;
+        touch.FingerDown(1, new(button.X + 5, button.Y + 5), Width, null, brakeButton: button);
+        Assert.False(touch.Read().Fire || touch.Read().FieldTap);
+        touch.FingerDown(2, Left, Width, null);
+        touch.FingerMove(2, Left + new Vector2(28, 28));
+        touch.FingerDown(3, Right, Width, null);
+        Assert.True(touch.Read().Fire && touch.Read().Brake);
+        for (int i = 0; i < 20; i++)
+            game.Step(touch.Read(), Dt);
+        Assert.NotEqual(angle, game.Ship.Angle);
+        Assert.Equal(Vector2.Zero, game.Ship.Velocity);
+        touch.FingerCancel(1);
+        game.Step(touch.Read(), Dt);
+        Assert.True(game.Ship.Thrusting);
+    }
+
+    [Fact]
     public void TheAutoFireButtonTogglesOncePerPressAndNeverFires()
     {
         var touch = new TouchInput();

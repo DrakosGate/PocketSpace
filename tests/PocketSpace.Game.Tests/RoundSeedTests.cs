@@ -24,10 +24,10 @@ public class RoundSeedTests
 
     private static void OpenSeed(PocketSpaceGame game)
     {
-        game.Pause();
-        for (int i = 0; i < 20; i++)
-            game.Step(default, Dt);
-        Tap(game, game.PauseMenu.ItemRect(Array.IndexOf(game.PauseMenu.Items, "ROUND SEED")));
+        game.Ship.Position = game.WormholePositions[0];
+        game.Ship.Velocity = default;
+        game.Step(default, Dt);
+        Tap(game, game.SeedButton(0));
         Assert.Equal(HubPanel.RoundSeed, game.Panel);
         GameRenderer.Draw(game, new Canvas(game.Width, game.Height));
     }
@@ -109,11 +109,17 @@ public class RoundSeedTests
         Tap(game, game.SeedKeyRect(11));
         Assert.Equal(214748364, game.NextRoundSeed);
         OpenSeed(game);
+        Tap(game, game.SeedKeyRect(14));
         Type(game, "4");
         Tap(game, game.SeedKeyRect(12)); // BACK
+        Assert.Equal("", game.SeedDigits);
+        Assert.Equal(HubPanel.RoundSeed, game.Panel);
+        Tap(game, game.SeedKeyRect(12));
+        Assert.True(game.FlightControls);
         Assert.Equal(214748364, game.NextRoundSeed);
         OpenSeed(game);
         Tap(game, game.SeedKeyRect(14)); // RANDOM
+        Tap(game, game.SeedKeyRect(11));
         Assert.Null(game.NextRoundSeed);
         game.StartRound(123);
         game.ReturnEarly();
@@ -132,6 +138,7 @@ public class RoundSeedTests
         game.ActiveDevice = InputDevice.Touch;
         game.RecordBalance = _ => { };
         Hub(game);
+        game.Bank.ClearedRisk["pocket"] = 2;
         game.Ship.Position = game.WormholePositions[2];
         game.Ship.Velocity = new(180, 0);
         return game;
@@ -146,9 +153,14 @@ public class RoundSeedTests
     }
 
     [Fact]
-    public void HoldingLaunchOpensTheKeypadAndConfirmsTheSameWormhole()
+    public void HalfSecondHoldLaunchesTheSelectedSeedOnce()
     {
         var game = AtWormhole();
+        Tap(game, game.SeedButton(2));
+        Assert.Equal(HubPanel.RoundSeed, game.Panel);
+        Type(game, "3557");
+        Tap(game, game.SeedKeyRect(11));
+        Assert.False(game.Paused || game.Departing);
         var touch = PressLaunch(game);
         var position = game.Ship.Position;
         for (int i = 0; i < 29; i++)
@@ -156,20 +168,11 @@ public class RoundSeedTests
             game.Step(touch.Read(), Dt);
             touch.ConsumeTap();
         }
-        Assert.InRange(game.SeedHoldProgress, 0.95f, 0.99f);
+        Assert.InRange(game.LaunchHoldProgress, 0.95f, 0.99f);
         Assert.False(game.Departing || game.Paused);
         Assert.Equal(position, game.Ship.Position);
         GameRenderer.Draw(game, new Canvas(game.Width, game.Height));
         game.Step(touch.Read(), Dt);
-        Assert.True(game.Paused);
-        Assert.Equal(HubPanel.RoundSeed, game.Panel);
-        touch.Flight = game.FlightControls;
-        touch.FingerUp(1);
-        game.Step(touch.Read(), Dt);
-        Assert.Equal(HubPanel.RoundSeed, game.Panel);
-        Type(game, "3557");
-        Tap(game, game.SeedKeyRect(11)); // LAUNCH
-        Assert.False(game.Paused);
         Assert.Equal(2, game.DepartingWormhole);
         for (int i = 0; i < 300 && game.Phase == GamePhase.Home; i++)
             game.Step(default, Dt);
@@ -180,7 +183,7 @@ public class RoundSeedTests
     }
 
     [Fact]
-    public void QuickTapLaunchesAndACanceledTouchOrPauseDoesNot()
+    public void QuickTapCancelAndPauseDoNotLaunch()
     {
         var game = AtWormhole();
         game.NextRoundSeed = 27;
@@ -190,7 +193,7 @@ public class RoundSeedTests
         touch.FingerCancel(1);
         game.Step(InputState.Combine(default, touch.Read()), Dt);
         Assert.False(game.Departing);
-        Assert.Equal(0, game.SeedHoldProgress);
+        Assert.Equal(0, game.LaunchHoldProgress);
         game.Step(new InputState { Interact = true }, Dt);
         game.Pause();
         game.Resume();
@@ -201,32 +204,32 @@ public class RoundSeedTests
         game.Step(touch.Read(), Dt);
         touch.ConsumeTap();
         game.Step(touch.Read(), Dt);
-        Assert.Equal(2, game.DepartingWormhole);
+        Assert.False(game.Departing || game.Paused);
         Assert.Equal(27, game.NextRoundSeed);
     }
 
     [Fact]
-    public void BackFromShortcutReturnsToFlightWithoutChangingQueuedSeed()
+    public void HardwareBackPopsOneDigitPerPressThenCloses()
     {
         var game = AtWormhole();
         game.NextRoundSeed = 42;
-        game.Step(new InputState { Interact = true }, PocketSpaceGame.SeedHoldSeconds);
+        Tap(game, game.SeedButton(2));
+        for (var i = 0; i < 4; i++)
+            game.Step(new InputState { Back = true }, Dt);
+        Assert.Equal("4", game.SeedDigits);
         game.Step(default, Dt);
-        Tap(game, game.SeedKeyRect(14)); // RANDOM clears the editor
-        Type(game, "234");
-        Tap(game, game.SeedKeyRect(12)); // BACK
+        game.Step(new InputState { Back = true }, Dt);
+        Assert.Equal("", game.SeedDigits);
+        Assert.True(game.Paused);
+        game.Step(default, Dt);
+        game.Step(new InputState { Back = true }, Dt);
         Assert.True(game.FlightControls);
         Assert.False(game.Departing);
         Assert.Equal(42, game.NextRoundSeed);
-        game.Step(new InputState { Interact = true }, PocketSpaceGame.SeedHoldSeconds);
-        Tap(game, game.SeedKeyRect(14));
-        Tap(game, game.SeedKeyRect(11));
-        Assert.Equal(2, game.DepartingWormhole);
-        Assert.Null(game.NextRoundSeed);
     }
 
     [Fact]
-    public void OnlyPlaytestWormholesWaitForRelease()
+    public void BaseIsImmediateAndRegularFlightsAlsoRequireHoldAndClearance()
     {
         var game = AtWormhole();
         game.Ship.Position = game.BasePosition;
@@ -234,7 +237,19 @@ public class RoundSeedTests
         Assert.True(game.WorkshopOpen);
         var regular = AtWormhole();
         regular.RecordBalance = null;
+        regular.Bank.ClearedRisk.Clear();
+        regular.Ship.Velocity = default;
+        for (int i = 0; i < 45; i++)
+            regular.Step(new InputState { Interact = true }, Dt);
+        Assert.False(regular.Departing);
+        Assert.False(regular.CanLaunch(1));
+        Assert.False(regular.CanLaunch(2));
+        regular.Ship.Position = regular.WormholePositions[0];
+        regular.Step(default, Dt);
         regular.Step(new InputState { Interact = true }, Dt);
+        Assert.False(regular.Departing);
+        for (int i = 1; i < 30; i++)
+            regular.Step(new InputState { Interact = true }, Dt);
         Assert.True(regular.Departing);
     }
 

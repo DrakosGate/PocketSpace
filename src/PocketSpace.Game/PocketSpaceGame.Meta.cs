@@ -545,6 +545,11 @@ public sealed partial class PocketSpaceGame
         if (Panel == HubPanel.Buttons && StepListening(input, dt, pausePressed))
             return; // waiting for a button to bind: every button press is a candidate, not navigation
         // Interact (the Leave button) also closes, unless it's on the confirm button too (then that press confirms)
+        if (Panel == HubPanel.RoundSeed && (backPressed || pausePressed || (interactPressed && !press)))
+        {
+            SeedBack();
+            return;
+        }
         if (pausePressed || backPressed || (interactPressed && !press))
         {
             ClosePanel();

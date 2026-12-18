@@ -70,6 +70,14 @@ public static class ScreenRenderer
             var def = game.Wormholes[i];
             var c = positions[i];
             DrawWormhole(game, canvas, c, def, i);
+            if (!game.CanLaunch(i))
+            {
+                int x = (int)c.X, y = (int)c.Y;
+                canvas.FillRect(x - 6, y - 7, 13, 14, Background);
+                canvas.Rect(x - 2, y - 5, 5, 6, DimColor);
+                canvas.FillRect(x - 4, y - 1, 9, 6, DimColor);
+                canvas.FillRect(x, y + 1, 1, 2, Background);
+            }
             var labelY = (int)(c.Y + HubLayout.WormholeLabelBottom(def.Size)) - 5;
             CenterText(canvas, def.Label, (int)c.X - 30, 60, labelY, Scale(def.ColorValue, 0.7f));
         }
@@ -344,41 +352,43 @@ public static class ScreenRenderer
         canvas.Line(cx, cy + d, cx - d, cy, color);
     }
 
-    private static void InteractPrompt(PocketSpaceGame game, Canvas canvas, Vector2 at, string label, string extra = "", uint extraColor = 0,
-        bool seedHint = false)
+    private static void InteractPrompt(PocketSpaceGame game, Canvas canvas, Vector2 at, string label)
     {
-        const string hint = "HOLD FOR SEED";
-        var labelWidth = PixelFont.Measure(label);
-        var textWidth = PixelFont.Measure(label + extra);
-        var glyphW = game.ActiveDevice == InputDevice.Gamepad && PadBindings.Label(game.PadBindings.Leave).Length > 1 ? 14 : 11;
-        var total = glyphW + 3 + textWidth;
-        var x = Math.Clamp((int)at.X - total / 2, 2, canvas.Width - total - 2);
-        var y = Math.Max(20, (int)at.Y);
-        var textY = y + 2 - (PixelFont.Height() - 1) / 2; // text centred on the glyph (y at normal size)
-        var boxY = Math.Min(y - 4, textY - 4);
-        var boxH = Math.Max(y + 9, textY + PixelFont.Height() + 4) - boxY;
-        var hintH = seedHint ? PixelFont.Height() + 7 : 0;
-        if (seedHint)
-        {
-            var minY = game.Safe.Top + (game.SplitScreen ? 0 : HubStripHeight(game)) + 2;
-            var shift = Math.Max(-hintH, minY - boxY);
-            y += shift;
-            textY += shift;
-            boxY += shift;
-            boxH += hintH;
-        }
-        canvas.FillRect(x - 3, boxY, total + 6, boxH, Background);
-        canvas.Rect(x - 3, boxY, total + 6, boxH, PanelColor);
+        int width = PixelFont.Measure(label) + 18;
+        int x = Math.Clamp((int)at.X - width / 2, 2, canvas.Width - width - 2), y = Math.Max(20, (int)at.Y);
+        var h = PixelFont.Height() + 9;
+        canvas.FillRect(x - 3, y - 4, width + 6, h, Background);
+        canvas.Rect(x - 3, y - 4, width + 6, h, PanelColor);
         var w = DrawInteractGlyph(game, canvas, x, y);
-        canvas.Text(label, x + w + 3, textY, TextColor);
-        if (extra.Length > 0)
-            canvas.Text(extra, x + w + 3 + labelWidth + 1, textY, extraColor);
-        if (seedHint)
+        canvas.Text(label, x + w + 3, y + 2 - (PixelFont.Height() - 1) / 2, TextColor);
+    }
+
+    private static void LaunchPrompt(PocketSpaceGame game, Canvas canvas, int index)
+    {
+        var def = game.Wormholes[index];
+        var box = game.LaunchBox(index);
+        var seed = game.SeedButton(index);
+        canvas.FillRect(box.X, box.Y, box.W, box.H, Background);
+        canvas.Rect(box.X, box.Y, box.W, box.H, PanelColor);
+        if (!game.CanLaunch(index))
         {
-            CenterText(canvas, hint, x, total, boxY + boxH - hintH, HighlightColor);
-            canvas.FillRect(x, boxY + boxH - 4, total, 2, PanelColor);
-            canvas.FillRect(x, boxY + boxH - 4, (int)(total * game.SeedHoldProgress), 2, HighlightColor);
+            CenterText(canvas, $"{def.Label} LOCKED", box.X, box.W, box.Y + 4, DimColor);
+            CenterText(canvas, game.RiskRequirement, box.X, box.W, seed.Y + 6, HighlightColor);
+            return;
         }
+        var label = $"HOLD TO LAUNCH {def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}";
+        var x = box.X + (box.W - PixelFont.Measure(label) - 16) / 2;
+        DrawInteractGlyph(game, canvas, x, box.Y + 5);
+        canvas.Text(label, x + 16, box.Y + 5, def.ColorValue);
+        var hint = game.ActiveDevice switch
+        {
+            InputDevice.Touch => "TAP TO SET SEED",
+            InputDevice.Gamepad => "B TO SET SEED",
+            _ => "BACKSPACE TO SET SEED",
+        };
+        canvas.FillRect(seed.X, seed.Y, seed.W, seed.H, Panel);
+        CenterText(canvas, game.NextRoundSeed?.ToString() ?? hint, seed.X, seed.W, seed.Y + (seed.H - PixelFont.Height()) / 2, HighlightColor);
+        canvas.FillRect(seed.X, seed.Y + seed.H, (int)(seed.W * Math.Clamp(game.LaunchHoldProgress, 0, 1)), 2, HighlightColor);
     }
 
     /// <summary>Hub HUD: banked inventory across the top, the Interact prompt, stats and the Workshop panel.</summary>
@@ -461,9 +471,7 @@ public static class ScreenRenderer
                 break;
             case HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.WormholePositions.Count:
             {
-                var def = game.Wormholes[i];
-                var at = game.WormholePositions[i] - new Vector2(0, HubLayout.WormholeExtent(def.Size) + 10);
-                InteractPrompt(game, canvas, at, "LAUNCH ", $"{def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}", def.ColorValue, seedHint: game.RecordBalance != null);
+                LaunchPrompt(game, canvas, i);
                 break;
             }
         }
@@ -628,6 +636,18 @@ public static class ScreenRenderer
             var lit = game.FleeCharging || game.NearbyTarget != HubTarget.None;
             DrawTouchInteractIcon(canvas, b.X + b.W / 2, b.Y + b.H / 2, b.W / 2 - 1, lit ? HighlightColor : DimColor);
             DrawAutoFireButton(canvas, game.AutoFireButton, game.AutoFire);
+            if (game.BrakeButtonVisible)
+            {
+                var stop = game.BrakeButton;
+                int x = stop.X + stop.W / 2, y = stop.Y + stop.H / 2;
+                var color = game.Braking ? HighlightColor : DimColor;
+                canvas.Circle(x, y, 11, color);
+                canvas.Rect(x - 3, y - 3, 7, 7, color);
+                if (game.Braking)
+                    canvas.FillRect(x - 2, y - 2, 5, 5, color);
+                for (var side = -1; side <= 1; side += 2)
+                    canvas.FillRect(x + side * 6, y - 4, 1, 9, color);
+            }
         }
 
         if (game.SplitScreen)
@@ -700,8 +720,6 @@ public static class ScreenRenderer
             var enabled = game.SeedKeyEnabled(i);
             var key = PocketSpaceGame.SeedKeys[i];
             var color = !enabled ? DimColor : key == "SET" ? HighlightColor : TextColor;
-            if (key == "SET" && game.SeedWormhole.HasValue)
-                key = "LAUNCH";
             var scale = key.Length == 1 || PixelFont.Measure(key, 2) <= rect.W - 6 ? 2 : 1;
             canvas.FillRect(rect.X, rect.Y, rect.W, rect.H, enabled ? Panel : Background);
             canvas.Rect(rect.X, rect.Y, rect.W, rect.H, selected ? HighlightColor : PanelColor);
@@ -753,22 +771,19 @@ public static class ScreenRenderer
         var last = menu.ItemRect(menu.Items.Length - 1);
         var bottom = last.Y + last.H;
         // Title and subtitle above the menu (normal text size: top - 40 and top - 18)
-        var showSeed = game.Phase != GamePhase.Home && game.RecordBalance != null && game.RoundSeed.HasValue;
-        var subY = Math.Max(20, top - PixelFont.Height() - 13 - (showSeed ? PixelFont.Height() : 0));
+        var subY = Math.Max(20, top - PixelFont.Height() - 13);
         canvas.TextCentered("PAUSED", Math.Max(2, subY - PixelFont.Height(3) - 7), TextColor, 3);
         var diff = game.Config.Difficulty;
         string note;
         if (game.Phase == GamePhase.Home)
         {
-            canvas.TextCentered(game.NextRoundSeed is { } seed ? $"NEXT SEED {seed}" : "HOME BASE", subY, DimColor);
+            canvas.TextCentered("HOME BASE", subY, DimColor);
             note = menu.Selection == menu.Items.Length - 1 ? "BANKED ORE AND UPGRADES ARE SAVED" : "";
         }
         else
         {
             var remaining = (int)MathF.Ceiling(game.RoundRemaining);
             canvas.TextCentered($"{remaining / 60}:{remaining % 60:00} LEFT   CARGO {game.Cargo.Sum()}  MAX {game.HoldCapacity} EACH", subY, DimColor);
-            if (showSeed)
-                canvas.TextCentered($"SEED {game.RoundSeed}", top - PixelFont.Height() - 3, HighlightColor);
             var hold = game.ActiveDevice switch
             {
                 InputDevice.Gamepad => PadBindings.Label(game.PadBindings.Leave),

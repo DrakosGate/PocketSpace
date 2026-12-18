@@ -36,7 +36,9 @@ public class HubTests
         game.Ship.Velocity = Vector2.Zero;
         Assert.Equal(HubTarget.Wormhole, game.NearbyTarget);
         Assert.Equal(wormhole, game.NearbyWormhole);
-        Interact(game);
+        game.Bank.ClearedRisk[game.CurrentShip.Id] = Math.Max(game.ClearedRisk, game.Wormholes[wormhole].Stages - 1);
+        game.Step(default, Dt);
+        Run(game, 30, new InputState { Interact = true });
         Assert.True(game.Departing || game.Phase == GamePhase.Countdown);
         for (var i = 0; i < 60 * 5 && game.Phase == GamePhase.Home; i++)
             game.Step(default, Dt);
@@ -223,7 +225,7 @@ public class HubTests
         var game = InHub();
         game.ControlsHintEnabled = false; // (ControlsHintTests cover the held launch press against the hint)
         game.Ship.Position = game.WormholePositions[0];
-        game.Step(new InputState { Interact = true }, Dt);
+        Run(game, 30, new InputState { Interact = true });
         Assert.True(game.Departing);
         Run(game, 60 * 7, new InputState { Interact = true }); // keep holding through warp + countdown + 2 s
         Assert.Equal(GamePhase.Playing, game.Phase);

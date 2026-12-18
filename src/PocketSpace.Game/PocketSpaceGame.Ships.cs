@@ -143,6 +143,8 @@ public sealed partial class PocketSpaceGame
     /// </summary>
     private ShipDef? UnlockAfter(RoundResult result)
     {
+        if (result.Outcome == RoundOutcome.Survived && result.MotherlodesCracked > 0 && result.Boss)
+            Bank.ClearedRisk[CurrentShip.Id] = Math.Max(ClearedRisk, Sector.Stages);
         if (!IsWin(result))
             return null;
         Bank.WinsByShip[CurrentShip.Id] = Bank.WinsByShip.GetValueOrDefault(CurrentShip.Id) + 1;

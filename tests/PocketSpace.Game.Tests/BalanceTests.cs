@@ -17,6 +17,7 @@ public class BalanceTests(ITestOutputHelper output)
         var game = new PocketSpaceGame(config, seed);
         game.SetPlayfieldSize(480, 270);
         // Flies hub -> wormhole -> round, no shopping; the balance target is for the Standard sector
+        game.Bank.ClearedRisk["pocket"] = 1;
         var pilot = new DemoPilot { Dodge = !god, Wormhole = "standard" };
         var results = new List<RoundResult>();
         game.Event += (e, _) =>

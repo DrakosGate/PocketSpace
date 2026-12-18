@@ -133,6 +133,7 @@ public sealed unsafe class GamepadInput : IDisposable
         {
             Turn = Math.Clamp(turn, -1f, 1f),
             Thrust = thrust,
+            Brake = Held(PadButton.LT) && Bindings.ActionOn(PadButton.LT) == null,
             // The Shoot binding fires (A by default); the right trigger is an alternate fire while nothing else uses it
             Fire = Held(Bindings.Shoot) || (Held(PadButton.RT) && Bindings.ActionOn(PadButton.RT) == null),
             Confirm = Button(SdlGamepadButton.South), // menus: A always confirms, whatever Shoot is on

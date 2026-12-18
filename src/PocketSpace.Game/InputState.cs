@@ -20,6 +20,8 @@ public struct InputState
     /// </summary>
     public Vector2 Move;
 
+    /// <summary>Hold to cut thrust and brake while retaining steering and fire.</summary>
+    public bool Brake;
     public bool Fire;
 
     /// <summary>Menu navigation: -1 = up, +1 = down (arrows/WS, stick Y, D-pad).</summary>
@@ -86,6 +88,7 @@ public struct InputState
             Turn = Math.Clamp(a.Turn + b.Turn, -1f, 1f),
             Thrust = Math.Max(a.Thrust, b.Thrust),
             Move = ClampLength(a.Move + b.Move),
+            Brake = a.Brake || b.Brake,
             Fire = a.Fire || b.Fire,
             Vertical = Math.Clamp(a.Vertical + b.Vertical, -1f, 1f),
             Confirm = a.Confirm || b.Confirm,

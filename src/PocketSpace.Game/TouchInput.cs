@@ -49,6 +49,7 @@ public sealed class TouchInput
         Stick,
         Fire,
         Interact,
+        Brake,
 
         /// <summary>On the AUTO FIRE button: switched it when it landed; never fires or taps.</summary>
         Toggle,
@@ -153,14 +154,15 @@ public sealed class TouchInput
     /// This touch switched from controller mode to touch mode: it may grab the stick, but never fires, taps or
     /// presses Interact (the buttons weren't on screen yet), so a switch can't shoot or pick a card by accident.
     /// </param>
-    public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton, bool modeSwitch = false, UiRect? autoFireButton = null)
+    public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton, bool modeSwitch = false, UiRect? autoFireButton = null, UiRect? brakeButton = null)
     {
         Used = true;
         var role = Role.Inert;
         if (_flight)
         {
             var onButton = !modeSwitch
-                && (interactButton is { } i && i.Contains(canvasPos) || autoFireButton is { } a && a.Contains(canvasPos));
+                && (interactButton is { } i && i.Contains(canvasPos) || autoFireButton is { } a && a.Contains(canvasPos)
+                    || brakeButton is { } brake && brake.Contains(canvasPos));
             if (_stickFinger == null && !onButton && (AutoFire || canvasPos.X < canvasWidth / 2f))
             {
                 role = Role.Stick;
@@ -169,6 +171,8 @@ public sealed class TouchInput
             }
             else if (modeSwitch)
                 role = Role.Inert;
+            else if (brakeButton is { } stop && stop.Contains(canvasPos))
+                role = Role.Brake;
             else if (interactButton is { } button && button.Contains(canvasPos))
             {
                 role = Role.Interact; // not a fire press, not a tap
@@ -184,7 +188,7 @@ public sealed class TouchInput
                 role = Role.Fire;
                 _pendingFire = true;
             }
-            if (!modeSwitch && role is not (Role.Interact or Role.Toggle))
+            if (!modeSwitch && role is not (Role.Interact or Role.Toggle or Role.Brake))
                 _pendingFieldTap = canvasPos; // the pause button hit-tests this
         }
         else if (!modeSwitch && !SplitUi)
@@ -277,13 +281,16 @@ public sealed class TouchInput
     {
         var firing = false;
         var interacting = false;
+        var braking = false;
         foreach (var f in _fingers.Values)
         {
             firing |= f.Role == Role.Fire;
+            braking |= f.Role == Role.Brake;
             interacting |= f.Role == Role.Interact;
         }
         var state = new InputState
         {
+            Brake = braking,
             Fire = firing || _pendingFire,
             Interact = interacting || _pendingInteract,
             InteractCanceled = _interactCanceled,
