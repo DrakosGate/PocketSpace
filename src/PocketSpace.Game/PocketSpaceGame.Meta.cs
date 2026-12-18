@@ -22,6 +22,7 @@ public enum HubPanel
     /// <summary>Controller button bindings (opened from Settings; closing returns to Settings).</summary>
     Buttons,
     RoundSeed,
+    ResetProgress,
 }
 
 /// <summary>Rows of the Settings panel.</summary>
@@ -49,6 +50,7 @@ public enum SettingsRow
 
     /// <summary>Haptic feedback and gamepad rumble; listed only where the device has haptics or a gamepad is connected.</summary>
     Haptics,
+    ResetProgress,
     Back,
 }
 
@@ -146,6 +148,18 @@ public sealed partial class PocketSpaceGame
     public bool CacheHand { get; private set; }
 
     public bool CanReroll => _cards != null && !CacheHand && RerollsLeft > 0;
+
+    private readonly Menu _resetMenu = new(0, 180, "CANCEL", "RESET PROGRESS");
+    public Menu ResetMenu
+    {
+        get
+        {
+            _resetMenu.ScreenWidth = UiWidth;
+            _resetMenu.CentreY = UiSafe.Top + (UiHeight - UiSafe.Top - UiSafe.Bottom) / 2 + 34;
+            return _resetMenu;
+        }
+    }
+    public bool ResetFailed { get; private set; }
 
     public SettingsRow SettingsSelection { get; private set; }
 
@@ -475,6 +489,11 @@ public sealed partial class PocketSpaceGame
             _settingsFirst = 0;
             _settingsDirty = false;
         }
+        else if (panel == HubPanel.ResetProgress)
+        {
+            ResetFailed = false;
+            ResetMenu.Open();
+        }
         else if (panel == HubPanel.RoundSeed)
         {
             SeedDigits = NextRoundSeed?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
@@ -490,13 +509,15 @@ public sealed partial class PocketSpaceGame
 
     private void ClosePanel()
     {
-        if (Panel == HubPanel.Buttons)
+        if (Panel is HubPanel.Buttons or HubPanel.ResetProgress)
         {
-            // Back to Settings on its CONTROLLER BUTTONS row (saved when Settings closes)
+            var row = Panel == HubPanel.Buttons ? SettingsRow.Buttons : SettingsRow.ResetProgress;
+            var scroll = _settingsFirst;
             _listening = null;
             var dirty = _settingsDirty;
             OpenPanel(HubPanel.Settings);
-            SettingsSelection = SettingsRow.Buttons;
+            SettingsSelection = row;
+            _settingsFirst = scroll;
             _settingsDirty = dirty;
             Audio.Play(Sfx.MenuMove);
             return;
@@ -536,6 +557,15 @@ public sealed partial class PocketSpaceGame
             StepButtonsPanel(input, dt, pressed && _panelArmed);
             return;
         }
+        if (Panel == HubPanel.ResetProgress)
+        {
+            switch (UpdateMenu(ResetMenu, input, dt))
+            {
+                case 0: ClosePanel(); break;
+                case 1: ResetProgress(); break;
+            }
+            return;
+        }
         if (Panel == HubPanel.RoundSeed)
         {
             StepSeedPanel(input, dt, pressed && _panelArmed);
@@ -562,7 +592,7 @@ public sealed partial class PocketSpaceGame
         }
         var view = SettingsLayout;
         var dx = _navX.Step(input.Turn, dt);
-        if (dx != 0 && SettingsSelection is not (SettingsRow.Back or SettingsRow.Buttons))
+        if (dx != 0 && SettingsSelection is not (SettingsRow.Back or SettingsRow.Buttons or SettingsRow.ResetProgress))
             AdjustSetting(SettingsSelection, dx);
         if (input.Tap)
         {
@@ -578,6 +608,8 @@ public sealed partial class PocketSpaceGame
                     ClosePanel();
                 else if (SettingsSelection == SettingsRow.Buttons)
                     OpenPanel(HubPanel.Buttons);
+                else if (SettingsSelection == SettingsRow.ResetProgress)
+                    OpenPanel(HubPanel.ResetProgress);
                 else
                     AdjustSetting(SettingsSelection, input.TapPosition.X < r.X + r.W / 2f ? -1 : 1);
                 return;
@@ -589,6 +621,8 @@ public sealed partial class PocketSpaceGame
                 ClosePanel();
             else if (SettingsSelection == SettingsRow.Buttons)
                 OpenPanel(HubPanel.Buttons);
+            else if (SettingsSelection == SettingsRow.ResetProgress)
+                OpenPanel(HubPanel.ResetProgress);
             else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.SecondScreen or SettingsRow.ShowFps or SettingsRow.Parallax
                 or SettingsRow.ScreenShake or SettingsRow.ReduceFlashes or SettingsRow.Haptics or SettingsRow.Controls or SettingsRow.AutoFire)
                 AdjustSetting(SettingsSelection, 1);
@@ -601,6 +635,43 @@ public sealed partial class PocketSpaceGame
             else if (SettingsSelection == SettingsRow.FrameRate)
                 AdjustSetting(SettingsSelection, FrameRate == FrameRates.Choices[^1] ? 1 - FrameRates.Choices.Length : 1);
         }
+    }
+
+    // Only the home-base confirmation menu can reach this. Preserve settings and local playtest logs.
+    private void ResetProgress()
+    {
+        if (Phase != GamePhase.Home || !Paused || Panel != HubPanel.ResetProgress)
+            return;
+        var first = Ships[0];
+        if (Saves != null && !Saves.StartFresh(first.View, Settings))
+        {
+            ResetFailed = true;
+            ResetMenu.Open();
+            Audio.Play(Sfx.Denied);
+            return;
+        }
+        DiscardRun();
+        Upgrades.Clear();
+        Bank.UseBank(first.Id);
+        Bank.Clear();
+        SelectSavedShip();
+        LastResult = null;
+        RoundSeed = NextRoundSeed = null;
+        SeedSelected = false;
+        SeedWormhole = null;
+        _sectorId = null;
+        _workshopLayout = null;
+        _wsPage = WorkshopPage.Upgrades;
+        _wsBranch = _wsRow = 0;
+        _settingsDirty = false;
+        _hubLayoutStale = true;
+        Array.Clear(Cargo);
+        Level = 1;
+        Xp = AsteroidsBroken = CriticalHits = 0;
+        XpToNext = Config.Xp.ToNext(1);
+        Lives = Config.Ship.Lives;
+        ResetEncounters();
+        EnterHome();
     }
 
     // ---------------------------------------------------------------- controller buttons panel

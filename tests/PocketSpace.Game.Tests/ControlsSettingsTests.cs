@@ -69,6 +69,144 @@ public class ControlsSettingsTests : IDisposable
         Assert.Equal(row, game.SettingsSelection);
     }
 
+    private static InputState Tap(UiRect r) => new() { Tap = true, TapPosition = new(r.X + r.W / 2f, r.Y + r.H / 2f) };
+
+    [Fact]
+    public void ResetDefaultsToCancelAndIgnoresHeldConfirm()
+    {
+        var storage = new MemorySaveStorage();
+        var g = NewGame(storage);
+        ToHub(g);
+        g.Bank.Deposit(0, 31);
+        g.Upgrades["spareParts"] = 2;
+        g.Save();
+        OpenSettings(g);
+        SelectSettingsRow(g, SettingsRow.ResetProgress);
+        Run(g, 45, new InputState { Confirm = true });
+        Assert.Equal(HubPanel.ResetProgress, g.Panel);
+        Assert.Equal(0, g.ResetMenu.Selection);
+        Run(g, 2);
+        g.Step(new InputState { Confirm = true }, Dt);
+        Assert.Equal(HubPanel.Settings, g.Panel);
+        Assert.Equal(SettingsRow.ResetProgress, g.SettingsSelection);
+        Run(g, 3);
+        g.Step(new InputState { Confirm = true }, Dt);
+        Run(g, 20);
+        g.Step(new InputState { Back = true }, Dt);
+        Assert.Equal(HubPanel.Settings, g.Panel);
+        Assert.Equal(31, g.Bank.Amounts[0]);
+        Assert.Equal(2, NewGame(storage).Upgrades["spareParts"]);
+    }
+
+    [Theory]
+    [InlineData(286, 407, TextSize.Normal)]
+    [InlineData(270, 270, TextSize.ExtraLarge)]
+    [InlineData(480, 270, TextSize.Large)]
+    public void TouchResetNeedsSeparateConfirmationAndStartsAFreshPocket(int width, int height, TextSize size)
+    {
+        var storage = new MemorySaveStorage();
+        var g = NewGame(storage, width, height);
+        g.Settings.TextSize = size;
+        g.ApplyTextSize();
+        ToHub(g);
+        g.Settings.AutoFire = true;
+        g.Settings.MusicMuted = true;
+        g.Bank.ShipsUnlocked = 3;
+        g.Bank.Deposit(0, 41);
+        Assert.True(g.SelectShip("hauler"));
+        g.Bank.Deposit(1, 18);
+        g.Bank.BankOf("interceptor")[3] = 45;
+        g.Bank.Wearing["hauler"] = new() { ["hull"] = "paint" };
+        g.Bank.WinsByShip["pocket"] = 2;
+        g.Bank.RoundsPlayed = 5;
+        g.Upgrades["spareParts"] = 3;
+        g.Upgrades["startingCache"] = 3;
+        g.NextRoundSeed = 1234;
+        g.Save();
+        storage.WriteAtomic(RunSnapshot.FileName, "old run");
+        storage.WriteAtomic("Playtests/test.jsonl", "round");
+        OpenSettings(g);
+        g.TouchUi = true;
+        g.Step(new InputState { DragY = -1000 }, Dt);
+        var row = g.SettingsRowRect(SettingsRow.ResetProgress);
+        Assert.True(row.W > 0);
+        g.Step(Tap(row), Dt);
+        Assert.Equal(HubPanel.ResetProgress, g.Panel);
+        var reset = g.ResetMenu.ItemRect(1);
+        var cancel = g.ResetMenu.ItemRect(0);
+        Assert.True(cancel.Y >= 0 && reset.Y + reset.H <= height);
+        Assert.True(reset.X >= 0 && reset.X + reset.W <= width);
+        GameRenderer.Draw(g, new Canvas(width, height));
+        g.Step(Tap(reset), Dt); // guard against an accidental double tap
+        Assert.Equal(3, g.ShipsUnlocked);
+        Run(g, 20);
+        g.Step(Tap(cancel), Dt);
+        Assert.Equal(HubPanel.Settings, g.Panel);
+        Assert.Equal(row, g.SettingsRowRect(SettingsRow.ResetProgress));
+        Assert.Equal(18, g.Bank.Amounts[1]);
+        g.Step(Tap(row), Dt);
+        Run(g, 20);
+        g.Step(Tap(reset), Dt);
+        Assert.Equal(GamePhase.Home, g.Phase);
+        Assert.False(g.Paused);
+        Assert.Null(g.NextRoundSeed);
+        Assert.Equal("blaster", Assert.Single(g.Loadout.Weapons).Def.Id);
+        Assert.False(storage.Exists(RunSnapshot.FileName));
+        Assert.Equal("round", storage.Read("Playtests/test.jsonl"));
+        void Fresh(PocketSpaceGame game)
+        {
+            Assert.Equal("pocket", game.CurrentShip.Id);
+            Assert.Equal(1, game.ShipsUnlocked);
+            Assert.Empty(game.Upgrades.All);
+            Assert.Empty(game.Bank.Wearing);
+            Assert.Empty(game.Bank.WinsByShip);
+            Assert.Equal(0, game.Bank.RoundsPlayed);
+            Assert.Equal(0, game.Bank.TotalOre);
+            Assert.All(game.Bank.Banks.Values.SelectMany(bank => bank), n => Assert.Equal(0, n));
+            Assert.True(game.Settings.AutoFire);
+            Assert.True(game.Settings.MusicMuted);
+            Assert.Equal(size, game.Settings.TextSize);
+        }
+        Fresh(g);
+        Fresh(NewGame(storage));
+        storage.WriteAtomic(SaveSystem.FileName, "broken");
+        var backup = NewGame(storage);
+        Assert.True(backup.Saves!.RecoveredFromBackup);
+        Fresh(backup);
+    }
+
+    private sealed class UnwritableStorage : ISaveStorage
+    {
+        public string Location => "test";
+        public string? Read(string name) => null;
+        public bool Exists(string name) => false;
+        public void WriteAtomic(string name, string text) => throw new IOException("no space");
+        public void Copy(string from, string to) => throw new InvalidOperationException();
+        public void Delete(string name) => throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public void IfTheNewSaveCannotBeWrittenTheOldProgressStaysActive()
+    {
+        var g = NewGame(new MemorySaveStorage());
+        ToHub(g);
+        g.Bank.Deposit(0, 52);
+        g.Upgrades["spareParts"] = 1;
+        g.Saves = new SaveSystem(new UnwritableStorage());
+        OpenSettings(g);
+        SelectSettingsRow(g, SettingsRow.ResetProgress);
+        g.Step(new InputState { Confirm = true }, Dt);
+        Run(g, 30);
+        g.Step(new InputState { Vertical = 1 }, Dt);
+        g.Step(default, Dt);
+        g.Step(new InputState { Confirm = true }, Dt);
+        Assert.Equal(HubPanel.ResetProgress, g.Panel);
+        Assert.True(g.ResetFailed);
+        Assert.Equal(0, g.ResetMenu.Selection);
+        Assert.Equal(52, g.Bank.Amounts[0]);
+        Assert.Equal(1, g.Upgrades["spareParts"]);
+    }
+
     // ---------------------------------------------------------------- controls hint
 
     [Fact]

@@ -706,6 +706,24 @@ public static class ScreenRenderer
         }
     }
 
+    private static void DrawProgressConfirmation(PocketSpaceGame game, Canvas canvas)
+    {
+        var menu = game.ResetMenu;
+        var line = PixelFont.LineHeight() + 2;
+        var top = menu.ItemRect(0).Y - 9 - 3 * line;
+        var title = top - PixelFont.Height(2) - 7;
+        var bottom = menu.ItemRect(1).Y + Menu.ItemHeight + 9;
+        var width = Math.Min(canvas.Width - 8, Math.Max(menu.ItemWidth + 16, PixelFont.Measure("ALL SHIPS, ORE, UPGRADES AND STATS") + 22));
+        var x = (canvas.Width - width) / 2;
+        canvas.FillRect(x, title - 9, width, bottom - title + 9, Background);
+        canvas.Rect(x, title - 9, width, bottom - title + 9, PanelColor);
+        canvas.TextIn(game.ResetFailed ? "RESET FAILED" : "RESET PROGRESS?", x, width, title, WarningColor, 2, 5);
+        canvas.TextIn(game.ResetFailed ? "SAVE FAILED. PROGRESS KEPT." : "ERASE ORE, UPGRADES AND STATS.", x, width, top, TextColor, margin: 5);
+        canvas.TextIn("RELOCK SHIPS AND ERASE PAINT.", x, width, top + line, TextColor, margin: 5);
+        canvas.TextIn("KEEP SETTINGS. CANNOT UNDO.", x, width, top + line * 2, HighlightColor, margin: 5);
+        DrawMenu(canvas, menu);
+    }
+
     internal static void DrawPause(PocketSpaceGame game, Canvas canvas)
     {
         canvas.Dim(90);
@@ -716,6 +734,9 @@ public static class ScreenRenderer
                 return;
             case HubPanel.Stats:
                 MetaRenderer.DrawStats(game, canvas);
+                return;
+            case HubPanel.ResetProgress:
+                DrawProgressConfirmation(game, canvas);
                 return;
             case HubPanel.Settings:
                 MetaRenderer.DrawSettings(game, canvas);

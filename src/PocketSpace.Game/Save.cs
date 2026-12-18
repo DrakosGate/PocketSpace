@@ -253,6 +253,31 @@ public sealed class SaveSystem(ISaveStorage storage)
         }
     }
 
+    // Commit a clean main save before changing the live game. Never merge old ship banks into it.
+    // EnterHome's normal autosave then backs up the new state, not the retired playthrough.
+    internal bool StartFresh(GameConfig config, GameSettings settings)
+    {
+        var first = config.Ships.Ships[0].Id;
+        var empty = new Inventory(config.Resources.Resources.Count, first) { SelectedShip = first };
+        var raw = new JsonObject();
+        if (_raw["settings"] is JsonObject previous)
+            raw["settings"] = previous.DeepClone();
+        try
+        {
+            Storage.WriteAtomic(FileName, Serialize(raw, config, empty, new UpgradeLevels(), settings));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Warnings.Add($"progress reset failed: {e.Message}");
+            return false;
+        }
+        _raw = raw;
+        _mainValid = true;
+        LoadedVersion = CurrentVersion;
+        RecoveredFromBackup = false;
+        return true;
+    }
+
     /// <summary>Deletes the save, its backup and any run snapshot (--reset-save).</summary>
     public void Reset()
     {

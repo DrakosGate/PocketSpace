@@ -594,11 +594,12 @@ public static class MetaRenderer
                 SettingsRow.TextSize => ("TEXT SIZE", null),
                 SettingsRow.StickSize => ("STICK SIZE", null),
                 SettingsRow.PlayArea => ("PLAY AREA", null),
+                SettingsRow.ResetProgress => ("RESET PROGRESS", null),
                 _ => ("BACK", null),
             };
-            if (row == SettingsRow.Back)
+            if (row is SettingsRow.Back or SettingsRow.ResetProgress)
             {
-                CenterText(canvas, label, r.X, r.W, ty, color);
+                CenterText(canvas, label, r.X, r.W, ty, row == SettingsRow.ResetProgress ? WarningColor : color);
                 continue;
             }
             canvas.Text(label, r.X + 6, ty, color);
