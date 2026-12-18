@@ -52,6 +52,9 @@ def playtests(files):
                              elapsed=r["Seconds"], bank=sum(r["Banked"]), lives=sum(i["Lost"] == "life" for i in r["Impacts"]),
                              hands=len(r["Decisions"]), rerolls=sum(d["Pick"] is None for d in r["Decisions"]),
                              context=context, choices=decisions, cards=len(events), actions=actions,
+                             regen=r.get("HullRegenerated"), stolen=r.get("LifeStolen"),
+                             feat=r.get("FeatHull"), completed=r.get("FeatCompleted"),
+                             eligible=r.get("FeatEligible"), bonus=r.get("CompletionBonus"),
                              hauler=hauler_trial(r), boss=r.get("BossCrackedAt"),
                              pulls=r.get("Sources", {}).get("magnet", {}).get("Activations"),
                              firstEvolution=next((e["Time"] for e in events if e["Stage"] == "Evolution"

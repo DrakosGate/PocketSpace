@@ -32,6 +32,12 @@ class ReportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid decision"):
             list(decision_rows(dict(Decisions=[hand(-1, magnet)])))
 
+    def test_live_feat_mask_requires_safe_return_and_correct_target(self):
+        r = dict(FeatHull="hauler", FeatEligible=5, Outcome="ReturnedEarly")
+        self.assertEqual(["magnet", "hooks"], hauler_trial(r))
+        self.assertEqual([], hauler_trial(dict(r, Outcome="Died")))
+        self.assertEqual([], hauler_trial(dict(r, FeatHull="turret")))
+
     def test_hauler_trial_excludes_late_passed_and_rerolled_cards(self):
         def hand(time, pick):
             return dict(Time=time, Pick=pick, Offered=["NewPassive/hooks//1", "NewPassive/magnet//1"])

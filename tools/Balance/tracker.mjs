@@ -48,7 +48,10 @@ for (const r of runs) {
         r.controls, r.auto ? "Auto" : "Manual", r.hands, r.rerolls, r.lives, r.bank, r.outcome,
         r.hauler.map(k=>label("passive/"+k)).join(", ") || "None", r.context,
         r.boss ?? "No crack", r.pulls ?? "n.a.", r.limit ?? "n.a.", r.cracks, r.kills ?? "n.a.",
-        r.elites ?? "n.a.", r.gunHits ?? "n.a.", r.firstEvolution ?? "None"]);
+        r.elites ?? "n.a.", r.gunHits ?? "n.a.", r.firstEvolution ?? "None",
+        r.regen ?? "n.a.", r.stolen ?? "n.a.", r.feat ? pretty(r.feat) : "n.a.",
+        !r.feat ? "n.a." : r.completed ? "Complete" : r.eligible ? "Eligible" : "Missed",
+        r.bonus ?? "n.a."]);
     assert.equal((r.actions.Picked ?? 0) + (r.actions.Only ?? 0), r.hands-r.rerolls);
     assert.equal(r.cards,r.choices.reduce((sum,e)=>sum+e.Picked+e.Passed+e.Rerolled+e.Only,0));
     for (const e of r.choices) {
@@ -147,9 +150,12 @@ tint(cover,"G","Untouched","#FCE7CE","#8B430A");
 tint(cover,"G","Shared only","#E4EDF9","#2D557A");
 tint(cover,"G","Direct","#D6F3E9","#125B51");
 if (runs.length) {
-    const rounds = records("Rounds", ["Run","App build","Ship","Sector","Seed","Seed choice","Steering","Fire","Hands","Rerolls","Lives lost","Banked ore","Outcome","Hauler Feat proposal","Guidance","First boss crack (s)","Gravity bursts",
-        "Limit (s)","Bosses cracked","Elite kills","Elites seen","Gun hits","First evolution (s)"],
-        [75,150,100,95,120,116,128,95,82,82,90,106,129,172,135,105,106,98,98,98,98,90,119], runRows, [13], [8,9,10,11,15,16,17,18,19,20,21,22]);
+    const rounds = records("Rounds", ["Run","App build","Ship","Sector","Seed","Seed choice","Steering","Fire","Hands","Rerolls","Lives lost","Banked ore","Outcome","Hauler methods","Guidance","First boss crack (s)","Gravity bursts",
+        "Limit (s)","Bosses cracked","Elite kills","Elites seen","Gun hits","First evolution (s)",
+        "Hull regenerated","Life stolen","Feat ship","Method","Bonus rate"],
+        [75,150,100,95,120,116,128,95,82,82,90,106,129,172,135,105,106,98,98,98,98,90,119,112,99,118,113,105], runRows, [13], [8,9,10,11,15,16,17,18,19,20,21,22,23,24,27]);
+    rounds.getRange(`X2:Y${runRows.length+1}`).setNumberFormat("0.0");
+    rounds.getRange(`AB2:AB${runRows.length+1}`).setNumberFormat("0%");
     rounds.getRange(`W2:W${runRows.length+1}`).setNumberFormat("0.0");
     rounds.getRange(`P2:P${runRows.length+1}`).setNumberFormat("0.0");
 }

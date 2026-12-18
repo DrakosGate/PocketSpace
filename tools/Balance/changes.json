@@ -144,5 +144,94 @@
       ["Spawn pressure", "Five-minute speed and budget ramp with uncapped level pressure.", "Speed and budget ramp across the sector. Level contribution stops at 20. Edge spawns clear hull and rock radii by 24 px."],
       ["Evolution", "A maxed weapon and rank one of its partner.", "Both must be maxed. No evolution cards before 1:00."]
     ]
+  },
+  "13": {
+    "date": "2026-12-19",
+    "title": "Brake while aiming and preview incoming rocks",
+    "commit": "68ac927, e1e2529, 8195898",
+    "weapons": "All aimed guns, pellets and forward beams benefit from braking.",
+    "supports": "Damper Field increases braking strength.",
+    "reason": "Let pilots turn in place and plan around lethal edge spawns on a phone.",
+    "changes": [],
+    "shared": [
+      [["passive/damper"], "Brake drag applied off thrust.", "Drag also scales active braking. Swordfish keeps its minimum speed."]
+    ],
+    "encounters": [
+      ["Brake", "Directional steering also accelerated.", "Hold the square button, B on keyboard or unbound LT to brake and rotate while firing."],
+      ["Rocks", "Live rocks appeared on the seam.", "Reserve 0.85 s of lead time. Chevron size shows rock size. The growing tail and brightness show approach. Cancel an unsafe arrival."],
+      ["Comets and swarms", "Blinking arrows with fixed size.", "Predict comet entry along its velocity and show actual swarm sizes before arrival."]
+    ]
+  },
+  "14": {
+    "date": "2026-12-19",
+    "title": "Per-ship risk gates and alternate Feats",
+    "commit": "68ac927, 8195898",
+    "weapons": "Charged, Choke, Lance, Hunters, Swarm, Cluster Mines, Torpedo, Fork, Nova, Wide Fan, Ring, forward guns, Sweep, Mine Layer and Orbit Drones.",
+    "supports": "Magnet Coil, Ore Yield and Cargo Hooks.",
+    "reason": "Reward two different tactics while keeping the High Risk route.",
+    "changes": [],
+    "encounters": [
+      ["Risk", "Every tier open.", "Survive and break at least one boss to unlock the next tier for this ship. Low, then Mid, then High."],
+      ["Ship access", "Only the newest hull could unlock the next ship.", "Any owned ship can complete two distinct methods on separate safe returns. The newest ship can still win High."],
+      ["Early freight", "A fresh save has no starting supports.", "Warp at 90 s returned 42 of 60 and qualified four. At 180 s, 33 returned and 15 qualified. The player still needs two distinct methods."],
+      ["Freight", "Offline proposal.", "Bank 100 cargo and carry a qualifying support for 45 s. Seven of 60 fresh runs earned a method. Six used Hooks and one used Yield."]
+    ]
+  },
+  "15": {
+    "date": "2026-12-19",
+    "title": "Splitjaw and the Crown",
+    "commit": "5bd81e3",
+    "weapons": "Hostile volleys. Player weapons keep their stats.",
+    "supports": "No support retuned.",
+    "reason": "Change how the pilot aims and dodges after each five-minute stage.",
+    "changes": [],
+    "encounters": [
+      ["Stage two", "A second Motherlode.", "Splitjaw oscillates and fires two shots with a central gap. Break four of six plates. Core HP 87.5."],
+      ["Stage three", "A third Motherlode.", "The Crown spins faster as it loses plates. Break six of ten. Core HP 105. Three telegraphed lanes."],
+      ["Matched flights", "Same seeds and five policies per profile.", "Combined flight changes in #13–17. No single system explains these differences. Low uses fresh Pocket. Mid and High use an upgraded Pocket."]
+    ],
+    "comparisons": [
+      {"seeds":"3621–3632","sector":"Low","results":[["Fresh before",60,9,12,188.8,111,138,51,22,240],["Fresh flight branch",60,16,19,195.7,113,137,44,21,225]]},
+      {"seeds":"3621–3632","sector":"Mid","results":[["Upgraded before",60,27,30,476,302,303,33,60,618],["Upgraded flight branch",60,23,23,434.4,278,279,37,54,543]]},
+      {"seeds":"3621–3632","sector":"High","results":[["Upgraded before",60,13,14,522.7,336,337,47,83,768],["Upgraded flight branch",60,19,19,558.6,355,357,41,65,776]]}
+    ]
+  },
+  "16": {
+    "date": "2026-12-19",
+    "title": "Scale full-return rewards by risk",
+    "commit": "5bd81e3",
+    "weapons": "All builds earn the same risk bonus.",
+    "supports": "No support retuned.",
+    "reason": "Longer successful flights previously banked identical full holds.",
+    "changes": [],
+    "encounters": [
+      ["Completion", "All tiers paid 10% plus a chest.", "Low +10%, Mid +25%, High +50%. Apply once at base. Keep the chest, early warp, death and base caps unchanged."],
+      ["Median ore on survival", "Low 457, Mid 657, High 657.", "Low 341, Mid 747, High 897. Different flights survived on each build. The Low bonus is unchanged."]
+    ]
+  },
+  "17": {
+    "date": "2026-12-19",
+    "title": "Charge shields from empty and repair hulls",
+    "commit": "e1e2529, 8195898",
+    "weapons": "All direct weapon hits, with one shared healing limit.",
+    "supports": "Life Steal, Repair Bots, Phase Shield, Phase Shield Core and Carrier shield systems.",
+    "reason": "Keep damaged layers readable and allow slow recovery without rewarding raw hit count.",
+    "partners": {"passive/leech":"All weapon families", "passive/shield":"Ship defences"},
+    "changes": [
+      [["passive/leech"], "No weapon healing.", "Life Steal heals 5% of actual hit damage per rank. Cap 0.5 HP/s per rank, up to three ranks."],
+      [["fleet/flRepair"], "No passive hull regeneration.", "Repair Bots add 0.25 HP/s per rank after six seconds without a hit. Three ranks, fleet-wide."],
+      [["passive/shield","workshop/phaseShieldCore","workshop/cvCapacitor"], "New shield cells started full.", "New cells charge from empty. Partial HP absorbs gunfire. A full cell blocks a small or medium impact."]
+    ],
+    "shared": [
+      [["workshop/cvEmitters","mastery/cvmShields"], "Recharge only mattered after an impact.", "Also shortens the first charge."]
+    ],
+    "encounters": [
+      ["Vitals", "Damage arcs faded after 2.5 s.", "Keep damaged arcs visible. Each full layer has its own dot."],
+      ["High Risk loss causes", "Without Repair Bots, 31 of 41 losses came from boss contact.", "Rank three still lost 31 ships to contact. Repair helps with chip damage. Avoiding a boss remains essential."],
+      ["Matched High Risk", "19 of 60 survived without Repair Bots.", "20 of 60 survived with rank three. Average repair was 25.7 HP across attempts. Keep testing before adjusting rates."]
+    ],
+    "comparisons": [
+      {"seeds":"3621–3632","sector":"High","results":[["Upgraded, no Repair Bots",60,19,19,558.6,355,357,41,65,776],["Upgraded, Repair Bots 3",60,20,20,566.2,359,361,40,65,786]]}
+    ]
   }
 }

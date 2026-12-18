@@ -12,7 +12,11 @@ EFFECTS = ("DPS", "Bank", "XP", "Ore", "Survival", "Win", "Seconds", "Breaks", "
 
 
 def hauler_trial(r):
-    """Offline Feat proposal. One round can supply at most one of the two required methods."""
+    """Use the actual eligibility mask on new builds and estimate older attempts from picks."""
+    if "FeatEligible" in r:
+        if r.get("FeatHull") != "hauler" or r.get("Outcome") not in ("Survived", "ReturnedEarly"):
+            return []
+        return [k for i, k in enumerate(("magnet", "yield", "hooks")) if r["FeatEligible"] & (1 << i)]
     if r["Start"] != 0 or sum(r["Banked"]) < 100:
         return []
     methods = []
