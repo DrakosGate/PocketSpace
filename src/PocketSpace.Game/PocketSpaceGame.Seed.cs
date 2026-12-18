@@ -29,7 +29,7 @@ public sealed partial class PocketSpaceGame
     public UiRect LaunchBox(int index)
     {
         var p = WormholePositions[index];
-        var w = Math.Min(Width - Safe.Left - Safe.Right - 6, Math.Max(154, PixelFont.Measure("HOLD TO LAUNCH HIGH RISK  15:00") + 24));
+        var w = Math.Min(Width - Safe.Left - Safe.Right - 6, Math.Max(154, PixelFont.Measure("HOLD TO LAUNCH HIGH RISK  15:00  +50%") + 24));
         var h = PixelFont.Height() + 33;
         var x = (int)Math.Clamp(p.X - w / 2, Safe.Left + 3, Width - Safe.Right - w - 3);
         var top = Safe.Top + (SplitScreen ? 4 : ScreenRenderer.HubStripHeight(this) + 4);

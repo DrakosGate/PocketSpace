@@ -57,7 +57,7 @@ public static class BossRenderer
             var blink = (int)(game.Time * 4f) % 2 == 0;
             var bannerY = BannerY(game, canvas);
             if (blink)
-                canvas.TextCentered($"{cfg.Name} INBOUND", bannerY, GameRenderer.WarningColor, 2);
+                canvas.TextCentered($"{game.BossName} INBOUND", bannerY, GameRenderer.WarningColor, 2);
             var left = (int)MathF.Ceiling(cfg.SpawnTime - game.StageTime);
             canvas.TextCentered($"ENTERING IN {GameRenderer.NumberText(Math.Max(0, left))}", bannerY + PixelFont.Height(2) + 4, GameRenderer.DimColor);
             DrawEntryMarker(game, canvas);
@@ -121,7 +121,7 @@ public static class BossRenderer
     public static void DrawBarAt(PocketSpaceGame game, Canvas canvas, BossState boss, int x, int y, int w)
     {
         var cfg = game.Config.Boss;
-        canvas.TextCentered(cfg.Name, y, boss.CoreExposed ? cfg.ExposedColorValue : GameRenderer.TextColor);
+        canvas.TextCentered(game.BossName, y, boss.CoreExposed ? cfg.ExposedColorValue : GameRenderer.TextColor);
 
         // Segments: a block each, filled by its remaining HP in its rock's colour
         var n = boss.AllSegments.Count;

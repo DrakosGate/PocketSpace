@@ -59,9 +59,34 @@ public class EncounterTests
         Assert.Equal(stages * 300, log!.Limit);
         Assert.Equal(0, g.LastResult.MotherlodesCracked);
         Assert.Equal(stages, times.Count);
+        Assert.Equal(new[] { "MOTHERLODE", "SPLITJAW", "THE CROWN" }.Take(stages), log.Bosses);
         for (int i = 0; i < stages; i++)
             Assert.InRange(times[i], 240 + i * 300, 240 + i * 300 + Dt);
         Assert.True(log.EnemyShots >= stages);
+    }
+
+    [Theory]
+    [InlineData(0, 8, 5)]
+    [InlineData(1, 6, 4)]
+    [InlineData(2, 10, 6)]
+    public void BossVolleyFollowsEveryTelegraphedLane(int stage, int plates, int needed)
+    {
+        var g = Arena(stage * 300 + 239.99f);
+        g.Config.Difficulty.Combat.EliteTimes = [];
+        g.Ship.Invulnerable = 1e6f;
+        g.Step(default, Dt);
+        Assert.Equal(plates, g.Boss!.SegmentsTotal);
+        Assert.Equal(needed, g.Boss.ExposeAfter);
+        for (int i = 0; i < 60 * 20 && g.BossGun.Windup <= 0; i++)
+            g.Step(default, Dt);
+        Assert.True(g.BossGun.Windup > 0);
+        var aim = g.BossGun.Direction;
+        for (int i = 0; i < 120 && g.EnemyShots.Count == 0; i++)
+            g.Step(default, Dt);
+        Assert.Equal(stage + 1, g.EnemyShots.Count);
+        Assert.Equal(stage + 1, g.EnemyShots.Select(s => s.Velocity).Distinct().Count());
+        for (int i = 0; i <= stage; i++)
+            Assert.Equal(g.BossShot(aim, i) * g.Config.Difficulty.Combat.ShotSpeed, g.EnemyShots[i].Velocity);
     }
 
     [Fact]

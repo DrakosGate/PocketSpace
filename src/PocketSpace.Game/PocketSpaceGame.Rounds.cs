@@ -476,7 +476,7 @@ public sealed partial class PocketSpaceGame
             return;
         var diff = Config.Difficulty;
         var collected = (int[])Cargo.Clone();
-        var banked = CargoRules.Bank(collected, outcome, diff);
+        var banked = CargoRules.Bank(collected, outcome, diff, Sector);
         var chest = -1;
         var chestAmount = 0;
         if (outcome == RoundOutcome.Survived && diff.SurvivorChest > 0)
@@ -512,6 +512,7 @@ public sealed partial class PocketSpaceGame
             ChestResource = chest,
             ChestAmount = chestAmount,
             Overflow = overflow,
+            CompletionBonus = outcome == RoundOutcome.Survived ? Sector.Bonus(diff) : 0,
             MotherlodesCracked = MotherlodesCrackedThisRound,
             Boss = Sector.Boss,
             Ship = CurrentShip.Id,

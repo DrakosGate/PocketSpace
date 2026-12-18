@@ -521,7 +521,7 @@ public static class MetaRenderer
         Row("WARPED HOME EARLY", bank.RoundsReturned.ToString(), TextColor);
         Row("SHIPS LOST", bank.RoundsDied.ToString(), TextColor);
         Row("BEST LEVEL", bank.BestLevel.ToString(), TextColor);
-        Row("MOTHERLODES CRACKED", bank.MotherlodesCracked.ToString(), bank.MotherlodesCracked > 0 ? game.Config.Boss.ExposedColorValue : TextColor);
+        Row("BOSSES CRACKED", bank.MotherlodesCracked.ToString(), bank.MotherlodesCracked > 0 ? game.Config.Boss.ExposedColorValue : TextColor);
         Row("LONGEST ROUND", $"{best / 60}:{best % 60:00}", TextColor);
         // Rounds per wormhole sector, each count in its wormhole's colour (right-aligned like the other values)
         canvas.Text("BY SECTOR", labelX, y, DimColor);

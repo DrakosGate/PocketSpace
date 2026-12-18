@@ -473,6 +473,8 @@ public sealed class WormholeDef
     /// <summary>Rounds in this sector send the Motherlode boss (boss.json).</summary>
     public bool Boss { get; set; }
     public int Stages { get; set; } = 1;
+    public float? CompletionBonus { get; set; }
+    public float Bonus(DifficultyConfig difficulty) => CompletionBonus ?? difficulty.SurviveBonus;
 
     [JsonIgnore]
     public uint ColorValue { get; internal set; } = 0xffffffff;

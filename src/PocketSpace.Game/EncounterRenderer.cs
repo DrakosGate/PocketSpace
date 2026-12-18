@@ -86,7 +86,12 @@ internal static class EncounterRenderer
             Tell(canvas, p, e.Gun);
         }
         if (game.Boss is { } boss)
-            Tell(canvas, boss.Centre, game.BossGun);
+            for (int i = 0; i < game.BossVolley; i++)
+            {
+                var gun = game.BossGun;
+                gun.Direction = game.BossShot(gun.Direction, i);
+                Tell(canvas, boss.Centre, gun);
+            }
         foreach (var shot in game.EnemyShots)
         {
             var p = shot.Position;

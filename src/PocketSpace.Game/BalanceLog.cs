@@ -47,6 +47,7 @@ public sealed class BalanceLog
     public Dictionary<string, int> Kills { get; init; } = [];
     public Dictionary<int, Period> Minutes { get; init; } = [];
     public string[] Build { get; private set; } = [];
+    public List<string> Bosses { get; init; } = [];
     public List<float> BossCracks { get; init; } = [];
     public List<Encounter> Elites { get; init; } = [];
     public sealed record Encounter(float Start, string Defence, bool Armed)
@@ -64,6 +65,7 @@ public sealed class BalanceLog
     public int Level { get; private set; }
     public int Broken { get; private set; }
     [JsonInclude] public int HoldOverflow { get; internal set; }
+    public float CompletionBonus { get; private set; }
     public int BaseOverflow { get; private set; }
     public int HoldCapacity { get; init; }
     public int BaseCapacity { get; init; }
@@ -206,6 +208,7 @@ public sealed class BalanceLog
         Collected = result.Collected;
         Banked = result.Banked;
         BaseOverflow = result.Overflow;
+        CompletionBonus = result.CompletionBonus;
     }
 }
 

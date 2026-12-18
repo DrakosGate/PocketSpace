@@ -224,7 +224,7 @@ public sealed class ShipTests
     }
 
     [Fact]
-    public void CrackingTheRealMotherlodeAndLastingToTheEndUnlocks()
+    public void CrackingTheCrownAndLastingToTheEndUnlocks()
     {
         var game = new PocketSpaceGame(Config(), 3);
         game.RoundStartTime = 600 + game.Config.Boss.SpawnTime - 0.001f;
@@ -233,7 +233,7 @@ public sealed class ShipTests
         game.Step(default, Dt);
         var boss = game.Boss!;
         var damage = typeof(PocketSpaceGame).GetMethod("DamageAsteroid", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        for (var i = 0; i < game.Config.Boss.CoreExposedAfter; i++)
+        for (var i = 0; i < boss.ExposeAfter; i++)
             damage.Invoke(game, [boss.Segments[0], 1000f, Vector2.Zero, boss.Segments[0].Position, "test"]);
         damage.Invoke(game, [boss.Core, 1e6f, Vector2.Zero, boss.Core.Position, "test"]);
         Assert.Null(game.Boss);
@@ -816,6 +816,27 @@ public sealed class ShipTests
         Assert.Equal("interceptor", restored.CurrentShip.Id);
         Assert.Equal(live.Loadout.Weapons.Select(w => w.Def.Id), restored.Loadout.Weapons.Select(w => w.Def.Id));
         Assert.Equal(live.CaptureRun(), restored.CaptureRun());
+    }
+
+    [Theory]
+    [InlineData("calm", 109)]
+    [InlineData("standard", 124)]
+    [InlineData("hard", 149)]
+    public void BonusOnlyAtCompletionAndNeverOverfillsBase(string sector, int expected)
+    {
+        var g = new PocketSpaceGame(Config(), 11);
+        g.StartRound(1, false, sector);
+        g.Cargo[0] = g.Cargo[1] = 99;
+        g.Bank.Amounts[1] = 989;
+        EndRound(g, RoundOutcome.Survived);
+        Assert.Equal(expected, g.LastResult!.Banked[0]);
+        Assert.Equal(expected - 10, g.LastResult.Overflow);
+        Assert.Equal(999, g.Bank.Amounts[1]);
+        g.StartRound(2, false, sector);
+        g.Cargo[0] = 99;
+        g.ReturnEarly();
+        Assert.Equal(99, g.LastResult!.Banked[0]);
+        Assert.Equal(0, g.LastResult.CompletionBonus);
     }
 
     [Fact]

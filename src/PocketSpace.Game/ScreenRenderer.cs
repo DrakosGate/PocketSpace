@@ -376,7 +376,9 @@ public static class ScreenRenderer
             CenterText(canvas, game.RiskRequirement, box.X, box.W, seed.Y + 6, HighlightColor);
             return;
         }
-        var label = $"HOLD TO LAUNCH {def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}";
+        var label = $"HOLD TO LAUNCH {def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}  +{def.Bonus(game.Config.Difficulty) * 100:F0}%";
+        if (PixelFont.Measure(label) + 16 > box.W)
+            label = $"HOLD  {def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}  +{def.Bonus(game.Config.Difficulty) * 100:F0}%";
         var x = box.X + (box.W - PixelFont.Measure(label) - 16) / 2;
         DrawInteractGlyph(game, canvas, x, box.Y + 5);
         canvas.Text(label, x + 16, box.Y + 5, def.ColorValue);
@@ -491,7 +493,7 @@ public static class ScreenRenderer
         var (title, color, note) = r.Outcome switch
         {
             RoundOutcome.Survived => ("ROUND COMPLETE", HighlightColor,
-                $"FULL SURVIVE  CARGO +{(int)MathF.Round(diff.SurviveBonus * 100f)}% BONUS"),
+                $"FULL SURVIVE  CARGO +{(int)MathF.Round(r.CompletionBonus * 100f)}% BONUS"),
             RoundOutcome.ReturnedEarly => ("RETURNED TO BASE", TextColor, "WARPED HOME EARLY"),
             _ => ("SHIP LOST", WarningColor, "HULL, UPGRADES, PAINT AND CARGO LOST"),
         };
@@ -502,7 +504,7 @@ public static class ScreenRenderer
         {
             // Beat the game: the Motherlode cracked and the round survived (a new ship the first time with the newest)
             title = "HIGH RISK BEATEN";
-            note = $"MOTHERLODES CRACKED {r.MotherlodesCracked}  FULL SURVIVE";
+            note = $"BOSSES CRACKED {r.MotherlodesCracked}  CARGO +{r.CompletionBonus * 100:F0}%";
             if (r.UnlockedShip is { } unlocked)
             {
                 note = $"NEW SHIP UNLOCKED: {unlocked.Name}  FLY IT FROM THE WORKSHOP";

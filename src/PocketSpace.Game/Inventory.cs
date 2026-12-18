@@ -35,6 +35,7 @@ public sealed class RoundResult
     public int ChestAmount { get; init; }
 
     public int Overflow { get; init; }
+    public float CompletionBonus { get; init; }
 
     /// <summary>Motherlode bosses cracked this round.</summary>
     public int MotherlodesCracked { get; init; }
@@ -53,7 +54,7 @@ public sealed class RoundResult
 public static class CargoRules
 {
     /// <summary>Ore banked from <paramref name="cargo"/> for an outcome, before the Survivor chest.</summary>
-    public static int[] Bank(int[] cargo, RoundOutcome outcome, DifficultyConfig difficulty)
+    public static int[] Bank(int[] cargo, RoundOutcome outcome, DifficultyConfig difficulty, WormholeDef? sector = null)
     {
         var banked = new int[cargo.Length];
         for (var i = 0; i < cargo.Length; i++)
@@ -61,7 +62,7 @@ public static class CargoRules
             {
                 // 100% + bonus, rounded half away from zero
                 RoundOutcome.Survived => cargo[i]
-                    + (int)Math.Round(cargo[i] * (double)difficulty.SurviveBonus, MidpointRounding.AwayFromZero),
+                    + (int)Math.Round(cargo[i] * (double)(sector?.Bonus(difficulty) ?? difficulty.SurviveBonus), MidpointRounding.AwayFromZero),
                 RoundOutcome.ReturnedEarly => cargo[i],
                 _ => 0,
             };

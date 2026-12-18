@@ -117,7 +117,7 @@ public static class SecondScreenRenderer
 
         var bank = game.Bank;
         var bottom = canvas.Height - PixelFont.Height() - 6;
-        canvas.TextCentered($"BEST LV {bank.BestLevel}   MOTHERLODES {bank.MotherlodesCracked}", bottom, DimColor);
+        canvas.TextCentered($"BEST LV {bank.BestLevel}   BOSSES {bank.MotherlodesCracked}", bottom, DimColor);
         canvas.TextCentered($"ROUNDS {bank.RoundsPlayed}  SURVIVED {bank.RoundsSurvived}", bottom - line - 2, DimColor);
 
         if (game.WorkshopOpen)

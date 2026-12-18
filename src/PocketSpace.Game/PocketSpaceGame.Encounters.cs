@@ -187,12 +187,15 @@ public sealed partial class PocketSpaceGame
             gun.Windup = MathF.Max(0, gun.Windup - dt);
             if (gun.Windup > 0)
                 return;
-            if (EnemyShots.Count < 4 && Vector2.DistanceSquared(at, Ship.Position) > 32 * 32)
-            {
-                EnemyShots.Add(new EnemyShot { Boss = boss, Position = at, Velocity = gun.Direction * cfg.ShotSpeed });
-                if (_balance != null)
-                    _balance.EnemyShots++;
-            }
+            int count = boss ? BossVolley : 1;
+            if (EnemyShots.Count + count <= 4 && Vector2.DistanceSquared(at, Ship.Position) > 32 * 32)
+                for (int i = 0; i < count; i++)
+                {
+                    var dir = boss ? BossShot(gun.Direction, i) : gun.Direction;
+                    EnemyShots.Add(new EnemyShot { Boss = boss, Position = at, Velocity = dir * cfg.ShotSpeed });
+                    if (_balance != null)
+                        _balance.EnemyShots++;
+                }
             gun.Cooldown = boss ? cfg.BossPeriod : cfg.ElitePeriod;
             return;
         }
@@ -201,7 +204,7 @@ public sealed partial class PocketSpaceGame
         if (gun.Cooldown <= 0 && aim.LengthSquared() > 45 * 45)
         {
             gun.Direction = Vector2.Normalize(aim); // aim locks before the tell, no steering after launch
-            gun.Windup = cfg.Windup;
+            gun.Windup = cfg.Windup + (boss ? 0.15f * Stage : 0);
         }
     }
 

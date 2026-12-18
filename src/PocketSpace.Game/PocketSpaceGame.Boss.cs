@@ -147,6 +147,13 @@ public sealed partial class PocketSpaceGame
     private Vector2 _bossDirection;
 
     /// <summary>The live boss, or null.</summary>
+    public string BossName => Stage switch { 0 => Config.Boss.Name, 1 => "SPLITJAW", _ => "THE CROWN" };
+
+    // Both warning trails and live shots use these directions. Splitjaw leaves a safe central lane.
+    public int BossVolley => Math.Min(Stage + 1, 3);
+    public Vector2 BossShot(Vector2 aim, int shot) =>
+        Rotate(aim, (shot - (BossVolley - 1) * 0.5f) * (Stage == 1 ? 0.38f : 0.29f));
+
     public BossState? Boss { get; private set; }
 
     /// <summary>Bosses destroyed this round (banked into the lifetime stat when the round ends).</summary>
@@ -228,15 +235,19 @@ public sealed partial class PocketSpaceGame
     private void SpawnBoss()
     {
         _bossSpawned = true;
+        _balance?.Bosses.Add(BossName);
         var cfg = Config.Boss;
         var radius = BossRadius;
         var coreRadius = radius * cfg.CoreFraction;
+        var count = Stage switch { 0 => cfg.Segments, 1 => 6, _ => 10 };
+        var coreHp = cfg.CoreHp * (1 + 0.25f * Stage);
+        var plateHp = cfg.SegmentHp * (Stage == 1 ? 1.4f : 1 + Stage * 0.1f);
         var core = new Asteroid
         {
             Type = cfg.CoreType,
             Size = AsteroidSize.Large,
             Radius = coreRadius,
-            Hp = cfg.CoreHp,
+            Hp = coreHp,
             BossPart = BossPart.Core,
             Shape = RingShape(coreRadius, 12, 0.04f),
         };
@@ -249,28 +260,30 @@ public sealed partial class PocketSpaceGame
             Spin = cfg.Spin * (_rng.Next(2) == 0 ? -1f : 1f),
             Angle = Rand(0f, MathF.Tau),
             Entering = true,
-            SegmentsTotal = cfg.Segments,
-            ExposeAfter = cfg.CoreExposedAfter,
-            CoreHpMax = cfg.CoreHp,
-            SegmentHpMax = cfg.SegmentHp,
+            SegmentsTotal = count,
+            ExposeAfter = Stage switch { 0 => cfg.CoreExposedAfter, 1 => 4, _ => 6 },
+            CoreHpMax = coreHp,
+            SegmentHpMax = plateHp,
         };
         Asteroids.Add(core);
         // Segments: ring sectors between the core and the rim, each a separate jagged chunk
-        var n = cfg.Segments;
+        var n = count;
         var inner = coreRadius + 1.5f;
-        var span = MathF.Tau / n;
+        var span = MathF.Tau / (Stage == 1 ? 8 : n);
         for (var i = 0; i < n; i++)
         {
-            var mid = (i + 0.5f) * span;
-            var midRadius = (inner + radius) / 2f;
+            // Two jaws of three segments each, or alternating tall and short crown points.
+            var mid = (i + 0.5f + (Stage == 1 && i >= 3 ? 1 : 0)) * span;
+            var outer = Stage == 2 && i % 2 == 1 ? radius * 0.74f : radius;
+            var midRadius = (inner + outer) / 2f;
             var offset = new Vector2(MathF.Cos(mid), MathF.Sin(mid)) * midRadius;
-            var shape = SectorShape(inner, radius, mid - span / 2f + 0.06f, mid + span / 2f - 0.06f, offset);
+            var shape = SectorShape(inner, outer, mid - span / 2f + 0.06f, mid + span / 2f - 0.06f, offset);
             var segment = new Asteroid
             {
                 Type = cfg.SegmentTypeDefs[i % cfg.SegmentTypeDefs.Length],
                 Size = AsteroidSize.Large,
-                Radius = MathF.Max((radius - inner) * 0.5f, midRadius * MathF.Sin(span / 2f)) * 0.95f,
-                Hp = cfg.SegmentHp,
+                Radius = MathF.Max((outer - inner) * 0.5f, midRadius * MathF.Sin(span / 2f)) * 0.95f,
+                Hp = plateHp,
                 BossPart = BossPart.Segment,
                 Shape = shape,
             };
@@ -289,7 +302,14 @@ public sealed partial class PocketSpaceGame
     private void MoveBoss(BossState boss, float dt)
     {
         boss.Centre += boss.Velocity * dt;
-        boss.Angle += boss.Spin * dt;
+        var age = StageTime - Config.Boss.SpawnTime;
+        var spin = Stage switch
+        {
+            1 => 3f * MathF.Cos(age * 0.7f),
+            2 => 1.8f + 0.25f * boss.SegmentsDestroyed,
+            _ => 1f,
+        };
+        boss.Angle += boss.Spin * spin * dt;
         if (boss.Entering && OnScreen(boss.Centre, -boss.Radius))
             boss.Entering = false; // fully on screen: wraps like any rock from now on
         if (!boss.Entering)
