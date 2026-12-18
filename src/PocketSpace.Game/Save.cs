@@ -86,6 +86,9 @@ public sealed class GameSettings
     /// <summary>Screen shake on big events (hub Settings); on unless set.</summary>
     public bool? ScreenShake { get; set; }
 
+    /// <summary>Weapons fire without holding Fire (hub Settings); off unless set.</summary>
+    public bool? AutoFire { get; set; }
+
     /// <summary>Toned-down flashes: no white-outs, dimmer hit flashes and glows (hub Settings); off unless set.</summary>
     public bool? ReduceFlashes { get; set; }
 
@@ -130,7 +133,7 @@ public sealed class GameSettings
     public void Clear()
     {
         Master = Music = Sfx = null;
-        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = ReduceFlashes = SecondScreen = Haptics = null;
+        MusicMuted = Crt = ShowFps = Parallax = ScreenShake = ReduceFlashes = SecondScreen = Haptics = AutoFire = null;
         Controls = null;
         TextSize = null;
         StickSize = null;
@@ -378,6 +381,7 @@ public sealed class SaveSystem(ISaveStorage storage)
             settings.ShowFps = Flag("showFps");
             settings.Parallax = Flag("parallax");
             settings.ScreenShake = Flag("screenShake");
+            settings.AutoFire = Flag("autoFire");
             settings.ReduceFlashes = Flag("reduceFlashes");
             settings.Haptics = Flag("haptics");
             settings.SecondScreen = Flag("secondScreen");
@@ -466,6 +470,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("showFps", settings.ShowFps is { } fps ? fps : null);
         Set("parallax", settings.Parallax is { } parallax ? parallax : null);
         Set("screenShake", settings.ScreenShake is { } shake ? shake : null);
+        Set("autoFire", settings.AutoFire is { } autoFire ? autoFire : null);
         Set("reduceFlashes", settings.ReduceFlashes is { } flashes ? flashes : null);
         Set("haptics", settings.Haptics is { } haptics ? haptics : null);
         Set("secondScreen", settings.SecondScreen is { } second ? second : null);

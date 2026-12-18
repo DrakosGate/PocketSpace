@@ -357,7 +357,7 @@ public sealed partial class PocketSpaceGame
             return;
         _roundClock += dt;
         UpdateShip(input, dt);
-        UpdateWeapons(input.Fire && !_fireLatched && Ship.Alive, dt);
+        UpdateWeapons(Firing(input) && Ship.Alive, dt);
         UpdateShield(dt);
         UpdateSwarms();
 

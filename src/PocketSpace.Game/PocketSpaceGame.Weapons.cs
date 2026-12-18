@@ -11,6 +11,9 @@ public sealed partial class PocketSpaceGame
 {
     public static readonly uint ShieldColor = Canvas.ParseHex("#4fa3ff");
 
+    // Fire is held (and has been released since the game started), or AUTO FIRE is on
+    private bool Firing(InputState input) => AutoFire || (input.Fire && !_fireLatched);
+
     private void UpdateWeapons(bool firing, float dt)
     {
         UpdateEchoFuses(dt);

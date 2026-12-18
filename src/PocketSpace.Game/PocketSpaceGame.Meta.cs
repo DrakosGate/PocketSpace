@@ -22,6 +22,7 @@ public enum SettingsRow
     Sfx,
     MusicMuted,
     Controls,
+    AutoFire,
     Buttons,
     TextSize,
     StickSize,
@@ -211,6 +212,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>Virtual stick size in touch play (hub Settings, saved; Normal by default). The platform reads this.</summary>
     public StickSize StickSize => Settings.StickSize ?? StickSize.Normal;
 
+    /// <summary>Weapons fire on their own whenever the ship can shoot, without holding Fire (hub Settings, saved; off by default).</summary>
+    public bool AutoFire => Settings.AutoFire ?? false;
+
     /// <summary>How much of the screen the game uses (hub Settings, saved; Full by default). The platform reads this.</summary>
     public PlayArea PlayArea => Settings.PlayArea ?? PlayArea.Full;
 
@@ -270,6 +274,9 @@ public sealed partial class PocketSpaceGame
                 break;
             case SettingsRow.Parallax:
                 Settings.Parallax = !Parallax;
+                break;
+            case SettingsRow.AutoFire:
+                Settings.AutoFire = !AutoFire;
                 break;
             case SettingsRow.ScreenShake:
                 Settings.ScreenShake = !ScreenShake;
@@ -536,7 +543,7 @@ public sealed partial class PocketSpaceGame
             else if (SettingsSelection == SettingsRow.Buttons)
                 OpenPanel(HubPanel.Buttons);
             else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.SecondScreen or SettingsRow.ShowFps or SettingsRow.Parallax
-                or SettingsRow.ScreenShake or SettingsRow.ReduceFlashes or SettingsRow.Haptics or SettingsRow.Controls)
+                or SettingsRow.ScreenShake or SettingsRow.ReduceFlashes or SettingsRow.Haptics or SettingsRow.Controls or SettingsRow.AutoFire)
                 AdjustSetting(SettingsSelection, 1);
             else if (SettingsSelection == SettingsRow.TextSize)
                 AdjustSetting(SettingsSelection, TextSize == TextSize.ExtraLarge ? -3 : 1); // fire cycles round

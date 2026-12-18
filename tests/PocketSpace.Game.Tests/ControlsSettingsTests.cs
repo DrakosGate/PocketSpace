@@ -267,6 +267,37 @@ public class ControlsSettingsTests : IDisposable
     }
 
     [Fact]
+    public void AutoFireShootsWithoutHoldingFire()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        ToHub(game);
+        Run(game, 240); // past the coast out of the hangar
+        game.Bullets.Clear();
+        Run(game, 60);
+        Assert.Empty(game.Bullets); // off by default: nothing fires without Fire
+
+        game.Settings.AutoFire = true;
+        Run(game, 60);
+        Assert.NotEmpty(game.Bullets);
+    }
+
+    [Fact]
+    public void AutoFireSettingTogglesAndPersists()
+    {
+        var storage = new MemorySaveStorage();
+        var game = NewGame(storage);
+        ToHub(game);
+        OpenSettings(game);
+        SelectSettingsRow(game, SettingsRow.AutoFire);
+        Assert.False(game.AutoFire);
+        game.Step(new InputState { Confirm = true }, Dt);
+        Assert.True(game.AutoFire);
+        game.Save();
+        Assert.Equal(true, (bool?)JsonNode.Parse(storage.Read(SaveSystem.FileName)!)!["settings"]!["autoFire"]);
+        Assert.True(NewGame(storage).AutoFire);
+    }
+
+    [Fact]
     public void PlayAreaSettingStepsDownToSeventyPercent()
     {
         var game = NewGame(new MemorySaveStorage());

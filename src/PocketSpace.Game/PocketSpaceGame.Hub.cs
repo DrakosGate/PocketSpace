@@ -262,7 +262,7 @@ public sealed partial class PocketSpaceGame
         if (launching)
             _launchTimer = MathF.Max(0f, _launchTimer - dt);
         UpdateShip(launching ? default : input, dt);
-        UpdateWeapons(input.Fire && !_fireLatched && Ship.Alive && !launching, dt);
+        UpdateWeapons(Firing(input) && Ship.Alive && !launching, dt);
         UpdateBullets(dt);
         UpdateEffects(dt);
         UpdateAsteroids(dt);

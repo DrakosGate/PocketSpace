@@ -366,6 +366,7 @@ public static class MetaRenderer
                 SettingsRow.ReduceFlashes => ("REDUCE FLASHES", null),
                 SettingsRow.Haptics => ("HAPTICS", null),
                 SettingsRow.Controls => ("CONTROLS", null),
+                SettingsRow.AutoFire => ("AUTO FIRE", null),
                 SettingsRow.Buttons => ("CONTROLLER BUTTONS", null),
                 SettingsRow.TextSize => ("TEXT SIZE", null),
                 SettingsRow.StickSize => ("STICK SIZE", null),
@@ -438,6 +439,7 @@ public static class MetaRenderer
                     SettingsRow.ScreenShake => game.ScreenShake,
                     SettingsRow.ReduceFlashes => game.ReduceFlashes,
                     SettingsRow.Haptics => game.Haptics,
+                    SettingsRow.AutoFire => game.AutoFire,
                     SettingsRow.SecondScreen => game.SecondScreenEnabled,
                     _ => game.CrtActive,
                 };
