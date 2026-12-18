@@ -13,6 +13,7 @@ var bossTest = args.Contains("--boss-test");
 var demo = args.Contains("--demo") || args.Contains("--demo-flee")
     ? new DemoPilot { Flee = args.Contains("--demo-flee"), Shop = true, Wormhole = bossTest ? "hard" : null }
     : null;
+string? balancePath = null;
 string? saveDir = null; // --save-dir <path>: where save.json lives (default: SDL_GetPrefPath)
 var resetSave = args.Contains("--reset-save"); // deletes save.json and its backup first (testing)
 var timeScale = 1.0; // --time-scale <x>: simulate x seconds per real second (testing full rounds quickly)
@@ -74,6 +75,9 @@ for (var i = 0; i < args.Length - 1; i++)
         case "--lockstep":
             lockstepSeed = int.Parse(args[i + 1], CultureInfo.InvariantCulture);
             break;
+        case "--balance-log":
+            balancePath = args[i + 1];
+            break;
         case "--save-dir":
             saveDir = args[i + 1];
             break;
@@ -97,10 +101,27 @@ if (dumpAudio != null)
     return 0;
 }
 
+// Explicit opt-in, local only. Label artificial rounds separately from player observations.
+void RecordBalance(BalanceLog round)
+{
+    var source = demo != null ? "demo" : god || bossTest || roundSeconds != null || timeScale != 1 || lockstepSeed != null
+        ? "test" : "player";
+    try
+    {
+        var line = System.Text.Json.JsonSerializer.Serialize(new { Source = source, Round = round });
+        File.AppendAllText(balancePath!, line + Environment.NewLine);
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+    {
+        Console.Error.WriteLine($"Could not write balance log: {e.Message}");
+    }
+}
+
 return GameHost.Run(
     new GameHostOptions
     {
         LoadConfig = LoadConfig,
+        RecordBalance = balancePath == null ? null : RecordBalance,
         DataLabel = dataDirectory,
         SaveDir = saveDir,
         ResetSave = resetSave,

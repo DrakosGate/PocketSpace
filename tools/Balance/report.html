@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Space · Balance report</title>
+<style>
+:root{color-scheme:dark;--ink:#edf5fc;--dim:#adbdce;--accent:#65e4cf;--edge:#2b3a50;--bg:#0e1522}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui;margin:0 auto;max-width:1460px;padding:clamp(16px,4vw,58px)}
+header{display:flex;align-items:baseline;gap:15px;flex-wrap:wrap}
+h1{font-size:clamp(25px,4vw,40px);margin:0;letter-spacing:-1px}
+small,label{font:13px ui-monospace,monospace;color:var(--dim)}
+small{margin-left:auto}
+nav{display:flex;gap:6px 20px;flex-wrap:wrap;border-bottom:1px solid var(--edge);margin-top:22px}
+button{background:none;color:var(--dim);border:0;cursor:pointer;font:inherit;padding:10px 0}
+button[aria-pressed=true]{box-shadow:inset 0 -3px var(--accent);color:var(--accent)}
+p{max-width:85ch;color:var(--dim)}
+#filters{display:flex;gap:14px;flex-wrap:wrap;margin:24px 0}
+select{display:block;margin-top:7px;background:#172337;color:var(--ink);font:15px system-ui;padding:7px 12px;border-radius:5px;border:1px solid #485975;max-width:80vw}
+#grid{overflow:auto;max-height:65vh;border-top:1px solid var(--edge)}
+table{border-spacing:0;min-width:100%;white-space:nowrap;font:14px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+td,th{text-align:right;padding:11px 13px;border-bottom:1px solid var(--edge)}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#162235}
+th{background:#162235;position:sticky;top:0;z-index:1;font-size:13px;color:var(--accent);cursor:pointer}
+th:first-child{z-index:2}tr:hover td{box-shadow:inset 0 0 0 100px #ffffff0c}
+footer{font-size:14px;color:var(--dim);margin-top:18px}
+</style>
+<header><h1>Pocket Space <span style="color:var(--accent)">/</span> Balance</h1><small id="stamp"></small></header>
+<nav id="tabs"></nav>
+<p id="note"></p>
+<section id="filters"></section>
+<div id="grid"></div>
+<footer id="legend"></footer>
+<script>
+const [version, rows, pairs] = /*RESULTS*/null;
+const $ = id => document.getElementById(id);
+const element = (tag, label) => Object.assign(document.createElement(tag), {textContent:label});
+const unique = a => [...new Set(a)];
+const path = x => x.Weapon + (x.Branch ? " / " + x.Branch : "");
+const cols = {N:"Runs",DPS:"HP/s",ContactPct:"Contact %",WastePct:"Overkill %",Breaks:"Broken",XP:"XP",Ore:"Ore",
+  Bank:"Banked",Survival:"Survived %",Win:"Won %",Crack:"Cracked %",CrackAt:"Cracked at (s)",EndLevel:"Level",
+  LivesLost:"Lives lost",Seconds:"Seconds",Blasts:"Blast hits",Evolutions:"Evolutions",BossDamage:"Boss HP"};
+const views = {
+ arsenal:["Aiming cost","One weapon at a time, with invulnerability from 2:00 to 3:30 on Mid Risk. Compare the same branch under different steering priorities."],
+ build:["Equal-cost builds","The Pocket carries a level 3 Blaster plus two level 5 weapons. Each pair faces level 14 pressure from 2:00, with deaths enabled. Compare pilots and supports."],
+ draft:["Full rounds","Normal hands, deaths and XP from launch. A priority applies only when offered. Compare the same ship, risk and pilot. Max includes mastery and fleet upgrades."],
+ boss:["Motherlode","One weapon at a time on High Risk, invulnerable from 3:30. Crack time is the round clock among successes. The Motherlode enters at 4:00."],
+ support:["Support effects","Mean change from the same weapon without support on matched seeds. Teal indicates an increase and orange a decrease. Hover over a cell for the paired standard error."],
+};
+$("stamp").textContent = rows.reduce((s,r)=>s+r.N,0).toLocaleString("en-US")+" simulated rounds · "+version.slice(0,13);
+let mode, sortBy, asc, filters;
+function select(key,label,items,initial){
+ const box=element("label",label), sel=element("select","");
+ for(const value of items)sel.add(new Option(value || "none",value));
+ sel.value=items.includes(initial)?initial:items[0];
+ filters[key]=sel.value;
+ sel.onchange=()=>{filters[key]=sel.value;sortBy=null;draw()};
+ box.append(sel);$("filters").append(box);
+}
+function openView(name){
+ mode=name;sortBy=null;filters={};$("filters").replaceChildren();
+ for(const b of $("tabs").children)b.setAttribute("aria-pressed",b.dataset.view===name);
+ $("note").textContent=views[name][1];
+ const set=rows.filter(r=>r.Suite===mode);
+ select("Ship","Hull",unique(set.map(r=>r.Ship)),"pocket");
+ if(mode==="build"||mode==="draft")select("Sector","Risk",unique(set.map(r=>r.Sector)),"standard");
+ if(mode==="build"){
+   select("Pilot","Steering",unique(set.map(r=>r.Pilot)),"balanced");
+   select("Support","Support",unique(set.map(r=>r.Support)),"");
+ }
+ if(mode==="draft")select("Pilot","Steering",unique(set.map(r=>r.Pilot)),"balanced");
+ if(mode==="support"){
+   select("measure","Effect",["DPS","XP","Ore","Breaks"],"DPS");
+   select("rank","Rank",["1","2","3","4","5"],"1");
+ }
+ if(mode==="arsenal")select("layout","Compare",["Steering","Ranks & evolutions"],"Steering");
+ draw();
+}
+function draw(){
+ let data=rows.filter(r=>r.Suite===mode&&r.Ship===filters.Ship&&["Pilot","Sector","Support"].every(k=>!(k in filters)||r[k]===filters[k]));
+ let columns, unit="", color=false;
+ if(mode==="arsenal"&&filters.layout==="Steering"){
+   columns=["balanced","track","evade","slow","collect"];
+   const byPath=new Map();
+   for(const r of data.filter(v=>v.Branch&&v.Level===5)){
+      if(!byPath.has(path(r)))byPath.set(path(r),{name:path(r)});
+      byPath.get(path(r))[r.Pilot]=r.DPS;
+   }
+   data=[...byPath.values()];unit="Damage per second after armour and overkill. Tracking prioritises aim. Evasion never seeks a target. Slow steering updates four times a second.";
+ }else if(mode==="support"){
+   const points=pairs.filter(p=>p.Suite==="support"&&p.Ship===filters.Ship&&p.Workshop==="fresh"&&
+     !p.Support.includes("+")&&p.Support.endsWith(":"+filters.rank));
+   columns=unique(points.map(p=>p.Support.split(":")[0]));
+   const byPath=new Map();
+   for(const p of points){
+     const k=p.Support.split(":")[0];
+     if(!byPath.has(path(p)))byPath.set(path(p),{name:path(p)});
+     const row=byPath.get(path(p));
+     row[k]=p[filters.measure];row[k+"tip"]="SE "+p[filters.measure+"SE"]+" · "+p.N+" matched seeds";
+   }
+   data=[...byPath.values()];color=true;
+   unit="Change in "+cols[filters.measure]+". Invulnerability masks defence. XP is counted with levelling disabled. Small changes relative to the standard error are inconclusive.";
+ }else{
+   if(mode==="arsenal")data=data.filter(r=>r.Pilot==="balanced");
+   for(const r of data)r.name=mode==="draft"?r.Policy+" / "+r.Workshop:path(r)+(mode==="arsenal"?" L"+r.Level:"");
+   columns=mode==="boss"?["N","Crack","CrackAt","BossDamage","DPS","ContactPct","WastePct"]:
+     mode==="arsenal"?["N","DPS","ContactPct","WastePct","Breaks","XP","Ore"]:
+     ["N","Seconds","Survival",...(filters.Sector==="hard"?["Win","Crack"]:[]),"DPS","Breaks","LivesLost","Blasts","XP","Bank",...(mode==="draft"?["EndLevel","Evolutions"]:[])];
+   unit="Values are per-run means. HP/s excludes rams and volatile explosions. Contact is the share of resolved projectiles that connected. A win requires cracking the boss and surviving.";
+ }
+ $("legend").textContent=unit+" Click a heading to sort. A dash means no observation.";
+ const table=element("table",""),head=table.createTHead().insertRow(),body=table.createTBody();
+ for(const k of ["name",...columns]){
+   const th=element("th",(k==="name"?(mode==="draft"?"Priority / Workshop":"Weapon"):cols[k]||k)+(sortBy===k?(asc?" ↑":" ↓"):""));
+   th.tabIndex=0;th.onclick=()=>{asc=sortBy===k?!asc:k==="name";sortBy=k;draw()};
+   th.onkeydown=e=>{if(e.key==="Enter")th.click()};head.append(th);
+ }
+ if(sortBy)data.sort((a,b)=>{
+   const x=a[sortBy],y=b[sortBy];
+   if(x==null||y==null)return Number(x==null)-Number(y==null);
+   return (asc?1:-1)*(typeof x==="string"?x.localeCompare(y):x-y);
+ });
+ const max=Math.max(.01,...data.flatMap(r=>columns.map(k=>Math.abs(r[k]||0))));
+ for(const r of data){
+   const tr=body.insertRow();tr.insertCell().textContent=r.name;
+   for(const k of columns){
+     const td=tr.insertCell(), n=r[k];
+     td.textContent=n==null?"—":k==="N"?n:(color&&n>0?"+":"")+n.toFixed(2);
+     if(r[k+"tip"])td.title=r[k+"tip"];
+     if(n!=null&&(color||filters.layout==="Steering")){
+        td.style.backgroundColor="rgba("+(n<0?"250,145,75":"55,210,182")+","+Math.min(.64,.68*Math.sqrt(Math.abs(n)/max))+")";
+     }
+   }
+ }
+ $("grid").replaceChildren(data.length?table:element("p","No runs for this combination. Choose another setting."));
+}
+for(const [id,[title]] of Object.entries(views)){
+ if(!rows.some(r=>r.Suite===id))continue;
+ const b=element("button",title);b.dataset.view=id;b.onclick=()=>openView(id);$("tabs").append(b);
+}
+openView($("tabs").firstChild.dataset.view);
+</script>
+</html>

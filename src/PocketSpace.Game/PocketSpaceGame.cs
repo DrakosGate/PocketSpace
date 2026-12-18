@@ -724,6 +724,8 @@ public sealed partial class PocketSpaceGame
                 Bank.Deposit(p.Resource, p.Value); // hub: straight into the inventory
             else if ((uint)p.Resource < (uint)Cargo.Length)
                 Cargo[p.Resource] += p.Value;
+            if (_balance != null)
+                _balance.Minute(RoundTime).Ore += p.Value;
             Event?.Invoke(GameEvent.OrePickup, p.Position);
             Audio.Play(Sfx.OrePickup, Pan(p.Position));
         }
@@ -734,6 +736,8 @@ public sealed partial class PocketSpaceGame
             _xpRemainder += p.Value * Stats.XpGain;
             var whole = (int)MathF.Floor(_xpRemainder + 0.0001f);
             _xpRemainder -= whole;
+            if (_balance != null)
+                _balance.Minute(RoundTime).Xp += whole;
             AddXp(whole);
         }
     }
@@ -824,6 +828,7 @@ public sealed partial class PocketSpaceGame
     {
         if (_cards == null || (uint)index >= (uint)_cards.Count)
             return;
+        _balance?.Hand(this, index);
         var card = _cards[index];
         var lives = CardRoller.Apply(card, Loadout, Config);
         if (lives > 0)
@@ -876,7 +881,7 @@ public sealed partial class PocketSpaceGame
             {
                 // Sliced head on: the rock takes the ram; the ship is only hit if it survives
                 var damage = Config.Ship.RamDamage * Stats.Damage * Stats.Ram;
-                DamageAsteroid(asteroid, damage, ship.Velocity, asteroid.Position);
+                DamageAsteroid(asteroid, damage, ship.Velocity, asteroid.Position, "ram");
                 if (asteroid.Hp <= 0f)
                 {
                     ship.Invulnerable = MathF.Max(ship.Invulnerable, 0.12f); // past the pieces it split into
@@ -886,12 +891,12 @@ public sealed partial class PocketSpaceGame
             }
             if (asteroid.BossPart != BossPart.None)
             {
-                HitShip(); // the Motherlode kills on contact like any rock, but ramming doesn't break it
+                HitShip("boss"); // the Motherlode kills on contact like any rock, but ramming doesn't break it
                 break;
             }
             // Any contact is fatal (GDD 9) unless a Phase Shield charge absorbs it; the rock breaks
             DestroyAsteroid(ai, ship.Velocity);
-            HitShip();
+            HitShip(asteroid.Type.Id);
             break;
         }
     }
@@ -930,11 +935,12 @@ public sealed partial class PocketSpaceGame
     public Vector2 ShipPoint(Vector2 local) => Ship.Position + Rotate(local, Ship.Angle);
 
     /// <summary>A lethal hit (rock contact or blast): a shield charge absorbs it, otherwise a life is lost.</summary>
-    private void HitShip()
+    private void HitShip(string cause)
     {
         var ship = Ship;
         if (!ship.Alive || ship.Invulnerable > 0f)
             return;
+        _balance?.Hit(this, cause);
         if (ShieldCharges > 0)
         {
             ShieldCharges--;

@@ -1,0 +1,155 @@
+using System.Reflection;
+
+namespace PocketSpace.Game;
+
+// Optional local playtest instrumentation. No clock, random draws, device IDs or save data.
+// Each record is self-contained so a partial or resumed round need never be joined to another run.
+public sealed class BalanceLog
+{
+    public int Schema => 1;
+    private static readonly string BuildVersion = typeof(BalanceLog).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
+    public string Version => BuildVersion;
+    public string Ship { get; }
+    public string Sector { get; }
+    public string Controls { get; }
+    public bool AutoFire { get; }
+    public int Width { get; }
+    public int Height { get; }
+    public float Start { get; }
+    public float Limit { get; }
+    public Dictionary<string, int> Permanent { get; }
+    public List<Decision> Decisions { get; } = [];
+    public List<Impact> Impacts { get; } = [];
+    public Dictionary<string, Output> Sources { get; } = [];
+    public Dictionary<string, int> Kills { get; } = [];
+    public Dictionary<int, Period> Minutes { get; } = [];
+    public string[] Build { get; private set; } = [];
+    public float? BossCrackedAt { get; internal set; }
+    public string Outcome { get; private set; } = "";
+    public float Seconds { get; private set; }
+    public int Level { get; private set; }
+    public int Broken { get; private set; }
+    public int[] Collected { get; private set; } = [];
+    public int[] Banked { get; private set; } = [];
+
+    public sealed record Decision(float Time, int Level, bool Cache, string[] Before, string[] Offered, int? Pick);
+    public sealed record Impact(float Time, string Cause, string Lost, string[] Build);
+    public sealed class Output
+    {
+        public int Projectiles { get; internal set; }
+        public int Connected { get; internal set; } // first contact, including blasts and blocked shots
+        public int ExpiredUnhit { get; internal set; }
+        public int Hits { get; internal set; } // individual targets after armour and immunity
+        public int Kills { get; internal set; }
+        public double Damage { get; internal set; }
+        public double Overkill { get; internal set; }
+        public double BossDamage { get; internal set; }
+    }
+    public sealed class Period
+    {
+        public double Damage { get; internal set; }
+        public int Xp { get; internal set; }
+        public int Ore { get; internal set; }
+        public int Kills { get; internal set; }
+    }
+
+    internal BalanceLog(PocketSpaceGame game)
+    {
+        Ship = game.CurrentShip.Id;
+        Sector = game.Sector.Id;
+        Controls = game.Controls.ToString();
+        AutoFire = game.AutoFire;
+        Width = game.Width;
+        Height = game.Height;
+        Start = game.RoundTime;
+        Limit = game.Config.Difficulty.RoundSeconds;
+        Permanent = game.OwnedPermanent().ToDictionary(u => u.Def.Id, u => u.Level);
+    }
+
+    private readonly Dictionary<(string, string?, int), string> _keys = new();
+    internal string Key(WeaponInstance w)
+    {
+        var key = (w.Def.Id, w.BranchDef?.Id, w.Level);
+        if (!_keys.TryGetValue(key, out var name))
+            _keys[key] = name = $"{key.Item1}/{key.Item2}/{key.Item3}";
+        return name;
+    }
+
+    private string[] Snapshot(Loadout loadout) => loadout.Weapons.Select(Key)
+        .Concat(loadout.Passives.Select(p => $"passive/{p.Def.Id}/{p.Level}"))
+        .Concat(loadout.Mods.Select(m => $"mod/{m.Def.Id}/{m.Level}")).ToArray();
+
+    internal void Hand(PocketSpaceGame game, int? index)
+    {
+        string Name(Card c)
+        {
+            var id = c.Kind switch
+            {
+                CardKind.WeaponBranch => game.Config.FindWeapon(c.Id)!.Branches[c.Branch].Id,
+                CardKind.Evolution => game.Config.FindWeapon(c.Id)!.Evolution!.Result,
+                _ => "",
+            };
+            return $"{c.Kind}/{c.Id}/{id}/{c.Level}";
+        }
+        Decisions.Add(new(game.RoundTime, game.Level, game.CacheHand, Snapshot(game.Loadout),
+            game.Cards!.Select(Name).ToArray(), index));
+    }
+
+    internal void Hit(PocketSpaceGame game, string cause) =>
+        Impacts.Add(new(game.RoundTime, cause, game.ShieldCharges > 0 ? "shield" : game.ArmorPlates > 0 ? "armour" : "life",
+            Snapshot(game.Loadout)));
+
+    internal Output Source(string name)
+    {
+        if (!Sources.TryGetValue(name, out var output))
+            Sources[name] = output = new();
+        return output;
+    }
+
+    internal Period Minute(float time)
+    {
+        int index = (int)(time / 60);
+        if (!Minutes.TryGetValue(index, out var period))
+            Minutes[index] = period = new();
+        return period;
+    }
+
+    internal void Damage(float time, string? key, Asteroid a, float damage)
+    {
+        var output = Source(key ?? "other");
+        var applied = MathF.Min(a.Hp, damage);
+        output.Hits++;
+        output.Damage += applied;
+        output.Overkill += damage - applied;
+        if (a.BossPart != BossPart.None)
+            output.BossDamage += applied;
+        var minute = Minute(time);
+        minute.Damage += applied;
+        if (damage >= a.Hp)
+        {
+            output.Kills++;
+            minute.Kills++;
+            var type = a.BossPart == BossPart.None ? a.Type.Id : a.BossPart.ToString();
+            Kills[type] = Kills.GetValueOrDefault(type) + 1;
+        }
+    }
+
+    internal void Finish(PocketSpaceGame game, RoundResult result)
+    {
+        Build = Snapshot(game.Loadout);
+        Outcome = result.Outcome.ToString();
+        Seconds = result.Seconds - Start;
+        Level = result.Level;
+        Broken = result.AsteroidsBroken;
+        Collected = result.Collected;
+        Banked = result.Banked;
+    }
+}
+
+public sealed partial class PocketSpaceGame
+{
+    /// <summary>Set before StartRound to observe complete new rounds. Resuming a snapshot skips logging.</summary>
+    public Action<BalanceLog>? RecordBalance { get; set; }
+    private BalanceLog? _balance;
+}

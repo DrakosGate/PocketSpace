@@ -24,7 +24,7 @@ public sealed partial class PocketSpaceGame
     public int CriticalHits { get; private set; }
 
     /// <summary>A weapon hit on a rock: owned mods apply, then the damage.</summary>
-    private void WeaponHit(Asteroid asteroid, float damage, Vector2 impactVelocity, Vector2 at)
+    private void WeaponHit(Asteroid asteroid, float damage, Vector2 impactVelocity, Vector2 at, string? key)
     {
         if (asteroid.Hp <= 0f)
             return;
@@ -50,7 +50,7 @@ public sealed partial class PocketSpaceGame
             if (ModOf(ModKind.Fragmenting) is { } frag && _rng.NextDouble() < frag.Stats.Chance)
                 SpawnShrapnel(asteroid, at, (int)frag.Stats.Count, frag.Stats.Value * Stats.Damage, frag.Def.ColorValue);
         }
-        DamageAsteroid(asteroid, damage, impactVelocity, at);
+        DamageAsteroid(asteroid, damage, impactVelocity, at, key);
     }
 
     private void SpawnShrapnel(Asteroid from, Vector2 at, int count, float damage, uint color)
@@ -99,7 +99,7 @@ public sealed partial class PocketSpaceGame
             if (a.BurnTick >= BurnTickSeconds)
             {
                 a.BurnTick -= BurnTickSeconds;
-                DamageAsteroid(a, a.BurnDps * BurnTickSeconds, Vector2.Zero, a.Position);
+                DamageAsteroid(a, a.BurnDps * BurnTickSeconds, Vector2.Zero, a.Position, "incendiary");
             }
             if (a.Burn <= 0f)
             {

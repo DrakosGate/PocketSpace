@@ -79,6 +79,7 @@ public struct Bullet
     public float Life;
     public ProjectileKind Kind;
     public WeaponInstance? Source;
+    internal string? LaunchKey; // optional telemetry, frozen before a level-up or evolution
     public float Damage;
     public int Pierce; // further rocks it can pass through
     public float Blast; // AoE radius on impact (missiles, mines); 0 = single target
@@ -107,6 +108,7 @@ public enum EffectKind
 public struct EchoFuse
 {
     public Asteroid Rock;
+    internal string? LaunchKey;
     public Vector2 Position; // follows the rock; stays where it broke
     public float Timer;
     public float Delay;

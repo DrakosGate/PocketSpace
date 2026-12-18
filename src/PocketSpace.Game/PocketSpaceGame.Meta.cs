@@ -1173,6 +1173,7 @@ public sealed partial class PocketSpaceGame
     {
         if (!CanReroll)
             return false;
+        _balance?.Hand(this, null);
         RerollsLeft--;
         OpenCards();
         _fleeLatched = true; // the Interact press must not start charging a warp home

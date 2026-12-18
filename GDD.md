@@ -292,6 +292,8 @@ A huge boss asteroid in sectors whose wormhole has `"boss": true` (`difficulty.j
 
 ## 8. Level-Up Cards (Phase 3)
 
+**Design review, 18 December 2026.** The [support synergy proposal](docs/support-synergies.md) and [measured baseline](docs/balance-baseline.md) cover the current ship pools, aiming costs, support interactions and candidate changes. The rules below describe the shipped mechanics. Proposed changes await playtesting.
+
 On level up the game **pauses** (full pause, decided) and shows 3 cards. The player picks one with the single stick + fire input: stick / A-D / arrows / D-pad / touch stick left-right move the highlight (hold to repeat), Fire / Space / A / RT / tap on the right half confirms. Fire must be released after the cards appear (plus a 0.35 s guard), so fire held during play never picks by accident. Several level-ups at once are **queued**: each opens its own hand after the previous pick. Rules and weights are in `levelup.json`.
 
 Card pool rules:
@@ -729,9 +731,11 @@ A 14.1 "average" player (about 185 Iron and 40 rarer ore a round, 85% survival) 
 - The Vulkan presenter recreates the canvas image, staging buffers and the CRT bloom targets / framebuffers when the canvas size changes (CRT and plain paths).
 - Desktop `--window WxH` opens the window at that pixel size to test aspects; `--resize-at <s>:WxH` resizes it mid-run.
 
-### 14.5 Telemetry (local, debug builds only)
+### 14.5 Balance measurements and local playtest logs
 
-Per round: duration, outcome, level reached, ore by type, damage taken, weapons chosen. Dump to CSV for balance passes.
+The [balance runner](tools/Balance/README.md) records simulated rounds and produces CSV tables and an offline interactive report. The [December baseline](docs/balance-baseline.md) covers 126,592 runs across seven ships. Section 14.1 gives human pacing targets. Bot results vary considerably with steering, permanent progress and draft choices.
+
+Desktop players can opt in for one launch with `--balance-log <file.jsonl>`. Logging is off by default and writes locally at round end. Player, demo, test and simulated sources are analysed separately. Records include the build version, starting settings, hull, sector, upgrades, card offers and decisions, damage and overkill by source, ship hits, minute totals, boss time, outcome and cargo. There is no network collection. See the runner guide for interpretation and exclusions.
 
 ---
 

@@ -157,6 +157,7 @@ public sealed partial class PocketSpaceGame
     private void Restore(byte[] payload)
     {
         SnapshotStream.Read(payload, SyncRun);
+        _balance = null;
         // What isn't saved starts clean
         Particles.Clear();
         Shockwaves.Clear();

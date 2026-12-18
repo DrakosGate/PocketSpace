@@ -7,4 +7,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/PocketSpace.Game.Tests/PocketSpace.Game.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Balance/Balance.csproj" />
+  </Folder>
 </Solution>

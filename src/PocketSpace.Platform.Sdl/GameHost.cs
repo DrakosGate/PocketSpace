@@ -26,6 +26,7 @@ public sealed class GameHostOptions
 
     public bool ResetSave { get; init; }
     public bool ForcePlain { get; init; }
+    public Action<BalanceLog>? RecordBalance { get; init; }
     public bool God { get; init; }
 
     /// <summary>Testing: every round starts a few seconds before the Motherlode warning (boss.json spawnTime).</summary>
@@ -143,6 +144,7 @@ public static class GameHost
         );
 
         var game = new PocketSpaceGame(options.LoadConfig(), options.LockstepSeed ?? 0);
+        game.RecordBalance = options.RecordBalance;
         if (options.BossTest)
         {
             var boss = game.Config.Boss;

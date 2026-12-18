@@ -23,7 +23,7 @@ public sealed class BossTests : IDisposable
             .Invoke(game, args);
 
     private static void Damage(PocketSpaceGame game, Asteroid a, float damage) =>
-        Call(game, "DamageAsteroid", a, damage, Vector2.Zero, a.Position);
+        Call(game, "DamageAsteroid", a, damage, Vector2.Zero, a.Position, "test");
 
     /// <summary>A HIGH RISK round started a hair before the boss's spawn time; one step warns and spawns it.</summary>
     private static PocketSpaceGame WithBoss(int seed = 3)

@@ -245,6 +245,7 @@ public sealed partial class PocketSpaceGame
         Pickups.Clear();
         Asteroids.Clear();
         ResetBoss();
+        _balance = RecordBalance == null ? null : new BalanceLog(this);
         _fireLatched = true;
         SpawnShip();
         RunDirector(seed: true);
@@ -429,10 +430,10 @@ public sealed partial class PocketSpaceGame
                     _blastTargets.Add(a);
             }
             foreach (var a in _blastTargets)
-                DamageAsteroid(a, damage, WrappedDelta(position, a.Position), a.Position);
+                DamageAsteroid(a, damage, WrappedDelta(position, a.Position), a.Position, "volatile");
 
             if (Ship.Alive && ShipTouches(position, radius))
-                HitShip();
+                HitShip("blast");
             if (Phase != GamePhase.Playing)
                 break;
         }
@@ -500,6 +501,12 @@ public sealed partial class PocketSpaceGame
         _endTimer = outcome == RoundOutcome.Died ? diff.DeathBeatSeconds : diff.WarpOutSeconds;
         if (outcome != RoundOutcome.Died)
             Audio.Play(Sfx.WarpOut);
+        if (_balance is { } log)
+        {
+            _balance = null;
+            log.Finish(this, LastResult);
+            RecordBalance?.Invoke(log);
+        }
         Event?.Invoke(GameEvent.RoundEnded, Ship.Position);
     }
 

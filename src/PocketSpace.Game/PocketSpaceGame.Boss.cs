@@ -400,6 +400,8 @@ public sealed partial class PocketSpaceGame
         var at = boss.Core.Position;
         Boss = null;
         MotherlodesCrackedThisRound++;
+        if (_balance != null)
+            _balance.BossCrackedAt = RoundTime;
 
         // The big one: layered shockwaves, rings, a shower of sparks, shake and a hit-stop
         AddShake(cfg.Shake);

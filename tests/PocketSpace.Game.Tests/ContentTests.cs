@@ -473,7 +473,7 @@ public class ContentTests
         var game = Started();
         Arm(game, "miningbeam", null, 1);
         var other = Rock(game, game.Ship.Position + new Vector2(150, 90), AsteroidSize.Small, hp: 0.5f, radius: 4f);
-        Call(game, "DamageAsteroid", other, 5f, Vector2.Zero, other.Position);
+        Call(game, "DamageAsteroid", other, 5f, Vector2.Zero, other.Position, "test");
         Assert.All(game.Pickups, p => Assert.Equal(0f, p.Pull));
     }
 
@@ -642,7 +642,7 @@ public class ContentTests
             if (magnetised)
                 GiveMod(game, "magnetised");
             var rock = Rock(game, game.Ship.Position + new Vector2(150, 90), AsteroidSize.Small, hp: 0.5f, radius: 4f);
-            Call(game, "DamageAsteroid", rock, 5f, Vector2.Zero, rock.Position);
+            Call(game, "DamageAsteroid", rock, 5f, Vector2.Zero, rock.Position, "test");
             Assert.NotEmpty(game.Pickups);
             Hold(game, 150, fire: false);
             return game.Cargo.Sum();
@@ -755,7 +755,7 @@ public class ContentTests
         var comet = (Asteroid)Call(game, "SpawnComet", type)!;
         comet.Position = game.Ship.Position + new Vector2(0, -60);
         Assert.True(comet.Hp >= 6f, "tough-ish");
-        Call(game, "DamageAsteroid", comet, 1000f, Vector2.Zero, comet.Position);
+        Call(game, "DamageAsteroid", comet, 1000f, Vector2.Zero, comet.Position, "test");
         Assert.Empty(game.Asteroids);
         var ore = game.Pickups.Where(p => p.Kind == PickupKind.Ore).GroupBy(p => game.Config.Resources.Resources[p.Resource].Id)
             .ToDictionary(g => g.Key, g => g.Count());

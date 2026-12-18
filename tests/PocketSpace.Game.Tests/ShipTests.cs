@@ -231,8 +231,8 @@ public sealed class ShipTests
         var boss = game.Boss!;
         var damage = typeof(PocketSpaceGame).GetMethod("DamageAsteroid", BindingFlags.NonPublic | BindingFlags.Instance)!;
         for (var i = 0; i < game.Config.Boss.CoreExposedAfter; i++)
-            damage.Invoke(game, [boss.Segments[0], 1000f, Vector2.Zero, boss.Segments[0].Position]);
-        damage.Invoke(game, [boss.Core, 1e6f, Vector2.Zero, boss.Core.Position]);
+            damage.Invoke(game, [boss.Segments[0], 1000f, Vector2.Zero, boss.Segments[0].Position, "test"]);
+        damage.Invoke(game, [boss.Core, 1e6f, Vector2.Zero, boss.Core.Position, "test"]);
         Assert.Null(game.Boss);
         // Run the clock out
         var pilot = new DemoPilot();
@@ -282,12 +282,12 @@ public sealed class ShipTests
         Assert.Equal(1, game.ArmorPlates);
         var hit = typeof(PocketSpaceGame).GetMethod("HitShip", BindingFlags.NonPublic | BindingFlags.Instance)!;
         game.Ship.Invulnerable = 0f;
-        hit.Invoke(game, null);
+        hit.Invoke(game, ["test"]);
         Assert.Equal(lives, game.Lives);
         Assert.Equal(0, game.ArmorPlates);
         Assert.True(game.Ship.Alive && game.Ship.Invulnerable > 0f);
         game.Ship.Invulnerable = 0f;
-        hit.Invoke(game, null);
+        hit.Invoke(game, ["test"]);
         Assert.Equal(lives - 1, game.Lives);
         Assert.False(game.Ship.Alive);
         for (var i = 0; i < 60 * 6 && !game.Ship.Alive; i++)
