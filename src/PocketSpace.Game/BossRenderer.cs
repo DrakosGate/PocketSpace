@@ -71,7 +71,7 @@ public static class BossRenderer
     {
         var entry = game.BossEntry;
         var dir = game.BossDirection;
-        var m = new Vector2(Math.Clamp(entry.X, 2f, canvas.Width - 3f), Math.Clamp(entry.Y, 2f, canvas.Height - 3f));
+        var m = new Vector2(Math.Clamp(entry.X, 0f, canvas.Width - 1f), Math.Clamp(entry.Y, 0f, canvas.Height - 1f));
         var pulse = game.Time * 2f - MathF.Floor(game.Time * 2f);
         var exposed = game.Config.Boss.ExposedColorValue;
         GameRenderer.WrappedCircle(canvas, m, 8f + 14f * pulse, GameRenderer.Scale(exposed, 1f - pulse), 20, wrap: false);
@@ -80,7 +80,7 @@ public static class BossRenderer
         for (var k = 0; k < 3; k++)
         {
             var lit = (int)(game.Time * 6f) % 3 == k;
-            var color = lit ? GameRenderer.FlashColor : GameRenderer.WarningColor;
+            var color = lit ? GameRenderer.WarningColor : GameRenderer.Scale(GameRenderer.WarningColor, 0.65f);
             var back = m + dir * (10f + k * 6f);
             var tip = back + dir * 5f;
             canvas.Line(back.X + side.X, back.Y + side.Y, tip.X, tip.Y, color);

@@ -24,7 +24,7 @@ public sealed class RoundResult
     public string Sector { get; init; } = "";
     public string SectorLabel { get; init; } = "";
 
-    /// <summary>Ore in the hold when the round ended.</summary>
+    /// <summary>Ore in the Stow when the round ended.</summary>
     public required int[] Collected { get; init; }
 
     /// <summary>Ore added to the inventory (outcome rule, bonus and chest included).</summary>
@@ -33,6 +33,9 @@ public sealed class RoundResult
     /// <summary>Survivor chest resource index, or -1.</summary>
     public int ChestResource { get; init; } = -1;
     public int ChestAmount { get; init; }
+
+    /// <summary>Accepted bonus Ore, including the Survivor Chest. Excess Stow is never a bonus.</summary>
+    public int BonusOre(int i) => Math.Max(0, Banked[i] - Collected[i]);
 
     public int Overflow { get; init; }
     public float CompletionBonus { get; init; }
@@ -147,9 +150,11 @@ public sealed class Inventory
     /// <summary>Id of the ship picked in the Workshop ("" = the first).</summary>
     public string SelectedShip { get; set; } = "";
 
-    /// <summary>HIGH RISK wins (Motherlode cracked, lasted to the end) per ship id.</summary>
+    /// <summary>Ore delivered to The Hold toward the Hauler Feat.</summary>
+    public int HaulerDelivered { get; internal set; }
     public Dictionary<string, int> FeatMethods { get; } = new();
     public Dictionary<string, int> ClearedRisk { get; } = new();
+    /// <summary>HIGH RISK wins per ship id.</summary>
     public Dictionary<string, int> WinsByShip { get; } = new();
 
     /// <summary>Paint worn per ship id: slot (hull, flame, trail) to the paint node's id.</summary>
@@ -210,6 +215,7 @@ public sealed class Inventory
         ShipsUnlocked = 1;
         SelectedShip = "";
         WinsByShip.Clear();
+        HaulerDelivered = 0;
         FeatMethods.Clear();
         ClearedRisk.Clear();
         Wearing.Clear();

@@ -4,7 +4,7 @@
 
 ## Start fresh if you want to test progression
 
-From Home Base open **Pause → Settings → Reset Progress**. The confirmation defaults to **Cancel**. Confirming resets all ore banks, Workshop levels, paint, ship unlocks, statistics and the queued seed. The game starts again with Pocket, keeping controls, preferences and local playtest files. This cannot be undone. The comparison below uses a developed save with Starting Cache 3.
+At The Hold open **Pause → Settings → Reset Progress**. The confirmation defaults to **Cancel**. Confirming resets all ore banks, Workshop levels, paint, ship unlocks, statistics and the queued seed. The game starts again with Pocket, keeping controls, preferences and local playtest files. This cannot be undone. The comparison below uses a developed save with Starting Cache 3.
 
 ## A two-minute comparison
 

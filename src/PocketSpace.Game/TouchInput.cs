@@ -13,8 +13,8 @@ public enum StickSize
 /// <summary>
 /// Touch controls (iOS, Android and desktop touch screens). While the ship is flying (<see cref="Flight"/>) a finger
 /// that lands on the left half becomes a floating virtual stick (x = turn, up = thrust) and any finger on the right
-/// half fires while held, except the Interact button (bottom-right), which holds Interact, and the AUTO FIRE button
-/// left of it, which switches auto fire on or off. With <see cref="AutoFire"/> on, nothing needs holding to fire, so
+/// half fires while held, except on the Interact, Brake and Auto Fire buttons in the bottom right.
+/// Brake lets the ship turn while coasting. With <see cref="AutoFire"/> on, nothing needs holding to fire, so
 /// a finger landing anywhere but those buttons can start the stick. Otherwise (menus, panels,
 /// level-up cards) a finger is only a pointer: it taps what it lifts off without moving far (<see cref="TapSlop"/>)
 /// and drags to scroll, and never steers or fires. Positions are kept in canvas pixels so the overlay can be drawn

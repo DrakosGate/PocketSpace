@@ -404,6 +404,9 @@ public sealed class SaveSystem(ISaveStorage storage)
                 foreach (var (id, value) in methods)
                     if (Number(value) is { } mask && mask is >= 1 and <= 7)
                         bank.FeatMethods[id] = (int)mask;
+            // A completed method on an older save guarantees at least one 100 Ore shipment.
+            var freightCredit = bank.FeatMethods.Remove("hauler") ? 100 : 0;
+            bank.HaulerDelivered = Math.Clamp(Int("haulerDelivered"), freightCredit, PocketSpaceGame.HaulerGoal);
             bank.ClearedRisk.Clear();
             if (stats["clearedRisk"] is JsonObject clearances)
                 foreach (var (id, value) in clearances)
@@ -544,6 +547,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         foreach (var (id, mask) in bank.FeatMethods.OrderBy(p => p.Key, StringComparer.Ordinal))
             methods[id] = mask;
         stats["featMethods"] = methods;
+        stats["haulerDelivered"] = bank.HaulerDelivered;
         root["stats"] = stats;
 
         var ships = root["ships"] as JsonObject ?? new JsonObject();

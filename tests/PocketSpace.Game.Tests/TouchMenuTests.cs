@@ -70,6 +70,29 @@ public class TouchMenuTests
         Assert.True(game.Ship.Thrusting);
     }
 
+    [Theory]
+    [InlineData(286, 407)]
+    [InlineData(480, 270)]
+    public void BrakeIsLargestWithSpaceBetweenAllThreeFlightButtons(int width, int height)
+    {
+        var g = new PocketSpaceGame(Config(), 42) { TouchUi = true, Safe = new(6, 12, 6, 12) };
+        g.SetPlayfieldSize(width, height);
+        g.StartRound(42, false, "calm");
+        var brake = g.BrakeButton;
+        var auto = g.AutoFireButton;
+        var escape = g.InteractButton;
+        Assert.True(brake.W > auto.W && auto.W > escape.W);
+        Assert.True(auto.X + auto.W < brake.X);
+        Assert.True(escape.Y + escape.H < brake.Y);
+        Assert.True(brake.X + brake.W <= width - g.Safe.Right);
+        Assert.True(brake.Y + brake.H <= height - g.Safe.Bottom);
+        var touch = new TouchInput();
+        touch.FingerDown(1, new(brake.X + brake.W / 2, brake.Y + brake.H / 2), width, escape, autoFireButton: auto, brakeButton: brake);
+        var state = touch.Read();
+        Assert.True(state.Brake);
+        Assert.False(state.AutoFireToggle || state.Interact || state.Fire);
+    }
+
     [Fact]
     public void TheAutoFireButtonTogglesOncePerPressAndNeverFires()
     {

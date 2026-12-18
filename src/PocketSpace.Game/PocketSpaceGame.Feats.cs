@@ -2,12 +2,13 @@ namespace PocketSpace.Game;
 
 public sealed partial class PocketSpaceGame
 {
-    // One qualifying return can match several methods. Keep every possible pairing until
+    public const int HaulerGoal = 200;
+
+    // After Hauler, one qualifying return can match several methods. Keep every possible pairing until
     // a different return can supply the other method. Only the next hull is ever in play.
     private sealed record Feat(string Goal, string[] Routes, int Target);
     private static readonly Dictionary<string, Feat> Feats = new()
     {
-        ["hauler"] = new("BANK 100 ORE. CARRY FOR 45S", ["MAGNET COIL", "ORE YIELD", "CARGO HOOKS"], 45),
         ["interceptor"] = new("10 KILLS", ["CHARGED", "CHOKE", "LANCE"], 10),
         ["carrier"] = new("10 KILLS", ["HUNTERS", "SWARM", "CLUSTER MINES"], 10),
         ["destroyer"] = new("3 TARGETS IN ONE HIT", ["TORPEDO", "FORK", "NOVA"], 3),
@@ -24,11 +25,19 @@ public sealed partial class PocketSpaceGame
     {
         get
         {
-            if (NextLockedShip is not { } next || !Feats.TryGetValue(next.Id, out var feat))
+            if (NextLockedShip is not { } next)
                 return "EVERY SHIP UNLOCKED";
+            var label = $"[NEXT UNLOCK] {next.Name}:";
+            if (next.Id == "hauler")
+            {
+                var progress = Bank.HaulerDelivered > 0 ? $" ({Bank.HaulerDelivered}/{HaulerGoal})" : "";
+                return $"{label} DELIVER {HaulerGoal} ORE BACK TO {HoldName}{progress}";
+            }
+            if (!Feats.TryGetValue(next.Id, out var feat))
+                return label;
             var prior = Bank.FeatMethods.GetValueOrDefault(next.Id);
             var routes = feat.Routes.Where((_, i) => prior != (1 << i));
-            return $"{next.Name} {(prior == 0 ? 0 : 1)}/2   {feat.Goal}\n{string.Join(" / ", routes)}";
+            return $"{label} {feat.Goal} ({(prior == 0 ? 0 : 1)}/2)\n{string.Join(" / ", routes)}";
         }
     }
 
@@ -38,19 +47,10 @@ public sealed partial class PocketSpaceGame
         Array.Clear(_featCounts);
     }
 
-    private void TrackFreight(float dt)
-    {
-        if (_featHull != "hauler")
-            return;
-        if (Loadout.PassiveLevel("magnet") > 0) _featCounts[0] += dt;
-        if (Loadout.PassiveLevel("yield") > 0) _featCounts[1] += dt;
-        if (Loadout.PassiveLevel("hooks") > 0) _featCounts[2] += dt;
-    }
-
     // Only direct weapon breaks count. The launch key freezes the path before any upgrade.
     private void FeatBreak(Asteroid rock, string? source)
     {
-        if (_featHull == null || source == null || rock.Elite != null || rock.BossPart != BossPart.None)
+        if (_featHull is null or "hauler" || source == null || rock.Elite != null || rock.BossPart != BossPart.None)
             return;
         var key = source.AsSpan();
         var split = key.IndexOf('/');
@@ -91,16 +91,31 @@ public sealed partial class PocketSpaceGame
 
     private bool CompleteFeat(RoundResult result)
     {
-        if (NextLockedShip is not { } next || _featHull != next.Id || !Feats.TryGetValue(next.Id, out var feat))
+        if (NextLockedShip is not { } next || _featHull != next.Id)
+            return false;
+        if (next.Id == "hauler")
+        {
+            // Only physical cargo accepted into the Hold counts. Exclude bonuses, chest and overflow.
+            var delivered = result.Outcome == RoundOutcome.Died ? 0 :
+                result.Banked.Select((n, i) => Math.Min(n, result.Collected[i])).Sum();
+            Bank.HaulerDelivered = Math.Min(HaulerGoal, Bank.HaulerDelivered + delivered);
+            if (_balance != null)
+            {
+                _balance.FeatHull = next.Id;
+                _balance.OreDelivered = delivered;
+                _balance.FeatProgress = [Bank.HaulerDelivered];
+                _balance.FeatCompleted = Bank.HaulerDelivered >= HaulerGoal;
+            }
+            return Bank.HaulerDelivered >= HaulerGoal;
+        }
+        if (!Feats.TryGetValue(next.Id, out var feat))
             return false;
         int eligible = 0;
         for (int i = 0; i < 3; i++)
             if (_featCounts[i] >= feat.Target)
                 eligible |= 1 << i;
         var prior = Bank.FeatMethods.GetValueOrDefault(next.Id);
-        // Chest and completion pay cannot substitute for bringing home the ore.
-        var cargo = result.Banked.Select((n, i) => Math.Min(n, result.Collected[i])).Sum();
-        if (result.Outcome == RoundOutcome.Died || (next.Id == "hauler" && cargo < 100))
+        if (result.Outcome == RoundOutcome.Died)
             eligible = 0;
         var complete = prior != 0 && eligible != 0 && System.Numerics.BitOperations.PopCount((uint)(prior | eligible)) >= 2;
         if (eligible != 0)

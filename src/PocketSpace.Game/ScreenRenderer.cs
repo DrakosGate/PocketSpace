@@ -3,12 +3,13 @@ using static PocketSpace.Game.GameRenderer;
 
 namespace PocketSpace.Game;
 
-/// <summary>Menus and full screens (GDD 10.1 / 11): home base, round summary, countdown, pause, debug overlay.</summary>
+/// <summary>Menus and full screens (GDD 10.1 / 11): The Hold, round summary, countdown, pause, debug overlay.</summary>
 public static class ScreenRenderer
 {
     private static readonly uint StarDim = Canvas.ParseHex("#2a2f45");
     private static readonly uint StarBright = Canvas.ParseHex("#8a93b8");
     private static readonly uint Panel = Canvas.ParseHex("#1a1d2e");
+    private const string ShipLost = "SHIP AND CARGO LOST";
 
     // ---------------------------------------------------------------- shared
 
@@ -58,7 +59,7 @@ public static class ScreenRenderer
         return $"{s / 60}:{s % 60:00}";
     }
 
-    // ---------------------------------------------------------------- home base hub (GDD 10.1)
+    // ---------------------------------------------------------------- The Hold (GDD 10.1)
 
     /// <summary>Hub scenery under the world (over the stars): the mothership and the wormholes with their labels.</summary>
     public static void DrawHubBackdrop(PocketSpaceGame game, Canvas canvas)
@@ -374,8 +375,8 @@ public static class ScreenRenderer
         canvas.Rect(box.X, box.Y, box.W, box.H, PanelColor);
         if (!game.CanLaunch(index))
         {
-            CenterText(canvas, $"{def.Label} LOCKED", box.X, box.W, box.Y + 4, DimColor);
-            CenterText(canvas, game.RiskRequirement, box.X, box.W, seed.Y + 6, HighlightColor);
+            CenterText(canvas, def.Label, box.X, box.W, box.Y + 4, def.ColorValue);
+            CenterText(canvas, game.RiskRequirement(index), box.X, box.W, seed.Y + 6, HighlightColor);
             return;
         }
         var label = $"HOLD TO LAUNCH {def.Label}  {Clock(game.Config.Difficulty.RoundSeconds * def.Stages)}  +{def.Bonus(game.Config.Difficulty) * 100:F0}%";
@@ -401,7 +402,7 @@ public static class ScreenRenderer
     {
         var safe = game.Safe;
         var strip = DrawHubStrip(game, canvas);
-        canvas.TextCentered("HOME BASE", strip + 5 + safe.Top, DimColor);
+        canvas.TextCentered(PocketSpaceGame.HoldName, strip + 5 + safe.Top, DimColor);
         if (game.LastResult is { } last && game.PhaseTime < 4f && last.Banked.Sum() > 0)
             canvas.TextCentered($"+{last.Banked.Sum()} ORE BANKED", strip + 7 + PixelFont.LineHeight() + safe.Top, HighlightColor);
 
@@ -411,7 +412,7 @@ public static class ScreenRenderer
 
         DrawHubPrompts(game, canvas);
         if (game.Departing)
-            return; // streaks and the white-out into the sector: JuiceRenderer.DrawWarp
+            return; // streaks and the white-out into The Belt: JuiceRenderer.DrawWarp
         if (game.NearbyTarget == HubTarget.None && game.PhaseTime < 6f && !game.Paused)
             canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 2 * PixelFont.Height() - 10 - safe.Bottom, DimColor);
         if (game.WorkshopOpen)
@@ -460,9 +461,9 @@ public static class ScreenRenderer
         if (game.Departing)
         {
             var departing = game.DepartingWormhole is var d and >= 0 && d < game.Wormholes.Count ? game.Wormholes[d] : null;
-            canvas.TextCentered(
-                departing != null ? $"WARPING TO {departing.Label} SECTOR" : "WARPING TO SECTOR",
-                canvas.Height / 2 - 60, departing?.ColorValue ?? HighlightColor, 2);
+            canvas.TextCentered(PocketSpaceGame.BeltName, canvas.Height / 2 - 60, TextColor, 2);
+            if (departing != null)
+                canvas.TextCentered(departing.Label, canvas.Height / 2 - 60 + PixelFont.Height(2) + 4, departing.ColorValue);
             return;
         }
 
@@ -492,63 +493,85 @@ public static class ScreenRenderer
         Starfield(game, canvas);
         if (game.LastResult is not { } r)
             return;
-        var diff = game.Config.Difficulty;
         var (title, color, note) = r.Outcome switch
         {
-            RoundOutcome.Survived => ("ROUND COMPLETE", HighlightColor,
-                $"FULL SURVIVE  CARGO +{(int)MathF.Round(r.CompletionBonus * 100f)}% BONUS"),
-            RoundOutcome.ReturnedEarly => ("RETURNED TO BASE", TextColor, "WARPED HOME EARLY"),
-            _ => ("SHIP LOST", WarningColor, "HULL, UPGRADES, PAINT AND CARGO LOST"),
+            RoundOutcome.Survived => ("ROUND COMPLETE", HighlightColor, $"COMPLETION +{r.CompletionBonus * 100:F0}%"),
+            RoundOutcome.ReturnedEarly => ($"RETURNED TO {PocketSpaceGame.HoldName}", TextColor, ""),
+            _ => (ShipLost, WarningColor, ""),
         };
         if (r.Overflow > 0)
-            note = $"BASE FULL  {r.Overflow} ORE LEFT BEHIND";
-        var noteColor = DimColor;
+            note = $"{PocketSpaceGame.HoldName} IS FULL  {r.Overflow} ORE LEFT BEHIND";
         if (PocketSpaceGame.IsWin(r))
         {
             title = "HIGH RISK BEATEN";
             if (r.Overflow == 0)
-                note = $"BOSSES CRACKED {r.MotherlodesCracked}  CARGO +{r.CompletionBonus * 100:F0}%";
+                note = $"BOSSES CRACKED {r.MotherlodesCracked}  COMPLETION +{r.CompletionBonus * 100:F0}%";
         }
+        var hints = game.NextLockedShip == null ? Array.Empty<string>() : game.FeatHint.Split('\n');
+        var rows = r.Banked.Where((banked, i) => banked != 0 || r.Collected[i] != 0).Count();
+        // Keep the Total and Continue prompt clear of even a six-ore cargo on a short screen.
+        int SummaryHeight()
+        {
+            var line = PixelFont.LineHeight();
+            var header = line + 4 + PixelFont.Height(3) + 9 + (note.Length > 0 ? line + 8 : 0)
+                + (hints.Length > 0 ? hints.Length * line + 8 : 0) + line + 12;
+            var table = line + 4 + Math.Max(1, rows) * (line + 2) + (r.ChestAmount > 0 ? line + 6 : 0);
+            return header + table + 6 + PixelFont.Height(2) + 8 + PixelFont.Height(2);
+        }
+        var bottom = canvas.Height - game.UiSafe.Bottom - 3;
+        PixelFont.WithSizeFitting(() => SummaryHeight() + game.UiSafe.Top + 2 <= bottom, () =>
+        {
+            var top = Math.Max(2 + game.UiSafe.Top, Math.Min((canvas.Height - PocketSpaceGame.BaseHeight) / 2 + 6,
+                bottom - SummaryHeight()));
+            DrawSummaryContents(game, canvas, r, top, title, color, note, hints);
+        });
+    }
+
+    private static void DrawSummaryContents(PocketSpaceGame game, Canvas canvas, RoundResult r, int y,
+        string title, uint color, string note, string[] hints)
+    {
         var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
-        var ox = (canvas.Width - PocketSpaceGame.BaseWidth) / 2;
-        // Top to bottom (normal text size: sector +6, title +18, note +42, stats +58, table +78)
         var line = PixelFont.LineHeight();
-        var y = Math.Max(2, oy + 6);
         if (r.UnlockedShip != null)
-            canvas.TextCentered($"NEW SHIP UNLOCKED  {r.UnlockedShip.Name}", y, HighlightColor);
+            canvas.TextCentered($"UNLOCKED  {r.UnlockedShip.Name}", y, HighlightColor);
         else if (r.SectorLabel.Length > 0)
         {
             var sector = game.Config.Difficulty.Wormholes.Find(w => w.Id == r.Sector);
-            canvas.TextCentered($"SECTOR: {r.SectorLabel}", y, sector?.ColorValue ?? DimColor);
+            canvas.TextCentered($"{PocketSpaceGame.BeltShortName}   {r.SectorLabel}", y, sector?.ColorValue ?? DimColor);
         }
         y += line + 4;
         canvas.TextCentered(title, y, color, 3);
         y += PixelFont.Height(3) + 9;
-        canvas.TextCentered(note, y, noteColor);
-        y += line + 8;
+        if (note.Length > 0)
+        {
+            canvas.TextCentered(note, y, DimColor);
+            y += line + 8;
+        }
+        if (hints.Length > 0)
+        {
+            foreach (var row in hints)
+            {
+                canvas.TextCentered(row, y, HighlightColor);
+                y += line;
+            }
+            y += 8;
+        }
         canvas.TextCentered($"TIME {Clock(r.Seconds)}   ASTEROIDS {r.AsteroidsBroken}   LEVEL {r.Level}", y, TextColor);
         y += line + 12;
 
         // Ore table with a count-up of the banked column
         var resources = game.Config.Resources.Resources;
         var progress = Math.Clamp((game.PhaseTime - 0.3f) / 1.5f, 0f, 1f);
-        int nameX = ox + 140,
-            holdX = ox + 236,
-            bankX = ox + 300;
-        if (PixelFont.Size > TextSize.Normal)
-        {
-            // Big text: columns sized to their contents, centred
-            var nameW = Math.Max(PixelFont.Measure("ORE"), resources.Count == 0 ? 0 : resources.Max(res => PixelFont.Measure(res.Name)));
-            var holdW = PixelFont.Measure("HOLD") + PixelFont.Measure("0");
-            var bankW = PixelFont.Measure("BANKED");
-            var gap = Math.Clamp((canvas.Width - 16 - nameW - holdW - bankW) / 2, 6, 40);
-            nameX = (canvas.Width - (nameW + holdW + bankW + 2 * gap)) / 2 + 3;
-            holdX = nameX + nameW + gap;
-            bankX = holdX + holdW + gap;
-        }
-        canvas.Text("ORE", nameX, y, DimColor);
-        canvas.Text("HOLD", holdX, y, DimColor);
-        canvas.Text("BANKED", bankX, y, DimColor);
+        var bonus = r.Outcome == RoundOutcome.Survived;
+        var columns = bonus ? 4 : 3;
+        var cell = Math.Min((canvas.Width - 12) / columns, PixelFont.Measure("CRYSTAL") + 36);
+        var left = (canvas.Width - columns * cell) / 2;
+        void Column(int column, string text, uint ink) => canvas.TextIn(text, left + column * cell, cell, y, ink, margin: 2);
+        Column(0, "ORE", DimColor);
+        Column(1, "STOW", DimColor);
+        if (bonus)
+            Column(2, "BONUS", DimColor);
+        Column(columns - 1, "BANKED", DimColor);
         y += line + 4;
         var rows = 0;
         for (var i = 0; i < resources.Count && i < r.Banked.Length; i++)
@@ -556,10 +579,11 @@ public static class ScreenRenderer
             if (r.Collected[i] == 0 && r.Banked[i] == 0)
                 continue;
             var c = resources[i].ColorValue;
-            canvas.FillRect(nameX - 6, y + (PixelFont.Height() - 3) / 2, 3, 3, c);
-            canvas.Text(resources[i].Name, nameX, y, c);
-            canvas.Text(r.Collected[i].ToString(), holdX, y, DimColor);
-            canvas.Text($"+{(int)MathF.Round(r.Banked[i] * progress)}", bankX, y, c);
+            Column(0, resources[i].Name, c);
+            Column(1, r.Collected[i].ToString(), DimColor);
+            if (bonus)
+                Column(2, $"+{r.BonusOre(i)}", HighlightColor);
+            Column(columns - 1, $"+{(int)MathF.Round(r.Banked[i] * progress)}", c);
             y += line + 2;
             rows++;
         }
@@ -572,26 +596,12 @@ public static class ScreenRenderer
         {
             y += 4;
             var res = resources[r.ChestResource];
-            canvas.TextCentered($"SURVIVOR CHEST: +{r.ChestAmount} {res.Name} (INCLUDED)", y, res.ColorValue);
+            canvas.TextCentered($"BONUS INCLUDES +{r.ChestAmount} {res.Name} FROM CHEST", y, res.ColorValue);
             y += line + 2;
         }
         y += 6;
         canvas.TextCentered($"TOTAL BANKED +{(int)MathF.Round(r.Banked.Sum() * progress)}", y, TextColor, 2);
         y += PixelFont.Height(2);
-
-        if (game.NextLockedShip != null)
-        {
-            var lines = game.FeatHint.Split('\n').SelectMany(text => MetaRenderer.WrapText(text, PixelFont.CharsFitting(canvas.Width - 10))).ToArray();
-            if (y + line * lines.Length + PixelFont.Height(2) + 14 < canvas.Height - game.UiSafe.Bottom)
-            {
-                y += 6;
-                foreach (var row in lines)
-                {
-                    canvas.TextCentered(row, y, DimColor);
-                    y += line;
-                }
-            }
-        }
 
         // The prompt at +236, or below the total if big text pushed it down (kept on screen)
         var promptY = Math.Max(oy + 236, y + 8);
@@ -624,8 +634,8 @@ public static class ScreenRenderer
                 var (text, color) = r.Outcome switch
                 {
                     RoundOutcome.Survived => ("ROUND COMPLETE", HighlightColor),
-                    RoundOutcome.ReturnedEarly => ("RETURNING TO BASE", TextColor),
-                    _ => ("SHIP LOST", WarningColor),
+                    RoundOutcome.ReturnedEarly => ($"RETURNING TO {PocketSpaceGame.HoldName}", TextColor),
+                    _ => (ShipLost, WarningColor),
                 };
                 canvas.TextCentered(text, oy + 100, color, 3);
                 break;
@@ -655,12 +665,13 @@ public static class ScreenRenderer
                 var stop = game.BrakeButton;
                 int x = stop.X + stop.W / 2, y = stop.Y + stop.H / 2;
                 var color = game.Braking ? HighlightColor : DimColor;
-                canvas.Circle(x, y, 11, color);
-                canvas.Rect(x - 3, y - 3, 7, 7, color);
+                var half = stop.W / 8;
+                canvas.Circle(x, y, stop.W / 2 - 2, color);
+                canvas.Rect(x - half, y - half, 2 * half + 1, 2 * half + 1, color);
                 if (game.Braking)
-                    canvas.FillRect(x - 2, y - 2, 5, 5, color);
+                    canvas.FillRect(x - half + 1, y - half + 1, 2 * half - 1, 2 * half - 1, color);
                 for (var side = -1; side <= 1; side += 2)
-                    canvas.FillRect(x + side * 6, y - 4, 1, 9, color);
+                    canvas.FillRect(x + side * (half + 3), y - half - 1, 1, 2 * half + 3, color);
             }
         }
 
@@ -791,20 +802,20 @@ public static class ScreenRenderer
         string note;
         if (game.Phase == GamePhase.Home)
         {
-            canvas.TextCentered("HOME BASE", subY, DimColor);
+            canvas.TextCentered(PocketSpaceGame.HoldName, subY, DimColor);
             note = menu.Selection == menu.Items.Length - 1 ? "BANKED ORE AND UPGRADES ARE SAVED" : "";
         }
         else
         {
             var remaining = (int)MathF.Ceiling(game.RoundRemaining);
-            canvas.TextCentered($"{remaining / 60}:{remaining % 60:00} LEFT   CARGO {game.Cargo.Sum()}  MAX {game.HoldCapacity} EACH", subY, DimColor);
+            canvas.TextCentered($"{PocketSpaceGame.BeltShortName}   {remaining / 60}:{remaining % 60:00} LEFT   STOW {game.Cargo.Sum()}   {game.HoldCapacity} PER ORE", subY, DimColor);
             var hold = game.ActiveDevice switch
             {
                 InputDevice.Gamepad => PadBindings.Label(game.PadBindings.Leave),
-                InputDevice.Touch => "THE ACTION BUTTON",
+                InputDevice.Touch => "DIAMOND",
                 _ => "R",
             };
-            note = $"HOLD {hold} FOR {game.WarpSeconds:0.#} S TO BANK CARGO";
+            note = $"HOLD {hold} FOR {game.WarpSeconds:0.#} S TO RETURN TO {PocketSpaceGame.HoldName}";
         }
         DrawMenu(canvas, menu);
         canvas.TextCentered(note, bottom + 8, HighlightColor);

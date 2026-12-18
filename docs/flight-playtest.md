@@ -16,7 +16,7 @@ Each row uses the same 12 seeds, 3621 through 3632, with five automated Pocket d
 
 All bosses can be defeated before a fatal hit in the last minute. Cracking at least one boss and surviving the timer clears that risk. The same seeds reproduce each build separately. Spawn timing, the card pool and encounters changed together, so the comparison does not isolate any one of them. The automated pilot cannot judge readability or thumb travel. Its drafting policies favour specific routes.
 
-The Low bonus stayed at 10%. Mid now gives 25% and High 50% when the timer ends. At 99 units of each of six ores, the new longer sectors pay 747 and 897 with the three-unit chest, assuming room at base. This separates the payouts. Shorter trips still look more efficient per minute. Keep a close eye on whether the ship unlock and extra payout justify staying after the hold fills.
+The Low bonus stayed at 10%. Mid now gives 25% and High 50% when the timer ends. At 99 units of each of six ores, the longer runs in The Belt pay 747 and 897 with the three-unit chest, assuming room at The Hold. This separates the payouts. Shorter trips still look more efficient per minute. Keep a close eye on whether the ship unlock and extra payout justify staying after the hold fills.
 
 ## Recovery
 
@@ -24,7 +24,7 @@ Repeat the same 60 High attempts with Repair Bots rank three as the only extra p
 
 In the three main profiles, Life Steal appeared on a hand with a recorded choice in 95 of 180 runs. Eleven runs took it. It restored 267.1 HP in total. The five policies predate the new support. A player's voluntary picks and passes will be more useful for tuning its appeal. Compare actual healing, missing HP at first offer and the competing pick before changing the cap.
 
-## Hauler on a fresh save
+## Hauler on a fresh save under the previous rule
 
 | Plan | Returned safely | Median ore on return | Earned a qualifying method |
 |---|---:|---:|---:|
@@ -32,7 +32,15 @@ In the three main profiles, Life Steal appeared on a hand with a recorded choice
 | Start warp at 180 s | 33/60 | 175 | 15/60 |
 | Finish Low | 16/60 | 341 | 7/60 |
 
-One qualifying return is half a Feat. The second needs a different method. Early extraction works, and three minutes gave the policies more time to find and use a support. Keep the 100 ore and 45 second thresholds for the first human test. Check whether seeing the missing method changes the player's next pick.
+These results used the previous requirement of two 100 Ore deliveries with different Supports carried for 45 seconds. The current [Hauler Feat](ship-feats.md#hauler) counts 200 Ore delivered to The Hold across safe returns. Measure accepted Cargo separately from total payout on the next playtest.
+
+## Controls and warnings in The Belt
+
+Brake is the large square at bottom right. Auto Fire sits to its left. Hold the smaller diamond above Brake to escape. The guns fall silent on return to The Hold. The next launch restores the Auto Fire setting for The Belt.
+
+Red chevrons mark the exact edge where a rock enters. Width indicates size and brightness increases on approach. Wrapping rocks warn at the opposite edge. Comets make one pass. Check the tips against the actual entry, including near the controls.
+
+The summary separates Stow, Bonus and Banked Ore. On Low Risk, 99 Iron in Stow earns 10 more on completion, for 109 Iron at The Hold if storage permits. Only the 99 delivered counts toward Hauler.
 
 ## First human checks
 

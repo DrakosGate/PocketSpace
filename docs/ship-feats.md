@@ -1,8 +1,8 @@
 # Ship Feats for Pocket Space
 
-All six Feats are enabled on the flight branch under [#14](https://github.com/DrakosGate/PocketSpace/issues/14). The Workshop and round summary show the next design and progress. Return safely twice using different methods, from any owned ship on any available risk. The newest ship can also unlock the next design by beating High. Either route awards at most one ship per run.
+All six Feats are enabled on the flight branch under [#14](https://github.com/DrakosGate/PocketSpace/issues/14). The Workshop and round summary show the next design and progress. Deliver Ore for Hauler. For later ships, return safely twice using different methods on any available Risk. The newest ship can also unlock the next design by beating High. Either route awards at most one ship per run.
 
-Each hull starts at Low. To unlock Mid, finish Low with at least one boss cracked. Do the same on Mid to open High. A successful early warp can earn Feat progress. It never unlocks a difficulty. Previously recorded High wins retain access. Losing a ship leaves unlocks and completed methods intact.
+Each hull starts at Low. To unlock Mid, finish Low with at least one boss cracked. Do the same on Mid to open High. A successful early warp can earn Feat progress. It never unlocks a difficulty. Previously recorded High wins retain access. Losing a ship leaves unlocks and Feat progress intact.
 
 ## What the early hands suggest
 
@@ -25,13 +25,11 @@ Overcharge reached rank five **in all four runs**, including all five offers in 
 
 ## Hauler
 
-**Freight contracts.** Bank at least 100 ore after carrying one of Magnet Coil, Ore Yield or Cargo Hooks for at least 45 seconds. Finish a second qualifying run with a different one. Two distinct methods across two rounds complete the Feat. A run can count once. If the player carries multiple methods, retain all eligible options so their next run can match whichever combination works. Record progress on return, including an early warp. The threshold counts cargo accepted at base. A chest or completion bonus cannot make up a shortfall.
+Deliver **200 Ore** from The Asteroid Belt to The Hold. One full shipment or several smaller trips count. Warping early works. The Workshop and summary show progress after the first delivery. Spending Ore at The Hold preserves progress.
 
-After one qualifying Cargo Hooks run, the prompt asks for Magnet Coil or Ore Yield. The game preserves every eligible method on a multi-support return. A second run carrying just one of those methods can then form a valid pair. No practice loadouts or guaranteed support offers are enabled.
+Only Cargo accepted into storage counts. Exclude practice rocks at The Hold, overflow, completion bonuses, the Survivor Chest and Cargo lost with the Ship. No particular Support or minimum flight time is required.
 
-For old logs the report estimates eligibility from pick timing and total payout. Both 3557 runs would qualify with Cargo Hooks. The 3593 run banked 5,859 ore with Magnet Coil and would complete the Feat alongside either of them. These are experienced-player results. Early-game ore income still needs testing.
-
-For an additional check, pair consecutive seeds from 3557 through 3620 using the 320 existing matched drafts. A pair qualifies if both runs have a candidate and their combined set contains at least two methods. Pairing the same strategy on both seeds yielded **1 of 32** for Swarm, **8 of 32** for Siege and **4 of 32** for Lance. Pairing Siege on the first seed with Lance on the second yielded **19 of 32**, and reversing the order yielded **18 of 32**. These pilots already seek different supports. This checks whether a second strategy can help, without estimating how many new players will change their behaviour.
+A save with a qualifying delivery under the old two-method rule gets 100 Ore of progress, the minimum that rule guaranteed. Multiple methods on one delivery still earn a single credit. New logs record the accepted Cargo in `OreDelivered` and cumulative progress in `FeatProgress[0]`.
 
 ## Other hulls
 

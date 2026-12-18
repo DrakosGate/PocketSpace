@@ -23,7 +23,16 @@ public sealed partial class PocketSpaceGame
         ? 3 : Bank.ClearedRisk.GetValueOrDefault(CurrentShip.Id);
 
     public bool CanLaunch(int index) => (uint)index < (uint)Wormholes.Count && Wormholes[index].Stages <= ClearedRisk + 1;
-    public string RiskRequirement => $"BEAT {(ClearedRisk == 0 ? "LOW" : "MID")} WITH {CurrentShip.Name}";
+    public string RiskRequirement(int index)
+    {
+        if ((uint)index >= (uint)Wormholes.Count || CanLaunch(index))
+            return "";
+        var prerequisite = Wormholes[index].Stages - 1;
+        foreach (var sector in Wormholes)
+            if (sector.Stages == prerequisite)
+                return $"LOCKED: BEAT {sector.Label} WITH {CurrentShip.Name}";
+        return "LOCKED";
+    }
 
     // Use the same main-screen coordinates for the visible flight prompt and touch hit test.
     public UiRect LaunchBox(int index)

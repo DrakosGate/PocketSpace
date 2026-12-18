@@ -246,8 +246,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>Virtual stick size in touch play (hub Settings, saved; Normal by default). The platform reads this.</summary>
     public StickSize StickSize => Settings.StickSize ?? StickSize.Normal;
 
-    /// <summary>Weapons fire on their own whenever the ship can shoot, without holding Fire (hub Settings, saved; off by default).</summary>
-    public bool AutoFire => Settings.AutoFire ?? false;
+    // Arriving at The Hold silences the guns without changing the saved preference for The Belt.
+    private bool _muteAutoFireAtHold;
+    public bool AutoFire => Settings.AutoFire == true && (Phase != GamePhase.Home || !_muteAutoFireAtHold);
 
     /// <summary>How much of the screen the game uses (hub Settings, saved; Full by default). The platform reads this.</summary>
     public PlayArea PlayArea => Settings.PlayArea ?? PlayArea.Full;
@@ -274,6 +275,7 @@ public sealed partial class PocketSpaceGame
     public void ToggleAutoFire()
     {
         Settings.AutoFire = !AutoFire;
+        _muteAutoFireAtHold = false;
         Audio.Play(Sfx.MenuMove);
         SettingsChanged?.Invoke();
         Save();
@@ -319,7 +321,8 @@ public sealed partial class PocketSpaceGame
                 Settings.Parallax = !Parallax;
                 break;
             case SettingsRow.AutoFire:
-                Settings.AutoFire = !AutoFire;
+                Settings.AutoFire = Settings.AutoFire != true;
+                _muteAutoFireAtHold = false;
                 break;
             case SettingsRow.ScreenShake:
                 Settings.ScreenShake = !ScreenShake;
@@ -932,6 +935,9 @@ public sealed partial class PocketSpaceGame
 
     public PurchaseStatus WorkshopStatus(UpgradeDef def) => UpgradeRules.Status(TreeOf(def), def, Upgrades, Bank.Amounts);
 
+    // Page, ship and replacement actions keep their own button. Touch upgrades use the tile only.
+    public bool ShowWorkshopButton => _wsRow < 0 || (!TouchUi && ActiveDevice != InputDevice.Touch);
+
     /// <summary>0..1 of the hold-to-buy charge.</summary>
     public float BuyProgress => Math.Clamp(_buyHold / MathF.Max(0.01f, WorkshopTree.HoldSeconds), 0f, 1f);
 
@@ -1120,7 +1126,7 @@ public sealed partial class PocketSpaceGame
         {
             _buyLatched = false;
             _buyHold = 0f;
-            _holdingButton = layout.Buy.Contains(input.PointerPosition);
+            _holdingButton = ShowWorkshopButton && layout.Buy.Contains(input.PointerPosition);
         }
         if (pressed || input.Tap)
         {
@@ -1190,7 +1196,7 @@ public sealed partial class PocketSpaceGame
 
         if (_heldNode != null && (_heldNode != WorkshopSelected || !layout.Node(_wsBranch, _wsRow).Contains(input.PointerPosition)))
             _heldNode = null;
-        _holdingButton &= layout.Buy.Contains(input.PointerPosition);
+        _holdingButton &= ShowWorkshopButton && layout.Buy.Contains(input.PointerPosition);
         var holding = input.Pointer ? _heldNode != null || _holdingButton : input.Fire || input.Confirm;
         if (!holding)
         {

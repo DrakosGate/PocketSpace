@@ -845,17 +845,23 @@ public sealed class ShipTests
         var g = new PocketSpaceGame(Config(), 11);
         Assert.True(g.CanLaunch(0));
         Assert.False(g.CanLaunch(1));
+        Assert.Equal("", g.RiskRequirement(0));
+        Assert.Equal("LOCKED: BEAT LOW RISK WITH POCKET", g.RiskRequirement(1));
+        Assert.Equal("LOCKED: BEAT MID RISK WITH POCKET", g.RiskRequirement(2));
         PlayRound(g, "calm", crack: false);
         PlayRound(g, "calm", outcome: RoundOutcome.ReturnedEarly);
         Assert.False(g.CanLaunch(1));
         PlayRound(g, "calm");
         Assert.True(g.CanLaunch(1));
         Assert.False(g.CanLaunch(2));
+        Assert.Equal("", g.RiskRequirement(1));
+        Assert.Equal("LOCKED: BEAT MID RISK WITH POCKET", g.RiskRequirement(2));
         PlayRound(g, "standard");
         Assert.True(g.CanLaunch(2));
         g.Bank.ShipsUnlocked = 2;
         Assert.True(g.SelectShip("hauler"));
         Assert.False(g.CanLaunch(1));
+        Assert.Equal("LOCKED: BEAT MID RISK WITH HAULER", g.RiskRequirement(2));
         Assert.True(g.SelectShip("pocket"));
         Assert.True(g.CanLaunch(2));
         g.Bank.ClearedRisk.Clear();
@@ -863,47 +869,39 @@ public sealed class ShipTests
         Assert.True(g.CanLaunch(2));
     }
 
-    private static void Freight(PocketSpaceGame game, int seconds, int ore, params string[] ids)
-    {
-        game.Config.Difficulty.BudgetBase = game.Config.Difficulty.BudgetPerMinute = game.Config.Difficulty.BudgetPerLevel = 0;
-        game.StartRound(48, false, "calm");
-        foreach (var id in ids)
-            game.Loadout.Passives.Add(new PassiveInstance(game.Config.FindPassive(id)!));
-        game.Cargo[0] = Math.Min(ore, 99);
-        game.Cargo[1] = Math.Max(0, ore - 99);
-        for (var i = 0; i < 60 * seconds; i++)
-            game.Step(default, Dt);
-    }
-
     [Fact]
-    public void FreightRequiresTwoDifferentReturnsAndSurvivesReloadAndResume()
+    public void HaulerCountsOnlyDeliveredCargoAcrossReturnsLossReloadAndResume()
     {
         var storage = new MemorySaveStorage();
         var g = new PocketSpaceGame(Config(), 7) { Saves = new SaveSystem(storage) };
-        Freight(g, 44, 100, "magnet");
+        Assert.Equal("[NEXT UNLOCK] HAULER: DELIVER 200 ORE BACK TO THE HOLD", g.FeatHint);
+        Assert.DoesNotContain("TWO RETURNS", MetaRenderer.UnlockText(g));
+        g.StartRound(48, false, "calm");
+        g.Cargo[0] = 99;
         g.ReturnEarly();
-        Assert.Empty(g.Bank.FeatMethods);
-        Freight(g, 45, 99, "yield");
-        EndRound(g, RoundOutcome.Survived);
-        Assert.Empty(g.Bank.FeatMethods);
-        Freight(g, 45, 100, "yield");
-        EndRound(g, RoundOutcome.Died);
-        Assert.Empty(g.Bank.FeatMethods);
-        Freight(g, 45, 100, "hooks");
-        g.ReturnEarly();
-        Assert.Equal(4, g.Bank.FeatMethods["hauler"]);
-        Assert.DoesNotContain("CARGO HOOKS", g.FeatHint);
+        Assert.Equal(99, g.Bank.HaulerDelivered);
+        Assert.EndsWith("(99/200)", g.FeatHint);
+
         var restored = new PocketSpaceGame(Config(), 3) { Saves = new SaveSystem(storage) };
         restored.LoadSave();
-        Assert.Equal(4, restored.Bank.FeatMethods["hauler"]);
-        Freight(restored, 45, 100, "hooks");
-        restored.ReturnEarly();
+        Assert.Equal(99, restored.Bank.HaulerDelivered);
+        restored.Bank.Amounts[0] = 0; // Spending Ore doesn't erase past deliveries.
+        restored.StartRound(42, false, "calm");
+        restored.Cargo[0] = 99;
+        EndRound(restored, RoundOutcome.Died);
+        Assert.Equal(99, restored.Bank.HaulerDelivered);
+        restored.StartRound(43, false, "calm");
+        restored.Cargo[0] = 99;
+        restored.Cargo[1] = 1;
+        EndRound(restored, RoundOutcome.Survived);
+        Assert.True(restored.LastResult!.Banked.Sum() > 100);
+        Assert.Equal(199, restored.Bank.HaulerDelivered);
         Assert.Equal(1, restored.ShipsUnlocked);
-        Freight(restored, 25, 100, "magnet");
+
+        restored.StartRound(44, false, "calm");
+        restored.Cargo[0] = 1;
         Assert.True(restored.RestoreRun(restored.CaptureRun()));
         restored.Resume();
-        for (int i = 0; i < 60 * 20; i++)
-            restored.Step(default, Dt);
         restored.ReturnEarly();
         Assert.Equal("hauler", restored.LastResult!.UnlockedShip!.Id);
         Assert.Equal(2, restored.ShipsUnlocked);
@@ -912,16 +910,60 @@ public sealed class ShipTests
     }
 
     [Fact]
-    public void MultipleSupportsCannotFinishInOneRunAndEitherPairingRemainsOpen()
+    public void HaulerCanUnlockFromOneDeliveryAndLogsOnlyAcceptedOre()
     {
-        var g = new PocketSpaceGame(Config(), 4);
-        Freight(g, 45, 100, "magnet", "hooks");
+        BalanceLog? recorded = null;
+        var g = new PocketSpaceGame(Config(), 4) { RecordBalance = r => recorded = r };
+        g.Bank.Deposit(0, 996);
+        g.StartRound(42, false, "calm");
+        g.Cargo[0] = g.Cargo[1] = g.Cargo[2] = 99;
         g.ReturnEarly();
+        Assert.Equal("hauler", g.LastResult!.UnlockedShip!.Id);
+        Assert.Equal("hauler", recorded!.FeatHull);
+        Assert.Equal(201, recorded.OreDelivered);
+        Assert.Equal(200, Assert.Single(recorded.FeatProgress));
+        Assert.True(recorded.FeatCompleted);
+        Assert.Equal(200, g.Bank.HaulerDelivered);
+        g.Bank.Clear();
+        Assert.Equal(0, g.Bank.HaulerDelivered);
+    }
+
+    [Fact]
+    public void LowRiskPaysCompletionBonusBeyondStowButOnlyActualDeliveryUnlocksHauler()
+    {
+        BalanceLog? log = null;
+        var g = new PocketSpaceGame(Config(), 7) { RecordBalance = r => log = r };
+        g.StartRound(43, false, "calm");
+        g.Cargo[0] = g.HoldCapacity;
+        EndRound(g, RoundOutcome.Survived);
+        var result = g.LastResult!;
+        Assert.Equal(99, result.Collected[0]);
+        Assert.Equal(10, result.BonusOre(0));
+        Assert.Equal(109, result.Banked[0]);
+        Assert.Equal(109, g.Bank.Amounts[0]);
+        Assert.Equal(99, log!.OreDelivered);
+        Assert.Equal(10, log.BonusOre[0]);
+        Assert.Equal(result.ChestAmount, log.BonusOre[result.ChestResource]);
+        g.Bank.Deposit(0, 888); // Room for only two more Iron at The Hold.
+        g.StartRound(44, false, "calm");
+        g.Cargo[0] = 99;
+        EndRound(g, RoundOutcome.Survived);
+        Assert.Equal(2, log.Banked[0]);
+        Assert.Equal(2, log.OreDelivered);
+        Assert.Equal(0, log.BonusOre[0]);
+        Assert.Equal(101, g.Bank.HaulerDelivered);
+    }
+
+    [Fact]
+    public void LegacyFreightMethodsCountAsOneGuaranteedDelivery()
+    {
+        var storage = new MemorySaveStorage();
+        storage.WriteAtomic(SaveSystem.FileName, """{ "version": 1, "stats": { "featMethods": { "hauler": 5 } } }""");
+        var g = new PocketSpaceGame(Config(), 4) { Saves = new SaveSystem(storage) };
+        g.LoadSave();
+        Assert.Equal(100, g.Bank.HaulerDelivered);
+        Assert.Empty(g.Bank.FeatMethods);
         Assert.Equal(1, g.ShipsUnlocked);
-        Assert.Equal(5, g.Bank.FeatMethods["hauler"]);
-        Freight(g, 45, 100, "magnet");
-        g.ReturnEarly();
-        Assert.Equal(2, g.ShipsUnlocked);
     }
 
     [Theory]

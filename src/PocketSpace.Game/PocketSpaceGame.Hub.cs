@@ -11,15 +11,19 @@ public enum HubTarget
     /// <summary>The mothership's hangar bay: opens the Workshop (permanent upgrades).</summary>
     Base,
 
-    /// <summary>A wormhole (<see cref="PocketSpaceGame.NearbyWormhole"/>): warps to a sector with its profile, then the countdown.</summary>
+    /// <summary>A wormhole (<see cref="PocketSpaceGame.NearbyWormhole"/>): warps to The Belt at the chosen Risk, then the countdown.</summary>
     Wormhole,
 }
 
-// The in-world home base hub (GDD 10.1): the ship flies a single wrapping screen with the mothership and three
+// The Hold (GDD 10.1): the ship flies a single wrapping screen with the mothership and three
 // wormholes (one per difficulty profile) at seeded random positions, re-rolled after each round. A few slow Iron rocks drift about; they are harmless, split when shot and drop a little Iron that
 // is banked straight into the inventory. No lives, XP or level-ups here.
 public sealed partial class PocketSpaceGame
 {
+    internal const string HoldName = "THE HOLD";
+    internal const string BeltName = "THE ASTEROID BELT";
+    internal const string BeltShortName = "THE BELT";
+
     /// <summary>Radius of the hangar bay's Interact zone (the Interact range is measured from its edge).</summary>
     public const float BaseRadius = HubLayout.HangarRadius;
 
@@ -119,13 +123,20 @@ public sealed partial class PocketSpaceGame
         return (target, wormhole);
     }
 
-    /// <summary>Touch Interact button (bottom-right), canvas pixels.</summary>
-    public UiRect InteractButton => new(Width - 30 - Safe.Right, Height - 30 - Safe.Bottom, 26, 26);
+    // Keep Launch and the hangar action in their usual position at The Hold. In The Belt the
+    // thumb rests on Brake. Escape sits above it, separated from both frequent actions.
+    public UiRect InteractButton => Phase == GamePhase.Home
+        ? new(Width - 30 - Safe.Right, Height - 30 - Safe.Bottom, 26, 26)
+        : new(Width - 40 - Safe.Right, Height - 82 - Safe.Bottom, 24, 24);
 
-    /// <summary>Touch AUTO FIRE button, left of the Interact button; shown with it (<see cref="InteractButtonVisible"/>).</summary>
-    public UiRect AutoFireButton => new(InteractButton.X - 26, InteractButton.Y + 4, 22, 22);
+    public UiRect AutoFireButton => Phase == GamePhase.Home
+        ? new(InteractButton.X - 26, InteractButton.Y + 4, 22, 22)
+        : new(Width - (Config.Ship.Anchored ? 42 : 84) - Safe.Right, Height - 42 - Safe.Bottom, 28, 28);
 
-    public UiRect BrakeButton => new(AutoFireButton.X - 30, InteractButton.Y, 26, 26);
+    public UiRect BrakeButton => Phase == GamePhase.Home
+        ? new(AutoFireButton.X - 30, InteractButton.Y, 26, 26)
+        : new(Width - 48 - Safe.Right, Height - 48 - Safe.Bottom, 40, 40);
+
     public bool BrakeButtonVisible => InteractButtonVisible && (Phase == GamePhase.Home || !Config.Ship.Anchored);
 
     /// <summary>The touch Interact button is on screen (hub flight and rounds; the cards have their own REROLL button).</summary>
@@ -149,6 +160,7 @@ public sealed partial class PocketSpaceGame
         if (Bank.LostHulls.Contains(CurrentShip.Id))
             SelectShip(Ships[0].Id);
         Phase = GamePhase.Home;
+        _muteAutoFireAtHold = Settings.AutoFire == true;
         if (_hubLayoutStale)
         {
             HubSeed = _rng.Next();
@@ -203,7 +215,7 @@ public sealed partial class PocketSpaceGame
             SpawnHubRock(anywhere: true);
         _hubRespawn = hub.RespawnSeconds;
         Event?.Invoke(GameEvent.HomeEntered, Centre);
-        Save(); // autosave: back at base
+        Save(); // autosave: back at The Hold
     }
 
     private void StepHome(in InputState input, float dt, bool pausePressed)

@@ -79,7 +79,7 @@ public static class SecondScreenRenderer
         var strip = ScreenRenderer.DrawHubStrip(game, canvas);
         var line = PixelFont.LineHeight();
         var y = strip + 8;
-        canvas.TextCentered("HOME BASE", y, TextColor, 2);
+        canvas.TextCentered(PocketSpaceGame.HoldName, y, TextColor, 2);
         y += PixelFont.Height(2) + 6;
         if (game.LastResult is { } last && game.PhaseTime < 4f && last.Banked.Sum() > 0)
             canvas.TextCentered($"+{last.Banked.Sum()} ORE BANKED", y, HighlightColor);
@@ -92,14 +92,15 @@ public static class SecondScreenRenderer
         {
             var d = game.DepartingWormhole;
             var departing = d >= 0 && d < game.Wormholes.Count ? game.Wormholes[d] : null;
-            hint = departing != null ? $"WARPING TO {departing.Label}" : "WARPING";
+            hint = departing != null ? $"{PocketSpaceGame.BeltName}   {departing.Label}" : PocketSpaceGame.BeltName;
             hintColor = departing?.ColorValue ?? HighlightColor;
         }
         else
             hint = game.NearbyTarget switch
             {
                 HubTarget.Base => game.ShipsUnlocked > 1 ? "INTERACT: SHIPS + UPGRADES" : "INTERACT: UPGRADES",
-                HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.Wormholes.Count => game.CanLaunch(i) ? $"HOLD TO LAUNCH {game.Wormholes[i].Label}" : game.RiskRequirement,
+                HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.Wormholes.Count =>
+                    game.CanLaunch(i) ? $"HOLD TO LAUNCH {game.Wormholes[i].Label}" : game.RiskRequirement(i),
                 _ => "FLY TO A WORMHOLE TO LAUNCH",
             };
         if (game.NearbyTarget == HubTarget.None && !game.Departing)
@@ -175,7 +176,7 @@ public static class SecondScreenRenderer
         canvas.FillRect(pad, l.CargoTitleY - 4, barW, 1, PanelColor);
 
         // Cargo hold: every ore type in a grid, with names
-        canvas.Text($"CARGO  {game.HoldCapacity} PER ORE", pad, l.CargoTitleY, DimColor);
+        canvas.Text($"STOW  {game.HoldCapacity} PER ORE", pad, l.CargoTitleY, DimColor);
         var total = NumberText(game.Cargo.Sum());
         canvas.Text(total, canvas.Width - pad - PixelFont.Measure(total), l.CargoTitleY, DimColor);
         var resources = game.Config.Resources.Resources;

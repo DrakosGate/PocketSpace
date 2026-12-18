@@ -27,7 +27,7 @@ public static class HubLayout
     /// <summary>Radius of the hangar bay's Interact zone (the range is measured from its edge).</summary>
     public const float HangarRadius = 8f;
 
-    /// <summary>Space reserved at the top (inventory bar, "HOME BASE") and bottom (stats line).</summary>
+    /// <summary>Space reserved at the top (inventory bar, "THE HOLD") and bottom (stats line).</summary>
     public const float TopMargin = 28f;
     public const float BottomMargin = 12f;
     public const float SideMargin = 3f;

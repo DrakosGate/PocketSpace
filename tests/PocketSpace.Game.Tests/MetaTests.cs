@@ -651,10 +651,18 @@ public class MetaTests : IDisposable
     public void HoldingANodeDirectlyBuysOnceAndSlidingOffCancels()
     {
         var game = AtWorkshop(286, 407);
+        game.TouchUi = true;
+        game.ActiveDevice = InputDevice.Touch;
         Give(game, "iron", 900);
         var layout = game.WorkshopLayout;
         var magnet = game.Config.Upgrades.Find("magnetCoil")!;
         var cell = layout.Node(magnet.BranchIndex, magnet.Row);
+        Assert.False(game.ShowWorkshopButton);
+        var oldButton = new InputState { Pointer = true, PointerPosition = new(layout.Buy.X + 4, layout.Buy.Y + 4) };
+        for (var i = 0; i < 90; i++)
+            game.Step(oldButton, Dt);
+        Assert.Equal(900, game.Bank.Amounts[0]);
+        game.Step(default, Dt);
         var touch = new InputState { Pointer = true, PointerPosition = new(cell.X + 4, cell.Y + 4) };
         for (var i = 0; i < 12; i++)
             game.Step(touch, Dt);
@@ -675,7 +683,7 @@ public class MetaTests : IDisposable
     }
 
     [Fact]
-    public void WorkshopTouchTapSelectsAndHoldingBuyButtonBuys()
+    public void WorkshopDesktopPointerCanStillHoldBuyButton()
     {
         var game = AtWorkshop();
         Give(game, "iron", 1000);

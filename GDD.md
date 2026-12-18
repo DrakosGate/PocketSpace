@@ -1,6 +1,8 @@
 # Pocket Space — Game Design Document and Implementation Plan
 
 > The [elite playtest for #12](docs/elite-playtest.md) supersedes the original timing, combat, boss and evolution rules below on the support design branch. Low, Mid and High Risk last 5, 10 and 15 minutes respectively.
+>
+> **The Hold** is home. **The Asteroid Belt** is the mining area. Use **The Belt** in compact labels. Low, Mid and High Risk describe the trip. Follow the current [Ship Feats](docs/ship-feats.md) and [Ship loss](docs/ship-loss-playtest.md) rules for progression and Cargo.
 
 Working title: **Pocket Space**. Status: Draft v0.2. Phases 1-3 are implemented; Phase 4 is next.
 
@@ -8,7 +10,7 @@ Working title: **Pocket Space**. Status: Draft v0.2. Phases 1-3 are implemented;
 
 ## 1. Overview
 
-A pixel-art, vector-style take on classic Asteroids with a Vampire Survivors-like run loop. The player pilots a small craft (rotate + thrust, inertia, screen wrap), shoots asteroids, and mines them for resources and XP. Each Mining round lasts 5 minutes. XP levels up the craft in-round (3 random cards). Resources are carried home and spent on permanent upgrades.
+A pixel-art, vector-style take on classic Asteroids with a Vampire Survivors-like run loop. The player pilots a small craft (rotate + thrust, inertia, screen wrap), shoots asteroids, and mines them for resources and XP. Mine Ore in The Asteroid Belt and spend it at The Hold. Each level offers a choice of three cards.
 
 **Tech:** C#, RocketWerkz Brutal packages (SDL for window/input/gamepad/touch; Vulkan for rendering).
 **Platforms:** Windows, macOS, Linux, Android.
@@ -18,7 +20,7 @@ A pixel-art, vector-style take on classic Asteroids with a Vampire Survivors-lik
 1. **Classic feel first.** Rotate/thrust/inertia/wrap must feel like the 1979 original. Everything else layers on top of that without changing the core handling.
 2. **One stick, one button.** Every platform plays with direction + a single fire input. No extra buttons, ever. Menus and level-up cards use the same inputs.
 3. **Breaking rocks is the reward.** Splitting, sparks, ore drops, and XP vacuum must be juicy and readable.
-4. **Short runs, permanent growth.** 5-minute rounds, a meaningful upgrade purchase after each one.
+4. **Short runs, permanent growth.** Choose a 5, 10 or 15 minute run and bring Cargo back to The Hold.
 5. **Readable chaos.** Low-res vector line art, strict palette, clear silhouettes per asteroid type even when the screen is crowded.
 
 ### 1.2 Non-goals (initially)
@@ -31,14 +33,14 @@ Multiplayer, story, procedural levels beyond the single arena, microtransactions
 
 ```
                 +------------------------------------------+
-                |       HOME BASE HUB (fly the ship)       |
-                |  [Interact] base -> permanent upgrades   |
-                |  [Interact] wormhole -> LAUNCH (3 tiers) |
+                |         THE HOLD (fly the ship)          |
+                |  [Interact] hangar -> Workshop           |
+                |  Hold at a wormhole -> LAUNCH (3 Risks)  |
                 +--------------------+---------------------+
                                      |
                                      v
    +-----------------------------------------------------------------+
-   |                      MINING ROUND (5:00)                        |
+   |                  THE ASTEROID BELT (5, 10 or 15 min)            |
    |                                                                 |
    |  fly + shoot --> asteroid breaks --> drops ore + XP orbs        |
    |       ^                                    |                    |
@@ -50,14 +52,14 @@ Multiplayer, story, procedural levels beyond the single arena, microtransactions
    |  difficulty escalates with time (more, richer, faster rocks)    |
    +-------------+---------------------------------+-----------------+
                  |                                 |
-  Survive 5:00 or hold Interact 5 s      Last life lost (destroyed)
+      Finish or warp early                    Ship destroyed
                  |                                 |
                  v                                 v
-        Return Home: keep all ore       Partial ore kept (see 9.1)
+          Deposit Cargo                     Ship and Cargo lost
                  \_______________________________/
                                  |
                                  v
-                            HOME BASE
+                            THE HOLD
 ```
 
 In-round state (weapons, levels, passives, XP) is discarded at round end. Only resources and permanent upgrades persist.
@@ -68,7 +70,7 @@ In-round state (weapons, levels, passives, XP) is discarded at round end. Only r
 
 All gameplay input maps to an abstract `InputState { Turn; Thrust; Fire; Interact; Pause; ... }` produced by the platform layer. The simulation never reads devices directly.
 
-Movement semantic (all platforms) depends on the **Controls** setting (hub pause -> Settings, saved; default **Classic**):
+Movement semantic (all platforms) depends on the **Controls** setting (pause at The Hold -> Settings, saved; default **Classic**):
 
 - **Classic:** **Move.X** = rotate (left/right), **Move.Y positive** = thrust. Down = nothing. No reverse thrust, matching the original.
 - **Directional:** the input direction (stick, D-pad, WASD / arrows as 8 directions, or the touch stick) is a target heading.
@@ -97,7 +99,7 @@ Details:
 - **Keyboard:** WASD + Space, R to interact. Arrow keys alias WASD. Esc/P = pause (system key, not a gameplay button).
 - **Gamepad:** one thumbstick (left) with a 0.25 radial deadzone and rescale. Stick up = thrust, scaled analog 0..1. Rotate is analog (turn rate scales with deflection, capped). A fires; the right trigger is an alternate fire (threshold 0.35). Y = interact. Start = pause. Rumble optional later.
 - **Touch:** Virtual stick is a **circle** anchored where the left thumb lands in the left ~40% of the screen (floating) with a faded default position as a hint. Drag within the circle to steer; clamp at radius. Any additional finger tapping/holding elsewhere fires (hold = auto-fire at weapon rate). Multi-touch tracked by finger id: first touch in the stick zone owns the stick; every other touch is a shoot touch. Minimum touch target 48dp equivalent. A pause icon sits in a corner (the only UI button besides cards).
-- **Interact (decided):** one button, context-sensitive. In the **hub** (10.1), pressing it near the base station opens the upgrades (Workshop) and near the wormhole launches a round; a prompt with the active device's glyph (`[R]` keycap, `(Y)` button, or the touch button icon) appears while in range. In a **round**, **holding it for 5.0 s warps home** (the flee, see 7.1). The touch Interact button is a small circle in the bottom-right corner; a finger that lands on it holds Interact and never counts as a fire press or a menu tap.
+- **Interact.** At The Hold, tap near the hangar to open the Workshop. At a wormhole, tap to set a Seed or hold to launch. In The Belt, hold for 5 seconds to return to The Hold with Cargo. Warp Relay shortens the wait.
 - **Firing rule (decided, Phase 3):** holding Fire shoots the primary Pulse Blaster at its cadence. While Fire is held, each secondary weapon fires as soon as it is off cooldown, then goes back on cooldown. **Nothing fires while Fire is not held** (cooldowns keep ticking, so weapons are ready when Fire is pressed again). Continuous weapons follow the same rule: the beam is cut on release, and orbiting drones keep circling but only deal contact damage while Fire is held. See 8.1 and section 17 Q2/Q3. **AUTO FIRE** (Settings, off by default) treats Fire as always held in play (hub and rounds), so every weapon fires as soon as it is off cooldown; menus, cards and the Workshop still need a real Fire press. In touch play a small AUTO FIRE button (a ring with three bolts, lit while on) sits left of the Interact button whenever that button is shown; a press switches the setting and saves it, and that finger never fires or taps. With AUTO FIRE on, the right half has nothing to hold, so the touch stick can start wherever the first finger lands (except on the Interact and AUTO FIRE buttons).
 
 ---
@@ -178,7 +180,7 @@ them in `asteroids.json`), so paths are predictable. Types differ in speed, HP, 
 
 ## 6. Resources, Drops, XP
 
-### 6.1 Resources (carried per round, banked at home)
+### 6.1 Resources (carried per round, banked at The Hold)
 
 | Resource | Source | Typical use |
 |---|---|---|
@@ -204,7 +206,7 @@ Ore base amount per type: Iron 1, Copper 1, Silver 1, Gold 1, Crystal 1, Plasma 
 
 - Chunks and orbs **time out** after 12 s (blink the last 3 s) so the screen doesn't fill. XP orbs despawn later than ore (20 s).
 - **Pickup:** touching the ship collects. A **magnet radius** pulls items toward the ship (base 24 px, upgradeable). XP orbs have a stronger magnet than ore.
-- Ore collected goes to the round's **cargo hold** (see death rules, section 9). Cargo capacity is unlimited at launch; a capacity cap is a possible upgrade-tree axis.
+- Collected Ore goes into **Cargo**. The Ship’s **Stow** starts at 99 per Ore before ship multipliers and Cargo Bays. See section 9 for returns.
 
 ### 6.3 XP and level curve
 
@@ -234,12 +236,12 @@ Target pacing: roughly 1 level every 15–25 s in the first 2 minutes slowing to
 - Duration: **5:00** fixed (`RoundSeconds` in config).
 - Start: 3-second countdown, ship at centre, asteroid field seeded.
 - During: timer HUD counts down. At **0:00**, spawning stops, remaining asteroids are cleared with a fade, and the ship auto-returns (warp-out animation) = **Round Complete**.
-- **Return early (flee):** holding **Interact for 5.0 s** (`fleeHoldSeconds`) warps the ship home, banking all cargo (forfeits the remaining time and the completion bonus). A countdown ring fills around the ship with the seconds left shown above it; the ship moves and shoots normally while charging. Releasing cancels; dying cancels (Interact must then be released and held again); a level-up hand freezes the charge. The press that launched the round doesn't count, so Interact must be released after the countdown first. It uses the normal warp-out, sound and summary. This is the **only** voluntary way out of a round: the pause menu has just Resume. Quitting the app mid-round banks nothing (treated like a crash; in-round state isn't saved, 13.5).
+- **Return early (flee):** holding **Interact for 5.0 s** (`fleeHoldSeconds`) returns the ship to The Hold, banking all cargo (forfeits the remaining time and the completion bonus). A countdown ring fills around the ship with the seconds left shown above it; the ship moves and shoots normally while charging. Releasing cancels; dying cancels (Interact must then be released and held again); a level-up hand freezes the charge. The press that launched the round doesn't count, so Interact must be released after the countdown first. It uses the normal warp-out, sound and summary. This is the **only** voluntary way out of a round: the pause menu has just Resume. Quitting the app mid-round banks nothing (treated like a crash; in-round state isn't saved, 13.5).
 - **Completion bonus:** surviving the full time grants +10% cargo (rounded) and a one-time "Survivor" chest of the richest ore type unlocked by the end of the round (small).
 
 ### 7.2 Interpretation of "rarer but more dangerous as each round goes on" (decided)
 
-> **Decision:** escalation happens **within a round only**. Every round on the same wormhole starts identically; over the 5 minutes asteroids become more numerous, faster and tougher, and richer ore types appear and gain weight. There are no cross-round difficulty tiers: the player instead **chooses** a sector difficulty each round by picking one of the hub's three wormholes (7.5). Meta progression is purely the permanent upgrades (section 10).
+> **Decision:** escalation happens **within a round only**. Every round on the same wormhole uses the same Risk settings; over the 5 minutes asteroids become more numerous, faster and tougher, and richer ore types appear and gain weight. There are no cross-round difficulty tiers: the player instead **chooses** a sector difficulty each round by picking one of the hub's three wormholes (7.5). Meta progression is purely the permanent upgrades (section 10).
 
 
 
@@ -262,7 +264,7 @@ Let `t` = minutes elapsed in the round (0..5).
 
 ### 7.5 Wormhole difficulty profiles (implemented)
 
-The hub has three wormholes (10.1), each a difficulty profile in `difficulty.json` `wormholes` (`id`, `label`, `color`, `size` = swirl radius px, and four multipliers). A profile **scales** the 7.3 formulas for the whole round; the within-round ramp, time gates, HP, cargo and death rules are unchanged:
+The Hold has three wormholes (10.1), each a difficulty profile in `difficulty.json` `wormholes` (`id`, `label`, `color`, `size` = swirl radius px, and four multipliers). A profile **scales** the 7.3 formulas for the whole round; the within-round ramp, time gates, HP, cargo and death rules are unchanged:
 
 | Wormhole | Swirl | `speedMul` | `budgetMul` | `rareWeightMul` (every type richer than Iron) | `swarmMul` (rounded, min 1) |
 |---|---|---|---|---|---|
@@ -270,11 +272,11 @@ The hub has three wormholes (10.1), each a difficulty profile in `difficulty.jso
 | **MID RISK** (id `standard`; yellow, medium) | 15 px | 1.0 | 1.0 | 1.0 | 1.0 |
 | **HIGH RISK** (id `hard`; red, large) | 19 px | 1.333 (the pre-cut speed) | 1.3 | 1.6 | 1.3 |
 
-Low Risk is a chill farming option (mostly Iron, slower, sparser); High Risk pays more rare ore for faster, denser fields. Mid Risk is the tuning in 7.3 (balance targets in 14 are measured on it). The profile only applies in the countdown / round / warp-out (the hub and title attract field are unscaled). The round summary shows "SECTOR: HIGH RISK" etc., `RoundResult` records it, and lifetime stats count rounds per sector (`stats.roundsBySector` in the save; Stats panel "BY SECTOR"). A profile with `"boss": true` (only HIGH RISK) also sends the Motherlode (7.6).
+Low Risk is a chill farming option (mostly Iron, slower, sparser); High Risk pays more rare ore for faster, denser fields. Mid Risk is the tuning in 7.3 (balance targets in 14 are measured on it). The profile only applies in the countdown / round / warp-out (The Hold and the title screen are unscaled). The round summary shows "THE BELT   HIGH RISK" for a High Risk run, `RoundResult` records it, and lifetime stats count rounds per Risk (`stats.roundsBySector` in the save; Stats panel "RUNS BY RISK"). A profile with `"boss": true` (only HIGH RISK) also sends the Motherlode (7.6).
 
 ### 7.6 The Motherlode boss (implemented, HIGH RISK only)
 
-A huge boss asteroid in sectors whose wormhole has `"boss": true` (`difficulty.json`; only `hard`). All tuning is in `data/boss.json` (`name`, `spawnTime` 240, `warningSeconds` 10, sizes, HP, segment counts and types, budget, rewards, juice). It is named Motherlode in game so it never gets confused with the hub's mothership.
+A huge boss asteroid in The Belt when the wormhole has `"boss": true` (`difficulty.json`; only `hard`). All tuning is in `data/boss.json` (`name`, `spawnTime` 240, `warningSeconds` 10, sizes, HP, segment counts and types, budget, rewards, juice). It is named Motherlode in game so it never gets confused with the hub's mothership.
 
 - **Telegraph (3:50):** a blinking "MOTHERLODE INBOUND" banner with an "ENTERING IN n" countdown, a slow deep two-tone siren (`Sfx.BossSiren`) and an edge marker where it will enter (a pulsing red arc and three chevrons pointing along its path). Normal spawns, comets and swarms carry on.
 - **Arrival (4:00):** it starts just outside the marked edge and slides in on a low brass-and-taiko sting (`Sfx.BossArrive`); while entering it doesn't wrap and its off-screen parts can't hit or be hit (like a comet). Once fully on screen it wraps like any rock. Movement is predictable: a slow straight drift (`speed` 9 px/s, aimed through the middle 24% of the field) and a slow spin (`spin` 0.12 rad/s). A low detuned drone loops while it's alive (a second mixer loop, `IGameAudio.SetDrone`).
@@ -285,7 +287,7 @@ A huge boss asteroid in sectors whose wormhole has `"boss": true` (`difficulty.j
 - **Defeat:** layered shockwave and rings, a shower of sparks, `shake` 1.0 and the capped hit-stop, a long boom under a rising major chord (`Sfx.BossDefeated`); it pays the `reward` bundle (Silver 8, Gold 8, Crystal 6, Plasma 4) and `rewardXp` 60 in `xpOrbs` 6 orbs; segments still attached break off as normal large rocks, topped up to `largeRocks` (3) of `largeRockTypes`.
 - **Budget:** while alive it counts as `budgetCost` (10) of the threat budget, so the director sends fewer normal rocks.
 - **HUD:** a slim bar top-centre under the timer (below the lives on narrow portrait canvases): the name, one block per segment filled by its HP in its rock colour, the core bar (dim while armoured, red when exposed) and the hint line.
-- **Round end:** if 5:00 arrives with it alive the round simply ends as normal; the warp home works throughout. Bosses cracked are counted at the round end (like ore) in `RoundResult.MotherlodesCracked` and the lifetime `stats.motherlodesCracked` (Stats panel "MOTHERLODES CRACKED").
+- **Round end:** if 5:00 arrives with it alive the round simply ends as normal; the warp to The Hold works throughout. Bosses cracked are counted at the round end (like ore) in `RoundResult.MotherlodesCracked` and the lifetime `stats.motherlodesCracked` (Stats panel "MOTHERLODES CRACKED").
 - **Testing:** `--boss-test` starts every round 4 s before the warning; with `--demo` the autopilot always takes HIGH RISK and goes for the segments (never the armoured core) unless a normal rock is close.
 
 
@@ -415,22 +417,22 @@ Rationale: voluntary early return is a real decision (bank vs push your luck) an
 
 ---
 
-## 10. Home Base and Permanent Upgrades (Phase 4-5)
+## 10. The Hold and Permanent Upgrades (Phase 4-5)
 
-### 10.1 Home base hub (in-world, decided)
+### 10.1 Flying around The Hold
 
-The home base is **a place you fly**, not a menu. After the title and after every Round Summary the player flies the ship around a single-screen, wrapping hub area (the canvas size, 14.4) with the calm music layer:
+Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays.
 
-- **Mothership** (implemented; replaced the base station): a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. Static apart from the lights, the engine flicker and a slow 1 px bob; the hull stays around the bloom threshold, only the small lights glow. The **hangar bay is the Interact zone** (8 px + `interactRange`): "[R] UPGRADES" (drawn over the hull) opens the **Workshop** (10.2). Entering the hub from the title, the ship launches out of the hangar toward the middle (0.8 s coast; any input takes over at once).
-- **Three wormholes**, one per difficulty profile (7.5): **LOW RISK** (small blue swirl), **MID RISK** (medium yellow), **HIGH RISK** (large red). Each is an animated swirl in its colour (3/4/5 arms by size, pulsing rim, infalling sparks) with its label underneath. Press **Interact** in range to travel to that sector: a short warp (`hub.departSeconds`, 1.2 s, "WARPING TO HIGH RISK SECTOR" in the wormhole's colour) pulls the ship into that wormhole while streaks rush toward it and the screen whites out (Phase 6b), then the normal 3-2-1 countdown and a **fully fresh round** with that profile.
-- **Layout (implemented, `HubLayout`):** the mothership and the three wormholes sit at random positions from a seed that is re-rolled on the first hub entry and after every round, and kept while in the hub (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others (wormholes and their labels keep `Gap` to the hull's drawn rectangle), stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre), which is never over the hull. The hull takes under a quarter of the canvas, leaving flying room at 360x360, 480x270, 600x270 and portrait.
-- In range (`hub.interactRange`, 30 px from the structure's edge) a prompt shows the active device's glyph: "[R] UPGRADES" / "[R] LAUNCH LOW RISK" (label in the wormhole's colour; or the gamepad Y button / touch button icon). When several are in range the nearest edge wins.
+- **Mothership**: a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. Static apart from the lights, the engine flicker and a slow 1 px bob; the hull stays around the bloom threshold, only the small lights glow. The **hangar bay is the Interact zone** (8 px + `interactRange`): "[R] UPGRADES" (drawn over the hull) opens the **Workshop** (10.2). Entering the hub from the title, the ship launches out of the hangar toward the middle (0.8 s coast; any input takes over at once).
+- **Three wormholes** lead to The Asteroid Belt. Low Risk is blue, Mid Risk yellow and High Risk red. A locked wormhole names the previous Risk and the selected Ship. Hold Launch for the warp. The banner shows The Asteroid Belt and the chosen Risk before the countdown.
+- **Layout (implemented, `HubLayout`):** the mothership and the three wormholes sit at random positions from a seed that is re-rolled on first arrival at The Hold and after every round, and kept while at The Hold (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others (wormholes and their labels keep `Gap` to the hull's drawn rectangle), stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre), which is never over the hull. The hull takes under a quarter of the canvas, leaving flying room at 360x360, 480x270, 600x270 and portrait.
+- Within range, the nearest hangar or wormhole shows its prompt. Tap the launch panel to set a Seed.
 - **Practice rocks:** 4-6 slow Iron asteroids (`hub.rockType`, `speedMul` 0.3) drift around. They are harmless (no ship collision, no death, no lives). Shooting splits them as normal; each break drops `hub.orePerBreak` (1) Iron that is **banked straight into the inventory** on pickup. No XP orbs, no level-ups. They respawn one at a time every `hub.respawnSeconds` (5 s) to keep ~4-6 present.
 - The ship flies with the base loadout (starting weapon only); round loadouts never carry over.
 - **HUD:** the banked inventory across the top (all six resources), "+N ORE BANKED" after a round, lifetime stats (rounds, survived, best level) at the bottom. No lives or XP display.
 - **Pause** (Esc/P, Start, touch pause button): Resume / Stats / Settings / Quit to Title. Stats and Settings are panels over the pause menu (Phase 5); closing one returns to it.
 
-After a round: **Round Summary** (time survived, asteroids broken, ore gained with count-up animation, XP level reached, whether it was a full survive) then the hub.
+After a round: **Round Summary** (time survived, asteroids broken, ore gained with count-up animation, XP level reached, whether it was a full survive) then The Hold.
 
 ### 10.2 Permanent upgrade tree
 
@@ -468,7 +470,7 @@ Phase Shield Core: level 1 adds one shield charge at round start; every level al
 
 ### 10.3 Ships (implemented)
 
-Beating HIGH RISK unlocks new ships, one at a time, each with its own feel and build space. A **win** is a HIGH RISK round (`"boss": true` wormhole) that ends **Survived** (5:00 reached) with the Motherlode cracked. A win with the **newest unlocked ship** unlocks the next one in `ships.json`; a win with an older ship counts in the stats but unlocks nothing. The summary then reads HIGH RISK BEATEN and NEW SHIP UNLOCKED: name.
+Deliver 200 Ore to The Hold across safe returns to unlock Hauler. Each later [Ship Feat](docs/ship-feats.md) requires two different methods on separate returns. Beating High Risk with the newest Ship also unlocks the next Ship. Each run unlocks at most one Ship.
 
 | Ship | Feel | Starts with | Weapons | Themed evolutions | Workshop |
 |------|------|-------------|---------|-------------------|----------|
@@ -478,7 +480,7 @@ Beating HIGH RISK unlocks new ships, one at a time, each with its own feel and b
 | CARRIER (blue) | slow hexagonal mothership, built-in Phase Shield charge, fights with drones | Escort Wing (drones that fly out to ram rocks; PICKET / STRIKE WING) | Escort Wing, Seeker, Mines, Nova | Escort Wing + Drone Bay = Carrier Wing (ore flies to you); Nova + Shield = Supernova | HANGAR / SHIELDS / LOGISTICS / ENGINES, `cv*` nodes |
 | DESTROYER (teal) | long gunship, very hard to fly: turn inertia (`turnAccel`), long drift, a long narrow hull (4 collision circles), 1 armour plate | Twin Battery (blasters fire from the bow AND the stern; SALVO / HEAVY SHELL) | Twin Battery, Spread (also fires both ways), Seeker, Mines, Chain | Twin Battery + Heavy Rounds = Dreadnought Guns; Spread + Fire Control = Broadside | HELM / GUNNERY / HULL / SALVAGE, `dd*` nodes |
 | SWORDFISH (orange) | long and sharp: never stops in rounds (`minSpeed` 110), rams rocks met within 45 degrees of its nose (`ramArc`, `ramDamage` 16), 1 armour plate | Harpoon (fast piercing spears; VOLLEY / BARBED) | Harpoon, Spread, Chain, Seeker, Nova | Harpoon + Engine Tuning = Trident; Chain + Engine = Storm Coil; Spread + Damper = Flak Cannon | SPEED / BILL / SPEARS / SURVIVAL, `sf*` nodes (Honed and Tempered Bill raise ram damage) |
-| TURRET (lilac) | anchored in the middle in rounds (`anchored`): it can only turn, so the player keeps swinging it round; big magnet, 1 armour plate; it still flies (slowly) in the hub | Autocannon (long-range rapid fire; QUAD / RAILGUN) | Autocannon, Orbit Drones, Beam, Chain, Nova, Seeker | Autocannon + Overcharge = Citadel Guns; Beam + Turn Servos = Lighthouse | GUNS / MOUNT / RADAR / SUPPLY, `tu*` nodes |
+| TURRET (lilac) | anchored in the middle in rounds (`anchored`): it can only turn, so the player keeps swinging it round; big magnet, 1 armour plate; it still flies (slowly) at The Hold | Autocannon (long-range rapid fire; QUAD / RAILGUN) | Autocannon, Orbit Drones, Beam, Chain, Nova, Seeker | Autocannon + Overcharge = Citadel Guns; Beam + Turn Servos = Lighthouse | GUNS / MOUNT / RADAR / SUPPLY, `tu*` nodes |
 
 Each ship leaves some passives out (the Hauler has no Engine Tuning, Servos or Overcharge; the Interceptor no Magnet, Hooks or Shield; the Carrier no Engine or Servos), so its level-up cards differ. New passives: Armour Plating (`armor` +1, Hauler), Targeting CPU (Interceptor), Drone Bay (`drones` +1 in every drone weapon, Carrier), Fire Control (Destroyer), Serrated Bill (`ram` +30%, Swordfish), Bunker Plates (`armor` +1, Turret).
 
@@ -488,17 +490,17 @@ Each ship leaves some passives out (the Hauler has no Engine Tuning, Servos or O
 
 **New stats.** `armor`: plates per life; a hit takes a plate (shield first, then armour) with a ring and shield-hit sound and the respawn invulnerability, and a new life is whole again. HUD pips sit after the lives. `drones`: extra drones in every drone weapon.
 
-**Picking a ship.** The Workshop title row holds `< icon NAME >`. Up from the tree's top row (or a tap) selects it; Left / Right or Fire / Buy (and the arrows on touch) changes ship, and Down returns to the tree. The details box shows the ship's description, specs and what unlocks the next ship. Ships can only be changed outside a round. The hub prompt reads SHIPS + UPGRADES once two are unlocked.
+**Picking a ship.** The Workshop title row holds `< icon NAME >`. Up from the tree's top row (or a tap) selects it; Left / Right or Fire / Buy (and the arrows on touch) changes ship, and Down returns to the tree. The details box shows the ship's description, specs and what unlocks the next ship. Ships can only be changed outside a round. The Hold prompt reads SHIPS + UPGRADES once two are unlocked.
 
-**Each ship has its own bank.** Ore a ship banks (rounds, hub pickups) goes into its own hold, and its Workshop only spends that hold, so grinding the Pocket can't buy a new ship's tree: a newly unlocked ship starts with an empty hold. The inventory strip shows the hold of the ship flown. Old saves' ore belongs to the Pocket.
+**Each Ship has its own reserves at The Hold.** The inventory strip shows the active Ship’s Ore. Each Ship starts with storage for 999 of each Ore. Ore Storage raises that limit. Older saves assign existing Ore to Pocket.
 
 **Workshop pages.** A tab line under the title holds four pages; Up from the tree reaches the tabs (Left / Right or Fire change page, or tap one), Up again the ship picker.
-- **UPGRADES:** the ship's own tree, paid from its hold.
+- **UPGRADES:** the ship's own tree, paid from its reserves.
 - **MASTERY:** one node per branch of the ship's tree (`masteries` in each tree, `masteryGrowth` 1.3), 15 levels of a small bonus in the branch's theme (+1% damage, +1% thrust and speed, +2% pickup radius, +0.05 s respawn invulnerability, ...). They open only once every node of that ship's tree is maxed, and each level costs 1.3 times the last (80 Iron, 10 Gold and 2 Plasma times the tree's `costScale` at level 1; level 15 is about 40 times that), so a maxed ship keeps a use for its ore.
-- **FLEET:** the Mothership tree (`data/fleet.json`, REFINERY / LABS / DOCKS): small bonuses for every ship (extra ore chance, rarer rocks, death keep, XP, damage, a reroll, respawn invulnerability, pickup radius, a spare life), paid from the hold of the ship flown, `costScale` 3 and `costGrowth` 1.6.
-- **PAINT:** cosmetics (`data/paint.json`, slots HULL / FLAMES / TRAILS), bought per ship from its hold (each ship's copy has ids `<ship>.<paint>`). Bought paint goes on at once; a press on owned paint takes it off or puts it back on (no hold, nothing spent). Hull paint colours the outline, life icons, armour pips and hit rings; flame paint the engine flames; a trail leaves sparks behind each engine while thrusting (particles only, no randomness, so the sim and snapshots don't change). Paint changes nothing in play.
+- **FLEET:** the Mothership tree (`data/fleet.json`, REFINERY / LABS / DOCKS): small bonuses for every ship (extra ore chance, rarer rocks, death keep, XP, damage, a reroll, respawn invulnerability, pickup radius, a spare life), paid from the active Ship’s reserves, `costScale` 3 and `costGrowth` 1.6.
+- **PAINT:** cosmetics (`data/paint.json`, slots HULL / FLAMES / TRAILS), bought per ship from its reserves (each ship's copy has ids `<ship>.<paint>`). Bought paint goes on at once; a press on owned paint takes it off or puts it back on (no hold, nothing spent). Hull paint colours the outline, life icons, armour pips and hit rings; flame paint the engine flames; a trail leaves sparks behind each engine while thrusting (particles only, no randomness, so the sim and snapshots don't change). Paint changes nothing in play.
 
-**Save.** Worn paint is `ships.paint: { shipId: { slot: nodeId } }`. `resources` is the first ship's hold and `banks: { shipId: { resource: n } }` the others'; `ships: { unlocked, selected }` and `stats.winsByShip`; a locked or unknown selected ship falls back to the Pocket, and old saves start with only the Pocket. The run snapshot (v2) stores the ship flown and its armour plates.
+**Save.** Worn paint is `ships.paint: { shipId: { slot: nodeId } }`. `resources` is the first ship's reserves and `banks: { shipId: { resource: n } }` the others'; `ships: { unlocked, selected }` and `stats.winsByShip`; a locked or unknown selected ship falls back to the Pocket, and old saves start with only the Pocket. The run snapshot (v2) stores the ship flown and its armour plates.
 
 ## 11. UI / HUD / Screens
 
@@ -508,15 +510,15 @@ All rendered into the low-res target using a bitmap pixel font (3x5), so UI scal
 |---|---|---|
 | **Splash** | The official Brutal logo (BRUTAL License 2.2), see 13.7 | Any button / tap after 1 s skips |
 | **Title** | Logo, "Press fire", version | Fire |
-| **Home Base (hub)** | Flyable hub: base station, three wormholes, practice rocks, banked-ore readout, Interact prompts | Fly + fire; Interact at the base / a wormhole |
-| **Workshop** | Branch columns, node icons, level pips, cost list, buy | Stick to move, fire to buy; hold fire to buy (guard against accidents) |
-| **Launch** | Interact at a wormhole: Low / Mid / High Risk sector (7.5); every round on the same wormhole starts identically | Interact |
+| **The Hold** | Hangar, three wormholes, practice rocks and stored Ore | Fly, fire and interact |
+| **Workshop** | Branch columns, node icons, level pips, cost list, buy | Hold Fire or hold the Upgrade tile to buy |
+| **Launch** | Enter The Asteroid Belt on Low, Mid or High Risk | Tap to set Seed, hold to launch |
 | **HUD (round)** | Top-left: lives icons (ship pips); top-centre: timer (mm:ss); top-right: ore icons with counts (compact, only collected types); bottom: XP bar with level number; bottom-left: weapon/passive icon row (small) | none |
-| **Level-up** | Dimmed field, 3 cards | Stick left/right to highlight, fire to pick |
-| **Pause** | Round: Resume only (leave by holding Interact 5 s). Hub: Resume, Quit to Title. Settings later | Stick/fire; Esc/Start/pause icon |
-| **Round summary** | Count-up stats, ore gained | Fire to continue |
-| **Game over (death)** | Ship fragments, kept % notice, summary | Fire to continue |
-| **Touch overlay** | Circle stick + pause icon (top-right) + Interact button (bottom-right, hub and rounds) | n/a |
+| **Level-up** | Dimmed view of The Belt, 3 cards | Stick left/right to highlight, fire to pick |
+| **Pause** | The Belt shows time left and Cargo. The Hold offers Stats, Settings and Quit to Title. | Esc, Start or pause icon |
+| **Round summary** | Stow, Bonus and Banked Ore | Fire to continue |
+| **Ship loss** | Ship and Cargo lost, next unlock and summary | Fire to continue |
+| **Touch overlay** | Circle stick + pause icon (top-right) + Interact button (bottom-right, The Hold and The Belt) | n/a |
 
 Phase 1 HUD: score and lives only (placeholder, minimal), plus an FPS/debug toggle.
 
@@ -562,7 +564,7 @@ Colour identifies resources everywhere (asteroid outline, ore chunk, HUD count, 
 
 - Chunky, sparse retro synth/noise SFX in the spirit of 8-bit arcade; generated or sampled at low bit depth.
 - SFX list: shoot (varies per weapon), asteroid break (pitch by size), ore pickup (rising pitch combo), XP orb chime, level-up fanfare, thrust (loop, volume by throttle), hit, death, round-end warp, UI blip/confirm.
-- Music: minimal looping ambient synth at home base; a driving 120–140 BPM loop in rounds that adds layers as the timer progresses (stems fade in at 2:00 and 4:00).
+- Music: minimal looping ambient synth at The Hold; a driving 120–140 BPM loop in rounds that adds layers as the timer progresses (stems fade in at 2:00 and 4:00).
 - Audio library is TBD (not covered by the brief's SDL + Vulkan packages): see Open Questions Q7. Abstract behind `IAudio` so it can be stubbed.
 
 ---
@@ -612,7 +614,7 @@ Core has **no** reference to SDL/Vulkan. It takes an `InputState` and produces a
 - **Fixed timestep simulation at 60 Hz** (dt = 1/60), accumulator pattern, max 5 steps per frame (spiral-of-death clamp). Rendering at display rate; interpolate positions/angles with `alpha` for smoothness (or snap, since pixel art; interpolation recommended for high-refresh monitors).
 - Input sampled once per frame; per-step snapshot is held constant over the substeps (edge events like "fire pressed" latched until consumed).
 - Pause stops the accumulator, but UI still ticks on frame time.
-- Each round seeds two `System.Random` streams. The field, drops and combat share one. Starting Cache and the card roller use the other. A separate generator supplies fresh round seeds independently of time in the hub.
+- Each round seeds two `System.Random` streams. The field, drops and combat share one. Starting Cache and the card roller use the other. A separate generator supplies fresh round seeds independently of time at The Hold.
 
 ### 13.3 Entity storage
 
@@ -661,7 +663,7 @@ Modifiers use a **stat pipeline**: base (JSON) -> permanent upgrades -> in-round
 
 ### 13.5 Save data (permanent progression)
 
-**Implemented (Phase 5):** `SaveSystem` + `ISaveStorage` in the platform-free game project (`FileSaveStorage` takes a directory, so an Android head can pass its app-data folder). Desktop uses `SDL_GetPrefPath("", "PocketSpace")` (e.g. `~/Library/Application Support/PocketSpace/`), `--save-dir <path>` overrides it and `--reset-save` deletes the save and backup first. Layout v1: `resources` and `upgrades` keyed by id, `stats` (rounds played / survived / returned / died, best level, best seconds, total ore, `oreByType`, `motherlodesCracked`), `settings` (master, music, sfx, musicMuted, crt, and from Phase 6a `controls` ("classic" / "directional") and `showFps`). Settings are **overrides only**: a key exists once the player changes it in game, otherwise `data/audio.json` / `crt.json` apply, so the tuned data defaults are never written back. Autosaves: entering the hub, the round end (with the bank, before the warp-out), each purchase, closing Settings, M / F2, pausing in the hub, launching from the wormhole, quitting to the title and closing the app outside a round. In-round cargo only reaches the bank at the round end, so quitting mid-round banks nothing. A save that won't parse is copied to `save.json.corrupt` and the `.bak` is loaded; the next save doesn't back up the corrupt file over the good `.bak`. v0 (an index-ordered `inventory` array with flat stats, the Phase 4 in-memory layout) migrates to v1 (fixture `tests/.../Fixtures/save_v0.json`).
+**Implemented (Phase 5):** `SaveSystem` + `ISaveStorage` in the platform-free game project (`FileSaveStorage` takes a directory, so an Android head can pass its app-data folder). Desktop uses `SDL_GetPrefPath("", "PocketSpace")` (e.g. `~/Library/Application Support/PocketSpace/`), `--save-dir <path>` overrides it and `--reset-save` deletes the save and backup first. Layout v1: `resources` and `upgrades` keyed by id, `stats` (rounds played / survived / returned / died, best level, best seconds, total ore, `oreByType`, `motherlodesCracked`), `settings` (master, music, sfx, musicMuted, crt, and from Phase 6a `controls` ("classic" / "directional") and `showFps`). Settings are **overrides only**: a key exists once the player changes it in game, otherwise `data/audio.json` / `crt.json` apply, so the tuned data defaults are never written back. Autosaves: entering the hub, the round end (with the bank, before the warp-out), each purchase, closing Settings, M / F2, pausing at The Hold, launching from the wormhole, quitting to the title and closing the app outside a round. In-round cargo only reaches the bank at the round end, so quitting mid-round banks nothing. A save that won't parse is copied to `save.json.corrupt` and the `.bak` is loaded; the next save doesn't back up the corrupt file over the good `.bak`. v0 (an index-ordered `inventory` array with flat stats, the Phase 4 in-memory layout) migrates to v1 (fixture `tests/.../Fixtures/save_v0.json`).
 
 - `save.json` (versioned: `"version": 1`) in the platform's per-user data directory (`SDL_GetPrefPath` equivalent). Content: resources banked, permanent upgrade levels, stats, settings.
 - Write **atomically** (write temp -> flush -> rename) and keep one `.bak`. Save at: round end/return, any purchase, settings change, and on Android `OnPause`.
@@ -743,7 +745,7 @@ A 14.1 "average" player (about 185 Iron and 40 rarer ore a round, 85% survival) 
 
 The [balance runner](tools/Balance/README.md) records simulated rounds and produces CSV tables and an offline interactive report. The [December baseline](docs/balance-baseline.md) covers 126,592 runs across seven ships. Section 14.1 gives human pacing targets. Bot results vary considerably with steering, permanent progress and draft choices.
 
-Desktop players can opt in for one launch with `--balance-log <file.jsonl>`. An iOS development build made with `tools/build-ios.sh --playtest` records new rounds automatically in Files under Pocket Space → Playtests. Standard iOS builds leave recording off. Both platforms write locally at round end. Player, demo, test and simulated sources are analysed separately. In recording builds, tapping Interact at a wormhole launches on release. Holding it for 0.5 seconds opens the seed keypad for that sector. Launch starts the warp and Back returns to flight. Home Base → Pause → Round Seed remains available to queue a seed for one round. Records include the build version, round seed, whether it was selected, starting settings, hull, sector, upgrades, card offers and decisions, damage and overkill by source, ship hits, minute totals, boss time, outcome and cargo. There is no network collection. See the runner guide for interpretation and exclusions.
+Desktop players can opt in for one launch with `--balance-log <file.jsonl>`. An iOS development build made with `tools/build-ios.sh --playtest` records new rounds automatically in Files under Pocket Space → Playtests. Standard iOS builds leave recording off. Both platforms write locally at round end. Player, demo, test and simulated sources are analysed separately. At The Hold, tap the launch panel to enter a Seed. Back removes one digit and closes an empty keypad. Hold Launch to enter The Belt. Records include the build version, round seed, whether it was selected, starting settings, hull, Risk, upgrades, card offers and decisions, damage and overkill by source, ship hits, minute totals, boss time, outcome and cargo. There is no network collection. See the runner guide for interpretation and exclusions.
 
 ---
 
@@ -821,22 +823,22 @@ Acceptance criteria:
 - A full test run with a bot picking random cards never crashes or deadlocks the level-up flow, including simultaneous level-ups.
 - Fully playable with only the single stick + fire input (card selection included) on keyboard and gamepad.
 
-### Phase 4 — Rounds, timer, home base (IMPLEMENTED)
+### Phase 4 — Rounds, timer, The Hold (IMPLEMENTED)
 
-Status: Title -> Home -> Countdown (3 s, field frozen, ship can turn) -> Round -> RoundEnd (1.5 s warp-out with the field fading, or a 2 s death beat) -> Summary (count-up) -> Home. The HUD timer counts down (yellow under 0:30, flashing red under 0:10). Pause menu (Resume / Return to Base) on Esc/P, gamepad Start or the touch pause button; `PocketSpaceGame.Pause()` is the entry point for Android backgrounding. Banked inventory (`Inventory`) is in memory. Home base shows the six-resource readout, a docked ship, lifetime stats, Launch and a Workshop placeholder panel (Phase 5). All menus use the shared `Menu` (stick/D-pad/arrows/WASD move, fire/A/trigger/Enter select, tap an item). F3 toggles a debug overlay (threat budget, speed/HP multipliers, live type mix). Silver, Crystal, Volatile and Dense are in (5.2). Tests: cargo outcome table, exact 5:00 auto-return with bonus and chest, return early at 0 s / 1 s / 40 s, pause and tap input, the full screen flow, round 1 vs round 50 identical (full state snapshot, then 100 s of identical play), no leftovers after a round, t=0:10-0:50 vs t=4:00-4:45 sim distributions over 5 seeds, and each new type's behaviour. Smoke: `--demo --god --time-scale 10` plays a whole round to the summary and home (`--round-seconds` also overrides the round length).
+Status: Title -> The Hold -> Countdown (3 s, field frozen, ship can turn) -> Round -> RoundEnd (1.5 s warp-out with the field fading, or a 2 s death beat) -> Summary (count-up) -> Home. The HUD timer counts down (yellow under 0:30, flashing red under 0:10). Pause menu (Resume / Return to The Hold) on Esc/P, gamepad Start or the touch pause button; `PocketSpaceGame.Pause()` is the entry point for Android backgrounding. Banked inventory (`Inventory`) is in memory. Home base shows the six-resource readout, a docked ship, lifetime stats, Launch and a Workshop placeholder panel (Phase 5). All menus use the shared `Menu` (stick/D-pad/arrows/WASD move, fire/A/trigger/Enter select, tap an item). F3 toggles a debug overlay (threat budget, speed/HP multipliers, live type mix). Silver, Crystal, Volatile and Dense are in (5.2). Tests: cargo outcome table, exact 5:00 auto-return with bonus and chest, return early at 0 s / 1 s / 40 s, pause and tap input, the full screen flow, round 1 vs round 50 identical (full state snapshot, then 100 s of identical play), no leftovers after a round, t=0:10-0:50 vs t=4:00-4:45 sim distributions over 5 seeds, and each new type's behaviour. Smoke: `--demo --god --time-scale 10` plays a whole round to the summary and home (`--round-seconds` also overrides the round length).
 
-Superseded since: the home menu screen became the in-world hub (10.1), and Return to Base moved from the pause menu to the 5 s Interact hold (7.1). See "Hub, Interact and resolution" below.
+Superseded since: the home menu screen became The Hold (10.1), and Return to The Hold moved from the pause menu to the 5 s Interact hold (7.1). See "Hub, Interact and resolution" below.
 
 Decisions: escalation is within a round only and `StartRound` resets every in-round field (asserted by the round 1 vs 50 test). Silver has no time gate (the GDD gates only Dense, Crystal and Volatile). Settings/Quit are not in the pause menu yet (settings arrive in Phase 5). On desktop Esc pauses or resumes in a round, goes back to the title from home, and quits from the title.
 
-**Goal:** the round loop and the base screen.
+**Goal:** the round loop and The Hold screen.
 
 Tasks:
-1. Game state machine: Title -> Home -> Launch -> Round -> Summary -> Home.
+1. Game state machine: Title -> The Hold -> Launch -> Round -> Summary -> The Hold.
 2. Round timer (5:00), countdown start, end-of-round warp-out, early Return (pause menu), death flow with kept-cargo rules from section 9.1.
 3. Within-round difficulty escalation: formulas from `difficulty.json`, time-gated asteroid types, swarm events and telegraphs, remaining asteroid types (Silver, Crystal, Volatile, Dense).
 4. Bank cargo to a persistent inventory object (in memory; disk comes in Phase 5).
-5. Home base screen + Round Summary screen, HUD timer, pause menu.
+5. The Hold screen + Round Summary screen, HUD timer, pause menu.
 6. Fresh run state at each round start (everything in-round reset; test enforced).
 
 Acceptance criteria:
@@ -848,13 +850,13 @@ Acceptance criteria:
 
 ### Hub, Interact and resolution (IMPLEMENTED, between Phases 4 and 5)
 
-Status: the canvas size follows the window (14.4); `InputState.Interact` (R / gamepad Y / touch button, gamepad fire moved to A with RT as an alternate); hold Interact 5 s to warp home (7.1); the pause menu in a round is Resume only; the home menu is replaced by the flyable hub (10.1). Tuning: `fleeHoldSeconds` and `hub` in `difficulty.json`. Tests: canvas size table (the examples in 14.4 plus odd and tiny sizes), area-scaled budgets, layouts at 360x360 / 600x270 / 270x480, the 5 s hold warping home with 100% cargo while flying and shooting, release and death cancelling, the launch press not charging a flee, hub rocks harmless and banking Iron directly with no XP, hub respawn, Interact at the wormhole starting a fresh round, hub pause to title. Smoke: `--demo` flies hub -> wormhole -> round; `--demo-flee` also holds Interact to test the warp; `--capture <dir>` saves canvas PNGs; `--touch-ui` shows the touch buttons.
+Status: the canvas size follows the window (14.4); `InputState.Interact` (R / gamepad Y / touch button, gamepad fire moved to A with RT as an alternate); hold Interact 5 s to warp to The Hold (7.1); the pause menu in a round is Resume only; the home menu is replaced by The Hold (10.1). Tuning: `fleeHoldSeconds` and `hub` in `difficulty.json`. Tests: canvas size table (the examples in 14.4 plus odd and tiny sizes), area-scaled budgets, layouts at 360x360 / 600x270 / 270x480, the 5 s hold returning to The Hold with 100% cargo while flying and shooting, release and death cancelling, the launch press not charging a flee, hub rocks harmless and banking Iron directly with no XP, hub respawn, Interact at the wormhole starting a fresh round, hub pause to title. Smoke: `--demo` flies hub -> wormhole -> round; `--demo-flee` also holds Interact to test the warp; `--capture <dir>` saves canvas PNGs; `--touch-ui` shows the touch buttons.
 
 ### Phase 5 — Permanent upgrades and save (IMPLEMENTED)
 
-Status: `data/upgrades.json` (16 nodes in 4 branches, Warp Drive left out) loads into `UpgradesConfig`; `UpgradeRules` does cost (`base * costGrowth^(level-1) * costScale`), prerequisites, max level and the purchase transaction. Owned levels feed the stat pipeline through `Loadout.Permanent` (`ShipStats.Build` takes passives and upgrades as `IEffectSource`s); new permanent stats `extraLives`, `invulnerability`, `deathKeep`, `rerolls`, `weaponSlots`, `rareWeight`, `startingCache`. They apply at round start (and in the hub for handling): lives, respawn invulnerability, shield, death keep, rerolls (Interact on the level-up cards), Starting Cache (a weapon, or the "STARTING CACHE" two-card hand), Armoury Slot, Cargo Scanner. Workshop UI and save as described in 10.2 and 13.5. Hub pause menu: Resume / Stats / Settings / Quit to Title; Stats shows rounds played / survived / returned / lost, best level, longest round and lifetime ore by type; Settings has master / music / effects volume, music on/off and CRT on/off (M and F2 also persist). `InputState` gained `Back` (gamepad B, Backspace) and `Pointer` (a held finger, for the touch Buy button). Tests (`MetaTests`, `BalanceTests`): exact cost deduction and 1.5x level scaling, prerequisites / max level / funds, every upgrade's effect in the next round (lives, stats, respawn invulnerability at go, shield, beacon death banking and its cap, rerolls, cache L1/L2/L3, armoury slot, scanner weights), save round-trip, unknown keys kept, atomic write + `.bak`, corrupt -> `.bak` recovery (and both corrupt -> new game), v0 fixture migration, quit mid-round banks nothing, autosaves at the round end and in the hub, settings defaulting to the data and not writing `audio.json`, the Stats / Settings panels, Workshop keyboard hold-to-buy / denied / back, touch tap + hold Buy, layout fits at 480x270 / 360x360 / 600x270 / 270x480, and the 3-round balance sim (numbers in 14.2). Smoke: `--demo` now flies to the base after each round and buys the cheapest affordable node (`[Workshop] bought ...`), with `POCKETSPACE_VK_VALIDATION=1` reporting 0 messages at 360x360 and 600x270.
+Status: `data/upgrades.json` (16 nodes in 4 branches, Warp Drive left out) loads into `UpgradesConfig`; `UpgradeRules` does cost (`base * costGrowth^(level-1) * costScale`), prerequisites, max level and the purchase transaction. Owned levels feed the stat pipeline through `Loadout.Permanent` (`ShipStats.Build` takes passives and upgrades as `IEffectSource`s); new permanent stats `extraLives`, `invulnerability`, `deathKeep`, `rerolls`, `weaponSlots`, `rareWeight`, `startingCache`. They apply at round start (and at The Hold for handling): lives, respawn invulnerability, shield, death keep, rerolls (Interact on the level-up cards), Starting Cache (a weapon, or the "STARTING CACHE" two-card hand), Armoury Slot, Cargo Scanner. Workshop UI and save as described in 10.2 and 13.5. Hub pause menu: Resume / Stats / Settings / Quit to Title; Stats shows rounds played / survived / returned / lost, best level, longest round and lifetime ore by type; Settings has master / music / effects volume, music on/off and CRT on/off (M and F2 also persist). `InputState` gained `Back` (gamepad B, Backspace) and `Pointer` (a held finger, for the touch Buy button). Tests (`MetaTests`, `BalanceTests`): exact cost deduction and 1.5x level scaling, prerequisites / max level / funds, every upgrade's effect in the next round (lives, stats, respawn invulnerability at go, shield, beacon death banking and its cap, rerolls, cache L1/L2/L3, armoury slot, scanner weights), save round-trip, unknown keys kept, atomic write + `.bak`, corrupt -> `.bak` recovery (and both corrupt -> new game), v0 fixture migration, quit mid-round banks nothing, autosaves at the round end and at The Hold, settings defaulting to the data and not writing `audio.json`, the Stats / Settings panels, Workshop keyboard hold-to-buy / denied / back, touch tap + hold Buy, layout fits at 480x270 / 360x360 / 600x270 / 270x480, and the 3-round balance sim (numbers in 14.2). Smoke: `--demo` now flies to the base after each round and buys the cheapest affordable node (`[Workshop] bought ...`), with `POCKETSPACE_VK_VALIDATION=1` reporting 0 messages at 360x360 and 600x270.
 
-Decisions: Classic lives, so Spare Parts adds starting lives. Cargo rules unchanged (death 50% + Beacon, warp 100%, survive 100% + 10%). No abandon option; quitting mid-round banks nothing. Settings in the save are overrides of the data defaults. Warp Drive is out of the tree (later removed for good, Q10). Rerolls use Interact (no new button). Stats and Settings live in the hub pause menu rather than separate stations. Upgrades also apply to the hub ship (same base loadout otherwise). Phase Shield Core stacks with the in-round Phase Shield passive. Rarity boost applies to every type richer than Iron. A save from a newer version loads its known fields.
+Decisions: Classic lives, so Spare Parts adds starting lives. Cargo rules unchanged (death 50% + Beacon, warp 100%, survive 100% + 10%). No abandon option; quitting mid-round banks nothing. Settings in the save are overrides of the data defaults. Warp Drive is out of the tree (later removed for good, Q10). Rerolls use Interact (no new button). Stats and Settings live at The Hold pause menu rather than separate stations. Upgrades also apply to the hub ship (same base loadout otherwise). Phase Shield Core stacks with the in-round Phase Shield passive. Rarity boost applies to every type richer than Iron. A save from a newer version loads its known fields.
 
 **Goal:** meaningful meta progression that persists.
 

@@ -4,9 +4,9 @@
 
 ## What a pilot risks
 
-Destruction ends the run immediately. The active hull, its Workshop equipment, every paint purchase for that hull and all cargo are lost. Banked ore, unlocked designs, mastery, fleet research, base storage and other ships survive. A free Pocket is always available. The Workshop previews a missing hull without buying it. Hold to replace it using that ship's banked iron first and Pocket's for any shortfall.
+Destruction ends the run immediately. The active hull, its Workshop equipment, every paint purchase for that hull and all cargo are lost. Banked ore, unlocked designs, mastery, fleet research, Ore Storage and other ships survive. A free Pocket is always available. The Workshop previews a missing hull without buying it. Hold to replace it using that ship's banked iron first and Pocket's for any shortfall.
 
-| Ship | Hold per ore | Replacement iron | With Salvage Crew III |
+| Ship | Stow per Ore | Replacement iron | With Salvage Crew III |
 |---|---:|---:|---:|
 | Pocket | 99 | 0 | 0 |
 | Hauler | 198 | 80 | 56 |
@@ -16,7 +16,7 @@ Destruction ends the run immediately. The active hull, its Workshop equipment, e
 | Swordfish | 99 | 90 | 63 |
 | Turret | 99 | 100 | 70 |
 
-Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%. Cargo Bays add 50 per ore before the ship multiplier, twice. Base Storage raises each ship's separate bank from 999 per ore to 3,996 in three steps. Old balances above the cap are preserved. Further deposits only fill available space. The survival bonus and chest are applied at base and count against that limit.
+Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%. Cargo Bays add 50 Stow per Ore before the ship multiplier, twice. Ore Storage raises each ship's separate bank from 999 per ore to 3,996 in three steps. Old balances above the cap are preserved. Further deposits only fill available space. The survival bonus and chest are applied at base and count against that limit.
 
 Mastery still requires a maxed tree to buy further ranks. Earned ranks remain active on a replacement. Each rank costs 32% more than the previous one before rounding. All hulls use the same mastery price curve so even the final rank fits a fully expanded bank.
 
@@ -32,7 +32,7 @@ Keep starter prices for the next playtest. On the new rules a successful early w
 | Upgraded, Mid Risk | 60/60 | 27/60 | 657 |
 | Upgraded, High Risk | 60/60 | 13/60 | 657 |
 
-| Fresh Low Risk strategy | Got home | Median ore if home | Mean ore per attempt |
+| Fresh Low Risk strategy | Reached The Hold | Median Ore on return | Mean ore per attempt |
 |---|---:|---:|---:|
 | Start warp at 1:30 | 39/60 | 117 | 73 |
 | Start warp at 3:00 | 31/60 | 171 | 96 |

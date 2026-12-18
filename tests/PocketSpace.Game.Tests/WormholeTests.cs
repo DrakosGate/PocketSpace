@@ -249,7 +249,7 @@ public class WormholeTests : IDisposable
             game.Step(default, Dt); // let the warp's white-out clear
         var canvas = new Canvas(w, h);
         GameRenderer.Draw(game, canvas);
-        // "SECTOR: HIGH RISK" is drawn in the Hard wormhole's colour
+        // "THE BELT   HIGH RISK" is drawn in the Hard wormhole's colour
         var red = game.Config.Difficulty.FindWormhole("hard").ColorValue;
         Assert.Contains(red, canvas.Pixels);
         MetaRenderer.DrawStats(game, canvas);

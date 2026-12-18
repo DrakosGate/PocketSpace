@@ -77,6 +77,8 @@ public static class PixelFont
         [','] = "000000000010100",
         ['('] = "010100100100010",
         [')'] = "010001001001010",
+        ['['] = "011010010010011",
+        [']'] = "110010010010110",
     };
 
     /// <summary>The current UI text size (set from the game's settings before layout and drawing).</summary>

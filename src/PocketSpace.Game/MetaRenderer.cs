@@ -50,14 +50,14 @@ public static class MetaRenderer
 
         var hint = game.ActiveDevice switch
         {
-            InputDevice.Touch => "TAP TO INSPECT   HOLD UPGRADE TO BUY   X CLOSES",
+            InputDevice.Touch => "TAP TO INSPECT   HOLD TO BUY",
             InputDevice.Gamepad => $"STICK MOVE   HOLD A TO BUY   {PadBindings.Label(game.PadBindings.Leave)}-B CLOSE",
             _ => "ARROWS MOVE   HOLD SPACE TO BUY   R-ESC CLOSE",
         };
         if (game.TouchUi && game.ActiveDevice != InputDevice.Touch)
-            hint = "HOLD UPGRADE TO BUY  " + hint;
+            hint = "HOLD TO BUY  " + hint;
         if (PixelFont.Measure(hint) > canvas.Width - 4)
-            hint = game.ActiveDevice == InputDevice.Touch ? "HOLD UPGRADE TO BUY   X CLOSES" : "MOVE  HOLD FIRE BUY  R-ESC CLOSE";
+            hint = game.ActiveDevice == InputDevice.Touch ? "HOLD TO BUY   X CLOSES" : "MOVE  HOLD FIRE BUY  R-ESC CLOSE";
         canvas.TextCentered(hint, l.HintY, DimColor);
     }
 
@@ -118,7 +118,7 @@ public static class MetaRenderer
                     : $"OPENS WHEN EVERY {ship} UPGRADE IS MAXED ({done}/{tree.Upgrades.Count} DONE)";
             }
             case WorkshopPage.Fleet:
-                return $"PERMANENT FLEET RESEARCH. BASE HOLDS {game.Stats.BaseCapacity} PER ORE FOR EACH SHIP";
+                return $"FLEET RESEARCH IS PERMANENT. {PocketSpaceGame.HoldName} STORES {game.Stats.BaseCapacity} PER ORE PER SHIP";
             case WorkshopPage.Paint:
                 return "LOOKS ONLY. EACH SHIP BUYS ITS OWN PAINT. PRESS ONE IT OWNS TO WEAR IT OR TAKE IT OFF";
             default:
@@ -248,7 +248,7 @@ public static class MetaRenderer
     {
         var lines = new List<string>
         {
-            $"HOLD {stats?.HoldCapacity(ship) ?? (int)MathF.Round(99 * ship.CargoMultiplier, MidpointRounding.AwayFromZero)} PER ORE",
+            $"STOW {stats?.HoldCapacity(ship) ?? (int)MathF.Round(99 * ship.CargoMultiplier, MidpointRounding.AwayFromZero)} PER ORE",
             $"HULL {ship.HullHp}",
             $"SPEED {WeaponStats.Format(ship.MaxSpeed)}",
             $"THRUST {WeaponStats.Format(ship.ThrustAccel)}",
@@ -260,7 +260,7 @@ public static class MetaRenderer
         if (ship.Shield > 0)
             lines.Add($"SHIELD {ship.Shield}");
         if (ship.Anchored)
-            lines.Add("ANCHORED IN ROUNDS");
+            lines.Add("TURN ONLY");
         if (ship.MinSpeed > 0f)
             lines.Add("NEVER STOPS");
         if (ship.RamArc > 0f && ship.RamDamage > 0f)
@@ -273,9 +273,14 @@ public static class MetaRenderer
     }
 
     /// <summary>How the next ship unlocks (or that they all are).</summary>
-    public static string UnlockText(PocketSpaceGame game) =>
-        game.NextLockedShip == null ? "EVERY SHIP UNLOCKED" :
-            $"{game.FeatHint.Replace('\n', ' ')}. RETURN TWICE BY DIFFERENT METHODS OR WIN HIGH WITH {game.NewestShip.Name}";
+    public static string UnlockText(PocketSpaceGame game)
+    {
+        if (game.NextLockedShip is not { } next)
+            return game.FeatHint;
+        var goal = game.FeatHint.Replace('\n', ' ');
+        var methods = next.Id == "hauler" ? "" : ". TWO RETURNS, DIFFERENT METHODS";
+        return $"{goal}{methods}. OR WIN HIGH RISK WITH {game.NewestShip.Name}";
+    }
 
     private static void DrawNode(PocketSpaceGame game, Canvas canvas, UiRect r, BranchDef branch, UpgradeDef def, bool selected)
     {
@@ -340,7 +345,7 @@ public static class MetaRenderer
         var desc = Math.Min(2, WrapText(def.Desc, maxChars).Count());
         var preview = Math.Min(2, Pack(Preview(game, def), maxChars).Count());
         var h = PixelFont.Height(2) + 9 + desc * line + 2 + preview * line + 2 + line + 2 + PixelFont.Height();
-        return l.DetailY + 5 + h <= l.Buy.Y - 2;
+        return l.DetailY + 5 + h <= (game.ShowWorkshopButton ? l.Buy.Y : l.DetailBottom) - 2;
     }
 
     private static void DrawDetails(PocketSpaceGame game, Canvas canvas, WorkshopLayout l, UpgradeDef def)
@@ -412,6 +417,9 @@ public static class MetaRenderer
         else if (status == PurchaseStatus.Locked && tree.RequiresMaxed != null)
             canvas.Text("REQUIRES EVERY UPGRADE ON THIS SHIP MAXED", x + 6, y, WarningColor);
 
+        if (!game.ShowWorkshopButton)
+            return;
+
         // Hold-to-buy button: fills while held
         var buy = l.Buy;
         var bought = game.BoughtFlash > 0f;
@@ -426,7 +434,6 @@ public static class MetaRenderer
             {
                 PurchaseStatus.Ok => game.ActiveDevice switch
                 {
-                    InputDevice.Touch => "HOLD UPGRADE TO BUY",
                     InputDevice.Gamepad => "HOLD A TO BUY",
                     _ => "HOLD SPACE TO BUY",
                 },
@@ -517,13 +524,13 @@ public static class MetaRenderer
         var best = (int)bank.BestSeconds;
         Row("ROUNDS PLAYED", bank.RoundsPlayed.ToString(), TextColor);
         Row("SURVIVED TO THE END", bank.RoundsSurvived.ToString(), TextColor);
-        Row("WARPED HOME EARLY", bank.RoundsReturned.ToString(), TextColor);
+        Row("EARLY RETURNS", bank.RoundsReturned.ToString(), TextColor);
         Row("SHIPS LOST", bank.RoundsDied.ToString(), TextColor);
         Row("BEST LEVEL", bank.BestLevel.ToString(), TextColor);
         Row("BOSSES CRACKED", bank.MotherlodesCracked.ToString(), bank.MotherlodesCracked > 0 ? game.Config.Boss.ExposedColorValue : TextColor);
         Row("LONGEST ROUND", $"{best / 60}:{best % 60:00}", TextColor);
         // Rounds per wormhole sector, each count in its wormhole's colour (right-aligned like the other values)
-        canvas.Text("BY SECTOR", labelX, y, DimColor);
+        canvas.Text("RUNS BY RISK", labelX, y, DimColor);
         var sx = valueX;
         var sectors = game.Config.Difficulty.Wormholes;
         for (var i = sectors.Count - 1; i >= 0; i--)
@@ -604,7 +611,7 @@ public static class MetaRenderer
                 SettingsRow.ReduceFlashes => ("REDUCE FLASHES", null),
                 SettingsRow.Haptics => ("HAPTICS", null),
                 SettingsRow.Controls => ("CONTROLS", null),
-                SettingsRow.AutoFire => ("AUTO FIRE", null),
+                SettingsRow.AutoFire => ("BELT AUTO FIRE", null),
                 SettingsRow.Buttons => ("CONTROLLER BUTTONS", null),
                 SettingsRow.TextSize => ("TEXT SIZE", null),
                 SettingsRow.StickSize => ("STICK SIZE", null),
@@ -678,7 +685,7 @@ public static class MetaRenderer
                     SettingsRow.ScreenShake => game.ScreenShake,
                     SettingsRow.ReduceFlashes => game.ReduceFlashes,
                     SettingsRow.Haptics => game.Haptics,
-                    SettingsRow.AutoFire => game.AutoFire,
+                    SettingsRow.AutoFire => game.Settings.AutoFire == true,
                     SettingsRow.SecondScreen => game.SecondScreenEnabled,
                     _ => game.CrtActive,
                 };

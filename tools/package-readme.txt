@@ -1,11 +1,13 @@
 POCKET SPACE  -  version @VERSION@
 ================================
 
-Arcade asteroid mining: fly, shoot, collect ore, upgrade your ship between 5-minute rounds.
+Mine Ore in The Asteroid Belt. Bring it back to The Hold to upgrade your Ship.
 Everything you need is in the folder for your platform; no .NET install is required.
 
-Controls: arrows / WASD to fly, Space to fire, R to interact (hold 5 s in a round to warp home),
-Esc to pause. Gamepads work (A fire, Y interact, Start pause). F2 toggles the CRT effect.
+Fly with the arrows or WASD. Hold B to turn without thrust. Space fires. Esc pauses.
+Press R at the hangar for the Workshop. Hold R at a wormhole to launch.
+In The Belt, hold R for 5 seconds to return to The Hold with your Cargo.
+On a gamepad, A fires, Y interacts and Start pauses. F2 toggles the CRT effect.
 Progress is saved per user (Windows: %APPDATA%\PocketSpace, macOS: ~/Library/Application Support/PocketSpace,
 Linux: ~/.local/share/PocketSpace, Android: the app's private storage).
 

@@ -451,7 +451,7 @@ public sealed class WormholeDef
 {
     public string Id { get; set; } = "standard";
 
-    /// <summary>Shown under the swirl, in the Interact prompt and on the round summary ("SECTOR: HIGH RISK").</summary>
+    /// <summary>Shown under the swirl, in the Interact prompt and on the round summary ("THE BELT   HIGH RISK").</summary>
     public string Label { get; set; } = "MID RISK";
     public string Color { get; set; } = "#ffd24a";
 
@@ -486,7 +486,7 @@ public sealed class WormholeDef
     public static readonly WormholeDef Neutral = new() { Id = "", Label = "" };
 }
 
-/// <summary>The in-world home base hub (GDD 10.1): harmless practice rocks and interaction tuning.</summary>
+/// <summary>The Hold (GDD 10.1): harmless practice rocks and interaction tuning.</summary>
 public sealed class HubConfig
 {
     /// <summary>Asteroid type of the drifting rocks (low tier).</summary>

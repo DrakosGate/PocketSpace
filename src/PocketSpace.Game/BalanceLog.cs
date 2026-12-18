@@ -72,6 +72,9 @@ public sealed class BalanceLog
     [JsonInclude] public int MarkedHits { get; internal set; } // missile contacts and Hunter hits while the target is marked
     public int[] Collected { get; private set; } = [];
     public int[] Banked { get; private set; } = [];
+    public int[] BonusOre { get; private set; } = [];
+    public int ChestResource { get; private set; } = -1;
+    public int ChestAmount { get; private set; }
 
     public sealed record Decision(float Time, int Level, bool Cache, string[] Before, string[] Offered, int? Pick, bool Elite);
     public sealed record Impact(float Time, string Cause, string Lost, string[] Build, string? Size);
@@ -118,6 +121,7 @@ public sealed class BalanceLog
     }
 
     public string? FeatHull { get; internal set; }
+    public int? OreDelivered { get; internal set; }
     public double[] FeatProgress { get; internal set; } = [];
     public int FeatEligible { get; internal set; }
     public bool FeatCompleted { get; internal set; }
@@ -203,6 +207,11 @@ public sealed class BalanceLog
         Broken = result.AsteroidsBroken;
         Collected = result.Collected;
         Banked = result.Banked;
+        BonusOre = new int[Banked.Length];
+        for (var i = 0; i < Banked.Length; i++)
+            BonusOre[i] = result.BonusOre(i);
+        ChestResource = result.ChestResource;
+        ChestAmount = result.ChestAmount;
         BaseOverflow = result.Overflow;
         CompletionBonus = result.CompletionBonus;
     }

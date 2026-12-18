@@ -288,7 +288,7 @@ public class ControlsSettingsTests : IDisposable
         game.Settings.Pad.Assign(PadAction.Thrust, PadButton.RB);
         var lines = game.ControlsHintLines();
         Assert.Contains(("RT", "SHOOT"), lines);
-        Assert.Contains(("HOLD LB", "LEAVE EARLY"), lines);
+        Assert.Contains(("HOLD LB", "RETURN TO THE HOLD"), lines);
         Assert.Contains(("STICK UP OR RB", "THRUST"), lines);
         Assert.Contains("LB", game.ControlsHintFooter);
         game.ActiveDevice = InputDevice.Keyboard;
@@ -402,6 +402,57 @@ public class ControlsSettingsTests : IDisposable
         var lbox = Letterbox.Fit(2849, 2002, wide.Width, wide.Height, landscape);
         Assert.InRange(lbox.X, (int)(2849 * 0.15f), (int)(2849 * 0.15f) + wide.Scale);
         Assert.InRange(2849 - (lbox.X + lbox.Width) - lbox.X, -wide.Scale, wide.Scale);
+    }
+
+    [Theory]
+    [InlineData(480, 270)]
+    [InlineData(286, 407)]
+    public void FullCargoAndNextUnlockLeaveRoomForContinue(int width, int height)
+    {
+        var g = new PocketSpaceGame(Config(), 4);
+        g.Settings.TextSize = TextSize.ExtraLarge;
+        g.SetPlayfieldSize(width, height);
+        g.StartRound(42, false, "calm");
+        Array.Fill(g.Cargo, 99);
+        typeof(PocketSpaceGame).GetMethod("EndRound", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .Invoke(g, [RoundOutcome.Survived]);
+        for (var i = 0; i < 240; i++)
+            g.Step(default, Dt);
+        Assert.Equal(GamePhase.Summary, g.Phase);
+        var canvas = new Canvas(width, height);
+        GameRenderer.Draw(g, canvas);
+        Assert.Equal(TextSize.ExtraLarge, PixelFont.Size);
+        var lastOre = g.Config.Resources.Resources[^1].ColorValue;
+        var lastRow = Array.LastIndexOf(canvas.Pixels, lastOre);
+        Assert.True(lastRow >= 0);
+        // Below the final Ore and chest there must be space for both the Total and the prompt.
+        Assert.True(lastRow / width + 2 * PixelFont.GlyphHeight * 2 + 8 < height);
+        Assert.Contains(GameRenderer.TextColor, canvas.Pixels[(lastRow + 1)..]);
+    }
+
+    [Fact]
+    public void AutoFireStopsAtTheHoldAndReturnsInTheBelt()
+    {
+        var game = NewGame(new MemorySaveStorage());
+        game.Settings.AutoFire = true;
+        game.StartRound(42, false, "calm");
+        Assert.True(game.AutoFire);
+        game.ReturnEarly();
+        for (var i = 0; i < 300 && game.Phase == GamePhase.RoundEnd; i++)
+            game.Step(default, Dt);
+        for (var i = 0; i < 60 && game.Phase == GamePhase.Summary; i++)
+        {
+            game.Step(default, Dt);
+            game.Step(new InputState { Fire = true }, Dt);
+        }
+        Assert.Equal(GamePhase.Home, game.Phase);
+        Run(game, 120);
+        Assert.False(game.AutoFire);
+        Assert.Empty(game.Bullets);
+        Run(game, 12, new InputState { Fire = true });
+        Assert.NotEmpty(game.Bullets);
+        game.StartRound(43, false, "calm");
+        Assert.True(game.AutoFire);
     }
 
     [Fact]

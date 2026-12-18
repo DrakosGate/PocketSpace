@@ -201,6 +201,9 @@ public static class GameRenderer
                 canvas.Dim(JuiceRenderer.CardBackdrop(game)); // the backdrop lifts as the sim eases back up
         }
         ScreenRenderer.DrawRoundOverlays(game, canvas);
+        // Draw last so the HUD and touch targets never displace or hide an entry point.
+        if (game.Phase == GamePhase.Playing && !game.Paused && game.Cards == null && !game.ControlsHintOpen)
+            DrawRockWarnings(game, canvas);
     }
 
     /// <summary>Scales a colour's brightness by k (0..1); used for fades.</summary>
@@ -445,60 +448,95 @@ public static class GameRenderer
             DrawSegment(canvas, at, 0f, a * k, b * k, color, wrap);
     }
 
-    // Comet, Motherlode and swarm warnings on the field's edges, with their banners (the boss bar too unless split)
     private static void DrawFieldWarnings(PocketSpaceGame game, Canvas canvas, bool bossBar = true)
     {
-        foreach (var entry in game.Approaches)
-            Mark(entry.Rock.Position, entry.Rock.Size, 1 - entry.Remaining / PocketSpaceGame.ApproachSeconds, HighlightColor);
-
-        foreach (var a in game.Asteroids)
-        {
-            if (!game.CometIncoming(a))
-                continue;
-            // Ray entry, including oblique and corner approaches. Clamping the current position drifts.
-            var p = a.Position;
-            var v = a.Velocity;
-            static float Entry(float x, float dx, int limit) =>
-                x < 0 && dx > 0 ? -x / dx : x > limit && dx < 0 ? (limit - x) / dx : 0;
-            var eta = MathF.Max(Entry(p.X, v.X, game.Width), Entry(p.Y, v.Y, game.Height));
-            var lead = a.Type.WarnSeconds + (a.Radius + 2) / MathF.Max(1, v.Length());
-            Mark(p + v * eta, a.Size, 1 - eta / lead, PocketSpaceGame.CometTail);
-        }
-
         BossRenderer.DrawHud(game, canvas, bossBar);
-        if (game.SwarmMarkers.Count > 0)
+        if (game.SwarmMarkers.Count > 0 && (int)(game.Time * 6f) % 2 == 0)
+            canvas.TextCentered("SWARM INCOMING", BossRenderer.BannerY(game, canvas), WarningColor, 2);
+    }
+
+    private static void DrawRockWarnings(PocketSpaceGame game, Canvas canvas)
+    {
+        const float lead = PocketSpaceGame.ApproachSeconds;
+        for (var i = 0; i < game.Approaches.Count; i++)
         {
-            for (int i = 0; i < game.SwarmMarkers.Count; i++)
-                Mark(game.SwarmMarkers[i], game.SwarmSizes[i], game.SwarmProgress, WarningColor);
-            if ((int)(game.Time * 6f) % 2 == 0)
-                canvas.TextCentered("SWARM INCOMING", BossRenderer.BannerY(game, canvas), WarningColor, 2);
+            var entry = game.Approaches[i];
+            Mark(entry.Rock.Position, entry.Rock.Size, 1 - entry.Remaining / lead);
+        }
+        for (var i = 0; i < game.SwarmMarkers.Count; i++)
+            Mark(game.SwarmMarkers[i], game.SwarmSizes[i], game.SwarmProgress);
+
+        foreach (var rock in game.Asteroids)
+        {
+            var p = rock.Position;
+            var v = rock.Velocity;
+            if (rock.Type.Comet)
+            {
+                if (!game.CometIncoming(rock))
+                    continue;
+                // A comet crosses once. Both coordinates must be inside for an oblique entry.
+                static float Entry(float x, float dx, int limit) =>
+                    x < 0 && dx > 0 ? -x / dx : x > limit && dx < 0 ? (limit - x) / dx : 0;
+                var eta = MathF.Max(Entry(p.X, v.X, game.Width), Entry(p.Y, v.Y, game.Height));
+                var warning = rock.Type.WarnSeconds + (rock.Radius + 2) / MathF.Max(1, v.Length());
+                Mark(p + v * eta, rock.Size, 1 - eta / warning);
+                continue;
+            }
+            if (rock.Elite != null || rock.BossPart != BossPart.None)
+                continue;
+
+            // Follow the current heading to the seam. Use the *opposite* edge and retain
+            // the crossing coordinate. Recompute every frame as a rock turns or slows.
+            static float Exit(float x, float dx, int limit) =>
+                dx < 0 ? -x / dx : dx > 0 ? (limit - x) / dx : float.PositiveInfinity;
+            var tx = Exit(p.X, v.X, game.Width);
+            var ty = Exit(p.Y, v.Y, game.Height);
+            var distanceTime = MathF.Min(tx, ty);
+            if (distanceTime > lead || distanceTime < 0)
+                continue;
+            var chill = Math.Max(0, rock.Chill);
+            var seconds = distanceTime < chill * rock.ChillMul
+                ? distanceTime / rock.ChillMul
+                : distanceTime + chill * (1 - rock.ChillMul);
+            if (seconds > lead)
+                continue;
+            var point = p + v * distanceTime;
+            var direction = Vector2.Zero;
+            if (tx <= ty)
+            {
+                point.X = v.X > 0 ? 0 : game.Width - 1;
+                direction.X = MathF.Sign(v.X);
+            }
+            if (ty <= tx)
+            {
+                point.Y = v.Y > 0 ? 0 : game.Height - 1;
+                direction.Y = MathF.Sign(v.Y);
+            }
+            Mark(point, rock.Size, 1 - seconds / lead, direction);
         }
 
-        // Wider chevrons for bigger rocks. A growing tail and higher contrast show time to entry
-        // even with flashes disabled. Keep the tips inside the phone's safe area.
-        void Mark(Vector2 p, AsteroidSize size, float progress, uint color)
+        // The wings stay on the edge. Width conveys size and brightness conveys proximity.
+        void Mark(Vector2 p, AsteroidSize size, float progress, Vector2 dir = default)
         {
-            var dir = Math.Min(p.X, game.Width - p.X) < Math.Min(p.Y, game.Height - p.Y)
-                ? (p.X < game.Width / 2 ? Vector2.UnitX : -Vector2.UnitX)
-                : (p.Y < game.Height / 2 ? Vector2.UnitY : -Vector2.UnitY);
+            if (dir == Vector2.Zero)
+                dir = Math.Min(p.X, game.Width - p.X) < Math.Min(p.Y, game.Height - p.Y)
+                    ? (p.X < game.Width / 2 ? Vector2.UnitX : -Vector2.UnitX)
+                    : (p.Y < game.Height / 2 ? Vector2.UnitY : -Vector2.UnitY);
             var span = size switch { AsteroidSize.Small => 2, AsteroidSize.Medium => 4, _ => 6 };
             var side = new Vector2(-dir.Y, dir.X) * span;
-            var safe = game.Safe;
-            var marginX = dir.X == 0 ? span + 1 : 2;
-            var marginY = dir.Y == 0 ? span + 1 : 2;
-            var start = new Vector2(Math.Clamp(p.X, safe.Left + marginX, game.Width - safe.Right - marginX - 1),
-                Math.Clamp(p.Y, safe.Top + marginY, game.Height - safe.Bottom - marginY - 1));
-            if (!game.SplitScreen && dir.Y > 0)
-                start.Y = XpBarY(game) + 5;
-            if (game.InteractButtonVisible && start.Y >= game.InteractButton.Y - 2 && start.X >= game.BrakeButton.X - 2)
-                start.Y = game.InteractButton.Y - span - 3;
-            progress = Math.Clamp(progress, 0, 1);
-            var ink = Scale(color, 0.52f + 0.48f * progress);
-            var back = start + dir * MathF.Round(6 * progress);
-            var tip = back + dir * span;
-            canvas.Line(start.X, start.Y, tip.X, tip.Y, ink);
-            canvas.Line(back.X + side.X, back.Y + side.Y, tip.X, tip.Y, ink);
-            canvas.Line(back.X - side.X, back.Y - side.Y, tip.X, tip.Y, ink);
+            var edge = new Vector2(Math.Clamp(MathF.Round(p.X), 0, game.Width - 1),
+                Math.Clamp(MathF.Round(p.Y), 0, game.Height - 1));
+            var tip = edge + dir * span;
+            var ink = Scale(WarningColor, 0.55f + 0.45f * Math.Clamp(progress, 0, 1));
+            // An exact corner crossing has two inward axes and a single diagonal chevron.
+            if (dir.X != 0 && dir.Y != 0)
+            {
+                canvas.Line(edge.X, tip.Y, tip.X, tip.Y, ink);
+                canvas.Line(tip.X, edge.Y, tip.X, tip.Y, ink);
+                return;
+            }
+            canvas.Line(edge.X + side.X, edge.Y + side.Y, tip.X, tip.Y, ink);
+            canvas.Line(edge.X - side.X, edge.Y - side.Y, tip.X, tip.Y, ink);
         }
     }
 

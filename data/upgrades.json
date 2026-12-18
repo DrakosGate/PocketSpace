@@ -1,5 +1,5 @@
 {
-  // Permanent Workshop upgrades (GDD 10.2), bought at the base station in the hub with banked ore.
+  // Permanent Workshop upgrades (GDD 10.2), bought at The Hold with banked ore.
   // Level n costs round(cost * costGrowth^(n-1) * costScale) of each listed resource.
   // A node unlocks once its "prereq" node is at "prereqLevel" (default 1).
   // Effects use the stat pipeline ({stat, op: add|pct|mul, value}); "effects" apply once per level,

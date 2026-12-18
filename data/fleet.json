@@ -1,6 +1,6 @@
 {
   // The Mothership (GDD 10.3): Workshop upgrades that help every ship. Bought in the Workshop's FLEET page and paid
-  // from the hold of the ship flown, so ore piled up on any ship has a use. Laid out like upgrades.json (node ids
+  // from the active ship’s reserves at The Hold, so ore piled up on any ship has a use. Laid out like upgrades.json (node ids
   // unique across every tree). Deliberately expensive: they stack with each ship's own tree.
   "costGrowth": 1.6,
   "costScale": 3.0,
@@ -19,11 +19,11 @@
       "prereq": "flSmelter", "prereqLevel": 2,
       "effects": [ { "stat": "rareWeight", "op": "pct", "value": 0.04 } ] },
     { "id": "flVault", "branch": "refinery", "name": "CARGO BAYS", "short": "BAYS", "maxLevel": 2,
-      "desc": "+50 PER ORE BEFORE SHIP MULTIPLIER", "cost": { "gold": 40, "plasma": 8 },
+      "desc": "+50 STOW PER ORE BEFORE SHIP MULTIPLIER", "cost": { "gold": 40, "plasma": 8 },
       "prereq": "flSmelter", "prereqLevel": 3,
       "effects": [ { "stat": "holdCapacity", "op": "add", "value": 50 } ] },
-    { "id": "baseStorage", "branch": "refinery", "name": "BASE STORAGE", "short": "STORAGE", "maxLevel": 3,
-      "desc": "+999 PER ORE AT BASE FOR EACH SHIP", "cost": { "iron": 200, "silver": 60, "gold": 15, "crystal": 5 },
+    { "id": "baseStorage", "branch": "refinery", "name": "ORE STORAGE", "short": "STORAGE", "maxLevel": 3,
+      "desc": "+999 PER ORE PER SHIP AT THE HOLD", "cost": { "iron": 200, "silver": 60, "gold": 15, "crystal": 5 },
       "effects": [ { "stat": "baseCapacity", "op": "add", "value": 999 } ] },
     { "id": "flSalvage", "branch": "docks", "name": "SALVAGE CREW", "short": "SALVAGE", "maxLevel": 3,
       "desc": "-10% REPLACEMENT COST PER RANK, UP TO 30%", "cost": { "iron": 60, "copper": 20, "gold": 5 },

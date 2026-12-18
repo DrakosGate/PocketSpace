@@ -36,7 +36,7 @@
   },
 
   // Warp transitions: streaks rush toward the wormhole (or the ship, warping home) and the screen whites out over
-  // the last whiteOutSeconds; on arrival (sector, summary, hub) the white clears over arriveSeconds while streaks
+  // the last whiteOutSeconds; on arrival (The Belt, summary, The Hold) the white clears over arriveSeconds while streaks
   // fly outward from the ship.
   "warp": {
     "streaks": 28,

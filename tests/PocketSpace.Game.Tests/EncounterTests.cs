@@ -429,6 +429,68 @@ public class EncounterTests
         Assert.InRange(log.HullRegenerated, 0.99f, 1.1f);
     }
 
+    [Theory]
+    [InlineData(460, 100, 40, 20, 0, 110, 1, 0)]
+    [InlineData(20, 237, -40, 10, 479, 242, -1, 0)]
+    [InlineData(65, 20, -10, -40, 60, 269, 0, -1)]
+    [InlineData(25, 250, 10, 40, 30, 0, 0, 1)]
+    public void WrappingWarningsAreStemlessAndStayOnTheActualEdge(int x, int y, int vx, int vy,
+        int edgeX, int edgeY, int dx, int dy)
+    {
+        var game = Arena();
+        game.TouchUi = true;
+        game.Safe = new(8, 14, 8, 14);
+        var rock = Rock(game, new(x, y), AsteroidSize.Large);
+        rock.Velocity = rock.BaseVelocity = new(vx, vy);
+        var canvas = new Canvas(game.Width, game.Height);
+        GameRenderer.Draw(game, canvas);
+        uint At(int normal, int tangent) =>
+            canvas.Pixels[(edgeY + normal * dy + tangent * dx) * game.Width + edgeX + normal * dx - tangent * dy];
+        var red = GameRenderer.Scale(GameRenderer.WarningColor, 0.55f + 0.45f * (1 - 0.5f / 0.85f));
+        Assert.Equal(red, At(0, -6));
+        Assert.Equal(red, At(0, 6));
+        Assert.Equal(red, At(6, 0));
+        Assert.NotEqual(red, At(2, 0));
+        Assert.Equal(new Vector2(x, y), rock.Position);
+    }
+
+    [Fact]
+    public void CometWarnsAtItsObliqueEntryButNeverWraps()
+    {
+        var g = Arena();
+        var comet = new Asteroid
+        {
+            Type = g.Config.Asteroids.Types.First(t => t.Comet), Size = AsteroidSize.Medium,
+            Radius = 8, Position = new(-20, 80), Velocity = new(80, 40)
+        };
+        g.Asteroids.Add(comet);
+        var canvas = new Canvas(g.Width, g.Height);
+        GameRenderer.Draw(g, canvas);
+        var lead = comet.Type.WarnSeconds + 10 / comet.Velocity.Length();
+        var red = GameRenderer.Scale(GameRenderer.WarningColor, 0.55f + 0.45f * (1 - 0.25f / lead));
+        Assert.Equal(red, canvas.Pixels[90 * g.Width + 4]);
+        Assert.NotEqual(red, canvas.Pixels[90 * g.Width + 1]);
+        comet.Position = new(g.Width - 20, 80);
+        GameRenderer.Draw(g, canvas);
+        Assert.NotEqual(red, canvas.Pixels[90 * g.Width + 4]);
+    }
+
+    [Fact]
+    public void CornerCrossingWarnsOnTheOppositeCornerOnlyWhenClose()
+    {
+        var g = Arena();
+        var rock = Rock(g, new(460, 250), AsteroidSize.Medium);
+        rock.Velocity = rock.BaseVelocity = new(40, 40);
+        var canvas = new Canvas(g.Width, g.Height);
+        GameRenderer.Draw(g, canvas);
+        var red = GameRenderer.Scale(GameRenderer.WarningColor, 0.55f + 0.45f * (1 - 0.5f / 0.85f));
+        Assert.Equal(red, canvas.Pixels[4 * g.Width + 4]);
+        rock.Chill = 2;
+        rock.ChillMul = 0.25f;
+        GameRenderer.Draw(g, canvas);
+        Assert.NotEqual(red, canvas.Pixels[4 * g.Width + 4]);
+    }
+
     [Fact]
     public void EdgeApproachReservesThreatAndSurvivesResumeBeforeEntry()
     {

@@ -3,7 +3,7 @@ using PocketSpace.Game.Audio;
 
 namespace PocketSpace.Game;
 
-// Round flow (GDD 7.1, 9, 10.1, 15 Phase 4): title, the in-world home base hub, countdown, the staged round,
+// Round flow (GDD 7.1, 9, 10.1, 15 Phase 4): title, The Hold, countdown, the staged round,
 // hold-Interact flee (the only early exit), pause (Resume only), warp-out / death beat, round summary. Every round starts fresh.
 public sealed partial class PocketSpaceGame
 {
@@ -178,7 +178,7 @@ public sealed partial class PocketSpaceGame
         _cardGuard = Config.LevelUp.InputGuard;
     }
 
-    /// <summary>Warp home banking 100% of the cargo, no completion bonus (GDD 9.1). Normally via the 5 s Interact hold.</summary>
+    /// <summary>Return to The Hold banking 100% of the cargo, no completion bonus (GDD 9.1). Normally via the 5 s Interact hold.</summary>
     public void ReturnEarly()
     {
         if (Phase is GamePhase.Countdown or GamePhase.Playing)
@@ -389,7 +389,6 @@ public sealed partial class PocketSpaceGame
         UpdateShip(input, dt);
         UpdateWeapons(Firing(input) && Ship.Alive, dt);
         UpdateRecovery(dt);
-        TrackFreight(dt);
         UpdateSwarms();
         AdvanceApproaches(dt);
 

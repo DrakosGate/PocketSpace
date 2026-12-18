@@ -371,7 +371,7 @@ public sealed partial class PocketSpaceGame
         {
             var target = s.String(_featHull ?? "");
             if (s.Reading)
-                _featHull = Feats.ContainsKey(target) ? target : null;
+                _featHull = target == "hauler" || Feats.ContainsKey(target) ? target : null;
             for (int i = 0; i < _featCounts.Length; i++)
                 _featCounts[i] = s.Double(_featCounts[i]);
         }

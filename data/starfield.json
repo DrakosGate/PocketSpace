@@ -1,5 +1,5 @@
 {
-  // Background stars in the hub and the rounds (wormhole sectors), drawn under everything. Layers go far -> near.
+  // Background stars at The Hold and in The Belt, drawn under everything. Layers go far -> near.
   // Keep every colour's brightest channel below crt.json bloomThreshold (0.2 = #33) so stars never glow and can't
   // be mistaken for gameplay objects; the space between stars stays true black.
   //   density  = stars per 100x100 canvas px (scales with the canvas area)
@@ -11,5 +11,5 @@
     { "density": 1.2, "color": "#222532", "twinkleColor": "#252832", "twinkle": 0.15, "parallax": 0.1 }
   ],
   "twinkleRate": 1.5,
-  "sectorSeeds": true   // each round gets its own star layout; false = same sky as the hub
+  "sectorSeeds": true   // each round gets its own star layout; false = same sky as The Hold
 }

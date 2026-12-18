@@ -1,9 +1,9 @@
 {
   // The Turret (ships.json): in rounds it is anchored in the middle of the field (anchored) and can only turn, so the
   // player has to keep swinging it round to meet the rocks. A big magnet brings the ore in.
-  // Bunker Plates help it survive collisions. In the hub it can still move (slowly) to reach the base and the wormholes.
+  // Bunker Plates help it survive collisions. At The Hold it can still reach the hangar and the wormholes.
   "name": "TURRET",
-  "desc": "ANCHORED IN THE MIDDLE OF THE FIELD. IT CAN ONLY TURN, SO KEEP IT SWINGING",
+  "desc": "ANCHORED IN THE BELT. TURN TO AIM",
   "ship": {
     "cargoMultiplier": 1, "replacementIron": 100,
     "color": "#b0a0ff",
