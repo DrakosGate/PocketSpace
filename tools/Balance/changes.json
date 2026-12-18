@@ -64,8 +64,8 @@
   },
   "12": {
     "date": "2026-12-19",
-    "title": "Challenge dominant builds with pursuing elites, layered defences and longer sectors",
-    "commit": "8a9e190, 7623e13, 4db042b, 123c701",
+    "title": "Challenge dominant builds with pursuing elites, layered defences and longer runs in The Belt",
+    "commit": "8a9e190, 7623e13, 4db042b, 123c701, 3e68d48",
     "weapons": "Torpedo, Siege Torpedo, guns, pellets, beams, Chain Arc, Nova and every evolution. See Encounters for round rules.",
     "supports": "All evolution partners, Piercing, Cryo, Incendiary, Damper Field, Turn Servos, Phase Shield, Spare Plate, Repair, hull upgrades, mastery and fleet research",
     "reason": "Make heavy hits, piercing and sustained pressure useful at different times. Measure elite kills and survival by Workshop progress.",
@@ -95,7 +95,7 @@
       [["workshop/spareParts", "workshop/hlSpareHulls", "workshop/ibEjector", "workshop/cvLifeboats", "workshop/ddLifeboats", "workshop/sfRoe", "workshop/tuSpares", "fleet/flSpareHull"], "One more life per rank.", "Add 20 maximum hull HP per rank. The fleet bonus survives destruction."],
       [["workshop/emergencyBeacon", "workshop/hlVault", "workshop/ibBlackBox", "workshop/ddBeacon", "workshop/sfShoal", "workshop/tuVault"], "Keep more ore on destruction.", "Each Warp Relay rank reduces the escape charge by 0.5 seconds."],
       [["fleet/flVault"], "Retain more cargo after destruction.", "Cargo Bays add 50 per ore before ship multipliers, up to two ranks."],
-      [["fleet/baseStorage"], "Uncapped ore at base.", "Start with 999 per ore. Each of three ranks adds 999 for every ship."],
+      [["fleet/baseStorage"], "Uncapped ore at The Hold.", "Start with 999 per ore. Each of three ranks adds 999 for every ship."],
       [["fleet/flSalvage"], "No replacement purchases.", "Salvage Crew saves 10% per rank, capped at 30%. Pocket stays free."],
       [["mastery/msSurvival", "mastery/msEngines", "mastery/msWeapons", "mastery/msMining", "mastery/hlmHull", "mastery/hlmCargo", "mastery/hlmDrive", "mastery/hlmTools", "mastery/ibmBurn", "mastery/ibmGuns", "mastery/ibmPilot", "mastery/ibmSalvage", "mastery/cvmHangar", "mastery/cvmShields", "mastery/cvmLogistics", "mastery/cvmEngines", "mastery/ddmHelm", "mastery/ddmGunnery", "mastery/ddmHull", "mastery/ddmSalvage", "mastery/sfmSpeed", "mastery/sfmBill", "mastery/sfmSpears", "mastery/sfmSurvival", "mastery/tumGuns", "mastery/tumMount", "mastery/tumRadar", "mastery/tumSupply"], "Ranks grew 30% in price and used ship price multipliers.", "Keep earned ranks on loss. Each new rank costs 32% more before rounding, with one price curve across hulls."],
       [["seeker/torpedo", "siege"], "Lock a reachable target and follow marks.", "Reacquire highest current HP each step. Break ties by radius, then distance. Ignore protected cores."],
@@ -129,8 +129,8 @@
     "encounters": [
       ["Ship loss", "Respawn until out of lives. Keep upgrades, paint and at least half the cargo.", "Lose the hull, its equipment, paint and cargo. Keep other hulls, banked ore, research, mastery and unlocked designs."],
       ["Replacement iron", "Unlocked hulls were always available.", "Pocket 0, Hauler 80, Interceptor 60, Carrier 140, Destroyer 120, Swordfish 90 and Turret 100. Hold to confirm. Pocket covers a shortfall."],
-      ["Storage per ore", "Uncapped cargo and reserves.", "Carry 99 per ore. Hauler carries double, Carrier 1.5 times and Destroyer 1.25 times. Existing excess balances stay intact."],
-      ["Workshop controls", "Select an item, then hold Buy.", "Tap to inspect. Hold the item to buy one rank. Sliding off cancels the hold."],
+      ["Storage per ore", "Uncapped cargo and reserves.", "Stow starts at 99 per Ore. Hauler carries double, Carrier 1.5 times and Destroyer 1.25 times. Existing excess balances stay intact."],
+      ["Workshop controls", "Select an item, then hold Buy.", "On touch, tap to inspect or hold the tile to buy one rank. Sliding off cancels. Only ship and page actions keep separate buttons."],
       ["Resume telemetry", "Resuming interrupted choice logging.", "Continue the same attempt with earlier picks and passes. Mark incomplete histories as partial and record both cargo and bank overflow."],
       ["Low Risk extraction", "Old loss rules funded upgrades after death.", "Of 60 fresh attempts per strategy, 39 returned after starting warp at 90 s, 31 at 180 s and 9 by staying. Successful 90 s trips funded two or three starter ranks."],
       ["Round length", "5 minutes on every risk.", "Low 5, Mid 10 and High 15 minutes. Cargo, build and hull carry between stages."],
@@ -141,14 +141,14 @@
       ["Hostile weapons", "Contact only.", "0.85 seconds of warning. Elite hits deal 24, boss hits 32. Guns deal 12 to rocks. No rewards on enemy kills."],
       ["Pilot defences", "Lives, Phase Shield and collision plates.", "Bare hulls start with no defences. Earn 24 shield HP per charge and 20 armour HP per plate, or 45 on Hauler. Damage reveals arcs for 2.5 seconds."],
       ["Asteroid collision", "Armour, Phase Shield or ramming could protect against large rocks.", "Large rocks destroy the ship. Unblocked small and medium rocks deal 110 and 220 hull damage. Pocket starts at 100 HP and Hauler at 135."],
-      ["Spawn pressure", "Five-minute speed and budget ramp with uncapped level pressure.", "Speed and budget ramp across the sector. Level contribution stops at 20. Edge spawns clear hull and rock radii by 24 px."],
+      ["Spawn pressure", "Five-minute speed and budget ramp with uncapped level pressure.", "Speed and budget ramp throughout the run. Level contribution stops at 20. Edge spawns clear hull and rock radii by 24 px."],
       ["Evolution", "A maxed weapon and rank one of its partner.", "Both must be maxed. No evolution cards before 1:00."]
     ]
   },
   "13": {
     "date": "2026-12-19",
     "title": "Cut thrust while aiming and preview incoming rocks",
-    "commit": "68ac927, e1e2529, 8195898, 1dbb30e",
+    "commit": "68ac927, e1e2529, 8195898, 1dbb30e, 3e68d48",
     "weapons": "Aimed guns, pellets and forward beams can track targets while coasting.",
     "supports": "Damper Field still applies its normal off-thrust drag.",
     "reason": "Let pilots aim without thrust or sudden stops and plan around lethal edge spawns on a phone.",
@@ -158,23 +158,25 @@
     ],
     "encounters": [
       ["Brake", "The first build stopped a moving ship in about a quarter second.", "Hold the square button, B on keyboard or unbound LT to cut thrust while steering and firing. Release to resume thrust."],
-      ["Rocks", "Live rocks appeared on the seam.", "Reserve 0.85 s of lead time. Chevron size shows rock size. The growing tail and brightness show approach. Cancel an unsafe arrival."],
+      ["Rocks", "Live rocks appeared on the seam.", "Reserve 0.85 s of lead time. Chevron size shows rock size. Red chevrons brighten on approach. Keep them at the entry point over any HUD elements. Cancel an unsafe arrival."],
+      ["Flight buttons", "Three similar buttons in one row.", "In The Belt, Brake is 40 px, Auto Fire 28 and Escape 24. Auto Fire stops on return to The Hold. The next flight restores the setting."],
+      ["Wrap warnings", "No warning at the opposite edge.", "Project the crossing and mark the receiving edge up to 0.85 s ahead. Include diagonal crossings and chill. Comets never wrap."],
       ["Comets and swarms", "Blinking arrows with fixed size.", "Predict comet entry along its velocity and show actual swarm sizes before arrival."]
     ]
   },
   "14": {
     "date": "2026-12-19",
-    "title": "Per-ship risk gates and alternate Feats",
-    "commit": "68ac927, 8195898",
+    "title": "Ship Risk unlocks and Hauler deliveries",
+    "commit": "68ac927, 8195898, 3e68d48",
     "weapons": "Charged, Choke, Lance, Hunters, Swarm, Cluster Mines, Torpedo, Fork, Nova, Wide Fan, Ring, forward guns, Sweep, Mine Layer and Orbit Drones.",
-    "supports": "Magnet Coil, Ore Yield and Cargo Hooks.",
-    "reason": "Reward two different tactics while keeping the High Risk route.",
+    "supports": "Removed the Hauler requirement for Magnet Coil, Ore Yield or Cargo Hooks. Stats unchanged.",
+    "reason": "Make Hauler attainable through mining. Keep two different tactics for later Feats and retain the High Risk route.",
     "changes": [],
     "encounters": [
-      ["Risk", "Every tier open.", "Survive and break at least one boss to unlock the next tier for this ship. Low, then Mid, then High."],
-      ["Ship access", "Only the newest hull could unlock the next ship.", "Any owned ship can complete two distinct methods on separate safe returns. The newest ship can still win High."],
-      ["Early freight", "A fresh save has no starting supports.", "Warp at 90 s returned 42 of 60 and qualified four. At 180 s, 33 returned and 15 qualified. The player still needs two distinct methods."],
-      ["Freight", "Offline proposal.", "Bank 100 cargo and carry a qualifying support for 45 s. Seven of 60 fresh runs earned a method. Six used Hooks and one used Yield."]
+      ["Risk", "Every tier open.", "Survive and break at least one boss to unlock the next tier for this ship. Mid names Low as its prerequisite. High always names Mid."],
+      ["Ship access", "Only the newest hull could unlock the next ship.", "Any Ship can complete a Feat. After Hauler, use two distinct methods on separate safe returns. The newest Ship can also win High Risk."],
+      ["Previous freight test", "Carry a qualifying Support for 45 s and deliver 100 Ore twice by different methods.", "Old rule only. At 90 s, 42 of 60 returned and four qualified. At 180 s, 33 returned and 15 qualified. At full time seven qualified, six with Hooks and one with Yield."],
+      ["Hauler", "Two qualifying returns with different Supports.", "Deliver 200 Ore to The Hold across one or more safe returns. Exclude bonuses, practice Ore, losses and overflow. Credit 100 for an old qualifying return."]
     ]
   },
   "15": {
@@ -199,13 +201,14 @@
   "16": {
     "date": "2026-12-19",
     "title": "Scale full-return rewards by risk",
-    "commit": "5bd81e3",
+    "commit": "5bd81e3, 3e68d48",
     "weapons": "All builds earn the same risk bonus.",
     "supports": "No support retuned.",
-    "reason": "Longer successful flights previously banked identical full holds.",
+    "reason": "Longer successful flights previously banked the same maximum Cargo.",
     "changes": [],
     "encounters": [
-      ["Completion", "All tiers paid 10% plus a chest.", "Low +10%, Mid +25%, High +50%. Apply once at base. Keep the chest, early warp, death and base caps unchanged."],
+      ["Completion", "All tiers paid 10% plus a chest.", "Low +10%, Mid +25%, High +50%. Apply once at The Hold. Keep the chest, early warp, death and storage caps unchanged."],
+      ["Payout display", "On Low Risk a full Stow of 99 Iron could show 109 Banked.", "Show 99 Stow, +10 Bonus and +109 Banked. The Bonus column includes accepted chest Ore. No change to payouts."],
       ["Median ore on survival", "Low 457, Mid 657, High 657.", "Low 341, Mid 747, High 897. Different flights survived on each build. The Low bonus is unchanged."]
     ]
   },

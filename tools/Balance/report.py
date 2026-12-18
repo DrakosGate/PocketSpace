@@ -12,7 +12,9 @@ EFFECTS = ("DPS", "Bank", "XP", "Ore", "Survival", "Win", "Seconds", "Breaks", "
 
 
 def hauler_trial(r):
-    """Use the actual eligibility mask on new builds and estimate older attempts from picks."""
+    """Keep the historical support trial separate from cumulative Hauler deliveries."""
+    if r.get("OreDelivered") is not None:
+        return []
     if "FeatEligible" in r:
         if r.get("FeatHull") != "hauler" or r.get("Outcome") not in ("Survived", "ReturnedEarly"):
             return []
@@ -27,6 +29,12 @@ def hauler_trial(r):
         if kind == "NewPassive" and key in ("hooks", "magnet", "yield"):
             methods.append(key)
     return methods
+
+
+def hauler_progress(r):
+    if r.get("OreDelivered") is not None and r.get("FeatProgress"):
+        return int(r["FeatProgress"][0])
+    return None
 
 
 def high_risk_win(r):
@@ -267,6 +275,8 @@ def read(paths, source, only_seed=None, rounds=None, hands=None, encounters=None
                                        Ship=r["Ship"], Sector=r["Sector"], Policy=group[4], Controls=r["Controls"],
                                        AutoFire=r["AutoFire"], Width=r["Width"], Height=r["Height"],
                                        Build=" ".join(r["Build"]), Outcome=r["Outcome"],
+                                       OreDelivered=r.get("OreDelivered"), HaulerProgress=hauler_progress(r),
+                                       BonusOre=sum(r["BonusOre"]) if "BonusOre" in r else None,
                                        HaulerTrial=" ".join(hauler_trial(r)), **result))
                 if group[0] in ("player", "draft", "demo", "match"):
                     observe_builds(builds, group, r)

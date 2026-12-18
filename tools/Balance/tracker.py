@@ -4,7 +4,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from report import decision_rows, exploration, hauler_trial, item
+from report import decision_rows, exploration, hauler_progress, hauler_trial, item
 
 
 def playtests(files):
@@ -56,6 +56,9 @@ def playtests(files):
                              feat=r.get("FeatHull"), completed=r.get("FeatCompleted"),
                              eligible=r.get("FeatEligible"), bonus=r.get("CompletionBonus"),
                              hauler=hauler_trial(r), boss=r.get("BossCrackedAt"),
+                             delivered=r.get("OreDelivered"), freight=hauler_progress(r),
+                             stow=r.get("Collected", []), bonuses=r.get("BonusOre", []), banked=r["Banked"],
+                             chest=r.get("ChestResource"), chestAmount=r.get("ChestAmount"),
                              pulls=r.get("Sources", {}).get("magnet", {}).get("Activations"),
                              firstEvolution=next((e["Time"] for e in events if e["Stage"] == "Evolution"
                                                   and e["Action"] in ("Picked", "Only")), None),

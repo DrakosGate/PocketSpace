@@ -46,6 +46,19 @@ class ReportTests(unittest.TestCase):
         self.assertEqual([], hauler_trial(dict(r, Banked=[99])))
         self.assertEqual([], hauler_trial(dict(r, Start=30)))
 
+    def test_tracker_separates_bonus_ore_and_old_freight_methods(self):
+        r = dict(Schema=1, Version="dev", Controls="Classic", AutoFire=True, Ship="pocket", Sector="calm",
+                 Start=0, Outcome="Survived", Seconds=300, Collected=[99, 0], Banked=[109, 3],
+                 BonusOre=[10, 3], ChestAmount=3, ChestResource=1, Decisions=[], Impacts=[],
+                 FeatHull="hauler", FeatProgress=[199], OreDelivered=99)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "log.jsonl"
+            path.write_text(json.dumps(dict(Source="player", Round=r)))
+            run, = playtests([path])
+            self.assertEqual((99, 199, []), (run["delivered"], run["freight"], run["hauler"]))
+            self.assertEqual((99, 10, 109), (run["stow"][0], run["bonuses"][0], run["banked"][0]))
+            self.assertEqual(3, run["chestAmount"])
+
     def test_tracker_keeps_retries_but_rejects_overlapping_exports_and_bot_data(self):
         r = dict(Schema=1, Version="dev", Controls="Classic", AutoFire=True, Ship="pocket", Sector="hard",
                  Start=0, Outcome="Died", Seconds=30, Banked=[2], Decisions=[], Impacts=[])
