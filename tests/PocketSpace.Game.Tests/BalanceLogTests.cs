@@ -8,6 +8,86 @@ public class BalanceLogTests
     private static PocketSpaceGame NewGame() =>
         new(GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data")), 17);
 
+    private static PocketSpaceGame RecordingGame(ISaveStorage storage)
+    {
+        var writer = new PlaytestWriter(storage, "player", "123", "iOS 0.71 (123)", _ => { });
+        var game = NewGame();
+        game.RecordBalance = game.RecordCheckpoint = writer.Record;
+        return game;
+    }
+
+    [Fact]
+    public void AbruptStopLeavesChoicesAndProgressWithoutCountingAResult()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var game = RecordingGame(new FileSaveStorage(folder.FullName));
+            game.Upgrades["levelUpReroll"] = 1;
+            game.StartRound(42, false);
+            var file = Assert.Single(folder.GetFiles("partial-123-*.json"));
+            JsonElement Read() => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(file.FullName));
+            Assert.Equal("partial", Read().GetProperty("Source").GetString());
+            Assert.Equal(0, Read().GetProperty("Round").GetProperty("Seconds").GetSingle());
+            game.Ship.Invulnerable = 20;
+            for (int i = 0; i < 330; i++)
+                game.Step(default, 1 / 60f);
+            Assert.InRange(Read().GetProperty("Round").GetProperty("Seconds").GetSingle(), 5f, 5.1f);
+            game.Cargo[0] = 12;
+            game.AddXp(game.XpToNext);
+            Assert.True(game.Reroll());
+            Assert.Single(Read().GetProperty("Round").GetProperty("Decisions").EnumerateArray());
+            game.ChooseCard(0);
+            var round = Read().GetProperty("Round");
+            Assert.Equal("Partial", round.GetProperty("Outcome").GetString());
+            Assert.Equal(game.RoundTime, round.GetProperty("Seconds").GetSingle());
+            Assert.Equal(12, round.GetProperty("Collected")[0].GetInt32());
+            Assert.Empty(round.GetProperty("Banked").EnumerateArray());
+            Assert.Equal(2, round.GetProperty("Decisions").GetArrayLength());
+            Assert.Equal(0, round.GetProperty("Decisions")[1].GetProperty("Pick").GetInt32());
+            Assert.Equal($"partial-123-{round.GetProperty("RunId").GetString()}.json", file.Name);
+            // Simulate a fresh process with no background/exit callback, replaying the same seed.
+            var restarted = RecordingGame(new FileSaveStorage(folder.FullName));
+            restarted.StartRound(42, false);
+            Assert.Equal(2, folder.GetFiles("partial-*.json").Length);
+            Assert.Empty(folder.GetFiles("*.jsonl"));
+            restarted.ReturnEarly();
+            Assert.Equal(file.Name, Assert.Single(folder.GetFiles("partial-*.json")).Name);
+            Assert.Single(File.ReadLines(Path.Combine(folder.FullName, "player-123.jsonl")));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BackgroundFlushesAndFinishReplacesOnlyItsOwnCheckpoint()
+    {
+        var storage = new MemorySaveStorage();
+        var game = RecordingGame(storage);
+        string? path = null;
+        game.RecordCheckpoint += record => path = $"partial-123-{record.RunId}.json";
+        game.StartRound(42, false);
+        game.Step(default, 1 / 60f);
+        game.Pause();
+        game.SaveOnExit();
+        var checkpoint = JsonSerializer.Deserialize<JsonElement>(storage.Read(path!)!).GetProperty("Round");
+        Assert.True(game.RoundTime > 0);
+        Assert.Equal(game.RoundTime, checkpoint.GetProperty("Seconds").GetSingle());
+        Assert.False(storage.Exists("player-123.jsonl"));
+        game.Resume();
+        game.ReturnEarly();
+        var result = JsonSerializer.Deserialize<JsonElement>(storage.Read("player-123.jsonl")!);
+        var round = result.GetProperty("Round");
+        Assert.Equal("ReturnedEarly", round.GetProperty("Outcome").GetString());
+        Assert.Equal(checkpoint.GetProperty("RunId").GetString(), round.GetProperty("RunId").GetString());
+        Assert.False(storage.Exists(path!));
+        game.StartRound(42, false);
+        game.ReturnEarly();
+        Assert.Equal(2, storage.Read("player-123.jsonl")!.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+    }
+
     [Fact]
     public void DeviceRecordIncludesBuildAndNestedFieldsWithoutReflection()
     {
@@ -52,6 +132,7 @@ public class BalanceLogTests
         var control = NewGame();
         var logs = new List<BalanceLog>();
         observed.RecordBalance = logs.Add;
+        observed.RecordCheckpoint = log => Assert.Equal("Partial", log.Outcome);
         foreach (var game in new[] { observed, control })
         {
             game.StartRound(17, false, "hard");
@@ -132,9 +213,13 @@ public class BalanceLogTests
         var game = NewGame();
         var logs = new List<BalanceLog>();
         game.RecordBalance = logs.Add;
+        var checkpoints = 0;
+        game.RecordCheckpoint = _ => checkpoints++;
         game.StartRound(19, false);
         Assert.True(game.RestoreRun(game.CaptureRun()));
+        game.SaveOnExit();
         game.ReturnEarly();
+        Assert.Equal(1, checkpoints);
         Assert.Empty(logs);
     }
 }

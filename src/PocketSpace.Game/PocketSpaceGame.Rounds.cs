@@ -116,6 +116,8 @@ public sealed partial class PocketSpaceGame
                 break;
             default:
                 StepRound(input, dt, pausePressed);
+                if (RecordCheckpoint != null && _balance != null && RoundTime >= _nextCheckpoint)
+                    CheckpointRound();
                 break;
         }
         _previousInteract = input.Interact;
@@ -274,6 +276,7 @@ public sealed partial class PocketSpaceGame
             Event?.Invoke(GameEvent.RoundStarted, Ship.Position);
             GrantStartingCache();
         }
+        CheckpointRound();
     }
 
     private void StepAttract(float dt)

@@ -27,6 +27,7 @@ public sealed class GameHostOptions
     public bool ResetSave { get; init; }
     public bool ForcePlain { get; init; }
     public Action<BalanceLog>? RecordBalance { get; init; }
+    public Action<BalanceLog>? RecordCheckpoint { get; init; }
     public bool God { get; init; }
 
     /// <summary>Testing: every round starts a few seconds before the Motherlode warning (boss.json spawnTime).</summary>
@@ -148,6 +149,7 @@ public static class GameHost
 
         var game = new PocketSpaceGame(options.LoadConfig(), options.LockstepSeed ?? 0);
         game.RecordBalance = options.RecordBalance;
+        game.RecordCheckpoint = options.RecordCheckpoint;
         game.NextRoundSeed = options.RoundSeed;
         if (options.BossTest)
         {
@@ -274,7 +276,7 @@ public static class GameHost
                 rumble.Stop();
                 game.Pause();
                 input.ReleaseAll();
-                game.SaveOnExit(); // a round banks nothing until it ends, so there's nothing new to save mid-round
+                game.SaveOnExit(); // also checkpoints an active playtest without banking cargo
                 if (game.SaveRun())
                     HostLog.Write($"[Save] run snapshot written ({RunSnapshot.FileName}), in case the app is closed in the background");
                 ReportSaveWarnings();

@@ -103,9 +103,17 @@ The seed fixes the opening field and independent card stream. Identical choices 
 
 Install a signed development build with `tools/build-ios.sh --playtest --out <dedicated-output-directory>`. The script replaces its output directory, so use a new, dedicated path. The corresponding MSBuild property is `-p:PlaytestTelemetry=true`. The regular build omits recording and the playtest file-sharing settings. Only distribute recording-enabled builds to testers who agree to local logging.
 
-Start a new round normally. The app appends one line after a death, a completed round or an early return. Find the file after the first recorded round under **Files → On My iPhone → Pocket Space → Playtests → player-<build>.jsonl**. Share or copy that file when ready. The app writes locally and never uploads logs. A restored run is excluded because its first part is missing. Moving the file after a round starts a new file on the next recorded result. Use an ordinary build to stop recording.
+Start a new round normally. The app adds one line after a death, a completed round or an early return. Find the file after the first recorded result under **Files → On My iPhone → Pocket Space → Playtests → player-<build>.jsonl**. The app writes locally and never uploads logs. Use an ordinary build to stop recording.
 
-The iOS file includes the app version and build number. Keep each build separate. Pass the exported file to the same report command as desktop, for example `python3 tools/Balance/report.py --source player --out tools/Balance/bin/iphone-report path/to/player-123.jsonl`. A paired Mac can also fetch the file directly using the development app container.
+The iPhone playtest also writes a separate `partial-<build>-<run-id>.json` at launch, every five seconds of round time, after picks and rerolls, on backgrounding and on orderly exit. Each atomic replacement keeps the latest checkpoint readable through an interrupted write. An unexpected stop can lose play since the last successful checkpoint. A partial may still be live. It carries no banked rewards and does not count in win rates or the tracker. A restored snapshot leaves the original partial intact and skips whole-round reporting. A normal finish publishes the result before removing that attempt's checkpoint. Match by `Round.RunId` because a seed can have many attempts.
+
+### Sync from a paired Mac
+
+Run `python3 tools/Balance/sync_iphone.py --device "$DEVICE"` with the paired iPhone name or UDID. Add `--choices` to summarize the latest attempt's picks, passes, forced cards and rerolled offers. The command lists the app's Playtests folder once and downloads only changed or missing files. It never launches the game or changes the phone. A changed build log transfers as one file. The tool refuses to overwrite a divergent local history.
+
+Finished exports go to `tools/Balance/bin/track/logs/` and checkpoints go to `tools/Balance/bin/track/partials/`. The summary reflects the files on the phone, including the most recent result of each kind. The local archive retains older exports and checkpoints. A finished record takes precedence over a checkpoint with the same run ID. Run the tracker separately when a workbook refresh is needed.
+
+The iOS file includes the app version and build number. Keep each build separate. Pass the exported file to the same report command as desktop, for example `python3 tools/Balance/report.py --source player --out tools/Balance/bin/iphone-report path/to/player-123.jsonl`. For a manual copy of one build use the development app container.
 
 ```sh
 xcrun devicectl device copy from --device "$DEVICE" --domain-type appDataContainer \

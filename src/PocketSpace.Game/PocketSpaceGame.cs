@@ -892,6 +892,7 @@ public sealed partial class PocketSpaceGame
             BeginOutro(); // ease the sim back up
         else
             ResetTransitions();
+        CheckpointRound();
     }
 
     // ---------------------------------------------------------------- collisions, death

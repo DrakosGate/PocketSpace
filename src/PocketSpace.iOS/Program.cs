@@ -48,6 +48,9 @@ public static unsafe class Program
             Sdl.PInvoke.SetHint(Sdl.Constants.HintAudioCategory, "ambient");
             Sdl.PInvoke.SetHint(Sdl.Constants.HintVulkanLibrary, MoltenVkLoader.LibraryPath);
             var demo = Environment.GetEnvironmentVariable("POCKETSPACE_DEMO") == "1";
+#if PLAYTEST_TELEMETRY
+            var record = PlaytestLog.Create(demo);
+#endif
             return GameHost.Run(
                 new GameHostOptions
                 {
@@ -68,7 +71,8 @@ public static unsafe class Program
                     // Exercise the same device writer with a bot, without touching the player's progress.
                     SaveDir = demo ? Path.Combine(Path.GetTempPath(), "PocketSpaceDemo") : null,
                     TimeScale = demo ? 6 : 1,
-                    RecordBalance = PlaytestLog.Create(demo),
+                    RecordBalance = record,
+                    RecordCheckpoint = demo ? null : record,
 #endif
                 }
             );

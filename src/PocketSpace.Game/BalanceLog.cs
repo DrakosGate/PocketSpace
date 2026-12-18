@@ -20,6 +20,9 @@ internal sealed partial class BalanceRecordJson : JsonSerializerContext;
 public sealed class BalanceLog
 {
     public int Schema => 1;
+    // Only checkpointed playtests need to distinguish multiple attempts at the same seed.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RunId { get; }
     private static readonly string BuildVersion = typeof(BalanceLog).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
     public string Version => BuildVersion;
@@ -82,6 +85,8 @@ public sealed class BalanceLog
 
     internal BalanceLog(PocketSpaceGame game)
     {
+        if (game.RecordCheckpoint != null)
+            RunId = Guid.NewGuid().ToString("N");
         Seed = game.RoundSeed;
         SeedSelected = game.SeedSelected;
         Ship = game.CurrentShip.Id;
@@ -163,6 +168,17 @@ public sealed class BalanceLog
         }
     }
 
+    internal void Checkpoint(PocketSpaceGame game)
+    {
+        Build = Snapshot(game.Loadout);
+        Outcome = "Partial";
+        Seconds = game.RoundTime - Start;
+        Level = game.Level;
+        Broken = game.AsteroidsBroken;
+        Collected = [.. game.Cargo];
+        // No cargo has been banked. Finish supplies the actual result.
+    }
+
     internal void Finish(PocketSpaceGame game, RoundResult result)
     {
         Build = Snapshot(game.Loadout);
@@ -179,5 +195,17 @@ public sealed partial class PocketSpaceGame
 {
     /// <summary>Set before StartRound to observe complete new rounds. Resuming a snapshot skips logging.</summary>
     public Action<BalanceLog>? RecordBalance { get; set; }
+    /// <summary>Optional alongside RecordBalance. Serialize immediately, as the live log keeps changing.</summary>
+    public Action<BalanceLog>? RecordCheckpoint { get; set; }
     private BalanceLog? _balance;
+    private float _nextCheckpoint;
+
+    private void CheckpointRound()
+    {
+        if (_balance == null || RecordCheckpoint == null)
+            return;
+        _nextCheckpoint = RoundTime + 5f;
+        _balance.Checkpoint(this);
+        RecordCheckpoint(_balance);
+    }
 }

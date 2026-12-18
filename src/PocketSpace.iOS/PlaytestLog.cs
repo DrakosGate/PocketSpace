@@ -15,24 +15,9 @@ internal static class PlaytestLog
         var directory = demo
             ? Path.Combine(Path.GetTempPath(), "PocketSpaceDemo")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Playtests");
-        var path = Path.Combine(directory, $"{source}-{build}.jsonl");
         HostLog.Write($"[Balance] Local {source} recording enabled for iOS {version} ({build})");
-        return round =>
-        {
-            try
-            {
-                // Recreate the directory if the tester moved it out through Files between rounds.
-                Directory.CreateDirectory(directory);
-                var line = new BalanceRecord(source, round, $"iOS {version} ({build})").ToJson();
-                File.AppendAllText(path, line + "\n");
-                HostLog.Write($"[Balance] Appended round to {Path.GetFileName(path)}");
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
-                or NotSupportedException or System.Text.Json.JsonException)
-            {
-                HostLog.Write($"[Balance] Could not record round: {e.Message}");
-            }
-        };
+        return new PlaytestWriter(new FileSaveStorage(directory), source, build,
+            $"iOS {version} ({build})", HostLog.Write).Record;
     }
 }
 #endif

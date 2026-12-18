@@ -196,6 +196,8 @@ public sealed partial class PocketSpaceGame
     {
         if (Phase is GamePhase.Title or GamePhase.Home or GamePhase.Summary)
             Save();
+        else if (Phase is GamePhase.Countdown or GamePhase.Playing)
+            CheckpointRound();
     }
 
     /// <summary>Feeds the owned Workshop upgrades into the loadout's stat pipeline.</summary>
@@ -1265,6 +1267,7 @@ public sealed partial class PocketSpaceGame
         OpenCards();
         _fleeLatched = true; // the Interact press must not start charging a warp home
         Audio.Play(Sfx.MenuConfirm);
+        CheckpointRound();
         return true;
     }
 }
