@@ -5,7 +5,8 @@ namespace PocketSpace.Game;
 public readonly record struct FacilityLayout(int X, int Y, int W, int H)
 {
     public UiRect Close => new(X + W - 24, Y, 24, 22);
-    public UiRect Tab(int index, int count) => new(X + index * W / count, Y + 26, W / count - 2, 21);
+    public UiRect Category => new(X, Y + 25, W, 22);
+    public UiRect Arrow(int direction) => new(direction < 0 ? X : X + W - 38, Category.Y, 38, Category.H);
     public UiRect Action => new(X, Y + H - 26, W, 26);
     public UiRect Details => new(X, Action.Y - 54, W, 51);
     public int Rows => Math.Max(1, (H - 158) / 25);
@@ -17,14 +18,14 @@ public sealed partial class PocketSpaceGame
 {
     public FacilityLayout FacilityLayout => new(ModuleLayout.X, ModuleLayout.Y, ModuleLayout.Width, ModuleLayout.Height);
     public string FacilityId { get; private set; } = "";
-    public int FacilityTab { get; private set; }
+    public int FacilityCategory { get; private set; }
     public int FacilityRow { get; private set; }
     public string FacilityNotice { get; private set; } = "";
     public readonly record struct FacilityEntry(string Label, string Info, string Detail, string Action = "",
         ModuleRoll? Module = null, ShipDef? Ship = null, bool Active = false);
     private readonly List<FacilityEntry> _entries = [];
     public IReadOnlyList<FacilityEntry> FacilityEntries => _entries;
-    internal string[] FacilityTabs { get; private set; } = [];
+    internal string[] FacilityCategories { get; private set; } = [];
     private bool _facilityPress;
     private float _facilityHold;
     internal float FacilityProgress => Math.Min(1, _facilityHold / 0.65f);
@@ -33,18 +34,19 @@ public sealed partial class PocketSpaceGame
 
     private void EnterFacility(string id)
     {
-        if (!WorkshopOpen || !Facilities.Interactive(id) || Upgrades[id] == 0)
+        if (!HoldMapOpen || Upgrades[id] == 0)
             return;
         FacilityId = id;
-        FacilityTabs = id switch
+        FacilityCategories = id switch
         {
+            Facilities.Exchange or Facilities.Lab => [],
             Facilities.Yard => ["Dismantle", "Fuse"],
             Facilities.Museum => ["Modules", "Bosses", "Ships"],
             Facilities.Reactor => ["Choose one experiment for your next run"],
             Facilities.Office => [$"Next run  /  {Bank.Hold.ContractsWon} contracts completed"],
             _ => ["Last wreck  /  Fitted equipment"]
         };
-        FacilityTab = FacilityRow = 0;
+        FacilityCategory = FacilityRow = 0;
         FacilityNotice = "";
         _facilityHold = 0;
         _facilityPress = false;
@@ -60,11 +62,11 @@ public sealed partial class PocketSpaceGame
         switch (FacilityId)
         {
             case Facilities.Yard:
-                var groups = FacilityTab == 1 ? inv.FusionGroups() : null;
+                var groups = FacilityCategory == 1 ? inv.FusionGroups() : null;
                 for (int i = 0; i < inv.Spares.Count; i++)
                 {
                     var item = inv.Spares[i];
-                    if (FacilityTab == 0)
+                    if (FacilityCategory == 0)
                     {
                         var (iron, ore, amount) = ScrapYield(item);
                         bool room = Bank.Amounts[IronIndex] <= Stats.BaseCapacity - iron &&
@@ -101,13 +103,13 @@ public sealed partial class PocketSpaceGame
                         "Hold Warp nearby for 1.5s, then return safely.", Module: part));
                 break;
             case Facilities.Museum:
-                if (FacilityTab == 0)
+                if (FacilityCategory == 0)
                     foreach (var def in Modules.All.Where(d => inv.Discovered.Contains(d.Id)))
                         _entries.Add(new(def.Name, def.BenefitRange, $"{def.Source}  /  {(def.ForHold ? HoldName : "Ship")}", Module: def.Legacy));
-                if (FacilityTab == 1)
+                if (FacilityCategory == 1)
                     foreach (string name in hold.Bosses.Order(StringComparer.Ordinal))
                         _entries.Add(new(name, "Boss core destroyed", "Victory recorded in the fleet archive"));
-                if (FacilityTab == 2)
+                if (FacilityCategory == 2)
                     foreach (var ship in Ships)
                         if (hold.Retired.TryGetValue(ship.Id, out int count))
                             _entries.Add(new(ship.Name, $"Retired after destruction / {count} hulls", ship.Desc, Ship: ship));
@@ -155,7 +157,7 @@ public sealed partial class PocketSpaceGame
             case Facilities.Yard:
                 if (!ReferenceEquals(Bank.Modules.Spares.ElementAtOrDefault(FacilityRow), entry.Module))
                     return;
-                if (FacilityTab == 1)
+                if (FacilityCategory == 1)
                 {
                     if (Bank.Modules.Fuse(FacilityRow) is not { } fused)
                         return;
@@ -183,12 +185,18 @@ public sealed partial class PocketSpaceGame
 
     private void StepFacility(in InputState input, int dx, int dy, bool press, float dt)
     {
+        if (FacilityCategories.Length == 0)
+            return; // Read-only reference pages.
         var l = FacilityLayout;
         if (input.Tap)
         {
-            for (int i = 0; i < FacilityTabs.Length; i++)
-                if (l.Tab(i, FacilityTabs.Length).Contains(input.TapPosition))
-                    dx = i - FacilityTab;
+            if (FacilityCategories.Length > 1)
+            {
+                if (l.Arrow(-1).Contains(input.TapPosition))
+                    dx = -1;
+                if (l.Arrow(1).Contains(input.TapPosition))
+                    dx = 1;
+            }
             for (int i = 0; i < l.Rows; i++)
                 if (l.Row(i).Contains(input.TapPosition) && FacilityPage * l.Rows + i < _entries.Count)
                     dy = FacilityPage * l.Rows + i - FacilityRow;
@@ -197,6 +205,8 @@ public sealed partial class PocketSpaceGame
                     if (l.Page(step).Contains(input.TapPosition))
                         dy = (FacilityPage + step + FacilityPages) % FacilityPages * l.Rows - FacilityRow;
         }
+        if (FacilityCategories.Length == 1)
+            dx = 0;
         if (dx != 0 || dy != 0)
         {
             _facilityHold = 0;
@@ -204,7 +214,7 @@ public sealed partial class PocketSpaceGame
             FacilityNotice = "";
             if (dx != 0)
             {
-                FacilityTab = (FacilityTab + dx + FacilityTabs.Length) % FacilityTabs.Length;
+                FacilityCategory = (FacilityCategory + dx + FacilityCategories.Length) % FacilityCategories.Length;
                 FacilityRow = 0;
                 RefreshFacility();
             }

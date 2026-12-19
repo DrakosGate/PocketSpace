@@ -509,15 +509,11 @@ public sealed class ShipTests
         var game = new PocketSpaceGame(Config(), 6);
         game.Bank.ShipsUnlocked = 2;
         ToHub(game);
-        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
-        HubTests.Interact(game);
-        Assert.True(game.WorkshopOpen);
+        HoldMapTests.Dock(game);
+        Press(game, new InputState { Confirm = true });
         Assert.NotNull(game.WorkshopSelected);
 
-        // Up from the top row reaches the page tabs, then the picker; right flies the next ship
-        game.Step(new InputState { Vertical = -1f }, Dt);
-        game.Step(default, Dt);
-        Assert.True(game.WorkshopTabsRow);
+        // Up from the top row reaches the picker and right flies the next ship.
         game.Step(new InputState { Vertical = -1f }, Dt);
         game.Step(default, Dt);
         Assert.True(game.WorkshopShipRow);
@@ -536,10 +532,7 @@ public sealed class ShipTests
         Assert.Equal("pocket", game.CurrentShip.Id);
         Assert.Equal(owned, game.Upgrades.All.Count);
 
-        // Down goes back through the tabs into the (Pocket's) tree
-        game.Step(new InputState { Vertical = 1f }, Dt);
-        game.Step(default, Dt);
-        Assert.True(game.WorkshopTabsRow);
+        // Down returns directly to the Pocket's tree.
         game.Step(new InputState { Vertical = 1f }, Dt);
         game.Step(default, Dt);
         Assert.Equal("spareParts", game.WorkshopSelected!.Id);
@@ -568,9 +561,7 @@ public sealed class ShipTests
         var game = new PocketSpaceGame(Config(), 6) { Saves = new SaveSystem(new MemorySaveStorage()) };
         game.Bank.ShipsUnlocked = unlocked;
         ToHub(game);
-        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
-        HubTests.Interact(game);
-        Assert.True(game.WorkshopOpen);
+        HoldMapTests.Dock(game);
         return game;
     }
 
@@ -583,7 +574,7 @@ public sealed class ShipTests
     }
 
     [Fact]
-    public void EveryShipHasTheSixPages()
+    public void EveryShipHasMasteriesAndItsOwnPaint()
     {
         var config = Config();
         foreach (var ship in config.Ships.Ships)
@@ -593,41 +584,6 @@ public sealed class ShipTests
             Assert.Same(ship.View.Upgrades, ship.View.Upgrades.Mastery.RequiresMaxed);
             Assert.All(ship.PaintTree.Upgrades, p => Assert.StartsWith(ship.Id + ".", p.Id));
         }
-        var game = InWorkshop();
-        Assert.Equal([WorkshopPage.Upgrades, WorkshopPage.Mastery, WorkshopPage.Fleet, WorkshopPage.Paint, WorkshopPage.Hold, WorkshopPage.Modules], game.WorkshopPages);
-    }
-
-    [Fact]
-    public void TheTabsChangePageByKeysAndTouch()
-    {
-        var game = InWorkshop();
-        Press(game, new InputState { Vertical = -1f });
-        Assert.True(game.WorkshopTabsRow);
-        Press(game, new InputState { Turn = 1f });
-        Assert.Equal(WorkshopPage.Mastery, game.WorkshopPageShown);
-        Press(game, new InputState { Turn = 1f });
-        Assert.Equal(WorkshopPage.Fleet, game.WorkshopPageShown);
-        Press(game, new InputState { Vertical = 1f });
-        Assert.Equal("flSmelter", game.WorkshopSelected!.Id);
-        Assert.Same(game.Config.Fleet, game.WorkshopTree);
-        // Fire on the tabs shows the next page, including the Module inventory.
-        Press(game, new InputState { Vertical = -1f });
-        game.Step(new InputState { Fire = true }, Dt);
-        game.Step(default, Dt);
-        Assert.Equal(WorkshopPage.Paint, game.WorkshopPageShown);
-        game.Step(new InputState { Fire = true }, Dt);
-        game.Step(default, Dt);
-        Assert.Equal(WorkshopPage.Hold, game.WorkshopPageShown);
-        game.Step(new InputState { Fire = true }, Dt);
-        game.Step(default, Dt);
-        Assert.Equal(HubPanel.Modules, game.Panel);
-        Press(game, new InputState { Back = true });
-        Assert.True(game.WorkshopOpen);
-        game.ShowWorkshopPage(WorkshopPage.Upgrades);
-        // Touch: tap a tab
-        var tab = game.WorkshopLayout.Tab(3);
-        game.Step(new InputState { Tap = true, TapPosition = new Vector2(tab.X + tab.W / 2f, tab.Y + tab.H / 2f) }, Dt);
-        Assert.Equal(WorkshopPage.Paint, game.WorkshopPageShown);
     }
 
     [Fact]
@@ -687,12 +643,11 @@ public sealed class ShipTests
         Rich(game);
         var normal = game.HullColor;
         Assert.Equal(game.Config.Ship.ColorValue, normal);
-        game.ShowWorkshopPage(WorkshopPage.Paint);
-        game.SelectWorkshopNode(0, 0);
-        var crimson = game.WorkshopSelected!;
+        var crimson = game.CurrentShip.PaintTree.Find("pocket.pnCrimson")!;
         Assert.Equal(PurchaseStatus.Locked, game.Buy(crimson));
         Assert.Equal(PurchaseStatus.Ok, game.Buy(game.Config.Hold.Find("holdLivery")!));
-        Assert.Equal("pocket.pnCrimson", crimson.Id);
+        HoldMapTests.TapSection(game, "holdLivery");
+        Assert.Equal(crimson, game.WorkshopSelected);
         for (var i = 0; i < 60; i++)
             game.Step(new InputState { Fire = true }, Dt);
         game.Step(default, Dt);

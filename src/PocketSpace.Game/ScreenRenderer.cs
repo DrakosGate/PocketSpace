@@ -125,13 +125,16 @@ public static class ScreenRenderer
     /// flickering engines at the stern, blinking running lights and a lit hangar bay facing the middle of the screen.
     /// Static apart from the lights and a slow 1 px bob. Fits <see cref="HubLayout.HullExtent"/>.
     /// </summary>
-    internal static void DrawMothership(PocketSpaceGame game, Canvas canvas, HubLayout.Result layout)
+    internal static void DrawMothership(PocketSpaceGame game, Canvas canvas, HubLayout.Result layout, bool schematic = false)
     {
+        var outline = schematic ? Canvas.Rgb(91, 143, 178) : HullLine;
+        var detail = schematic ? Canvas.Rgb(38, 68, 95) : HullDetail;
+        var window = schematic ? Canvas.Rgb(151, 189, 205) : HullWindow;
         var t = game.Time;
         var half = layout.Hull;
         float f = layout.Facing,
             d = layout.BayDir;
-        var c = layout.Base + new Vector2(0f, MathF.Round(MathF.Sin(t * 0.9f))); // slow 1 px bob
+        var c = schematic ? layout.Base : layout.Base + new Vector2(0f, MathF.Round(MathF.Sin(t * 0.9f))); // slow 1 px bob
         Vector2 P(float u, float v) => new(MathF.Round(c.X + f * u * half.X), MathF.Round(c.Y + d * v * half.Y));
 
         // Dark fill, column by column, so stars don't show through the hull
@@ -141,7 +144,7 @@ public static class ScreenRenderer
             var u = -1f + 2f * i / columns;
             var a = P(u, Profile(s_deckProfile, u));
             var b = P(u, Profile(s_bayProfile, u));
-            canvas.Line(a.X, a.Y, b.X, b.Y, HullFill);
+            canvas.Line(a.X, a.Y, b.X, b.Y, schematic ? Canvas.Rgb(13, 29, 46) : HullFill);
         }
 
         // Panel seams and the deck line
@@ -150,11 +153,11 @@ public static class ScreenRenderer
             var u = k * 0.3f;
             var a = P(u, Profile(s_deckProfile, u) * 0.8f);
             var b = P(u, Profile(s_bayProfile, u) * 0.8f);
-            canvas.Line(a.X, a.Y, b.X, b.Y, HullDetail);
+            canvas.Line(a.X, a.Y, b.X, b.Y, detail);
         }
         var deck0 = P(-0.9f, 0.2f);
         var deck1 = P(0.72f, 0.2f);
-        canvas.Line(deck0.X, deck0.Y, deck1.X, deck1.Y, HullDetail);
+        canvas.Line(deck0.X, deck0.Y, deck1.X, deck1.Y, detail);
 
         // Window rows (a few lit a little warmer, steady)
         var step = 6f / half.X;
@@ -162,11 +165,11 @@ public static class ScreenRenderer
         for (var u = -0.78f; u < 0.5f; u += step, n++)
         {
             var w = P(u, -0.5f);
-            canvas.Plot((int)w.X, (int)w.Y, n % 5 == 2 ? HangarDeep : HullWindow);
+            canvas.Plot((int)w.X, (int)w.Y, n % 5 == 2 ? (schematic ? HighlightColor : HangarDeep) : window);
             if (half.Y >= 14f && n % 2 == 0)
             {
                 var w2 = P(u + step * 0.5f, 0.55f);
-                canvas.Plot((int)w2.X, (int)w2.Y, HullWindow);
+                canvas.Plot((int)w2.X, (int)w2.Y, window);
             }
         }
 
@@ -180,7 +183,7 @@ public static class ScreenRenderer
             var ink = game.Config.Hold.Branches[service.BranchIndex].ColorValue;
             if (half.X >= 32)
             {
-                canvas.Rect(x - 3, y - 2, 7, 5, HullDetail);
+                canvas.Rect(x - 3, y - 2, 7, 5, detail);
                 canvas.FillRect(x - 1, y - 1, 3, 3, Scale(ink, 0.6f));
             }
             canvas.Plot(x, y, ink);
@@ -191,17 +194,17 @@ public static class ScreenRenderer
         {
             var a = P(s_deckProfile[i - 1].X, s_deckProfile[i - 1].Y);
             var b = P(s_deckProfile[i].X, s_deckProfile[i].Y);
-            canvas.Line(a.X, a.Y, b.X, b.Y, HullLine);
+            canvas.Line(a.X, a.Y, b.X, b.Y, outline);
             a = P(s_bayProfile[i - 1].X, s_bayProfile[i - 1].Y);
             b = P(s_bayProfile[i].X, s_bayProfile[i].Y);
-            canvas.Line(a.X, a.Y, b.X, b.Y, HullLine);
+            canvas.Line(a.X, a.Y, b.X, b.Y, outline);
         }
         var stern0 = P(-1f, -0.7f);
         var stern1 = P(-1f, 0.7f);
-        canvas.Line(stern0.X, stern0.Y, stern1.X, stern1.Y, HullLine);
+        canvas.Line(stern0.X, stern0.Y, stern1.X, stern1.Y, outline);
         var bow0 = P(1f, -0.1f);
         var bow1 = P(1f, 0.15f);
-        canvas.Line(bow0.X, bow0.Y, bow1.X, bow1.Y, HullLine);
+        canvas.Line(bow0.X, bow0.Y, bow1.X, bow1.Y, outline);
 
         // Bridge tower on the deck side, near the stern, with an antenna and its red beacon
         var bridgeA = P(-0.7f, -1f);
@@ -210,12 +213,12 @@ public static class ScreenRenderer
         int bx0 = (int)MathF.Min(bridgeA.X, bridgeB.X),
             bx1 = (int)MathF.Max(bridgeA.X, bridgeB.X),
             by = (int)bridgeA.Y;
-        canvas.Line(bx0 + 2, by + up * 4, bx1 - 2, by + up * 4, HullLine);
-        canvas.Line(bx0, by, bx0 + 2, by + up * 4, HullLine);
-        canvas.Line(bx1, by, bx1 - 2, by + up * 4, HullLine);
-        canvas.Line(bx0 + 4, by + up * 2, bx1 - 4, by + up * 2, HullWindow);
+        canvas.Line(bx0 + 2, by + up * 4, bx1 - 2, by + up * 4, outline);
+        canvas.Line(bx0, by, bx0 + 2, by + up * 4, outline);
+        canvas.Line(bx1, by, bx1 - 2, by + up * 4, outline);
+        canvas.Line(bx0 + 4, by + up * 2, bx1 - 4, by + up * 2, window);
         var mast = (bx0 + bx1) / 2;
-        canvas.Line(mast, by + up * 4, mast, by + up * 5, HullDetail);
+        canvas.Line(mast, by + up * 4, mast, by + up * 5, detail);
         if ((int)(t * 1.25f) % 2 == 0)
             canvas.Plot(mast, (int)(by + up * 5), LightRed);
 
@@ -223,15 +226,15 @@ public static class ScreenRenderer
         if (game.Upgrades[Facilities.Exchange] > 0)
         {
             var berth = P(0.38f, 1);
-            canvas.Line(berth.X - 5, berth.Y, berth.X - 5, berth.Y + d * 4, HullLine);
-            canvas.Line(berth.X + 5, berth.Y, berth.X + 5, berth.Y + d * 4, HullLine);
+            canvas.Line(berth.X - 5, berth.Y, berth.X - 5, berth.Y + d * 4, outline);
+            canvas.Line(berth.X + 5, berth.Y, berth.X + 5, berth.Y + d * 4, outline);
             canvas.Line(berth.X - 4, berth.Y + d, berth.X + 4, berth.Y + d, HighlightColor);
         }
         if (game.Upgrades[Facilities.Academy] > 0)
         {
             var tower = P(-0.15f, -1);
-            canvas.Line(tower.X - 5, tower.Y, tower.X, tower.Y + up * 5, HullLine);
-            canvas.Line(tower.X + 5, tower.Y, tower.X, tower.Y + up * 5, HullLine);
+            canvas.Line(tower.X - 5, tower.Y, tower.X, tower.Y + up * 5, outline);
+            canvas.Line(tower.X + 5, tower.Y, tower.X, tower.Y + up * 5, outline);
             canvas.Line(tower.X - 2, tower.Y + up, tower.X + 2, tower.Y + up, Canvas.Rgb(192, 128, 255));
         }
         if (game.Upgrades[Facilities.Livery] > 0)
@@ -244,14 +247,14 @@ public static class ScreenRenderer
         // Dorsal ridge and the Weapons Lab's two test turrets
         var ridge0 = P(-0.3f, -0.78f);
         var ridge1 = P(0.38f, -0.78f);
-        canvas.Line(ridge0.X, ridge0.Y, ridge1.X, ridge1.Y, HullDetail);
+        canvas.Line(ridge0.X, ridge0.Y, ridge1.X, ridge1.Y, detail);
         if (game.Upgrades[Facilities.Lab] > 0)
         {
             foreach (var u in s_turrets)
             {
                 var tp = P(u, -1f);
-                canvas.Rect((int)tp.X - 2, (int)(tp.Y + (up < 0 ? -2 : 0)), 4, 3, HullLine);
-                canvas.Line(tp.X, tp.Y + up * 2, tp.X + f * 4, tp.Y + up * 3, HullDetail); // barrel
+                canvas.Rect((int)tp.X - 2, (int)(tp.Y + (up < 0 ? -2 : 0)), 4, 3, outline);
+                canvas.Line(tp.X, tp.Y + up * 2, tp.X + f * 4, tp.Y + up * 3, detail); // barrel
             }
         }
 
@@ -260,11 +263,11 @@ public static class ScreenRenderer
         {
             var nozzle = P(-1f, k * 0.42f);
             var flicker = 0.5f + 0.5f * MathF.Sin(t * 31f + k * 2.1f) * MathF.Sin(t * 13f + k);
-            var length = 3f + 4f * flicker;
+            var length = (3f + 4f * flicker) * (schematic ? 2 : 1);
             var tip = nozzle + new Vector2(-f * length, 0f);
-            canvas.Line(nozzle.X + f * 4, nozzle.Y - 2, nozzle.X, nozzle.Y - 2, HullLine);
-            canvas.Line(nozzle.X + f * 4, nozzle.Y + 2, nozzle.X, nozzle.Y + 2, HullLine);
-            canvas.Line(nozzle.X - f, nozzle.Y - 2, nozzle.X - f, nozzle.Y + 2, HullLine);
+            canvas.Line(nozzle.X + f * 4, nozzle.Y - 2, nozzle.X, nozzle.Y - 2, outline);
+            canvas.Line(nozzle.X + f * 4, nozzle.Y + 2, nozzle.X, nozzle.Y + 2, outline);
+            canvas.Line(nozzle.X - f, nozzle.Y - 2, nozzle.X - f, nozzle.Y + 2, outline);
             var glow = Scale(EngineGlow, 0.45f + 0.4f * flicker);
             canvas.Line(nozzle.X - f * 2, nozzle.Y, tip.X, tip.Y, glow);
             canvas.Line(nozzle.X - f * 2, nozzle.Y - 1, tip.X + f * 2, tip.Y - 1, EngineDim);
@@ -283,10 +286,10 @@ public static class ScreenRenderer
         var alternate = (int)(t * 1.25f) % 2 == 0;
         var red = P(0.2f, -1f);
         var green = P(0.2f, 1f);
-        canvas.Plot((int)red.X, (int)(red.Y + up), alternate ? LightRed : HullDetail);
-        canvas.Plot((int)green.X, (int)(green.Y - up), alternate ? HullDetail : LightGreen);
+        canvas.Plot((int)red.X, (int)(red.Y + up), alternate ? LightRed : detail);
+        canvas.Plot((int)green.X, (int)(green.Y - up), alternate ? detail : LightGreen);
         var sternLight = P(-0.92f, 0.85f);
-        canvas.Plot((int)sternLight.X, (int)(sternLight.Y - up), alternate ? HullDetail : LightGreen);
+        canvas.Plot((int)sternLight.X, (int)(sternLight.Y - up), alternate ? detail : LightGreen);
 
         // Hangar bay: a lit opening on the bay side with door lips and chasing guide lights
         var mouth = layout.Hangar + new Vector2(0f, c.Y - layout.Base.Y - d); // on the hull edge (with the bob)
@@ -298,11 +301,11 @@ public static class ScreenRenderer
             var y = (int)(my - d * depth);
             canvas.Line(mx - halfMouth + 1, y, mx + halfMouth - 1, y, depth < 2 ? HangarGlow : HangarDeep);
         }
-        canvas.Line(mx - halfMouth, my, mx - halfMouth, my - d * 6, HullLine);
-        canvas.Line(mx + halfMouth, my, mx + halfMouth, my - d * 6, HullLine);
-        canvas.Line(mx - halfMouth, my - d * 6, mx + halfMouth, my - d * 6, HullLine);
-        canvas.Line(mx - halfMouth - 3, my + d * 2, mx - halfMouth, my, HullLine); // door lips
-        canvas.Line(mx + halfMouth + 3, my + d * 2, mx + halfMouth, my, HullLine);
+        canvas.Line(mx - halfMouth, my, mx - halfMouth, my - d * 6, outline);
+        canvas.Line(mx + halfMouth, my, mx + halfMouth, my - d * 6, outline);
+        canvas.Line(mx - halfMouth, my - d * 6, mx + halfMouth, my - d * 6, outline);
+        canvas.Line(mx - halfMouth - 3, my + d * 2, mx - halfMouth, my, outline); // door lips
+        canvas.Line(mx + halfMouth + 3, my + d * 2, mx + halfMouth, my, outline);
         var chase = (int)(t * 6f) % 4;
         for (var k = 0; k < 4; k++)
         {
@@ -484,7 +487,7 @@ public static class ScreenRenderer
         var resources = game.Config.Resources.Resources;
         var amounts = game.Bank.Amounts;
         var safe = game.UiSafe;
-        var right = (game.TouchUi && (!game.SplitScreen || game.WorkshopOpen) ? 22 : 0) + safe.Right;
+        var right = (game.WorkshopOpen ? (game.HoldMapOpen ? 0 : 32) : game.TouchUi && !game.SplitScreen ? 22 : 0) + safe.Right;
         var slot = (canvas.Width - right - safe.Left) / Math.Max(1, resources.Count);
         var strip = HubStripHeight(game);
         var textY = (strip - PixelFont.Height()) / 2 + safe.Top;
@@ -516,6 +519,8 @@ public static class ScreenRenderer
             return;
         }
 
+        if (game.InBay)
+            return;
         switch (game.NearbyTarget)
         {
             case HubTarget.Trader:
@@ -523,7 +528,7 @@ public static class ScreenRenderer
                 break;
             case HubTarget.Base when !game.Launching:
                 // Over the hull just inside the hangar, so it never covers the ship approaching the bay
-                InteractPrompt(game, canvas, game.MothershipPosition with { X = game.BasePosition.X }, game.ShipsUnlocked > 1 ? "SHIPS + UPGRADES" : "UPGRADES");
+                InteractPrompt(game, canvas, game.MothershipPosition with { X = game.BasePosition.X }, "DOCK AT THE HOLD");
                 break;
             case HubTarget.Base:
                 break;

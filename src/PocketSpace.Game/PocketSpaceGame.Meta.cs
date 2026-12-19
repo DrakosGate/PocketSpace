@@ -2,15 +2,14 @@ using PocketSpace.Game.Audio;
 
 namespace PocketSpace.Game;
 
-/// <summary>A page of the Workshop (GDD 10.3): the ship's tree, its masteries, the Fleet, Paint and Modules.</summary>
+/// <summary>The Hold map and its full-screen upgrade trees.</summary>
 public enum WorkshopPage
 {
+    Map,
     Upgrades,
     Mastery,
     Fleet,
     Paint,
-    Hold,
-    Modules,
 }
 
 /// <summary>A full-screen panel over the hub: the Workshop (base station) or Stats / Settings (hub pause menu).</summary>
@@ -882,98 +881,60 @@ public sealed partial class PocketSpaceGame
 
     // ---------------------------------------------------------------- Workshop (GDD 10.2)
 
-    // The Workshop's highlight: _wsRow -2 is the ship picker, -1 the page tabs, 0+ a node of the page's tree
-    private const int ShipPickerRow = -2;
-    private const int TabsRow = -1;
-    private WorkshopPage _wsPage;
+    private const int ShipPickerRow = -1;
+    private WorkshopPage _wsPage = WorkshopPage.Upgrades;
 
     public WorkshopLayout WorkshopLayout
     {
         get
         {
             var branches = WorkshopTree.Branches;
-            var pages = WorkshopPages;
-            // As many rows as the biggest page, so the details panel doesn't jump between pages
-            var rows = Math.Max(1, pages.Max(p => TreeFor(p).Branches.Select(b => b.Nodes.Count).DefaultIfEmpty(1).Max()));
+            int rows = 1;
+            foreach (var branch in branches)
+                rows = Math.Max(rows, branch.Nodes.Count);
             var frame = (UiSafe, ScreenRenderer.HubStripHeight(this) + 1 + UiSafe.Top);
             if (_workshopLayout is not { } l || l.CanvasWidth != UiWidth || l.CanvasHeight != UiHeight || l.Frame != frame
-                || l.ColumnWidth * Math.Max(1, branches.Count) != l.Width || l.DetailY != l.GridY + rows * l.RowHeight + 3
-                || l.Tabs != pages.Count)
-                _workshopLayout = WorkshopLayout.For(UiWidth, UiHeight, branches.Count, rows, frame.UiSafe, frame.Item2, pages.Count);
+                || l.ColumnWidth * Math.Max(1, branches.Count) != l.Width || l.DetailY != l.GridY + rows * l.RowHeight + 3)
+                _workshopLayout = WorkshopLayout.For(UiWidth, UiHeight, branches.Count, rows, frame.UiSafe, frame.Item2);
             return _workshopLayout;
         }
     }
 
-    /// <summary>The ship picker (top right) is highlighted: left / right change ship.</summary>
     public bool WorkshopShipRow => _wsRow == ShipPickerRow;
+    internal bool HasShipPicker => _wsPage == WorkshopPage.Upgrades;
+    public WorkshopPage WorkshopPageShown => _wsPage;
 
-    /// <summary>The page tabs are highlighted: left / right change page.</summary>
-    public bool WorkshopTabsRow => _wsRow == TabsRow;
-
-    /// <summary>The Workshop page shown.</summary>
-    public WorkshopPage WorkshopPageShown => WorkshopPages.Contains(_wsPage) ? _wsPage : WorkshopPage.Upgrades;
-
-    /// <summary>The pages the ship flown has (Mastery, Fleet and Paint only when their data has nodes).</summary>
-    public List<WorkshopPage> WorkshopPages
+    public UpgradesConfig WorkshopTree => _wsPage switch
     {
-        get
-        {
-            var pages = new List<WorkshopPage> { WorkshopPage.Upgrades };
-            if (Config.Upgrades.Mastery != null)
-                pages.Add(WorkshopPage.Mastery);
-            if (Config.Fleet.Upgrades.Count > 0)
-                pages.Add(WorkshopPage.Fleet);
-            if (CurrentShip.PaintTree.Upgrades.Count > 0)
-                pages.Add(WorkshopPage.Paint);
-            pages.Add(WorkshopPage.Hold);
-            pages.Add(WorkshopPage.Modules);
-            return pages;
-        }
-    }
+        WorkshopPage.Mastery => Config.Upgrades.Mastery!,
+        WorkshopPage.Fleet => Config.Fleet,
+        WorkshopPage.Paint => CurrentShip.PaintTree,
+        WorkshopPage.Map => Config.Hold,
+        _ => Config.Upgrades,
+    };
 
-    public UpgradesConfig TreeFor(WorkshopPage page) =>
-        page switch
-        {
-            WorkshopPage.Mastery => Config.Upgrades.Mastery ?? Config.Upgrades,
-            WorkshopPage.Fleet => Config.Fleet,
-            WorkshopPage.Hold => Config.Hold,
-            WorkshopPage.Paint => CurrentShip.PaintTree,
-            _ => Config.Upgrades,
-        };
-
-    /// <summary>The tree of the page shown.</summary>
-    public UpgradesConfig WorkshopTree => TreeFor(WorkshopPageShown);
-
-    /// <summary>The tree a node belongs to (for its cost, prerequisites and hold time).</summary>
+    /// <summary>Resolve purchase rules independently of the visible section, including locked trees.</summary>
     public UpgradesConfig TreeOf(UpgradeDef def)
     {
-        foreach (var page in WorkshopPages)
-            if (TreeFor(page).Contains(def))
-                return TreeFor(page);
-        return Config.Upgrades;
+        if (Config.Hold.Contains(def))
+            return Config.Hold;
+        if (Config.Fleet.Contains(def))
+            return Config.Fleet;
+        if (Config.Upgrades.Mastery is { } mastery && mastery.Contains(def))
+            return mastery;
+        return IsPaint(def) ? CurrentShip.PaintTree : Config.Upgrades;
     }
-
-    public static string PageLabel(WorkshopPage page) =>
-        page switch
-        {
-            WorkshopPage.Mastery => "MASTERY",
-            WorkshopPage.Fleet => "FLEET",
-            WorkshopPage.Hold => "HOLD",
-            WorkshopPage.Paint => "PAINT",
-            WorkshopPage.Modules => "MODULES",
-            _ => "UPGRADES",
-        };
 
     /// <summary>A paint node (the paint page's tree).</summary>
     public bool IsPaint(UpgradeDef def) => CurrentShip.PaintTree.Contains(def);
 
-    /// <summary>The highlighted node, or null on the ship picker or tabs, or if the tree is empty.</summary>
+    /// <summary>The highlighted node, or null on the ship picker or map, or if the tree is empty.</summary>
     public UpgradeDef? WorkshopSelected
     {
         get
         {
             var branches = WorkshopTree.Branches;
-            if (branches.Count == 0 || _wsRow < 0)
+            if (HoldMapOpen || branches.Count == 0 || _wsRow < 0)
                 return null;
             var branch = branches[Math.Clamp(_wsBranch, 0, branches.Count - 1)];
             return branch.Nodes[Math.Clamp(_wsRow, 0, branch.Nodes.Count - 1)];
@@ -987,33 +948,6 @@ public sealed partial class PocketSpaceGame
 
     /// <summary>0..1 of the hold-to-buy charge.</summary>
     public float BuyProgress => Math.Clamp(_buyHold / MathF.Max(0.01f, WorkshopTree.HoldSeconds), 0f, 1f);
-
-    /// <summary>Shows a Workshop page (the highlight stays on the tabs, or moves into range on the tree).</summary>
-    public void ShowWorkshopPage(WorkshopPage page)
-    {
-        if (!WorkshopPages.Contains(page))
-            return;
-        if (page == WorkshopPage.Modules)
-        {
-            if (WorkshopOpen)
-                OpenDock(HubPanel.Modules);
-            return;
-        }
-        _wsPage = page;
-        _workshopLayout = null;
-        _buyHold = 0f;
-        if (_wsRow >= 0)
-            SelectWorkshopNode(_wsBranch, _wsRow);
-    }
-
-    /// <summary>Steps through the pages (the tabs row): +1 next, -1 previous, wrapping.</summary>
-    public void CyclePage(int direction)
-    {
-        var pages = WorkshopPages;
-        var i = pages.IndexOf(WorkshopPageShown);
-        ShowWorkshopPage(pages[((i + direction) % pages.Count + pages.Count) % pages.Count]);
-        Audio.Play(Sfx.MenuMove);
-    }
 
     // ---------------------------------------------------------------- paint
 
@@ -1067,14 +1001,6 @@ public sealed partial class PocketSpaceGame
         _buyHold = 0f;
     }
 
-    /// <summary>Highlights the page tabs.</summary>
-    public void SelectWorkshopTabs()
-    {
-        _replacement = null;
-        _wsRow = TabsRow;
-        _buyHold = 0f;
-    }
-
     /// <summary>Moves the Workshop highlight (also used by tests and the demo pilot).</summary>
     public void SelectWorkshopNode(int branch, int row)
     {
@@ -1085,19 +1011,6 @@ public sealed partial class PocketSpaceGame
         _wsBranch = Math.Clamp(branch, 0, branches.Count - 1);
         _wsRow = Math.Clamp(row, 0, branches[_wsBranch].Nodes.Count - 1);
         _buyHold = 0f;
-    }
-
-    private void OpenWorkshop()
-    {
-        OpenPanel(HubPanel.Workshop);
-        _pointerDown = false;
-        _heldNode = null;
-        _buyHold = 0f;
-        _buyLatched = true;
-        _deniedFlash = _boughtFlash = 0f;
-        if (_wsRow >= 0)
-            SelectWorkshopNode(_wsBranch, _wsRow);
-        Audio.Play(Sfx.MenuConfirm);
     }
 
     /// <summary>Buys the next level of a node (the hold-to-buy completes here). Returns why if it can't.</summary>
@@ -1129,6 +1042,37 @@ public sealed partial class PocketSpaceGame
 
     private void StepWorkshop(in InputState input, float dt, bool pausePressed, bool interactPressed)
     {
+        var backPressed = input.Back && !_previousBack;
+        _previousBack = input.Back;
+        _deniedFlash = MathF.Max(0f, _deniedFlash - dt);
+        _boughtFlash = MathF.Max(0f, _boughtFlash - dt);
+        if (pausePressed || (interactPressed && !input.Confirm) || backPressed ||
+            (input.Tap && !Docking && (HoldMapOpen ? HoldMap.Exit : WorkshopLayout.Close).Contains(input.TapPosition)))
+        {
+            if (HoldMapOpen)
+            {
+                ClosePanel();
+                LaunchFromBay();
+            }
+            else
+            {
+                OpenHoldMap();
+                Audio.Play(Sfx.MenuMove);
+            }
+            return;
+        }
+        if (Docking)
+        {
+            StepDocking(dt);
+            _buyLatched = input.Fire || input.Confirm || input.Pointer;
+            _pointerDown = input.Pointer;
+            return;
+        }
+        if (HoldMapOpen)
+        {
+            StepHoldMap(input, dt);
+            return;
+        }
         var layout = WorkshopLayout;
         var pressed = input.Pointer && !_pointerDown;
         _pointerDown = input.Pointer;
@@ -1137,17 +1081,8 @@ public sealed partial class PocketSpaceGame
             _heldNode = null;
             _holdingButton = false;
         }
-        var backPressed = input.Back && !_previousBack;
-        _previousBack = input.Back;
-        _deniedFlash = MathF.Max(0f, _deniedFlash - dt);
-        _boughtFlash = MathF.Max(0f, _boughtFlash - dt);
-        if (pausePressed || (interactPressed && !input.Confirm) || backPressed || (input.Tap && layout.Close.Contains(input.TapPosition)))
-        {
-            ClosePanel();
-            return;
-        }
         // Touch: the ship picker's arrows change ship; tapping its name highlights it
-        if (input.Tap && layout.Ship.Contains(input.TapPosition))
+        if (HasShipPicker && input.Tap && layout.Ship.Contains(input.TapPosition))
         {
             if (layout.ShipPrev.Contains(input.TapPosition) || layout.ShipNext.Contains(input.TapPosition))
                 CycleShip(layout.ShipPrev.Contains(input.TapPosition) ? -1 : 1);
@@ -1157,18 +1092,6 @@ public sealed partial class PocketSpaceGame
             _buyLatched = true;
             return;
         }
-        // Touch: a tab shows its page
-        var pages = WorkshopPages;
-        if (input.Tap)
-            for (var i = 0; i < pages.Count; i++)
-                if (layout.Tab(i).Contains(input.TapPosition))
-                {
-                    ShowWorkshopPage(pages[i]);
-                    SelectWorkshopTabs();
-                    Audio.Play(Sfx.MenuMove);
-                    _buyLatched = true;
-                    return;
-                }
         var branches = WorkshopTree.Branches;
         if (branches.Count == 0)
             return;
@@ -1195,17 +1118,11 @@ public sealed partial class PocketSpaceGame
                         }
                         if (pressed)
                             _heldNode = WorkshopSelected;
-                        else if (!_buyLatched && WorkshopSelected is { } node &&
-                            Facilities.Interactive(node.Id) && Upgrades[node.Id] > 0)
-                        {
-                            EnterFacility(node.Id);
-                            return;
-                        }
                     }
         }
 
         // Stick / D-pad / arrows: left-right between branches, up-down within one (hold to repeat). Up from the top
-        // row reaches the page tabs (left-right change page), then the ship picker (left-right change ship).
+        // row reaches the ship picker (left-right change ship).
         var dx = _navX.Step(input.Turn, dt);
         var dy = dx != 0 ? 0 : _navY.Step(input.Vertical, dt);
         if (_wsRow == ShipPickerRow)
@@ -1214,7 +1131,7 @@ public sealed partial class PocketSpaceGame
                 CycleShip(dx);
             else if (dy > 0)
             {
-                SelectWorkshopTabs();
+                SelectWorkshopNode(_wsBranch, 0);
                 Audio.Play(Sfx.MenuMove);
             }
             else if (dy < 0)
@@ -1224,24 +1141,9 @@ public sealed partial class PocketSpaceGame
                 Audio.Play(Sfx.MenuMove);
             }
         }
-        else if (_wsRow == TabsRow)
+        else if (HasShipPicker && dy < 0 && _wsRow == 0)
         {
-            if (dx != 0)
-                CyclePage(dx);
-            else if (dy < 0)
-            {
-                SelectWorkshopShipRow();
-                Audio.Play(Sfx.MenuMove);
-            }
-            else if (dy > 0)
-            {
-                SelectWorkshopNode(_wsBranch, 0);
-                Audio.Play(Sfx.MenuMove);
-            }
-        }
-        else if (dy < 0 && _wsRow == 0)
-        {
-            SelectWorkshopTabs();
+            SelectWorkshopShipRow();
             Audio.Play(Sfx.MenuMove);
         }
         else if (dx != 0 || dy != 0)
@@ -1273,28 +1175,14 @@ public sealed partial class PocketSpaceGame
             }
             return;
         }
-        if (_wsRow < 0)
+        if (WorkshopShipRow)
         {
-            // On the ship picker the button (fire, or the touch button) flies the next unlocked ship; on the tabs it
-            // shows the next page
             if (!_buyLatched)
-            {
-                if (_wsRow == ShipPickerRow)
-                    CycleShip(1);
-                else
-                    CyclePage(1);
-            }
+                CycleShip(1);
             _buyLatched = true;
             return;
         }
         if (_buyLatched || WorkshopSelected is not { } def)
-            return;
-        if (!input.Pointer && Facilities.Interactive(def.Id) && Upgrades[def.Id] > 0)
-        {
-            EnterFacility(def.Id);
-            return;
-        }
-        if (input.Pointer && Facilities.Interactive(def.Id) && Upgrades[def.Id] > 0)
             return;
         // Preserve immediate button feedback for owned paint and denied purchases.
         // On a tile any short touch is inspection only.

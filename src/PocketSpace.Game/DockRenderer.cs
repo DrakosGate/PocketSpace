@@ -68,6 +68,12 @@ internal static partial class DockRenderer
         Label(c, close, g.TouchUi ? "X" : g.ActiveDevice == InputDevice.Gamepad ? g.PadLabels.Back : "ESC", TextColor, 2);
     }
 
+    internal static void DrawMapBack(PocketSpaceGame g, Canvas c, UiRect button)
+    {
+        Tile(c, button, false, Blue);
+        Label(c, button, g.ActiveDevice == InputDevice.Gamepad ? g.PadLabels.Back : "< MAP", Blue);
+    }
+
     private static string HoldPrompt(PocketSpaceGame g) =>
         g.TouchUi ? "Hold" : g.ActiveDevice == InputDevice.Gamepad ? $"Hold {g.PadLabels.Confirm}" : "Hold Space";
 
@@ -88,7 +94,10 @@ internal static partial class DockRenderer
         var visitor = g.Bank.Visitor!;
         var tint = visitor.Color;
         Label(c, new(l.X, l.Y, l.Width - 24, 22), visitor.Name + " / Barter", tint, 2);
-        DrawClose(g, c, l.Close);
+        if (g.InBay)
+            DrawMapBack(g, c, l.Close);
+        else
+            DrawClose(g, c, l.Close);
         DrawBarter(g, c, l, visitor);
     }
 

@@ -531,10 +531,8 @@ public class MetaTests : IDisposable
         var game = new PocketSpaceGame(Config(), 6);
         game.SetPlayfieldSize(width, height);
         ToHub(game);
-        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
-        Assert.Equal(HubTarget.Base, game.NearbyTarget);
-        HubTests.Interact(game);
-        Assert.True(game.WorkshopOpen);
+        HoldMapTests.Dock(game);
+        HoldMapTests.TapSection(game, HoldMapLayout.Ships);
         return game;
     }
 
@@ -604,10 +602,10 @@ public class MetaTests : IDisposable
         Assert.Contains(Sfx.Denied, audio.Played);
         Assert.Equal(0, game.Upgrades["inertialDampers"]);
 
-        // Back (gamepad B) closes it
+        // Back (gamepad B) returns to the map
         game.Step(default, Dt);
         game.Step(new InputState { Back = true }, Dt);
-        Assert.False(game.WorkshopOpen);
+        Assert.True(game.HoldMapOpen);
     }
 
     [Fact]
@@ -632,8 +630,8 @@ public class MetaTests : IDisposable
         Assert.Equal("pocket", g.CurrentShip.Id);
         Assert.False(g.SelectShip("hauler"));
         ToHub(g);
-        g.Ship.Position = g.BasePosition + new Vector2(0, 30);
-        HubTests.Interact(g);
+        HoldMapTests.Dock(g);
+        HoldMapTests.TapSection(g, HoldMapLayout.Ships);
         g.SelectWorkshopShipRow();
         Assert.True(g.CycleShip(1));
         var hauler = g.PickerShip;
@@ -665,7 +663,8 @@ public class MetaTests : IDisposable
         var g = AtWorkshop(286, 407);
         g.Upgrades["holdHangar"] = 1;
         Array.Fill(g.Bank.Amounts, 999);
-        g.ShowWorkshopPage(WorkshopPage.Fleet);
+        g.Step(new InputState { Back = true }, Dt);
+        HoldMapTests.TapSection(g, "holdHangar");
         var node = g.Config.Fleet.Find("flSalvage")!;
         var cell = g.WorkshopLayout.Node(node.BranchIndex, node.Row);
         var touch = new TouchInput { SplitUi = true };
@@ -740,7 +739,7 @@ public class MetaTests : IDisposable
         game.Step(default, Dt);
         var close = new Vector2(layout.Close.X + 5, layout.Close.Y + 5);
         game.Step(new InputState { Tap = true, TapPosition = close }, Dt);
-        Assert.False(game.WorkshopOpen);
+        Assert.True(game.HoldMapOpen);
     }
 
     [Theory]

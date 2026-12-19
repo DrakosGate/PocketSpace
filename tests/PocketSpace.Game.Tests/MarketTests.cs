@@ -48,13 +48,10 @@ public sealed class MarketTests
         return game;
     }
 
-    private static void Workshop(PocketSpaceGame game)
+    private static void OpenModules(PocketSpaceGame game)
     {
-        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
-        game.Ship.Velocity = Vector2.Zero;
-        HubTests.Interact(game);
-        Assert.True(game.WorkshopOpen);
-        Tap(game, game.WorkshopLayout.Tab(game.WorkshopPages.IndexOf(WorkshopPage.Modules)));
+        HoldMapTests.Dock(game);
+        Tap(game, game.HoldMap.Section(HoldMapLayout.Fittings));
         Assert.Equal(HubPanel.Modules, game.Panel);
     }
 
@@ -74,6 +71,22 @@ public sealed class MarketTests
         for (int i = 0; i < steps; i++)
             game.Step(new InputState { Pointer = true, PointerPosition = Center(r) }, Dt);
         Tap(game, r);
+    }
+
+    [Fact]
+    public void TheExchangeAndFlyingToTheTraderShareOneVisitButReturnToTheirOwnEntryPoints()
+    {
+        var game = Docked(new MemorySaveStorage());
+        var visitor = game.Bank.Visitor;
+        Tap(game, game.Dock.Close);
+        Assert.True(game.FlightControls);
+        HoldMapTests.Dock(game);
+        Tap(game, game.HoldMap.Section("holdExchange"));
+        Assert.Equal(HubPanel.Trader, game.Panel);
+        Assert.Same(visitor, game.Bank.Visitor);
+        Tap(game, game.Dock.Close);
+        Assert.True(game.HoldMapOpen);
+        Assert.Equal("holdExchange", game.HoldSelection);
     }
 
     [Fact]
@@ -108,7 +121,7 @@ public sealed class MarketTests
         Assert.Null(fresh.Bank.Visitor.ForSale);
         Assert.Equal(1, fresh.Bank.Modules.Spare("bulkhead"));
         Home(fresh);
-        Workshop(fresh);
+        OpenModules(fresh);
         var hp = fresh.Stats.Hull;
         Assert.Equal(offer, Assert.Single(fresh.Bank.Modules.Spares));
         Tap(fresh, fresh.ModuleLayout.Action);
@@ -215,7 +228,7 @@ public sealed class MarketTests
         }, new { });
         var g = Game(storage);
         Home(g);
-        Workshop(g);
+        OpenModules(g);
         var inv = g.Bank.Modules;
         Assert.Equal([35, 31, 18], inv.Spares.Select(m => m.Amount));
         var hp = g.Stats.Hull;
@@ -252,7 +265,7 @@ public sealed class MarketTests
         var storage = Inventory(new { bulkhead = 52, locker = 1 }, new { });
         var g = Game(storage);
         Home(g);
-        Workshop(g);
+        OpenModules(g);
         g.SetSplitScreen((310, 270));
         var l = g.ModuleLayout;
         Tap(g, l.PageButton(-1));
@@ -272,7 +285,7 @@ public sealed class MarketTests
         Assert.Equal(1, g.Bank.Modules.Spare("locker"));
         Assert.Equal(1, g.Bank.Modules.Used("pocket"));
         Tap(g, l.Close);
-        Assert.True(g.WorkshopOpen);
+        Assert.True(g.HoldMapOpen);
     }
 
     [Fact]
@@ -281,11 +294,11 @@ public sealed class MarketTests
         var storage = Inventory(new { relay = 1 }, new { });
         var g = Game(storage);
         Home(g);
-        Workshop(g);
+        OpenModules(g);
         Tap(g, g.ModuleLayout.Slot(true, 3));
         var loaded = Game(storage);
         Home(loaded);
-        Workshop(loaded);
+        OpenModules(loaded);
         var inv = loaded.Bank.Modules;
         Assert.Equal(2, inv.Used(Modules.Hold));
         Assert.Equal(0.5f, loaded.Stats[Stat.WarpReduction], 3);
@@ -312,15 +325,12 @@ public sealed class MarketTests
         Assert.False(g.Loadout.EvolutionsUnlocked);
         Assert.Contains(MetaRenderer.EvolutionRecipes(g.Config), r => r.Text.Contains("TORPEDO") && r.Text.Contains("SIEGE"));
         Array.Fill(g.Bank.Amounts, 999);
-        Workshop(g);
-        Tap(g, g.ModuleLayout.Close);
-        Tap(g, g.WorkshopLayout.Tab(g.WorkshopPages.IndexOf(WorkshopPage.Hold)));
-        Assert.Equal(WorkshopPage.Hold, g.WorkshopPageShown);
+        HoldMapTests.Dock(g);
         int slots = 1;
         foreach (var def in g.Config.Hold.Upgrades.Where(u => u.Row == 0).Reverse())
         {
             int iron = g.Bank.Amounts[0];
-            Hold(g, g.WorkshopLayout.Node(def.BranchIndex, 0), 65);
+            Hold(g, g.HoldMap.Section(def.Id), 65);
             Assert.Equal(iron - def.BaseCost[0], g.Bank.Amounts[0]);
             Assert.Equal(PurchaseStatus.Maxed, g.WorkshopStatus(def));
             Assert.Equal(++slots, g.ModuleLayout.HoldSlots);
@@ -344,12 +354,10 @@ public sealed class MarketTests
     private static void Service(PocketSpaceGame game, string id)
     {
         Home(game);
-        Workshop(game);
-        Tap(game, game.ModuleLayout.Close);
-        Tap(game, game.WorkshopLayout.Tab(game.WorkshopPages.IndexOf(WorkshopPage.Hold)));
+        HoldMapTests.Dock(game);
         var service = game.Config.Hold.Find(id)!;
         int slots = game.ModuleLayout.HoldSlots;
-        var node = game.WorkshopLayout.Node(service.BranchIndex, 1);
+        var node = game.HoldMap.Section(id);
         Array.Fill(game.Bank.Amounts, 500);
         Hold(game, node, 65);
         Assert.Equal(1, game.Upgrades[id]);
@@ -374,7 +382,7 @@ public sealed class MarketTests
         var g = Game(storage);
         Service(g, "holdYard");
         var l = g.FacilityLayout;
-        Tap(g, l.Tab(1, 2));
+        Tap(g, l.Arrow(1));
         Hold(g, l.Action, 15);
         Assert.Equal(4, g.Bank.Modules.Spares.Count);
         Hold(g, l.Action, 100);
@@ -384,7 +392,7 @@ public sealed class MarketTests
         Hold(g, l.Action);
         Assert.Equal(2, g.Bank.Modules.Spares.Count);
         Assert.Equal(fused, Game(storage).Bank.Modules.Spares[0]);
-        Tap(g, l.Tab(0, 2));
+        Tap(g, l.Arrow(-1));
         var before = g.Bank.Amounts.ToArray();
         Hold(g, l.Action, 100);
         var loaded = Game(storage);
@@ -406,9 +414,9 @@ public sealed class MarketTests
         Service(g, "holdMuseum");
         var exhibits = g.FacilityEntries;
         Assert.Equal("Vector Vanes", Assert.Single(exhibits).Label);
-        Tap(g, g.FacilityLayout.Tab(1, 3));
+        Tap(g, g.FacilityLayout.Arrow(1));
         Assert.Empty(exhibits);
-        Tap(g, g.FacilityLayout.Tab(2, 3));
+        Tap(g, g.FacilityLayout.Arrow(1));
         Assert.Empty(exhibits);
     }
 
@@ -647,7 +655,7 @@ public sealed class MarketTests
         var storage = Inventory(new { bulkhead = 3, relay = 2, locker = 2 }, new { });
         var g = Game(storage);
         Home(g);
-        Workshop(g);
+        OpenModules(g);
         var hp = g.Stats.Hull;
         void Fit(string id)
         {

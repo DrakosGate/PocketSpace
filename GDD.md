@@ -33,7 +33,7 @@ Multiplayer, story, procedural levels beyond the single arena, microtransactions
 
 ## 2. Core Loop
 
-1. **Prepare at The Hold.** Choose a Ship in the Workshop. Buy Upgrades, fit Modules or barter with a visiting Trader. All Ships share the Ore stored at The Hold.
+1. **Prepare at The Hold.** Dock and open Ships on the map. Buy Upgrades, fit Modules or barter with a visiting Trader. All Ships share the Ore stored at The Hold.
 2. **Launch.** Approach an unlocked wormhole, optionally set a Seed and hold Launch. Risk determines the number of five-minute stages and the completion bonus.
 3. **Build in The Belt.** Break rocks, fill Stow and earn XP. Pick one card per level. Defeating an Elite grants an extra choice. Each stage ends with a chance at a Boss-exclusive Module.
 4. **Decide when to leave.** Warp early to secure Cargo and salvage, or stay for the completion bonus. A destroyed Ship loses its equipment and Cargo.
@@ -83,7 +83,7 @@ lets you reassign Thrust, Shoot and Leave. The game saves bindings and controlle
 
 **Touch.** The floating stick follows the first steering finger. With manual fire, steer on the left and hold the right side to shoot. With Auto Fire enabled the stick can start on either side. In The Belt, Auto Fire sits left of Brake and the smaller Escape diamond sits above it. Buttons consume their own touches. The Hold keeps Interact in the bottom-right corner.
 
-**Interact.** At The Hold, use Interact near the hangar to open the Workshop or near a Trader to barter. At a wormhole, **Tap to set Seed** opens the keypad. Back removes one digit at a time and closes an empty keypad. The number replaces the prompt for the next departure. Hold Launch for 0.5 s to depart. Releasing early, leaving range or changing input device cancels the hold.
+**Interact.** At The Hold, use Interact near the bay to dock and open the map or near a Trader to barter. At a wormhole, **Tap to set Seed** opens the keypad. Back removes one digit at a time and closes an empty keypad. The number replaces the prompt for the next departure. Hold Launch for 0.5 s to depart. Releasing early, leaving range or changing input device cancels the hold.
 
 **Fire.** Holding Fire drives the primary and all ready secondary weapons. Cooldowns continue on release, beams stop and drones orbit without dealing contact damage. Auto Fire defaults off and substitutes for holding Fire during flight. On return to The Hold, automatic shooting stops. The next launch restores the pilot’s Auto Fire preference. Menus and cards require deliberate input.
 
@@ -311,11 +311,11 @@ A level-up pauses the simulation and offers three cards. Tap a card or move the 
 
 Card pool rules:
 - Each card is one of: **New weapon**, **Weapon upgrade** (owned weapons below max level), **Branch choice** (a weapon reaching level 4, 8.1), **Passive** (ship upgrade, stackable up to its max level), **Weapon mod** (new or a level, 8.3).
-- Start with four Weapon slots including the starting Weapon, four Support slots and four weapon Mod slots. Filling a category still permits upgrades in that category. Interceptor and Carrier already have room for every Weapon they can draw. Their Workshop upgrades expand Mod and Support capacity respectively. Fitted Modules have a separate budget in section 10.5.
+- Start with four Weapon slots including the starting Weapon, four Support slots and four weapon Mod slots. Filling a category still permits upgrades in that category. Interceptor and Carrier already have room for every Weapon they can draw. Their Ship upgrades expand Mod and Support capacity respectively. Fitted Modules have a separate budget in section 10.5.
 - **Branch choice:** the card that would take a weapon to level 4 is dealt as **two adjacent cards**, one per path ("LV 4 PATH A" / "PATH B", the branch name and its delta), joined by a bracket labelled with the weapon and an "OR" in the gap. Picking one keeps that path for the run; levels 5+ improve it. The pair counts as one upgrade for the guaranteed-upgrade rule (it can be that upgrade, taking two of the three slots); a random pair that doesn't fit the last slot is skipped.
 - Draw by weight without duplicates. Fallbacks include Repair for up to 35 missing Hull HP and Salvage for 6 Iron, 3 Copper and 1 Gold, subject to Stow.
 - **Guaranteed upgrade (implemented):** when anything owned can still improve (a weapon, passive or mod below max level, a branch choice, or an eligible evolution), **exactly one** card of each hand is drawn (by weight) from those upgrades and dealt at a random position; the other two are drawn from the rest of the pool by the normal weights (so they may be upgrades too). With nothing upgradable the hand is fully random / fallbacks as before. Rerolls follow the same rule; the Starting Cache L3 choice is exempt (still two new level-2 weapons).
-- **Reroll.** Workshop, Fleet and Royal Charter charges add together. Interact redraws a hand while charges remain. The Starting Cache cannot be rerolled.
+- **Reroll.** Ship, Fleet and Royal Charter charges add together. Interact redraws a hand while charges remain. The Starting Cache cannot be rerolled.
 - Maxed items stop being offered. At max for everything, offer fallback cards.
 - Cards show: icon (16x16 pixel), name, level, 1-line effect, and the delta ("Damage 2 -> 3").
 
@@ -471,11 +471,11 @@ Each broken layer shatters into six fragments over 0.32 s. Stagger simultaneous 
 
 ### 10.1 Flying around The Hold
 
-Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays. The Hold starts at half its mature length. Each first-row facility adds 10% of the mature length, a visible structure and a module slot. The mature footprint is reserved from the start. Second-row services light up compartments along the hull.
+Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays. The Hold starts at half its mature length. The Exchange, Hangar, Weapons Lab, Academy and Livery Bay each add 10% of the mature length, a visible structure and a Module slot. The mature footprint is reserved from the start. Other services light up compartments along the hull.
 
-- **Mothership**: a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. Static apart from the lights, the engine flicker and a slow 1 px bob; the hull stays around the bloom threshold, only the small lights glow. The **hangar bay is the Interact zone** (8 px + `interactRange`): "[R] UPGRADES" (drawn over the hull) opens the **Workshop** (10.2). Entering the hub from the title, the ship launches out of the hangar toward the middle (0.8 s coast; any input takes over at once).
+- **The mothership** is a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. It stays still apart from the lights, the engine flicker and a slow 1 px bob. The hull stays around the bloom threshold so only the small lights glow. Use **Dock at The Hold** within 8 px + `interactRange` of the bay. The Ship turns and flies into the bay over 0.55 s. On undocking or entering from the title, it launches toward the middle of the screen. Steering, thrust, braking or firing interrupts the 0.8 s coast.
 - **Three wormholes** lead to The Asteroid Belt. Low Risk is blue, Mid Risk yellow and High Risk red. A locked wormhole names the previous Risk and the selected Ship. Hold Launch for the warp. The banner shows The Asteroid Belt and the chosen Risk before the countdown.
-- **Layout (implemented, `HubLayout`):** the mothership and the three wormholes sit at random positions from a seed that is re-rolled on first arrival at The Hold and after every round, and kept while at The Hold (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others (wormholes and their labels keep `Gap` to the hull's drawn rectangle), stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre), which is never over the hull. The hull takes under a quarter of the canvas, leaving flying room at 360x360, 480x270, 600x270 and portrait.
+- **Layout.** `HubLayout` places the mothership and three wormholes using a new random seed on first arrival at The Hold and after each round. Pausing, docking and resizing preserve the seed. Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others (wormholes and their labels keep `Gap` to the hull's drawn rectangle), stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre), which is never over the hull. The hull takes under a quarter of the canvas, leaving flying room at 360x360, 480x270, 600x270 and portrait.
 - The nearest hangar, wormhole or visiting Trader in range shows its own prompt. The Trader docks in open space away from the other structures. Approach the ship marked **TRADER** and choose **Barter**.
 - **Practice rocks** drift around The Hold in groups of 4–6. They normally carry Iron. A fitted Prospector Array gives each new rock a chance to carry richer Ore. Each break drops one unit, banked immediately on pickup. These rocks are harmless and give no XP. One new rock arrives every 5 seconds while the field is below its target.
 - The ship flies with the base loadout (starting weapon only); round loadouts never carry over.
@@ -484,7 +484,13 @@ Fly around **The Hold** after the title and after each summary. The screen wraps
 
 The Round Summary shows time, rocks broken, level, Ore settlement, salvage and unlock progress before the pilot returns to The Hold.
 
-### 10.2 Workshop Upgrades
+### 10.2 The Hold map and Ship upgrades
+
+Docking opens a map of the mothership. Select a label or the compartment it points to. On a controller or keyboard, use the stick, D-pad or arrows and confirm. Ships and Modules are available from the start. Each purchased facility opens full screen. Back returns to the same location on the map. Back again or **Undock** returns to flight.
+
+Players can build in any order. The map marks affordable builds with a plus and shows a lock for builds that need more Ore. Select a planned facility to see its purpose and exact cost, with shortages in red. Hold its label, Build or Confirm for 0.8 s to purchase. Release and select again to enter. As the hull expands, the camera pulls back gradually while the labels stay in place.
+
+**Next** recommends the first affordable facility, or the first unbuilt one if none are affordable. It checks the Exchange, Livery Bay, Salvage Yard, Hangar, Bounty Office, Museum, Weapons Lab, Recovery Dock, Experimental Reactor and Academy in that order.
 
 Spend banked Ore from The Hold on the selected Ship. A node requires its prerequisite at the indicated rank, defaulting to one. Each resource cost is `round(base × costGrowth^(rank − 1) × costScale)`, halves up. Pocket uses 1.5 growth and a scale of 1. The table gives its starting prices from `data/upgrades.json`. Ship Upgrades last until that hull is lost.
 
@@ -517,7 +523,7 @@ Spend banked Ore from The Hold on the selected Ship. A node requires its prerequ
 
 Each later Feat requires two different methods on separate safe returns. Interceptor rewards aimed kills, Carrier autonomous kills, Destroyer multi-target hits, Swordfish close-range kills and Turret fighting near the centre. The [Ship Feats table](docs/ship-feats.md#other-hulls) lists eligible Weapons and thresholds. Alternatively, beat High Risk with the newest Ship to unlock the next design. Award at most one design per run.
 
-**Replacement and capacity.** Preview a missing hull in the Workshop and hold to replace it. Pay the replacement cost in Iron from The Hold. Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%.
+**Replacement and capacity.** Preview a missing hull in Ships and hold to replace it. Pay the replacement cost in Iron from The Hold. Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%.
 
 | Ship | Base Stow per Ore | Module Slots | Replacement Iron | With Salvage Crew III |
 |---|---:|---:|---:|---:|
@@ -529,9 +535,9 @@ Each later Feat requires two different methods on separate safe returns. Interce
 | Swordfish | 99 | 3 | 90 | 63 |
 | Turret | 99 | 3 | 100 | 70 |
 
-**Ship identities.** Each Ship starts at Low Risk and has its own Weapon pool, Support pool, handling and Workshop tree.
+**Ship identities.** Each Ship starts at Low Risk and has its own Weapon pool, Support pool, handling and upgrade tree.
 
-| Ship | Feel | Starts with | Weapons | Themed evolutions | Workshop |
+| Ship | Feel | Starts with | Weapons | Themed evolutions | Upgrade tree |
 |------|------|-------------|---------|-------------------|----------|
 | POCKET | the original, unchanged | Blaster | all 8 | the eight in 8.1 | `upgrades.json` |
 | HAULER (gold) | big boxy freighter, slow, heavy turning, big magnet | Breaker (slow hard slugs; RIVET / WRECKER) | Breaker, Spread, Beam, Mines, Nova | Breaker + Ore Yield = Ore Crusher (ore flies to you); Nova + Hull Plating = Quake; Beam + Hooks = Mining Beam. Spread + Damper Field gives Flak Cannon. | HULL / CARGO / DRIVE / TOOLS, `hl*` nodes |
@@ -565,11 +571,11 @@ The automated pilots survived 408 of 4,140 runs before the changes and 398 after
 **Data.** `ships.json` lists the ships in unlock order; the first (the Pocket) uses the main data files unchanged. Every other entry names a `ship-<id>.json` with `name`, `desc`, `ship` (overrides on `ship.json`: handling, Hull HP, Stow multiplier, replacement cost, `color`, `shape` line segments and engine `flames`), `startingWeapon`, `shared` (ids of main weapons and passives it may be offered), its own `weapons` and `passives` (ids unique across all ships), `evolutions` (override or add an evolution on a weapon it has, keyed by weapon id) and its own `upgrades` tree (node ids unique across all trees; the save keeps one flat levels list, so each ship keeps its own purchases). A shared weapon keeps its normal evolution only if the ship has the required passive. Load errors name the ship's file. Each ship gets a `GameConfig` view with its pools, tree and starting weapon; the game swaps `Config` to it, so the sim needs no per-ship branches.
 
 
-**Picking a ship.** The Workshop title row holds `< icon NAME >`. Up from the tree's top row (or a tap) selects it; Left / Right or Fire / Buy (and the arrows on touch) changes ship, and Down returns to the tree. The details box shows the ship's description, specs and what unlocks the next ship. Ships can only be changed outside a round. The Hold prompt reads SHIPS + UPGRADES once two are unlocked.
+**Picking a ship.** Open Ships on the map. Up from the top row or a tap selects the Ship picker. Left, Right, Fire or the touch arrows change Ship. Down returns to the tree. The details box shows the Ship’s description, specs and the next unlock. Ships can only be changed outside a round.
 
 **Reserves.** All Ships share one balance and one storage limit per Ore at The Hold. The limit starts at 999 and stays the same when a Ship unlocks, changes or is lost. Each of three Ore Storage ranks adds 999 per Ore. Each fitted Ore Locker adds 150 per Ore. If a save migration or Locker removal leaves a balance above the limit, the excess remains spendable. New deposits only fill available space.
 
-**Hold facilities** are permanent, independent purchases under Workshop → Hold. The first slot is free. The first row expands the Hold to six slots. Tap a purchased second-row service or select it and press Fire to open it.
+**Hold facilities** are permanent purchases on the map. The Hold starts with one free Module slot and expands to six. The Exchange opens the current Trader’s barter page when a visitor is docked. Between visits it shows Ore values and reserves. The Weapons Lab lists the active Ship’s Evolution recipes and paths.
 
 | Facility | Ore cost | Unlock |
 |---|---|---|
@@ -588,13 +594,12 @@ The automated pilots survived 408 of 4,140 runs before the changes and 398 after
 
 **Experiments.** Overrun raises the asteroid threat budget by 80%. Velocity increases asteroid speed by 60%. Either adds a second copy of the Ore in Stow on a safe return, before storage limits. The Risk bonus and Survivor Chest still apply once. One contract and one experiment may run together. Both clear at settlement.
 
-**Workshop pages**
+**Ship and equipment sections**
 
-- **Upgrades** apply to the current hull. Losing it clears those ranks.
-- **Mastery** opens with the Academy after maxing the Ship tree. Each branch has 15 ranks. Costs grow by 32% per rank. Earned bonuses remain active on replacement hulls. Max the tree again to buy further ranks.
-- **Fleet** research benefits all Ships. Two Cargo Bays ranks add 50 Stow each before the Ship multiplier. Ore Storage, Salvage Crew and Repair Bots are also Fleet purchases.
-- **Paint** changes Hull, Flames and Trails. Buying Paint equips it. Tap an owned choice to remove or reapply it. Ship loss destroys its Paint collection.
-- **Hold** shows the station, its available slots and the cost of each facility.
+- **Ships** lets you switch or replace hulls. Upgrades apply to the current hull. Losing it clears those ranks.
+- **Academy** offers Mastery ranks after maxing the Ship tree. Each branch has 15 ranks. Costs grow by 32% per rank. Earned bonuses remain active on replacement hulls. Max the tree again to buy further ranks.
+- **Hangar** offers Fleet research that benefits all Ships. Two Cargo Bays ranks add 50 Stow each before the Ship multiplier. Ore Storage, Salvage Crew and Repair Bots are also Fleet purchases.
+- **Livery Bay** changes Hull, Flames and Trails. Buying Paint equips it. Tap an owned choice to remove or reapply it. Ship loss destroys its Paint collection.
 - **Modules** manages spares, the selected Ship and the current Slots in The Hold. Fitting and removal are free.
 
 ### 10.4 Visiting Traders and Barter
@@ -622,7 +627,7 @@ For example, 2 Copper and 2 Silver have a combined value of 10. They buy 8 Iron.
 
 ### 10.5 Modules
 
-**Workshop → Modules** shows the current Ship and The Hold above one shared inventory. Each spare has its own tile. Undiscovered types and their sources stay hidden. Select a copy to see its rarity, effect, range and compatible Slots. Tap or drag to a free Slot, or choose Fit for automatic placement. Select a fitted copy to remove it. Linked Slots belong to the same copy.
+**The Hold → Modules** shows the current Ship and The Hold above one shared inventory. Each spare has its own tile. Undiscovered types and their sources stay hidden. Select a copy to see its rarity, effect, range and compatible Slots. Tap or drag to a free Slot, or choose Fit for automatic placement. Select a fitted copy to remove it. Linked Slots belong to the same copy.
 
 **Stacks** means each fitted copy takes its full Slot cost and adds its effect. **Unique** allows one fitted copy per target. A spare copy can stay in inventory. Ship Modules benefit only the Ship carrying them. Modules in The Hold benefit every Ship and survive Ship loss.
 
@@ -690,7 +695,8 @@ All rendered into the low-res target using a bitmap pixel font (3x5), so UI scal
 | **Splash** | The official Brutal logo (BRUTAL License 2.2), see 13.7 | Any button / tap after 1 s skips |
 | **Title** | Logo, version and any saved run with elapsed time | Start, Resume Run or Abandon Run |
 | **The Hold** | Hangar, three wormholes, practice rocks, stored Ore and any visiting Trader | Fly, fire and interact |
-| **Workshop** | Ship picker, tabs, rank pips, costs, prerequisites and replacement preview | Hold Fire or hold an Upgrade tile to buy |
+| **The Hold map** | Mothership, section labels, suggested build and Ore costs | Select a section to open it or hold to build. Back undocks. |
+| **Ships** | Ship picker, rank pips, costs, prerequisites and replacement preview | Hold Fire or hold an Upgrade tile to buy. Back returns to the map. |
 | **Barter** | Owned quantities, finite stock, Module offer, price and overpayment | Adjust quantities, select Module, hold to trade |
 | **Modules** | Ship and Hold Slots, shared inventory, selected roll and effect | Select a tile to fit, or a fitted copy to remove |
 | **Launch** | Enter The Asteroid Belt on Low, Mid or High Risk | Tap to set Seed, hold to launch |

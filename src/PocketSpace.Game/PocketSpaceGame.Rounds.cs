@@ -116,7 +116,7 @@ public sealed partial class PocketSpaceGame
         _recoveryTime = 0;
         CancelLaunchHold();
 
-        _pointerDown = _holdingButton = _buyLatched = false;
+        _pointerDown = _holdingButton = _buyLatched = _waitForMapRelease = false;
         _heldNode = null;
         _buyHold = 0;
         DragPosition = null;

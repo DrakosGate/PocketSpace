@@ -7,7 +7,7 @@ namespace PocketSpace.Game;
 /// </summary>
 public sealed class WorkshopLayout
 {
-    public const int CellHeight = 15;
+    private const int MinCellHeight = 15;
 
     public int CanvasWidth { get; private init; }
     public int CanvasHeight { get; private init; }
@@ -33,20 +33,14 @@ public sealed class WorkshopLayout
     public UiRect Ship { get; private init; }
     public UiRect ShipPrev => new(Ship.X, Ship.Y, ArrowWidth, Ship.H);
     public UiRect ShipNext => new(Ship.X + Ship.W - ArrowWidth, Ship.Y, ArrowWidth, Ship.H);
-    public const int ArrowWidth = 16;
-
-    /// <summary>The page tabs, a line under the title (one per page, left to right).</summary>
-    public int Tabs { get; private init; }
-    public int TabY { get; private init; }
-    public int TabWidth { get; private init; }
-    public UiRect Tab(int index) => new(Left + index * TabWidth, TabY, TabWidth - 2, 11);
+    public const int ArrowWidth = 20;
 
     public UiRect Node(int branch, int row) =>
-        new(Left + branch * ColumnWidth + 1, GridY + row * RowHeight, ColumnWidth - 2, CellHeight);
+        new(Left + branch * ColumnWidth + 1, GridY + row * RowHeight, ColumnWidth - 2, RowHeight - 2);
 
     /// <param name="safe">Safe-area insets: everything but the full-screen backdrop stays inside them.</param>
     /// <param name="stripBottom">The first row below the hub's inventory strip (16 with no safe area or touch UI).</param>
-    public static WorkshopLayout For(int width, int height, int branches, int rows, SafeInsets safe = default, int stripBottom = 16, int tabs = 1)
+    public static WorkshopLayout For(int width, int height, int branches, int rows, SafeInsets safe = default, int stripBottom = 16)
     {
         var canvasWidth = width;
         var canvasHeight = height;
@@ -60,16 +54,15 @@ public sealed class WorkshopLayout
         var column = contentWidth / branches;
         contentWidth = column * branches;
         var spare = Math.Max(0, height - 270);
-        var rowHeight = CellHeight + 2 + Math.Min(4, spare / 30);
-        var top = 18 + spare / 6;
-        var tabRoom = tabs > 1 ? 12 : 0; // the page tabs' line
-        var gridY = top + 25 + tabRoom;
+        var top = 20 + spare / 10;
+        var gridY = top + 34;
+        var rowHeight = Math.Clamp((height - gridY - 119) / rows, MinCellHeight + 2, 34);
         var detailY = gridY + rows * rowHeight + 3;
-        // The Buy button sits under the details text (about 78 px of it); spare height stays below the panel
-        var buyY = Math.Min(height - 36, detailY + 80);
+        // Large touch targets on taller canvases, with room below for the full description.
+        var buyY = Math.Min(height - 36, detailY + 80 + spare / 4);
         var detailBottom = buyY + 23;
         var buyWidth = Math.Min(170, contentWidth - 8);
-        var shipWidth = Math.Clamp(contentWidth - 104, 90, 150);
+        var shipWidth = Math.Clamp(contentWidth - 142, 98, 150);
         var left = dx + (width - contentWidth) / 2;
         return new WorkshopLayout
         {
@@ -80,10 +73,7 @@ public sealed class WorkshopLayout
             Width = contentWidth,
             ColumnWidth = column,
             TitleY = dy + top + 2,
-            HeaderY = dy + top + 16 + tabRoom,
-            Tabs = tabs,
-            TabY = dy + top + 16,
-            TabWidth = Math.Min(84, contentWidth / Math.Max(1, tabs)),
+            HeaderY = dy + top + 24,
             GridY = dy + gridY,
             RowHeight = rowHeight,
             DetailY = dy + detailY,
@@ -91,8 +81,8 @@ public sealed class WorkshopLayout
             HintY = dy + height - 10,
             Buy = new UiRect(dx + (width - buyWidth) / 2, dy + buyY, buyWidth, 17),
             // Where the pause button is, inside the strip
-            Close = new UiRect(canvasWidth - 20 - safe.Right, Math.Max(safe.Top, stripBottom - 19), 18, 16),
-            Ship = new UiRect(left + contentWidth - shipWidth, dy + top - 2, shipWidth, 17),
+            Close = new UiRect(canvasWidth - 32 - safe.Right, Math.Max(safe.Top, stripBottom - 21), 30, 20),
+            Ship = new UiRect(left + contentWidth - shipWidth, dy + top - 3, shipWidth, 21),
         };
     }
 }

@@ -1,0 +1,210 @@
+using System.Numerics;
+using PocketSpace.Game.Audio;
+using static PocketSpace.Game.HoldMapLayout;
+
+namespace PocketSpace.Game;
+
+public sealed partial class PocketSpaceGame
+{
+    // On desktop an opening click can remain down over a control in the new section.
+    private bool _waitForMapRelease;
+    public bool HoldMapOpen => WorkshopOpen && _wsPage == WorkshopPage.Map;
+    private int _port;
+    public string HoldSelection => Ports[_port].Id;
+    public HoldMapLayout HoldMap
+    {
+        get
+        {
+            var safe = UiSafe;
+            int width = UiWidth - safe.Left - safe.Right;
+            int w = Math.Min(560, width - 10);
+            int y = safe.Top + ScreenRenderer.HubStripHeight(this) + 4;
+            return new(safe.Left + (width - w) / 2, y, w, UiHeight - safe.Bottom - y - 4);
+        }
+    }
+
+    // Suggest useful early builds first. Keep the independent purchases of existing saves.
+    private static readonly string[] BuildOrder =
+    [
+        Facilities.Exchange, Facilities.Livery, Facilities.Yard, Facilities.Hangar, Facilities.Office,
+        Facilities.Museum, Facilities.Lab, Facilities.Recovery, Facilities.Reactor, Facilities.Academy
+    ];
+
+    public UpgradeDef? NextFacility
+    {
+        get
+        {
+            UpgradeDef? first = null;
+            foreach (var id in BuildOrder)
+            {
+                if (Upgrades[id] > 0 || Config.Hold.Find(id) is not { } def)
+                    continue;
+                var status = WorkshopStatus(def);
+                if (status == PurchaseStatus.Ok)
+                    return def;
+                if (status == PurchaseStatus.TooExpensive)
+                    first ??= def;
+            }
+            return first;
+        }
+    }
+
+    // The construction finishes before the camera finishes pulling back.
+    private float _mapGrowth, _mapZoom;
+    public HubLayout.Result MapHull => HoldMap.Hull(_mapGrowth, _mapZoom);
+    internal float MapZoom => _mapZoom;
+    private float TargetZoom => 1f / (0.5f + HoldScale * 0.5f);
+
+    private void OpenHoldMap()
+    {
+        OpenPanel(HubPanel.Workshop);
+        _wsPage = WorkshopPage.Map;
+        _replacement = null;
+        _wsRow = 0;
+        ResetPurchase();
+    }
+
+    private void ResetPurchase()
+    {
+        _pointerDown = _holdingButton = false;
+        _heldNode = null;
+        _buyHold = 0;
+        _buyLatched = true;
+        _deniedFlash = _boughtFlash = 0;
+    }
+
+    private void EnterSection()
+    {
+        if (!HoldMapOpen || Docking)
+            return;
+        string id = HoldSelection;
+        if (id is not (HoldMapLayout.Ships or Fittings) && Upgrades[id] == 0)
+            return;
+
+        switch (id)
+        {
+            case Fittings:
+                OpenDock(HubPanel.Modules);
+                return;
+            case Facilities.Exchange when Bank.Visitor != null:
+                OpenDock(HubPanel.Trader);
+                return;
+            case HoldMapLayout.Ships: _wsPage = WorkshopPage.Upgrades; break;
+            case Facilities.Hangar: _wsPage = WorkshopPage.Fleet; break;
+            case Facilities.Academy: _wsPage = WorkshopPage.Mastery; break;
+            case Facilities.Livery: _wsPage = WorkshopPage.Paint; break;
+            default:
+                EnterFacility(id);
+                return;
+        }
+        OpenPanel(HubPanel.Workshop);
+        ResetPurchase();
+        SelectWorkshopNode(0, 0);
+        Audio.Play(Sfx.MenuConfirm);
+    }
+
+    private int PortAt(Vector2 point)
+    {
+        var map = HoldMap;
+        int closest = -1;
+        float distance = 10 * 10;
+        var hull = MapHull;
+        for (int i = 0; i < Ports.Length; i++)
+        {
+            if (map.Callout(i).Contains(point))
+                return i;
+            var d = Vector2.DistanceSquared(point, Anchor(hull, i));
+            if (d < distance)
+            {
+                distance = d;
+                closest = i;
+            }
+        }
+        return closest;
+    }
+
+    private void FocusPort(int index)
+    {
+        if (index != _port)
+            Audio.Play(Sfx.MenuMove);
+        _port = index;
+        _buyHold = 0;
+        _heldNode = null;
+        _deniedFlash = _boughtFlash = 0;
+    }
+
+    internal UpgradeDef? UnbuiltSelection => Upgrades[HoldSelection] == 0 ? Config.Hold.Find(HoldSelection) : null;
+
+    private void StepHoldMap(in InputState input, float dt)
+    {
+        _mapGrowth += (HoldScale - _mapGrowth) * Math.Min(1, dt * 7);
+        _mapZoom += (TargetZoom - _mapZoom) * Math.Min(1, dt * 1.6f);
+        var map = HoldMap;
+        bool contact = input.Pointer && !_pointerDown;
+        bool consumed = _pointerDown && _buyLatched && !input.Pointer;
+        _pointerDown = input.Pointer;
+        bool confirm = !input.Pointer && (input.Fire || input.Confirm);
+        if (!input.Pointer && !confirm)
+        {
+            _buyLatched = false;
+            _buyHold = 0;
+            _heldNode = null;
+        }
+        if (consumed)
+            return;
+        int dx = _navX.Step(input.Turn, dt), dy = _navY.Step(input.Vertical, dt);
+        if (!input.Pointer && (dx != 0 || dy != 0))
+        {
+            int col = (_port % Columns + dx + Columns) % Columns;
+            int row = (_port / Columns + dy + 2) % 2;
+            FocusPort(row * Columns + col);
+            _buyLatched = confirm;
+            return;
+        }
+
+        // Touch taps arrive on release, desktop clicks may arrive together with first contact.
+        // A completed purchase consumes its release and cannot open the newly built section.
+        if (contact || input.Tap)
+        {
+            var point = contact ? input.PointerPosition : input.TapPosition;
+            int hit = PortAt(point);
+            if (map.Next.Contains(point) && UnbuiltSelection == null && NextFacility is { } next)
+            {
+                FocusPort(Index(next.Id));
+                return;
+            }
+            _holdingButton = map.Action.Contains(point);
+            if (hit < 0 && !_holdingButton)
+                return;
+            if (hit >= 0 && hit != _port)
+                FocusPort(hit);
+            if (contact)
+            {
+                _buyLatched = false;
+                _heldNode = Config.Hold.Find(HoldSelection);
+            }
+        }
+
+        if (UnbuiltSelection is not { } def)
+        {
+            if (!_buyLatched && (input.Tap || confirm))
+            {
+                _waitForMapRelease = input.Pointer;
+                EnterSection();
+            }
+            return;
+        }
+        if (input.Pointer && (_holdingButton ? !map.Action.Contains(input.PointerPosition) : PortAt(input.PointerPosition) != _port))
+            _heldNode = null;
+        if (_buyLatched || !(input.Pointer ? _heldNode == def : confirm))
+        {
+            _buyHold = 0;
+            return;
+        }
+        if ((_buyHold += dt) < Config.Hold.HoldSeconds - 1e-4f)
+            return;
+        _buyHold = 0;
+        _buyLatched = true;
+        Buy(def);
+    }
+}

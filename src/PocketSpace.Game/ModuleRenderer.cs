@@ -8,7 +8,7 @@ internal static partial class DockRenderer
     private static void DrawModules(PocketSpaceGame g, Canvas c, ModuleLayout l)
     {
         Label(c, new(l.X, l.Y, l.Width, 22), "MODULES", HighlightColor, 2);
-        DrawClose(g, c, l.Close);
+        DrawMapBack(g, c, l.Close);
         DrawRack(g, c, l, false);
         DrawRack(g, c, l, true);
 

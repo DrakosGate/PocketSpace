@@ -13,17 +13,34 @@ public static class MetaRenderer
 
     public static void DrawWorkshop(PocketSpaceGame game, Canvas canvas)
     {
+        if (game.HoldMapOpen)
+        {
+            if (!game.Docking)
+                DockRenderer.DrawHoldMap(game, canvas);
+            return;
+        }
         var l = game.WorkshopLayout;
         var tree = game.WorkshopTree;
         var below = ScreenRenderer.HubStripHeight(game) + 1 + game.UiSafe.Top; // the inventory strip stays visible above
         canvas.FillRect(0, below, canvas.Width, canvas.Height - below, Background);
 
-        int titleScale = PixelFont.Measure("WORKSHOP", 2) < l.Ship.X - l.Left && PixelFont.Height(2) < l.TabY - l.TitleY ? 2 : 1;
-        canvas.Text("WORKSHOP", l.Left + 1, l.TitleY, HighlightColor, titleScale);
-        DrawShipPicker(game, canvas, l);
-        DrawTabs(game, canvas, l);
-        if (game.TouchUi)
-            DrawClose(canvas, l.Close);
+        var title = game.WorkshopPageShown switch
+        {
+            WorkshopPage.Fleet => "HANGAR / FLEET",
+            WorkshopPage.Mastery => "ACADEMY / MASTERY",
+            WorkshopPage.Paint => "LIVERY BAY",
+            _ => "SHIPS + UPGRADES",
+        };
+        int titleSize = Math.Min(2, PixelFont.FitPixels(title, 2, l.Ship.X - l.Left - 4));
+        PixelFont.DrawPixels(canvas, title, l.Left + 1, l.TitleY, HighlightColor, titleSize);
+        if (game.HasShipPicker)
+            DrawShipPicker(game, canvas, l);
+        else
+        {
+            string scope = game.WorkshopPageShown == WorkshopPage.Fleet ? "ALL SHIPS" : game.CurrentShip.Name;
+            canvas.TextFixed(scope, l.Left + l.Width - PixelFont.MeasurePixels(scope, 1) - 4, l.TitleY + 2, DimColor);
+        }
+        DockRenderer.DrawMapBack(game, canvas, l.Close);
 
         var selected = game.WorkshopSelected;
         for (var b = 0; b < tree.Branches.Count; b++)
@@ -37,60 +54,38 @@ public static class MetaRenderer
                 DrawNode(game, canvas, l.Node(b, r), branch, branch.Nodes[r], branch.Nodes[r] == selected);
         }
 
-        if (game.WorkshopPageShown == WorkshopPage.Hold)
-            DrawHold(game, canvas, l, selected);
         if (selected != null)
             PixelFont.WithSizeFitting(() => DetailsFit(game, l, selected), () => DrawDetails(game, canvas, l, selected));
         else if (game.WorkshopShipRow)
             PixelFont.WithSizeFitting(() => ShipDetailsFit(game, l), () => DrawShipDetails(game, canvas, l));
-        else if (game.WorkshopTabsRow)
-            PixelFont.WithSizeFitting(() => PageDetailsFit(game, l), () => DrawPageDetails(game, canvas, l));
 
         var labels = game.PadLabels;
-        // Leave also closes the Workshop unless it doubles as Confirm or Back.
+        // Leave also returns to the map unless it doubles as Confirm or Back.
         var close = game.PadBindings.Leave is PadButton.A or PadButton.B
             ? labels.Back : $"{labels[game.PadBindings.Leave]}/{labels.Back}";
         var hint = game.ActiveDevice switch
         {
             InputDevice.Touch => "TAP TO INSPECT   HOLD TO BUY",
-            InputDevice.Gamepad => $"STICK MOVE   HOLD {labels.Confirm} TO BUY   {close} CLOSE",
-            _ => "ARROWS MOVE   HOLD SPACE TO BUY   R-ESC CLOSE",
+            InputDevice.Gamepad => $"STICK MOVE   HOLD {labels.Confirm} TO BUY   {close} MAP",
+            _ => "ARROWS MOVE   HOLD SPACE TO BUY   R-ESC MAP",
         };
         if (game.TouchUi && game.ActiveDevice != InputDevice.Touch)
             hint = "HOLD TO BUY  " + hint;
         if (PixelFont.Measure(hint) > canvas.Width - 4)
-            hint = game.TouchUi ? "HOLD TO BUY   X CLOSES" : game.ActiveDevice == InputDevice.Gamepad
-                ? $"HOLD {labels.Confirm} TO BUY   {labels.Back} CLOSES" : "HOLD SPACE TO BUY   ESC CLOSES";
+            hint = game.TouchUi ? "HOLD TO BUY   BACK TO MAP" : game.ActiveDevice == InputDevice.Gamepad
+                ? $"HOLD {labels.Confirm} TO BUY   {labels.Back} TO MAP" : "HOLD SPACE TO BUY   ESC TO MAP";
         if (l.HintY + PixelFont.Height() >= canvas.Height - game.UiSafe.Bottom)
             canvas.TextFixed(hint, (canvas.Width - PixelFont.MeasurePixels(hint, 1)) / 2, l.HintY, DimColor);
         else
             canvas.TextCentered(hint, l.HintY, DimColor);
     }
 
-    private static void DrawHold(PocketSpaceGame game, Canvas canvas, WorkshopLayout l, UpgradeDef? selected)
+    public readonly record struct EvolutionRecipe(string Ingredients, string Result, uint Color)
     {
-        int y = l.GridY + l.RowHeight + WorkshopLayout.CellHeight + 3;
-        int height = l.DetailY - y - 3;
-        int cx = l.Left + l.Width / 2;
-        void Line(string text, int top, uint color) =>
-            canvas.TextFixed(text, cx - PixelFont.MeasurePixels(text, 1) / 2, top, color);
-        if (selected?.Id == Facilities.Lab)
-        {
-            var recipes = EvolutionRecipes(game.Config).ToList();
-            int pitch = Math.Clamp(height / Math.Max(1, recipes.Count), 6, 11);
-            int i = 0;
-            foreach (var (text, color) in recipes)
-                Line(text, y + i++ * pitch, color);
-            return;
-        }
-        int slots = game.Bank.Modules.HoldSlots;
-        float half = Math.Min(l.Width * 0.38f, 104) * game.HoldScale;
-        float depth = Math.Clamp(half * 0.2f, 7, Math.Max(7, height / 2 - 13));
-        ScreenRenderer.DrawMothership(game, canvas, new(new(cx + 3, y + (height - 8) / 2), [], new(half, depth)));
-        Line($"THE HOLD    /    {slots} OF {Modules.HoldSlots} MODULE SLOTS", y + height - 6, DimColor);
+        public string Text => $"{Ingredients} > {Result}";
     }
 
-    public static IEnumerable<(string Text, uint Color)> EvolutionRecipes(GameConfig config)
+    public static IEnumerable<EvolutionRecipe> EvolutionRecipes(GameConfig config)
     {
         foreach (var weapon in config.Weapons.Weapons)
         {
@@ -104,7 +99,7 @@ public static class MetaRenderer
                 var name = weapon.Name;
                 if (evo.Branches.Count > 0)
                     name += " / " + string.Join(" OR ", weapon.Branches.Where(b => evo.Branches.Contains(b.Id)).Select(b => b.Name));
-                yield return ($"{name} + {support.Name} > {result.Name}", weapon.ColorValue);
+                yield return new($"{name} + {support.Name}", result.Name, weapon.ColorValue);
             }
         }
     }
@@ -128,93 +123,6 @@ public static class MetaRenderer
         var x = r.X + WorkshopLayout.ArrowWidth + (inner - w) / 2;
         DrawShipIcon(canvas, ship.Handling, new System.Numerics.Vector2(x + 4, r.Y + r.H / 2f), game.HullColor, 5f, wrap: false);
         canvas.TextFixed(name, x + 12, ty, ship.Handling.ColorValue);
-    }
-
-    // The page tabs under the title: the page shown is filled; framed in the highlight colour while the tabs are focused
-    private static void DrawTabs(PocketSpaceGame game, Canvas canvas, WorkshopLayout l)
-    {
-        if (l.Tabs < 2)
-            return;
-        var pages = game.WorkshopPages;
-        for (var i = 0; i < pages.Count && i < l.Tabs; i++)
-        {
-            var r = l.Tab(i);
-            var shown = pages[i] == game.WorkshopPageShown;
-            canvas.FillRect(r.X, r.Y, r.W, r.H, shown ? Panel : Background);
-            canvas.Rect(r.X, r.Y, r.W, r.H, shown ? (game.WorkshopTabsRow ? HighlightColor : TextColor) : PanelColor);
-            var label = PocketSpaceGame.PageLabel(pages[i]);
-            if (PixelFont.MeasurePixels(label, 1) > r.W - 4)
-                label = label[..Math.Min(label.Length, 4)];
-            var locked = game.TreeFor(pages[i]).Facility is { } facility && game.Upgrades[facility.Id] == 0 ||
-                pages[i] == WorkshopPage.Mastery && !game.Config.Upgrades.Complete(game.Upgrades);
-            var color = shown ? HighlightColor : locked ? LockedColor : DimColor;
-            canvas.TextFixed(label, r.X + (r.W - PixelFont.MeasurePixels(label, 1)) / 2, r.Y + (r.H - 5) / 2, color);
-        }
-    }
-
-    /// <summary>What a Workshop page is for (the tabs highlighted).</summary>
-    public static string PageText(PocketSpaceGame game, WorkshopPage page)
-    {
-        var ship = game.CurrentShip.Name;
-        if (game.TreeFor(page).Facility is { } facility && game.Upgrades[facility.Id] == 0)
-            return $"Build the {facility.Name} on the HOLD tab to unlock this page";
-        switch (page)
-        {
-            case WorkshopPage.Hold:
-                return "Top row expands the hull and adds slots. Open a built service on the bottom row.";
-            case WorkshopPage.Mastery:
-            {
-                var tree = game.Config.Upgrades;
-                var done = tree.Upgrades.Count(u => game.Upgrades[u.Id] >= u.MaxLevel);
-                return tree.Complete(game.Upgrades)
-                    ? "Up to 15 ranks per Mastery"
-                    : $"Max all {PocketSpaceGame.DisplayName(ship)} Upgrades ({done}/{tree.Upgrades.Count})";
-            }
-            case WorkshopPage.Fleet:
-                return $"All Ships share {PocketSpaceGame.HoldName} ({game.Stats.BaseCapacity} per Ore)";
-            case WorkshopPage.Paint:
-                return "Cosmetic. Each Ship owns its Paint";
-            default:
-                return $"{PocketSpaceGame.DisplayName(ship)} loses Upgrades and Paint on destruction";
-        }
-    }
-
-    private static bool PageDetailsFit(PocketSpaceGame game, WorkshopLayout l)
-    {
-        var maxChars = Math.Max(10, PixelFont.CharsFitting(l.Width - 12));
-        var text = Math.Min(3, WrapText(PageText(game, game.WorkshopPageShown), maxChars).Count());
-        return l.DetailY + 5 + PixelFont.Height(2) + 9 + text * PixelFont.LineHeight() <= l.Buy.Y - 2;
-    }
-
-    private static void DrawPageDetails(PocketSpaceGame game, Canvas canvas, WorkshopLayout l)
-    {
-        var page = game.WorkshopPageShown;
-        int x = l.Left,
-            w = l.Width,
-            y = l.DetailY;
-        canvas.FillRect(x, y, w, l.DetailBottom - y, Panel);
-        canvas.Rect(x, y, w, l.DetailBottom - y, PanelColor);
-        var name = PocketSpaceGame.PageLabel(page);
-        canvas.Text(name, x + 6, y + 5, HighlightColor, 2);
-        y += PixelFont.Height(2) + 9;
-        var maxChars = Math.Max(10, PixelFont.CharsFitting(w - 12));
-        foreach (var line in WrapText(PageText(game, page), maxChars).Take(3))
-        {
-            canvas.Text(line, x + 6, y, TextColor);
-            y += PixelFont.LineHeight();
-        }
-        var buy = l.Buy;
-        canvas.FillRect(buy.X, buy.Y, buy.W, buy.H, Background);
-        canvas.Rect(buy.X, buy.Y, buy.W, buy.H, GoColor);
-        var label = game.ActiveDevice switch
-        {
-            InputDevice.Touch => "NEXT PAGE",
-            InputDevice.Gamepad => $"LEFT-RIGHT OR {game.PadLabels.Confirm}: PAGE",
-            _ => "LEFT-RIGHT: CHANGE PAGE",
-        };
-        if (PixelFont.Measure(label) > buy.W - 4)
-            label = "PAGE";
-        CenterText(canvas, label, buy.X + 2, buy.W - 4, buy.Y + (buy.H - PixelFont.Height()) / 2, TextColor);
     }
 
     // Ship details (the picker highlighted): name, description, handling, how the next ship unlocks, and the button
@@ -352,7 +260,8 @@ public static class MetaRenderer
             _ => LockedColor,
         };
         var hasMarker = status is PurchaseStatus.Ok or PurchaseStatus.Locked;
-        // Fixed-size cells: node names stay 1x whatever the text size (the details panel below shows them big)
+        // Keep the label and pips centred inside the extra hit area on tall screens.
+        r = r with { Y = r.Y + (r.H - 15) / 2 };
         canvas.TextFixed(Fit(def.Name, def.Short, r.W - 6 - (hasMarker ? 5 : 0), fixedSize: true), r.X + 3, r.Y + 3, textColor);
 
         var mx = r.X + r.W - 6;
@@ -426,13 +335,7 @@ public static class MetaRenderer
 
         var lineH = PixelFont.LineHeight();
         var maxChars = Math.Max(10, PixelFont.CharsFitting(w - 12));
-        string description = def.Desc;
-        if (def.Id == Facilities.Lab)
-        {
-            int gate = (int)MathF.Ceiling(game.Config.LevelUp.EvolutionTime);
-            description = $"Max weapon + support. Evolution cards from {gate / 60}:{gate % 60:00}. Adds one Hold slot.";
-        }
-        foreach (var line in WrapText(description, maxChars).Take(2))
+        foreach (var line in WrapText(def.Desc, maxChars).Take(2))
         {
             canvas.Text(line, x + 6, y, TextColor);
             y += lineH;
@@ -468,13 +371,10 @@ public static class MetaRenderer
         }
         else
         {
-            canvas.Text(Facilities.Interactive(def.Id) ? ScreenRenderer.ConfirmPrompt(game, "OPEN") :
-                paint ? (game.IsWorn(def) ? "PRESS TO TAKE IT OFF" : "PRESS TO WEAR IT") : "FULLY UPGRADED", x + 6, y, HighlightColor);
+            canvas.Text(paint ? (game.IsWorn(def) ? "PRESS TO TAKE IT OFF" : "PRESS TO WEAR IT") : "FULLY UPGRADED", x + 6, y, HighlightColor);
             y += lineH + 2;
         }
-        if (tree.Facility is { } facility && game.Upgrades[facility.Id] == 0)
-            canvas.Text($"BUILD {facility.Name} ON THE HOLD TAB", x + 6, y, WarningColor);
-        else if (status == PurchaseStatus.Locked && tree.Find(def.Prereq) is { } prereq && game.Upgrades[prereq.Id] < def.PrereqLevel)
+        if (status == PurchaseStatus.Locked && tree.Find(def.Prereq) is { } prereq && game.Upgrades[prereq.Id] < def.PrereqLevel)
             canvas.Text($"REQUIRES {prereq.Name} LV {def.PrereqLevel}", x + 6, y, WarningColor);
         else if (status == PurchaseStatus.Locked && tree.RequiresMaxed != null)
             canvas.Text("REQUIRES EVERY UPGRADE ON THIS SHIP MAXED", x + 6, y, WarningColor);
@@ -501,7 +401,6 @@ public static class MetaRenderer
                 },
                 PurchaseStatus.TooExpensive => "NEED MORE ORE",
                 PurchaseStatus.Locked => "LOCKED",
-                _ when Facilities.Interactive(def.Id) => "OPEN",
                 _ when paint => game.IsWorn(def) ? "TAKE IT OFF" : "WEAR IT",
                 _ => "MAXED",
             };
@@ -513,7 +412,7 @@ public static class MetaRenderer
     public static List<string> Preview(PocketSpaceGame game, UpgradeDef def)
     {
         var config = game.Config;
-        if (Facilities.Interactive(def.Id))
+        if (config.Hold.Contains(def) && def.Row > 0)
             return ["PERMANENT HOLD SERVICE"];
         if (config.Hold.Contains(def))
             return [$"HOLD SLOTS {game.Bank.Modules.HoldSlots}>{game.Bank.Modules.HoldSlots + 1}"];

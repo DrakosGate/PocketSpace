@@ -157,19 +157,20 @@ public static class GameRenderer
             var visible = ship.Invulnerable <= 0f || (int)(game.Time * 10f) % 2 == 0;
             if (game.FleeCharging)
                 DrawFleeCharge(game, canvas);
-            if (visible)
+            if (visible && game.BayScale > 0)
             {
                 var hull = game.Config.Ship;
+                float size = game.BayScale;
                 foreach (var (a, b) in game.ShipSegments)
-                    DrawSegment(canvas, ship.Position, ship.Angle, a, b, game.HullColor);
-                if (ship.Thrusting && (int)(game.Time * 30f) % 2 == 0)
+                    DrawSegment(canvas, ship.Position, ship.Angle, a * size, b * size, game.HullColor);
+                if ((ship.Thrusting || game.Launching) && (int)(game.Time * 30f) % 2 == 0)
                     foreach (var nozzle in hull.Nozzles)
                     {
                         Vector2 l = nozzle + new Vector2(-2.5f, 0f),
                             tip = nozzle + new Vector2(0f, 5f),
                             r = nozzle + new Vector2(2.5f, 0f);
-                        DrawSegment(canvas, ship.Position, ship.Angle, l, tip, game.EngineFlameColor);
-                        DrawSegment(canvas, ship.Position, ship.Angle, tip, r, game.EngineFlameColor);
+                        DrawSegment(canvas, ship.Position, ship.Angle, l * size, tip * size, game.EngineFlameColor);
+                        DrawSegment(canvas, ship.Position, ship.Angle, tip * size, r * size, game.EngineFlameColor);
                     }
             }
         }

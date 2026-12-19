@@ -79,8 +79,11 @@ public sealed partial class PocketSpaceGame
     private int _dockContact = -1;
     internal float TradeProgress => Math.Clamp(_tradeTime / 0.5f, 0f, 1f);
 
+    private bool _dockFromMap;
+
     private void OpenDock(HubPanel panel)
     {
+        _dockFromMap = HoldMapOpen;
         OpenPanel(panel);
         if (panel == HubPanel.Trader && Bank.Visitor is { } visitor)
             visitor.Opened = true;
@@ -146,9 +149,13 @@ public sealed partial class PocketSpaceGame
         if (back || pausePressed || (interactPressed && !input.Confirm) ||
             (input.Tap && (parts || facility ? ModuleLayout.Close : layout.Close).Contains(input.TapPosition)))
         {
-            ClosePanel();
-            if (parts || facility)
-                OpenWorkshop();
+            if (_dockFromMap)
+            {
+                OpenHoldMap();
+                Audio.Play(Sfx.MenuMove);
+            }
+            else
+                ClosePanel();
             return;
         }
         bool quickTap = input.Tap && !input.Pointer && _dockContact == -1;

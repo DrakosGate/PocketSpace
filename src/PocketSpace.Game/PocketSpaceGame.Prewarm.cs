@@ -41,7 +41,10 @@ public sealed partial class PocketSpaceGame
         game.Save();
         Draw();
         Run(30, new InputState { Thrust = 1f, Fire = true });
-        game.OpenWorkshop();
+        game.DockAtHold();
+        game.StepDocking(DockSeconds);
+        Draw();
+        game.EnterSection();
         Draw();
         game.ClosePanel();
         game.Pause();

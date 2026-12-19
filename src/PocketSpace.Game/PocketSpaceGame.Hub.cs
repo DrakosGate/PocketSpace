@@ -8,7 +8,7 @@ public enum HubTarget
 {
     None,
 
-    /// <summary>The mothership's hangar bay: opens the Workshop (permanent upgrades).</summary>
+    /// <summary>The mothership's hangar bay: opens The Hold map.</summary>
     Base,
 
     /// <summary>A wormhole (<see cref="PocketSpaceGame.NearbyWormhole"/>): warps to The Belt at the chosen Risk, then the countdown.</summary>
@@ -29,7 +29,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Radius of the hangar bay's Interact zone (the Interact range is measured from its edge).</summary>
     public const float BaseRadius = HubLayout.HangarRadius;
 
-    /// <summary>Seconds the ship coasts out of the hangar bay when the hub opens from the title (no control meanwhile).</summary>
+    /// <summary>Seconds the ship coasts out of the hangar bay on launch (interruptible).</summary>
     public const float LaunchSeconds = 0.8f;
 
     /// <summary>Launch speed out of the hangar, px/s.</summary>
@@ -37,11 +37,57 @@ public sealed partial class PocketSpaceGame
 
     private float _launchTimer;
 
-    /// <summary>The ship is launching out of the mothership's hangar (hub entry from the title).</summary>
+    /// <summary>The ship is launching out of the mothership's hangar (hub entry or undocking).</summary>
     public bool Launching => Phase == GamePhase.Home && _launchTimer > 0f;
 
     /// <summary>0..1 through the hangar launch.</summary>
     public float LaunchProgress => Launching ? 1f - _launchTimer / LaunchSeconds : 1f;
+
+    private const float DockSeconds = 0.55f;
+    private float _dockTime, _approachAngle;
+    private Vector2 _approachStart;
+    public bool Docking => HoldMapOpen && _dockTime < DockSeconds;
+    internal bool InBay => WorkshopOpen || (_dockFromMap && Panel is HubPanel.Trader or HubPanel.Facility or HubPanel.Modules);
+    internal float BayScale => InBay ? Math.Clamp((1 - _dockTime / DockSeconds) * 2.5f, 0, 1) :
+        Launching ? Math.Min(1, 0.25f + LaunchProgress * 4) : 1;
+
+    private void DockAtHold()
+    {
+        _waitForMapRelease = false;
+        _launchTimer = _dockTime = 0;
+        _approachStart = Ship.Position;
+        _approachAngle = Ship.Angle;
+        Ship.Spin = ShipThrust = 0;
+        Ship.Thrusting = false;
+        Ship.Velocity = Vector2.Zero;
+        _port = HoldMapLayout.Index(HoldMapLayout.Ships);
+        _mapGrowth = HoldScale;
+        _mapZoom = TargetZoom;
+        OpenHoldMap();
+        Audio.Play(Sfx.MenuConfirm);
+    }
+
+    private void StepDocking(float dt)
+    {
+        _dockTime = Math.Min(DockSeconds, _dockTime + dt);
+        var t = _dockTime / DockSeconds;
+        var layout = Layout;
+        var to = WrappedDelta(_approachStart, layout.Hangar);
+        // Line up just outside the mouth, even on approaches from behind the bay.
+        var control = to + new Vector2(0, layout.BayDir * 18);
+        Ship.Position = Wrap(_approachStart + (2 * (1 - t) * control + t * to) * t);
+        float angle = layout.BayDir > 0 ? 0 : MathF.PI;
+        Ship.Angle = _approachAngle + MathF.IEEERemainder(angle - _approachAngle, MathF.Tau) * Math.Min(1, 2 * t);
+    }
+
+    private void LaunchFromBay()
+    {
+        var layout = Layout;
+        Ship.Position = Wrap(layout.Hangar - new Vector2(0f, layout.BayDir * 3f));
+        Ship.Angle = layout.BayDir > 0 ? MathF.PI : 0f;
+        Ship.Velocity = new Vector2(0f, layout.BayDir * LaunchSpeed);
+        _launchTimer = LaunchSeconds;
+    }
 
     private float _departTimer = -1f;
     private float _hubRespawn;
@@ -213,14 +259,7 @@ public sealed partial class PocketSpaceGame
         if (fromSummary)
             BeginArrival(Ship.Position, ShockwaveColors.Neutral); // warped home: the white clears around the ship
         else
-        {
-            // From the title: the ship launches out of the mothership's hangar bay toward the middle of the screen
-            var layout = Layout;
-            Ship.Position = Wrap(layout.Hangar - new Vector2(0f, layout.BayDir * 3f));
-            Ship.Angle = layout.BayDir > 0 ? MathF.PI : 0f;
-            Ship.Velocity = new Vector2(0f, layout.BayDir * LaunchSpeed);
-            _launchTimer = LaunchSeconds;
-        }
+            LaunchFromBay();
         _fireLatched = true;
         var hub = Config.Difficulty.Hub;
         _hubRockTarget = _rng.Next(hub.RocksMin, Math.Max(hub.RocksMin, hub.RocksMax) + 1);
@@ -252,6 +291,12 @@ public sealed partial class PocketSpaceGame
                 EnterTitle();
             _previousBack = input.Back;
             return;
+        }
+        if (_waitForMapRelease)
+        {
+            if (input.Pointer)
+                return;
+            _waitForMapRelease = false;
         }
         if (Panel is HubPanel.Trader or HubPanel.Modules or HubPanel.Facility)
         {
@@ -328,7 +373,7 @@ public sealed partial class PocketSpaceGame
                 OpenDock(HubPanel.Trader);
                 break;
             case HubTarget.Base:
-                OpenWorkshop();
+                DockAtHold();
                 break;
             case HubTarget.Wormhole when CanLaunch(wormhole):
                 Save(); // hub Iron picked up since the last save

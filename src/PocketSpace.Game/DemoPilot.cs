@@ -174,6 +174,10 @@ public sealed class DemoPilot
     // Workshop: walk the highlight to the cheapest affordable node, hold fire until it's bought, then close
     private InputState Workshop(PocketSpaceGame game)
     {
+        if (game.HoldMapOpen)
+            return game.Docking ? default : _shoppedAfterRound == game.Bank.RoundsPlayed
+                ? new InputState { Back = _tick % 2 == 0 }
+                : new InputState { Confirm = _tick % 2 == 0 };
         var owned = game.Upgrades.All.Values.Sum();
         if (_upgradesAtOpen < 0)
         {
