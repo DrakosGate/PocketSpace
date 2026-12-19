@@ -3,7 +3,10 @@ namespace PocketSpace.Platform;
 /// <summary>Opt-in, real-time on-device demo. Measures host intervals, not panel scanout or touch-to-photon time.</summary>
 internal sealed class PacingTrial
 {
-    private static readonly int[] Targets = [30, 60, 80, 120];
+    // Compare an explicit high cap with swapchain pacing on Android. 80 Hz is an iPhone mode.
+    private static readonly int[] Targets = OperatingSystem.IsAndroid()
+        ? [30, 60, 120, PocketSpace.Game.FrameRates.Max]
+        : [30, 60, 80, 120];
     public int Target => Targets[_index];
     public bool Finished => _index == Targets.Length;
     private int _index, _frames, _polls, _ticks;

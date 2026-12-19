@@ -15,7 +15,9 @@ namespace PocketSpace.AndroidApp;
 /// <c>--ez scratch true</c> keeps save.json in files/scratch instead of the real save, <c>--ez reset true</c>
 /// deletes that save first, <c>--ez demo true</c> runs the autopilot (<c>god</c> makes the ship invulnerable), <c>--ez validation true</c> enables the
 /// Vulkan validation layer (when the APK carries it), <c>--ez plain true</c> starts without the CRT filter, <c>--ez second true</c>
-/// (with <c>scratch</c>) turns SECOND SCREEN on.
+/// (with <c>scratch</c>) turns SECOND SCREEN on. <c>--ez scratch true --ez pacing true</c>
+/// runs the timed frame pacing trial in its own save directory, writes pacing.log in the
+/// app's external files directory when available and exits.
 /// </remarks>
 [Activity(
     Name = "com.pocketspace.game.MainActivity",
@@ -50,7 +52,8 @@ public sealed class MainActivity : SDLActivity
 
     protected override void Main()
     {
-        HostLog.Sink = line => global::Android.Util.Log.Info(Tag, line);
+        static void Log(string line) => global::Android.Util.Log.Info(Tag, line);
+        HostLog.Sink = Log;
         try
         {
             var intent = Intent;
@@ -62,7 +65,22 @@ public sealed class MainActivity : SDLActivity
             if (Extra("validation"))
                 Environment.SetEnvironmentVariable("POCKETSPACE_VK_VALIDATION", "1");
             var scratch = Extra("scratch");
-            var saveDir = scratch ? Path.Combine(FilesDir!.AbsolutePath, "scratch") : null; // null = SDL's pref path
+            var pacing = scratch && Extra("pacing");
+            // Some handhelds filter info messages before they reach logcat. Only export trial metrics.
+            using var report = pacing && GetExternalFilesDir(null) is { } dir
+                ? new StreamWriter(Path.Combine(dir.AbsolutePath, "pacing.log")) : null;
+            if (report != null)
+                HostLog.Sink = line =>
+                {
+                    Log(line);
+                    if (line.StartsWith("[Pacing]") || line.StartsWith("[Perf]") || line.StartsWith("[Display]") ||
+                        line.StartsWith("[SecondScreen]") || line.StartsWith("[Vulkan]") || line.StartsWith("[Round]") ||
+                        line.StartsWith("[Input]") || line.StartsWith("[Spike]") || line.StartsWith("[GPU]"))
+                        report.WriteLine(line);
+                    if (line.StartsWith("[Pacing]") || line.StartsWith("[Round]"))
+                        report.Flush();
+                };
+            var saveDir = scratch ? Path.Combine(FilesDir!.AbsolutePath, pacing ? "pacing" : "scratch") : null;
             var secondScreen = new AndroidSecondScreen(this); // dual-screen handhelds (split mode); GameHost disposes it
             GameHost.Run(
                 new GameHostOptions
@@ -72,13 +90,14 @@ public sealed class MainActivity : SDLActivity
                     Mobile = true,
                     SaveDir = saveDir,
                     ResetSave = scratch && Extra("reset"),
-                    Demo = Extra("demo") ? new DemoPilot { Shop = true } : null,
+                    Demo = pacing || Extra("demo") ? new DemoPilot { Shop = true } : null,
+                    PacingTest = pacing,
                     ForcePlain = Extra("plain"),
-                    God = Extra("god"),
+                    God = pacing || Extra("god"),
                     PerfLogSeconds = 5,
                     SecondScreen = _ => secondScreen,
                     SecondScreenOn = scratch && Extra("second"),
-                    Haptics = AndroidHaptics.Create(this),
+                    Haptics = pacing ? null : AndroidHaptics.Create(this),
                     IsBuiltInGamepad = AndroidHaptics.IsBuiltInGamepad,
                 }
             );
@@ -87,6 +106,10 @@ public sealed class MainActivity : SDLActivity
         {
             global::Android.Util.Log.Error(Tag, e.ToString());
             ShowFailure(e);
+        }
+        finally
+        {
+            HostLog.Sink = Log;
         }
     }
 
