@@ -97,6 +97,14 @@ public struct Bullet
     public int Bounces; // Ricochet mod: bounces left
     public bool Bounced; // has ricocheted (drawn in the mod colour)
     public uint Tint; // overrides the source colour (shrapnel)
+
+    /// <summary>Flak Cannon shell: shards it airbursts into where it stops (0 = an ordinary pellet), each shard's
+    /// damage, their reach in px and the burst colour. Frozen at launch, so a pellet in flight when its weapon evolves
+    /// stays a pellet.</summary>
+    public int Shards;
+    public float ShardDamage;
+    public float ShardReach;
+    public uint BurstColor;
 }
 
 public enum EffectKind

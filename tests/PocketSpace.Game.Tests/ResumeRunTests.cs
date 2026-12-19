@@ -109,6 +109,42 @@ public sealed class ResumeRunTests : IDisposable
     }
 
     [Fact]
+    public void FlakShellsInFlightSurviveTheSnapshotAndStillBurst()
+    {
+        var live = new PocketSpaceGame(Config(), 5);
+        live.StartRound(countdown: false);
+        live.Step(default, Dt); // release the start latch
+        live.Asteroids.Clear();
+        live.Ship.Invulnerable = 1e6f;
+        live.Loadout.Weapons.Clear();
+        live.Loadout.Weapons.Add(new WeaponInstance(live.Config.FindWeapon("flakcannon")!, 1));
+        live.Step(new InputState { Fire = true }, Dt);
+        live.Step(default, Dt);
+        Assert.Equal(4, live.Bullets.Count(b => b.Shards == 12));
+        live.Pause();
+
+        var restored = new PocketSpaceGame(Config(), 77);
+        Assert.True(restored.RestoreRun(live.CaptureRun()));
+        Assert.Equal(
+            live.Bullets.Select(b => (b.Kind, b.Shards, b.ShardDamage, b.ShardReach, b.BurstColor)),
+            restored.Bullets.Select(b => (b.Kind, b.Shards, b.ShardDamage, b.ShardReach, b.BurstColor)));
+        live.Resume();
+        restored.Resume();
+        var shrapnel = 0;
+        for (var i = 0; i < 60; i++)
+        {
+            live.Ship.Invulnerable = restored.Ship.Invulnerable = 1e6f;
+            live.Step(default, Dt);
+            restored.Step(default, Dt);
+            shrapnel = Math.Max(shrapnel, restored.Bullets.Count(b => b.Kind == ProjectileKind.Shrapnel));
+        }
+        Assert.Equal(48, shrapnel); // all four restored shells burst into 12 shards
+        live.Pause();
+        restored.Pause();
+        Assert.Equal(live.CaptureRun(), restored.CaptureRun());
+    }
+
+    [Fact]
     public void ARoundSnapshottedMidLevelUpKeepsTheHandAndItsTransition()
     {
         var live = new PocketSpaceGame(Config(), 11);

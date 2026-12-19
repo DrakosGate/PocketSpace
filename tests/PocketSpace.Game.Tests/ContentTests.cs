@@ -536,6 +536,145 @@ public class ContentTests
         Assert.DoesNotContain(game.Bullets, b => b.Kind == ProjectileKind.Shrapnel);
     }
 
+    private sealed class BurstCounter : PocketSpace.Game.Audio.IGameAudio
+    {
+        public int Bursts;
+
+        public void Play(PocketSpace.Game.Audio.Sfx sfx, float pan = 0f, float pitchJitter = 0f)
+        {
+            if (sfx == PocketSpace.Game.Audio.Sfx.Airburst)
+                Bursts++;
+        }
+
+        public void SetThrust(float level) { }
+
+        public void SetMusic(PocketSpace.Game.Audio.MusicMode mode, float intensity) { }
+    }
+
+    private static (PocketSpaceGame Game, BurstCounter Bursts) FlakGame()
+    {
+        var game = Started();
+        var counter = new BurstCounter();
+        game.Audio = counter;
+        Arm(game, "flakcannon", null, 1);
+        return (game, counter);
+    }
+
+    // Holds fire off until every shell and shard is gone (none may linger)
+    private static void Drain(PocketSpaceGame game, params Asteroid[] pinned)
+    {
+        for (var i = 0; i < 120 && game.Bullets.Count > 0; i++)
+            Hold(game, 1, fire: false, each: () => { foreach (var r in pinned) r.Velocity = r.BaseVelocity = Vector2.Zero; });
+        Assert.Empty(game.Bullets);
+    }
+
+    [Fact]
+    public void PelletsInFlightWhenSpreadEvolvesNeverAirburst()
+    {
+        var game = Started();
+        var counter = new BurstCounter();
+        game.Audio = counter;
+        Arm(game, "spread", "wide", 5);
+        var damper = game.Config.FindPassive("damper")!;
+        game.Loadout.Passives.Add(new PassiveInstance(damper, damper.MaxLevel));
+        Hold(game, 1);
+        var pellets = game.Bullets.Count(b => b.Kind == ProjectileKind.Pellet);
+        Assert.True(pellets >= 9);
+        var evolve = CardRoller.Pool(game.Loadout, game.Config).Single(p => p.Card.Kind == CardKind.Evolution && p.Card.Id == "spread").Card;
+        CardRoller.Apply(evolve, game.Loadout, game.Config);
+        Assert.Equal("flakcannon", game.Loadout.Weapons[0].Def.Id);
+        Assert.Equal(pellets, game.Bullets.Count(b => b.Kind == ProjectileKind.Pellet && b.Source == game.Loadout.Weapons[0]));
+        Assert.All(game.Bullets, b => Assert.Equal(0, b.Shards));
+        Drain(game);
+        Assert.Equal(0, counter.Bursts);
+
+        // Shells it fires from now on do burst
+        Hold(game, 1);
+        Assert.All(game.Bullets, b => Assert.Equal(12, b.Shards));
+        Drain(game);
+        Assert.Equal(4, counter.Bursts);
+    }
+
+    [Fact]
+    public void EachFlakShellBurstsExactlyOnce()
+    {
+        // At the end of its range
+        var (game, counter) = FlakGame();
+        Hold(game, 1);
+        var shells = game.Bullets.Count;
+        Assert.Equal(4, shells);
+        Drain(game);
+        Assert.Equal(shells, counter.Bursts);
+
+        // Range running out in the same step the shell reaches a rock
+        (game, counter) = FlakGame();
+        Hold(game, 1);
+        var at = game.Bullets.Aggregate(Vector2.Zero, (sum, b) => sum + b.Position + b.Velocity * Dt) / game.Bullets.Count;
+        var rock = Rock(game, at, radius: 30f);
+        for (var i = 0; i < game.Bullets.Count; i++)
+        {
+            var b = game.Bullets[i];
+            b.Life = Dt * 0.5f;
+            game.Bullets[i] = b;
+        }
+        Hold(game, 1, fire: false, each: () => rock.Velocity = rock.BaseVelocity = Vector2.Zero);
+        Assert.Equal(shells, counter.Bursts);
+        Drain(game, rock);
+        Assert.Equal(shells, counter.Bursts);
+
+        // On rock contact
+        (game, counter) = FlakGame();
+        rock = Rock(game, game.Ship.Position + new Vector2(0, -40), radius: 12f);
+        Hold(game, 1);
+        Drain(game, rock);
+        Assert.True(rock.Hp < 1000f);
+        Assert.Equal(shells, counter.Bursts);
+    }
+
+    [Fact]
+    public void FlakShellsRicochetBeforeTheyBurst()
+    {
+        var (game, counter) = FlakGame();
+        GiveMod(game, "ricochet");
+        var first = Rock(game, game.Ship.Position + new Vector2(0, -30), radius: 10f);
+        var second = Rock(game, game.Ship.Position + new Vector2(60, -30), radius: 6f);
+        Hold(game, 1);
+        var shells = game.Bullets.Count;
+        Hold(game, 4, fire: false, each: () => first.Velocity = first.BaseVelocity = second.Velocity = second.BaseVelocity = Vector2.Zero);
+        Assert.Equal(0, counter.Bursts); // bounced off the first rock instead of bursting there
+        Assert.Contains(game.Bullets, b => b.Bounced);
+        Drain(game, first, second);
+        Assert.True(second.Hp < 1000f, "the bounced shells reached the second rock");
+        Assert.Equal(shells, counter.Bursts);
+    }
+
+    [Fact]
+    public void AFlakBurstAtTheScreenEdgeWrapsItsShrapnel()
+    {
+        var (game, counter) = FlakGame();
+        var s = game.Loadout.Weapons[0].Stats;
+        game.Ship.Position = new Vector2(game.Width / 2f, s.Speed * s.Life + 2f); // the shells stop 2 px below the top
+        var across = Rock(game, new Vector2(game.Width / 2f, game.Height - 20f), radius: 8f); // just over the top edge
+        Hold(game, 1);
+        var low = float.MaxValue;
+        for (var i = 0; i < 120 && game.Bullets.Count > 0; i++)
+            Hold(game, 1, fire: false, each: () =>
+            {
+                across.Velocity = across.BaseVelocity = Vector2.Zero;
+                foreach (var b in game.Bullets)
+                {
+                    Assert.InRange(b.Position.X, 0f, game.Width);
+                    Assert.InRange(b.Position.Y, 0f, game.Height);
+                    if (b.Kind == ProjectileKind.Shrapnel)
+                        low = MathF.Min(low, MathF.Abs(b.Position.Y - game.Height));
+                }
+            });
+        Assert.Equal(4, counter.Bursts);
+        Assert.True(low < 30f, "shrapnel wrapped to the bottom edge");
+        Assert.True(across.Hp < 1000f, "it hit the rock across the edge");
+        Assert.Empty(game.Bullets);
+    }
+
     [Fact]
     public void FlakAirburstFlashesWhiteOnlyWithoutReduceFlashes()
     {

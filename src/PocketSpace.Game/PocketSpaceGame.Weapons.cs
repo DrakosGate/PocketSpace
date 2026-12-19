@@ -551,6 +551,10 @@ public sealed partial class PocketSpaceGame
                 SmallPierce = w.Warhead != Warhead.Standard && Loadout.PassiveLevel("heavy") > 0 ? WarheadPasses
                     : kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Piercing)?.Stats.Count ?? 0f) : 0,
                 Bounces = kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Ricochet)?.Stats.Count ?? 0f) : 0,
+                Shards = kind == ProjectileKind.Pellet ? Math.Max(0, (int)s.Shards) : 0,
+                ShardDamage = kind == ProjectileKind.Pellet ? s.ShardDamage * Stats.Damage : 0f,
+                ShardReach = kind == ProjectileKind.Pellet && s.Shards >= 1f ? MathF.Max(8f, s.Radius) : 0f,
+                BurstColor = kind == ProjectileKind.Pellet && s.Shards >= 1f ? w.Def.ColorValue : 0u,
             }
         );
     }
@@ -703,16 +707,16 @@ public sealed partial class PocketSpaceGame
 
     // Flak Cannon: a shell with shards (spread kind) airbursts wherever it stops. Piercing and Ricochet carry it on
     // to burst further out; the shell's own hit applies the mods, the shrapnel never does.
-    private static bool IsFlakShell(in Bullet b) => b.Kind == ProjectileKind.Pellet && b.Source?.Stats is { Shards: >= 1f };
+    // Everything about the burst was frozen on the shell at launch (an evolution mid-flight changes nothing).
+    private static bool IsFlakShell(in Bullet b) => b.Kind == ProjectileKind.Pellet && b.Shards > 0;
 
     private void Airburst(in Bullet b, Asteroid? from)
     {
-        var s = b.Source!.Stats;
-        var color = b.Source.Def.ColorValue;
+        var color = b.BurstColor;
         var at = b.Position;
-        var reach = MathF.Max(8f, s.Radius);
+        var reach = b.ShardReach;
         var carry = b.Velocity * 0.2f;
-        SpawnShrapnel(from, at, (int)s.Shards, s.ShardDamage * Stats.Damage, color, b.LaunchKey, reach, carry);
+        SpawnShrapnel(from, at, b.Shards, b.ShardDamage, color, b.LaunchKey, reach, carry);
         AddEffect(EffectKind.Airburst, at, at, reach, 0.3f, color);
         RaiseShockwave(at, ShockwaveSize.Small, color, reach * 0.75f);
         Burst(at, carry, 3);

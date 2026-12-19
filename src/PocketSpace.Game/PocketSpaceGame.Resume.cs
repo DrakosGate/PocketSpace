@@ -557,6 +557,13 @@ public sealed partial class PocketSpaceGame
                 b.Warhead = s.Enum(b.Warhead);
                 b.Target = rocks.Ref(s, b.Target);
             }
+            if (version >= 7)
+            {
+                b.Shards = s.Int(b.Shards);
+                b.ShardDamage = s.Float(b.ShardDamage);
+                b.ShardReach = s.Float(b.ShardReach);
+                b.BurstColor = s.UInt(b.BurstColor);
+            }
         });
         Sync(s, EchoFuses, (ref EchoFuse f) =>
         {
