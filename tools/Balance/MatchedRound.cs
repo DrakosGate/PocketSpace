@@ -35,7 +35,17 @@ internal static class MatchedRound
                 game.Settings.Controls = Enum.Parse<ControlScheme>(profile.Controls);
                 game.Settings.AutoFire = profile.AutoFire;
                 foreach (var (id, rank) in profile.Permanent)
-                    game.Upgrades[id] = rank;
+                {
+                    if (!id.StartsWith("module/", StringComparison.Ordinal))
+                    {
+                        game.Upgrades[id] = rank;
+                        continue;
+                    }
+                    var m = Modules.Find(id["module/".Length..]) ?? throw new InvalidDataException($"Unknown {id}");
+                    for (int i = 0; i < rank; i++)
+                        if (!game.Bank.Modules.RestoreFitted(m.ForHold ? Modules.Hold : profile.Ship, m.Id))
+                            throw new InvalidDataException($"Invalid {id} count for {profile.Ship}");
+                }
                 BalanceLog? result = null;
                 game.RecordBalance = r => result = r;
                 game.StartRound(seed, sector: profile.Sector);

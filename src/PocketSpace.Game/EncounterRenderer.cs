@@ -100,7 +100,8 @@ internal static class EncounterRenderer
             // Swept pincers flank a single eye that points at the pilot.
             var p = a.Position;
             var angle = a.Angle;
-            var edge = a.Flash > 0 ? HitFlash(Bolt, game.ReduceFlashes) : Bolt;
+            var outline = e.BeaconStage >= 0 ? DockRenderer.Tint(ModuleRarity.Epic) : Bolt;
+            var edge = a.Flash > 0 ? HitFlash(outline, game.ReduceFlashes) : outline;
             for (var sign = -1; sign <= 1; sign += 2)
             {
                 var rear = new Vector2(4 * sign, 7);

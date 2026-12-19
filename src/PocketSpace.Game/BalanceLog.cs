@@ -52,6 +52,7 @@ public sealed class BalanceLog
     public List<Encounter> Elites { get; init; } = [];
     public sealed record Encounter(float Start, string Defence, bool Armed)
     {
+        public bool Beacon { get; init; }
         [JsonInclude] public float? Defeated { get; internal set; }
         [JsonInclude] public int Regenerations { get; internal set; }
     }
@@ -113,6 +114,16 @@ public sealed class BalanceLog
         Sector = game.Sector.Id;
         Controls = game.Controls.ToString();
         AutoFire = game.AutoFire;
+        if (game.Bank.Visitor is { } visit)
+        {
+            Trader = visit.Name;
+            TraderOpened = visit.Opened;
+            ModuleOffer = visit.Offer;
+            ModuleBought = visit.Sold;
+            OrePaid = [.. visit.Paid];
+            var start = TraderVisit.Roll(visit.VisitSeed)!.Stock;
+            OreTradedIn = start.Select((n, i) => n - visit.Stock[i]).ToArray();
+        }
         Width = game.Width;
         Height = game.Height;
         Start = game.RoundTime;
@@ -120,6 +131,13 @@ public sealed class BalanceLog
         Permanent = game.OwnedPermanent().ToDictionary(u => u.Def.Id, u => u.Level);
     }
 
+    public string? Trader { get; init; }
+    public bool TraderOpened { get; init; }
+    public string? ModuleOffer { get; init; }
+    public bool ModuleBought { get; init; }
+    public int[] OrePaid { get; init; } = [];
+    public int[] OreTradedIn { get; init; } = [];
+    public string[] ModuleDrops { get; private set; } = [];
     public string? FeatHull { get; internal set; }
     public int? OreDelivered { get; internal set; }
     public double[] FeatProgress { get; internal set; } = [];
@@ -193,6 +211,7 @@ public sealed class BalanceLog
         Level = game.Level;
         Broken = game.AsteroidsBroken;
         Collected = [.. game.Cargo];
+        ModuleDrops = [.. game.ModuleCargo];
         // No cargo has been banked. Finish supplies the actual result.
     }
 
@@ -206,6 +225,7 @@ public sealed class BalanceLog
         Level = result.Level;
         Broken = result.AsteroidsBroken;
         Collected = result.Collected;
+        ModuleDrops = result.Salvage;
         Banked = result.Banked;
         BonusOre = new int[Banked.Length];
         for (var i = 0; i < Banked.Length; i++)

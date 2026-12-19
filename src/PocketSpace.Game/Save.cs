@@ -380,6 +380,8 @@ public sealed class SaveSystem(ISaveStorage storage)
             foreach (var (id, value) in banks)
                 if (value is JsonObject shipBank && id != config.Ships.Ships[0].Id)
                     ReadBank(shipBank, bank.BankOf(id));
+        bank.Modules = ModuleInventory.Read(root["modules"] as JsonObject, config);
+        bank.Visitor = TraderVisit.Read(root["visitor"] as JsonObject);
         if (root["upgrades"] is JsonObject levels)
             foreach (var (id, value) in levels)
                 upgrades[id] = (int)Math.Clamp(Number(value) ?? 0, 0, 1000);
@@ -516,6 +518,8 @@ public sealed class SaveSystem(ISaveStorage storage)
         var levels = new JsonObject();
         foreach (var (id, level) in upgrades.All.OrderBy(p => p.Key, StringComparer.Ordinal))
             levels[id] = level;
+        root["modules"] = bank.Modules.Write();
+        root["visitor"] = bank.Visitor?.Write();
         root["upgrades"] = levels;
 
         var stats = root["stats"] as JsonObject ?? new JsonObject();

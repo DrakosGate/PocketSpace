@@ -13,6 +13,7 @@ public enum HubTarget
 
     /// <summary>A wormhole (<see cref="PocketSpaceGame.NearbyWormhole"/>): warps to The Belt at the chosen Risk, then the countdown.</summary>
     Wormhole,
+    Trader,
 }
 
 // The Hold (GDD 10.1): the ship flies a single wrapping screen with the mothership and three
@@ -63,6 +64,7 @@ public sealed partial class PocketSpaceGame
                 return c.Result;
             var result = HubLayout.Generate(
                 HubSeed, Width, Height, Safe, difficulty.Wormholes.Select(w => w.Size).ToArray(), difficulty.Hub.InteractRange);
+            _berth = TraderBerth(result);
             _layoutCache = (HubSeed, Width, Height, Safe, difficulty, result);
             return result;
         }
@@ -119,6 +121,12 @@ public sealed partial class PocketSpaceGame
                 target = HubTarget.Wormhole;
                 wormhole = i;
             }
+        }
+        if (Bank.Visitor != null)
+        {
+            var gap = MathF.Sqrt(WrappedDistanceSq(Ship.Position, TraderPosition)) - 10;
+            if (gap <= range && gap < best)
+                return (HubTarget.Trader, -1);
         }
         return (target, wormhole);
     }
@@ -240,6 +248,11 @@ public sealed partial class PocketSpaceGame
             _previousBack = input.Back;
             return;
         }
+        if (Panel is HubPanel.Trader or HubPanel.Modules)
+        {
+            StepDock(input, dt, pausePressed, interactPressed);
+            return;
+        }
         if (WorkshopOpen)
         {
             StepWorkshop(input, dt, pausePressed, interactPressed);
@@ -298,14 +311,17 @@ public sealed partial class PocketSpaceGame
         _pendingBlasts.Clear();
         UpdateHubRocks(dt);
 
-        if (interactPressed && NearbyTarget == HubTarget.Base)
-            Interact(HubTarget.Base, -1);
+        if (interactPressed && NearbyTarget is HubTarget.Base or HubTarget.Trader)
+            Interact(NearbyTarget, -1);
     }
 
     private void Interact(HubTarget target, int wormhole)
     {
         switch (target)
         {
+            case HubTarget.Trader:
+                OpenDock(HubPanel.Trader);
+                break;
             case HubTarget.Base:
                 OpenWorkshop();
                 break;

@@ -451,6 +451,8 @@ public static class GameRenderer
     private static void DrawFieldWarnings(PocketSpaceGame game, Canvas canvas, bool bossBar = true)
     {
         BossRenderer.DrawHud(game, canvas, bossBar);
+        if (game.RecentDrop is { } drop)
+            canvas.TextCentered("+ " + drop.Name, canvas.Height / 2 - 44, DockRenderer.Tint(drop.Rarity), 2);
         if (game.SwarmMarkers.Count > 0 && (int)(game.Time * 6f) % 2 == 0)
             canvas.TextCentered("SWARM INCOMING", BossRenderer.BannerY(game, canvas), WarningColor, 2);
     }

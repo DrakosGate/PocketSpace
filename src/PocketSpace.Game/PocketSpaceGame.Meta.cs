@@ -2,13 +2,14 @@ using PocketSpace.Game.Audio;
 
 namespace PocketSpace.Game;
 
-/// <summary>A page of the Workshop (GDD 10.3): the ship's tree, its masteries, the Mothership's tree and its paint.</summary>
+/// <summary>A page of the Workshop (GDD 10.3): the ship's tree, its masteries, the Fleet, Paint and Modules.</summary>
 public enum WorkshopPage
 {
     Upgrades,
     Mastery,
     Fleet,
     Paint,
+    Modules,
 }
 
 /// <summary>A full-screen panel over the hub: the Workshop (base station) or Stats / Settings (hub pause menu).</summary>
@@ -23,6 +24,8 @@ public enum HubPanel
     Buttons,
     RoundSeed,
     ResetProgress,
+    Trader,
+    Modules,
 }
 
 /// <summary>Rows of the Settings panel.</summary>
@@ -212,6 +215,12 @@ public sealed partial class PocketSpaceGame
                 yield return owned;
         foreach (var owned in Upgrades.Owned(Config.Fleet))
             yield return owned;
+        foreach (var module in Modules.All)
+        {
+            int count = Bank.Modules.Installed(module.ForHold ? Modules.Hold : CurrentShip.Id, module.Id);
+            if (count > 0)
+                yield return (module.Upgrade, count);
+        }
     }
 
     // ---------------------------------------------------------------- settings
@@ -883,6 +892,7 @@ public sealed partial class PocketSpaceGame
                 pages.Add(WorkshopPage.Fleet);
             if (CurrentShip.PaintTree.Upgrades.Count > 0)
                 pages.Add(WorkshopPage.Paint);
+            pages.Add(WorkshopPage.Modules);
             return pages;
         }
     }
@@ -914,6 +924,7 @@ public sealed partial class PocketSpaceGame
             WorkshopPage.Mastery => "MASTERY",
             WorkshopPage.Fleet => "FLEET",
             WorkshopPage.Paint => "PAINT",
+            WorkshopPage.Modules => "MODULES",
             _ => "UPGRADES",
         };
 
@@ -946,6 +957,12 @@ public sealed partial class PocketSpaceGame
     {
         if (!WorkshopPages.Contains(page))
             return;
+        if (page == WorkshopPage.Modules)
+        {
+            if (WorkshopOpen)
+                OpenDock(HubPanel.Modules);
+            return;
+        }
         _wsPage = page;
         _workshopLayout = null;
         _buyHold = 0f;

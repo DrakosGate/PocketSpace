@@ -65,6 +65,8 @@ public static class ScreenRenderer
     public static void DrawHubBackdrop(PocketSpaceGame game, Canvas canvas)
     {
         DrawMothership(game, canvas, game.Layout);
+        if (game.Bank.Visitor is { } trader)
+            DockRenderer.DrawTrader(game, canvas, trader);
         var positions = game.WormholePositions;
         for (var i = 0; i < positions.Count && i < game.Wormholes.Count; i++)
         {
@@ -417,6 +419,8 @@ public static class ScreenRenderer
             canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 2 * PixelFont.Height() - 10 - safe.Bottom, DimColor);
         if (game.WorkshopOpen)
             MetaRenderer.DrawWorkshop(game, canvas);
+        else if (game.Panel is HubPanel.Trader or HubPanel.Modules)
+            DockRenderer.Draw(game, canvas);
     }
 
     /// <summary>
@@ -469,6 +473,9 @@ public static class ScreenRenderer
 
         switch (game.NearbyTarget)
         {
+            case HubTarget.Trader:
+                InteractPrompt(game, canvas, game.TraderPosition - new Vector2(0, 24), "BARTER");
+                break;
             case HubTarget.Base when !game.Launching:
                 // Over the hull just inside the hangar, so it never covers the ship approaching the bay
                 InteractPrompt(game, canvas, game.MothershipPosition with { X = game.BasePosition.X }, game.ShipsUnlocked > 1 ? "SHIPS + UPGRADES" : "UPGRADES");
@@ -508,6 +515,11 @@ public static class ScreenRenderer
                 note = $"BOSSES CRACKED {r.MotherlodesCracked}  COMPLETION +{r.CompletionBonus * 100:F0}%";
         }
         var hints = game.NextLockedShip == null ? Array.Empty<string>() : game.FeatHint.Split('\n');
+        if (r.Salvage.Length > 0)
+        {
+            var prefix = r.Outcome == RoundOutcome.Died ? "Lost: " : "Recovered: ";
+            hints = [prefix + string.Join(", ", r.Salvage.Select(id => Modules.Find(id)?.Name)), .. hints];
+        }
         var rows = r.Banked.Where((banked, i) => banked != 0 || r.Collected[i] != 0).Count();
         // Keep the Total and Continue prompt clear of even a six-ore cargo on a short screen.
         int SummaryHeight()
@@ -647,7 +659,7 @@ public static class ScreenRenderer
             DrawDebug(game, canvas);
 
         if (game.TouchUi && game.Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.Home && !game.Paused
-            && !game.WorkshopOpen && !game.Departing)
+            && game.Panel == HubPanel.None && !game.Departing)
         {
             var b = game.PauseButton;
             canvas.Rect(b.X, b.Y, b.W, b.H, PanelColor);

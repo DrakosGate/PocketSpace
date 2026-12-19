@@ -581,7 +581,7 @@ public sealed class ShipTests
     }
 
     [Fact]
-    public void EveryShipHasTheFourPages()
+    public void EveryShipHasTheFivePages()
     {
         var config = Config();
         foreach (var ship in config.Ships.Ships)
@@ -592,7 +592,7 @@ public sealed class ShipTests
             Assert.All(ship.PaintTree.Upgrades, p => Assert.StartsWith(ship.Id + ".", p.Id));
         }
         var game = InWorkshop();
-        Assert.Equal([WorkshopPage.Upgrades, WorkshopPage.Mastery, WorkshopPage.Fleet, WorkshopPage.Paint], game.WorkshopPages);
+        Assert.Equal([WorkshopPage.Upgrades, WorkshopPage.Mastery, WorkshopPage.Fleet, WorkshopPage.Paint, WorkshopPage.Modules], game.WorkshopPages);
     }
 
     [Fact]
@@ -608,14 +608,17 @@ public sealed class ShipTests
         Press(game, new InputState { Vertical = 1f });
         Assert.Equal("flSmelter", game.WorkshopSelected!.Id);
         Assert.Same(game.Config.Fleet, game.WorkshopTree);
-        // Fire on the tabs shows the next page (wrapping)
+        // Fire on the tabs shows the next page, including the Module inventory.
         Press(game, new InputState { Vertical = -1f });
         game.Step(new InputState { Fire = true }, Dt);
         game.Step(default, Dt);
         Assert.Equal(WorkshopPage.Paint, game.WorkshopPageShown);
         game.Step(new InputState { Fire = true }, Dt);
         game.Step(default, Dt);
-        Assert.Equal(WorkshopPage.Upgrades, game.WorkshopPageShown);
+        Assert.Equal(HubPanel.Modules, game.Panel);
+        Press(game, new InputState { Back = true });
+        Assert.True(game.WorkshopOpen);
+        game.ShowWorkshopPage(WorkshopPage.Upgrades);
         // Touch: tap a tab
         var tab = game.WorkshopLayout.Tab(3);
         game.Step(new InputState { Tap = true, TapPosition = new Vector2(tab.X + tab.W / 2f, tab.Y + tab.H / 2f) }, Dt);

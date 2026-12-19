@@ -277,6 +277,21 @@ public sealed partial class PocketSpaceGame
         AsteroidsBroken = s.Int(AsteroidsBroken);
         CriticalHits = s.Int(CriticalHits);
         MotherlodesCrackedThisRound = s.Int(MotherlodesCrackedThisRound);
+        if (s.Reading)
+        {
+            _salvage.Clear();
+            _dropTime = -10;
+        }
+        if (version >= 9)
+        {
+            var drops = s.Count(_salvage.Count, 3);
+            for (int i = 0; i < drops; i++)
+            {
+                var id = s.String(s.Reading ? "" : _salvage[i]);
+                if (s.Reading && Modules.Find(id) != null)
+                    _salvage.Add(id);
+            }
+        }
         SwarmsSpawned = s.Int(SwarmsSpawned);
         _nextSwarm = s.Int(_nextSwarm);
         if (s.Count(Cargo.Length) != Cargo.Length)
@@ -326,7 +341,7 @@ public sealed partial class PocketSpaceGame
         SyncBoss(s, rocks);
         SyncCards(s);
         if (version >= 6)
-            SyncEncounters(s, rocks);
+            SyncEncounters(s, rocks, version);
         else
         {
             ResetEncounters();
@@ -666,17 +681,18 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    private void SyncEncounters(SnapshotStream s, RockTable rocks)
+    private void SyncEncounters(SnapshotStream s, RockTable rocks, int version)
     {
         HullHp = s.Float(HullHp);
         ShieldHp = s.Float(ShieldHp);
         ArmorHp = s.Float(ArmorHp);
         _screenDelay = s.Float(_screenDelay);
         _gunGrace = s.Float(_gunGrace);
-        _nextElite = s.Count(_nextElite, Config.Difficulty.Combat.EliteTimes.Length);
+        _nextElite = s.Count(_nextElite, Config.Difficulty.Combat.EliteTimes.Length + 1);
         ElitesDefeated = s.Count(ElitesDefeated);
         _pendingEliteCards = s.Count(_pendingEliteCards, PendingLevelUps);
         EliteHand = s.Bool(EliteHand);
+        _beaconCleared = version >= 9 && s.Bool(_beaconCleared);
         void Gun(ref EnemyGun gun)
         {
             gun.Direction = s.Vector(gun.Direction);
@@ -695,6 +711,7 @@ public sealed partial class PocketSpaceGame
             e.Shield = s.Float(e.Shield);
             e.Delay = s.Float(e.Delay);
             e.Armed = s.Bool(e.Armed);
+            e.BeaconStage = version >= 9 ? s.Int(e.BeaconStage) : -1;
             Gun(ref e.Gun);
         }
         Sync(s, EnemyShots, (ref EnemyShot shot) =>

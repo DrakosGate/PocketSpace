@@ -25,6 +25,7 @@ public sealed partial class PocketSpaceGame
         foreach (var paint in CurrentShip.PaintTree.Upgrades)
             Upgrades[paint.Id] = 0;
         Bank.Wearing.Remove(CurrentShip.Id);
+        Bank.Modules.Lose(CurrentShip.Id);
         if (CurrentShip.Index > 0)
         {
             Bank.LostHulls.Add(CurrentShip.Id);

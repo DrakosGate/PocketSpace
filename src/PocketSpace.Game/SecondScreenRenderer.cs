@@ -98,6 +98,7 @@ public static class SecondScreenRenderer
         else
             hint = game.NearbyTarget switch
             {
+                HubTarget.Trader => "BARTER",
                 HubTarget.Base => game.ShipsUnlocked > 1 ? "INTERACT: SHIPS + UPGRADES" : "INTERACT: UPGRADES",
                 HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.Wormholes.Count =>
                     game.CanLaunch(i) ? $"HOLD TO LAUNCH {game.Wormholes[i].Label}" : game.RiskRequirement(i),
@@ -123,6 +124,8 @@ public static class SecondScreenRenderer
 
         if (game.WorkshopOpen)
             MetaRenderer.DrawWorkshop(game, canvas);
+        else if (game.Panel is HubPanel.Trader or HubPanel.Modules)
+            DockRenderer.Draw(game, canvas);
     }
 
     // ---------------------------------------------------------------- round HUD

@@ -191,6 +191,14 @@ public sealed partial class PocketSpaceGame
     /// <summary>One-shot override for the next wormhole. Never persisted in save.json.</summary>
     public int? NextRoundSeed { get; set; }
     public int? RoundSeed { get; private set; }
+
+    // Keep rewards outside the flight and draft RNG streams. Repeating a known Seed
+    // on a later trip doesn't guarantee the same loot.
+    private int SalvageSeed => unchecked((RoundSeed ?? 0) ^ Bank.RoundsPlayed * 397);
+    private readonly List<string> _salvage = [];
+    private float _dropTime = -10;
+    public IReadOnlyList<string> ModuleCargo => _salvage;
+    internal ModuleDef? RecentDrop => _salvage.Count > 0 && RoundTime - _dropTime < 2.5f ? Modules.Find(_salvage[^1]) : null;
     public bool SeedSelected { get; private set; }
 
     /// <summary>
@@ -211,6 +219,8 @@ public sealed partial class PocketSpaceGame
         SeedSelected = seed.HasValue;
         var startSeed = seed ?? _roundSeeds.Next();
         RoundSeed = startSeed;
+        _salvage.Clear();
+        _dropTime = -10;
         _rng = new RoundRandom(startSeed);
         _cardRng = new RoundRandom(CardSeed(startSeed));
         Phase = countdown && Config.Difficulty.CountdownSeconds > 0f ? GamePhase.Countdown : GamePhase.Playing;
@@ -513,11 +523,17 @@ public sealed partial class PocketSpaceGame
             ChestResource = chest,
             ChestAmount = chestAmount,
             Overflow = overflow,
+            Salvage = [.. _salvage],
             CompletionBonus = outcome == RoundOutcome.Survived ? Sector.Bonus(diff) : 0,
             MotherlodesCracked = MotherlodesCrackedThisRound,
             Boss = Sector.Boss,
             Ship = CurrentShip.Id,
         };
+        if (outcome != RoundOutcome.Died)
+            foreach (var id in _salvage)
+                Bank.Modules.Collect(Modules.Find(id)!);
+        _salvage.Clear();
+        Bank.Visitor = TraderVisit.Roll(SalvageSeed ^ 0x17be5a91);
         Bank.Add(LastResult);
         if (outcome == RoundOutcome.Died)
             LoseHull();

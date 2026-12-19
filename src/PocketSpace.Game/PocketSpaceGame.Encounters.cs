@@ -51,6 +51,7 @@ public sealed class EliteState
 {
     public float MaxHull, Armor, Shield, MaxShield, Delay;
     public bool Armed;
+    public int BeaconStage = -1;
     public EnemyGun Gun;
     internal BalanceLog.Encounter? Log;
 }
@@ -62,6 +63,7 @@ public sealed partial class PocketSpaceGame
 {
     private static readonly AsteroidTypeDef Sentinel = new() { Id = "sentinel", ColorValue = Canvas.ParseHex("#ff8974") };
     private int _nextElite;
+    private bool _beaconCleared;
     private EnemyGun _bossGun;
     public EnemyGun BossGun => _bossGun;
     public List<EnemyShot> EnemyShots { get; } = [];
@@ -89,6 +91,7 @@ public sealed partial class PocketSpaceGame
 
     private void ResetEncounters()
     {
+        _beaconCleared = false;
         _nextElite = Config.Difficulty.Combat.EliteTimes.Count(t => t < StageTime);
         _bossGun = default;
         EnemyShots.Clear();
@@ -101,10 +104,12 @@ public sealed partial class PocketSpaceGame
         var cfg = Config.Difficulty.Combat;
         var armor = slot % 2 == 0 || Stage > 0;
         var shield = slot % 2 == 1 || Stage >= 2 || (Stage == 1 && slot >= 2);
-        var armed = slot > 0 || Stage > 0;
+        var beacon = slot == cfg.EliteTimes.Length;
+        var armed = beacon || slot > 0 || Stage > 0;
         var hp = cfg.EliteHull + Stage * cfg.HullPerStage;
         var elite = new EliteState
         {
+            BeaconStage = beacon ? Stage : -1,
             MaxHull = hp, Armor = armor ? cfg.EliteArmor : 0, Armed = armed,
             Shield = shield ? cfg.EliteShield : 0, Gun = new EnemyGun { Cooldown = 1.25f }
         };
@@ -118,7 +123,7 @@ public sealed partial class PocketSpaceGame
         });
         if (_balance != null)
         {
-            elite.Log = new(RoundTime, shield ? armor ? "both" : "shield" : "armour", armed);
+            elite.Log = new(RoundTime, shield ? armor ? "both" : "shield" : "armour", armed) { Beacon = beacon };
             _balance.Elites.Add(elite.Log);
         }
         AddEffect(EffectKind.Ring, at, at, 18, 0.45f, Sentinel.ColorValue);
@@ -130,7 +135,10 @@ public sealed partial class PocketSpaceGame
         _gunGrace = MathF.Max(0, _gunGrace - dt);
         DamageDisplay = MathF.Max(0, DamageDisplay - dt);
         // At most two hunters can share a small playfield.
-        if (_nextElite < cfg.EliteTimes.Length && StageTime >= cfg.EliteTimes[_nextElite])
+        var regular = _nextElite < cfg.EliteTimes.Length;
+        var beacon = _nextElite == cfg.EliteTimes.Length && StageTime >= 210f
+            && Bank.Modules.Installed(CurrentShip.Id, Modules.Beacon) > 0;
+        if (beacon || (regular && StageTime >= cfg.EliteTimes[_nextElite]))
         {
             var count = 0;
             foreach (var a in Asteroids)
@@ -138,7 +146,8 @@ public sealed partial class PocketSpaceGame
                     count++;
             if (count < 2)
                 SpawnElite(_nextElite);
-            _nextElite++;
+            if (!beacon || count < 2)
+                _nextElite++;
         }
         foreach (var a in Asteroids)
         {
@@ -326,6 +335,8 @@ public sealed partial class PocketSpaceGame
     {
         if (a.Elite?.Log is { } log)
             log.Defeated = RoundTime;
+        if (a.Elite?.BeaconStage == Stage)
+            _beaconCleared = true;
         ElitesDefeated++;
         Burst(a.Position, a.Velocity, 14);
         Audio.Play(Sfx.ExplodeMedium, Pan(a.Position));

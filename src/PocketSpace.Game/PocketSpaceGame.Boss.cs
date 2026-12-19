@@ -207,6 +207,7 @@ public sealed partial class PocketSpaceGame
         }
         _bossWarned = _bossSpawned = false;
         _nextSwarm = _nextElite = 0;
+        _beaconCleared = false;
         _swarmMarkers.Clear();
         _bossGun = default;
     }
@@ -437,6 +438,11 @@ public sealed partial class PocketSpaceGame
         var at = boss.Core.Position;
         Boss = null;
         MotherlodesCrackedThisRound++;
+        if (Modules.Drop(SalvageSeed, Stage, _beaconCleared) is { } drop)
+        {
+            _salvage.Add(drop.Id);
+            _dropTime = RoundTime;
+        }
         if (_balance != null)
         {
             _balance.BossCrackedAt ??= RoundTime;
