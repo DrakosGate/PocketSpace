@@ -18,9 +18,9 @@ for (const [issue, rec] of issues) {
     const key = "#" + issue;
     index.push([key, new Date(rec.date + "T00:00:00Z"), rec.title, rec.weapons, rec.supports, rec.reason, rec.commit, null]);
     for (const {seeds, sector, results} of [rec.simulation, ...rec.comparisons ?? []].filter(Boolean)) {
-        for (const [profile, n, survived, allBosses, seconds, kills, seen, lives, hits, shots] of results) {
+        for (const [profile, n, survived, allBosses, seconds, kills, seen, lives, hits, shots, drops, recovered] of results) {
             assert(survived <= n && allBosses <= n && kills <= seen && hits <= shots);
-            trials.push([key, seeds, sector, profile, n, survived, null, allBosses, seconds, kills, seen, lives, hits, shots]);
+            trials.push([key, seeds, sector, profile, n, survived, null, allBosses, seconds, kills, seen, lives, hits, shots, drops ?? "n.a.", recovered ?? "n.a."]);
         }
     }
     for (const row of rec.encounters ?? []) encounters.push([key, ...row]);
@@ -35,7 +35,7 @@ for (const [issue, rec] of issues) {
                 touched.add(id);
                 const target = pretty(e.Weapon) || rec.partners?.[id] ||
                     (e.Kind === "Loader" ? "All " + pretty(e.Hulls[0]) + " weapons" :
-                     ["Workshop", "Fleet", "Mastery", "Fallback"].includes(e.Kind) ? "No direct weapon change" : "");
+                     ["Workshop", "Fleet", "Mastery", "Fallback", "Module"].includes(e.Kind) ? "No direct weapon change" : "");
                 changes.push([key, id, target, label(id), scope, before, after]);
             }
         }
@@ -112,7 +112,7 @@ function records(name, headers, widths, values, wrap, right) {
     sheets.set(name, {s, end, cols, headers, values});
     return s;
 }
-const order = ["Support", "Mod", "Weapon", "Path", "Evolution", "Loader", "Workshop", "Fleet", "Mastery", "Fallback"];
+const order = ["Support", "Mod", "Weapon", "Path", "Evolution", "Loader", "Workshop", "Fleet", "Mastery", "Fallback", "Module"];
 catalog.sort((a,b) => order.indexOf(a.Kind) - order.indexOf(b.Kind) || a.Weapon.localeCompare(b.Weapon)
     || a.Name.localeCompare(b.Name));
 const cover = records("Coverage", ["Item ID","Type","Item","Weapon","Direct issues","Shared only","Tuning","Available on"],
@@ -125,13 +125,21 @@ const changeSheet = records("Changes", ["GitHub issue","Item ID","Weapons affect
     [105,169,220,172,99,255,365], changes, [1,2,3,5,6], []);
 if (encounters.length) records("Encounters", ["GitHub issue","System","Before","After"],
     [115,195,292,507], encounters, [1,2,3], []);
+const parts = catalog.filter(e => e.Module).map(e => {
+    const m = e.Module;
+    const key = changes.filter(r => r[1] === e.Id).map(r => r[0]).join(", ");
+    return [key, e.Name, m.Rarity, m.ForHold ? "The Hold" : "Ship", m.Slots, m.Unique ? "Unique" : "Stacks",
+        m.Source, m.Price ?? "Boss only", m.Benefit];
+});
+if (parts.length) records("Modules", ["GitHub issue","Module","Rarity","Fits","Slots","Stacking","Source","Price in Iron","Effect"],
+    [108,155,117,108,72,104,140,112,284], parts, [0,8], [4,7]);
 const ranges = (s, col, f) => {
     const {end} = sheets.get(s.name);
     s.getRange(`${col}2:${col}${end}`).formulas = Array.from({length:end-1}, (_,i)=>[f(i+2)]);
 };
 if (trials.length) {
-    const sim = records("Simulation", ["GitHub issue","Seeds","Risk","Workshop and rules","Runs","Survived","Survival","All bosses cracked","Mean time (s)","Elite kills","Elites seen","Hulls lost","Gun hits","Shots fired by enemies"],
-        [108,124,79,208,78,91,97,116,110,90,89,92,88,122], trials, [3], [4,5,6,7,8,9,10,11,12,13]);
+    const sim = records("Simulation", ["GitHub issue","Seeds","Risk","Workshop and rules","Runs","Survived","Survival","All bosses cracked","Mean time (s)","Elite kills","Elites seen","Hulls lost","Gun hits","Shots fired by enemies","Modules dropped","Modules recovered"],
+        [108,124,79,208,78,91,97,116,110,90,89,92,88,122,104,104], trials, [3], [4,5,6,7,8,9,10,11,12,13,14,15]);
     ranges(sim,"G", i => `=IF(E${i}=0,"n.a.",F${i}/E${i})`);
     sim.getRange(`G2:G${trials.length+1}`).setNumberFormat("0.0%");
     sim.getRange(`I2:I${trials.length+1}`).setNumberFormat("0.0");
@@ -153,6 +161,19 @@ tint(cover,"G","Shared only","#E4EDF9","#2D557A");
 tint(cover,"G","Direct","#D6F3E9","#125B51");
 if (runs.length) {
     const ores = JSON.parse(await fs.readFile("data/resources.json","utf8")).resources;
+    const oreMix = a => a.map((n, i) => n ? n + " " + pretty(ores[i].name) : "").filter(Boolean).join(", ") || "None";
+    const trades = runs.map(r => {
+        const stage = !r.market ? "Unrecorded" : !r.visitor ? "No visit" : r.bought ? "Bought" :
+            r.opened ? "Passed" : "Unseen";
+        const gear = Object.entries(r.fitted).map(([k,n]) => label(k) + " x" + n).join(", ");
+        const drops = r.drops.map(id => label("module/" + id)).join(", ");
+        const known = v => r.market ? v : "n.a.";
+        return [r.id, pretty(r.ship), known(r.visitor || "None"), stage, known(r.offered ? label("module/" + r.offered) : "None"),
+            known(oreMix(r.paid)), known(oreMix(r.received)), known(gear || "None"), known(r.hunters),
+            known(drops || "None"), known(!drops ? "None" : r.outcome === "Died" ? "Lost" : "Recovered")];
+    });
+    records("Traders", ["Run","Ship","Trader","Offer status","Module offered","Ore paid","Ore received","Fitted on launch","Beacon Elites","Boss drops","Salvage"],
+        [64,100,114,130,156,198,198,211,103,193,103], trades, [4,5,6,7,9], [8]);
     const oreRows = runs.flatMap(r => r.stow.map((amount, i) => [
         r.id, r.build, pretty(r.ship), pretty(ores[i].name), amount,
         r.bonuses[i] ?? "n.a.", r.chestAmount == null ? "n.a." : r.chest === i ? r.chestAmount : 0,

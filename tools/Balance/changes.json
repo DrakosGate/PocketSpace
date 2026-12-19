@@ -65,9 +65,9 @@
   "12": {
     "date": "2026-12-19",
     "title": "Challenge dominant builds with pursuing elites, layered defences and longer runs in The Belt",
-    "commit": "8a9e190, 7623e13, 4db042b, 123c701, 3e68d48",
+    "commit": "8a9e190, 7623e13, 4db042b, 123c701, 3e68d48, 6688aef",
     "weapons": "Torpedo, Siege Torpedo, guns, pellets, beams, Chain Arc, Nova and every evolution. See Encounters for round rules.",
-    "supports": "All evolution partners, Piercing, Cryo, Incendiary, Damper Field, Turn Servos, Phase Shield, Spare Plate, Repair, hull upgrades, mastery and fleet research",
+    "supports": "All evolution partners, Piercing, Cryo, Incendiary, Damper Field, Turn Servos, Phase Shield, Spare Plate, Repair, hull upgrades, mastery, Fleet research and six Trader Modules",
     "reason": "Make heavy hits, piercing and sustained pressure useful at different times. Measure elite kills and survival by Workshop progress.",
     "partners": {
       "passive/spare": "All hulls",
@@ -90,6 +90,12 @@
       "passive/firecontrol": "Spread Cannon"
     },
     "changes": [
+      [["module/bulkhead"], "No removable Hull bonus.", "Rivet sells Hull Brace for 45. Each copy takes one Ship Slot and adds 20 Hull."],
+      [["module/locker"], "Only Fleet research increased reserves.", "Rivet sells Ore Locker for 45. Each copy takes one Hold Slot and adds 150 per Ore."],
+      [["module/vanes"], "No removable turning bonus.", "Kite sells Vector Vanes for 100. Each copy takes one Ship Slot and adds 10% Turn Speed."],
+      [["module/freight"], "Stow expanded through research.", "Kite sells Freight Rig for 100. Each copy takes one Hold Slot and adds 15 Stow per Ore before Ship multipliers."],
+      [["module/distress"], "Three scheduled Elites per stage.", "Vesper sells Distress Beacon for 225. Two Ship Slots, Unique. Adds an armed Elite at 3:30 and 40% rare rock weight. Defeat it for a reroll on empty Boss loot."],
+      [["module/foundry"], "No Legendary Trader stock.", "Star Forge costs 10,000 and appears on 0.2% of Vesper visits. Three Hold Slots, Unique. Adds 20 percentage points to the extra Ore chance."],
       [["passive/spare"], "Spare Part added a life.", "Spare Plate grants one armour plate. It still uses no support slot."],
       [["fallback/repair"], "Extra Life could add another life.", "Repair restores up to 35 HP and only appears with hull damage."],
       [["workshop/spareParts", "workshop/hlSpareHulls", "workshop/ibEjector", "workshop/cvLifeboats", "workshop/ddLifeboats", "workshop/sfRoe", "workshop/tuSpares", "fleet/flSpareHull"], "One more life per rank.", "Add 20 maximum hull HP per rank. The fleet bonus survives destruction."],
@@ -127,6 +133,9 @@
       {"seeds": "3621–3632", "sector": "High", "results": [["Upgraded Pocket (lives)", 60, 60, 60, 900.0, 540, 540, 78, 122, 1315], ["Upgraded Pocket (one hull)", 60, 13, 14, 522.7, 336, 337, 47, 83, 768]]}
     ],
     "encounters": [
+      ["Visiting Traders", "Only pickups and completed trips supplied Ore.", "After a trip, Rivet, Kite and Vesper each have a 20% chance to visit. The Hold has no Trader 40% of the time. Stock persists through saves and Ship changes."],
+      ["Barter", "Surplus Ore could not fund purchases in another Ore.", "Mix all six Ores at relative values 1, 2, 3, 4, 6 and 8. Price is 125% of goods taken, rounded up once per basket. No delivery or Feat credit."],
+      ["Fitting and loss", "No removable Modules.", "Pocket and Interceptor have 2 Slots, Destroyer, Turret and Swordfish 3, Hauler and Carrier 4. The Hold has 4. Losing a Ship destroys its fitted Modules and unbanked salvage. Spares, The Hold and other Ships are safe."],
       ["Ship loss", "Respawn until out of lives. Keep upgrades, paint and at least half the cargo.", "Lose the hull, its equipment, paint and cargo. Keep other hulls, banked ore, research, mastery and unlocked designs."],
       ["Replacement iron", "Unlocked hulls were always available.", "Pocket 0, Hauler 80, Interceptor 60, Carrier 140, Destroyer 120, Swordfish 90 and Turret 100. Hold to confirm. Pocket covers a shortfall."],
       ["Storage per ore", "Uncapped cargo and reserves.", "Stow starts at 99 per Ore. Hauler carries double, Carrier 1.5 times and Destroyer 1.25 times. Existing excess balances stay intact."],
@@ -182,17 +191,34 @@
   "15": {
     "date": "2026-12-19",
     "title": "Splitjaw and the Crown",
-    "commit": "5bd81e3",
-    "weapons": "Hostile volleys. Player weapons keep their stats.",
-    "supports": "No support retuned.",
+    "commit": "5bd81e3, 6688aef",
+    "weapons": "Hostile volleys. Twin Feed adds Fire Rate to all weapons. Diadem adds a Weapon Slot.",
+    "supports": "Six Boss Modules, Distress Beacon and its Elite.",
     "reason": "Change how the pilot aims and dodges after each five-minute stage.",
-    "changes": [],
+    "partners": {
+      "module/jaw": "All equipped weapons",
+      "module/diadem": "Weapon capacity on all Ships",
+      "module/distress": "Armed Elite and Boss salvage"
+    },
+    "changes": [
+      [["module/shell"], "No Motherlode Modules.", "Mantle drops 25% of the time. Each copy adds one Armour Plate for one Ship Slot."],
+      [["module/vein"], "No Motherlode Modules.", "Vein Scanner drops 15% of the time. Each copy adds 5 percentage points to the extra Ore chance for one Hold Slot."],
+      [["module/jaw"], "No Splitjaw Modules.", "Twin Feed drops 18% of the time. It adds 18% Fire Rate for two Ship Slots. Unique."],
+      [["module/relay"], "No Splitjaw Modules.", "Split Relay drops 15% of the time. It cuts Warp Time by 0.5 s for two Hold Slots. Unique."],
+      [["module/diadem"], "No Legendary Boss drops.", "Only The Crown drops Diadem, with a 0.5% chance. One extra Weapon Slot for two Ship Slots. Unique."],
+      [["module/court"], "No Crown Modules.", "Royal Charter drops 30% of the time. One extra Reroll per run for two Hold Slots. Unique."],
+      [["module/distress"], "Full Stow erased the reward for richer rocks on successful High Risk flights.", "Defeat the stage’s Violet Elite before the Boss to reroll an empty drop once. The reroll excludes Legendary Modules."]
+    ],
     "encounters": [
+      ["Beacon trials", "Of 60 High Risk attempts, 19 survived and recovered 9 Modules without the Beacon.", "With the Beacon, 11 survived and brought home 17 Modules. Every winning flight filled Stow. Without the loot reroll the same 11 wins recovered 10 Modules. Five bot policies share 12 Seeds."],
       ["Stage two", "A second Motherlode.", "Splitjaw oscillates and fires two shots with a central gap. Break four of six plates. Core HP 87.5."],
       ["Stage three", "A third Motherlode.", "The Crown spins faster as it loses plates. Break six of ten. Core HP 105. Three telegraphed lanes."],
       ["Matched flights", "Same seeds and five policies per profile.", "Combined flight changes in #13–17. No single system explains these differences. Low uses fresh Pocket. Mid and High use an upgraded Pocket."]
     ],
     "comparisons": [
+      {"seeds":"3621–3632","sector":"Low","results":[["Fresh Pocket",60,16,19,195.7,113,137,44,21,225,4,4],["Fresh + Beacon",60,11,14,186.0,137,165,49,13,266,7,6]]},
+      {"seeds":"3621–3632","sector":"Mid","results":[["Upgraded Pocket",60,23,23,434.4,278,279,37,54,543,11,8],["Upgraded + Beacon",60,28,29,437.3,367,369,32,56,701,31,27]]},
+      {"seeds":"3621–3632","sector":"High","results":[["Upgraded Pocket",60,19,19,558.6,355,357,41,65,776,15,9],["Upgraded + Beacon",60,11,13,491.2,424,426,49,67,872,31,17]]},
       {"seeds":"3621–3632","sector":"Low","results":[["Fresh before",60,9,12,188.8,111,138,51,22,240],["Fresh flight branch",60,16,19,195.7,113,137,44,21,225]]},
       {"seeds":"3621–3632","sector":"Mid","results":[["Upgraded before",60,27,30,476,302,303,33,60,618],["Upgraded flight branch",60,23,23,434.4,278,279,37,54,543]]},
       {"seeds":"3621–3632","sector":"High","results":[["Upgraded before",60,13,14,522.7,336,337,47,83,768],["Upgraded flight branch",60,19,19,558.6,355,357,41,65,776]]}
@@ -215,7 +241,7 @@
   "17": {
     "date": "2026-12-19",
     "title": "Charge shields from empty and repair hulls",
-    "commit": "e1e2529, 8195898",
+    "commit": "e1e2529, 8195898, 014503c",
     "weapons": "All direct weapon hits, with one shared healing limit.",
     "supports": "Life Steal, Repair Bots, Phase Shield, Phase Shield Core and Carrier shield systems.",
     "reason": "Keep damaged layers readable and allow slow recovery without rewarding raw hit count.",
@@ -229,7 +255,7 @@
       [["workshop/cvEmitters","mastery/cvmShields"], "Recharge only mattered after an impact.", "Also shortens the first charge."]
     ],
     "encounters": [
-      ["Vitals", "Damage arcs faded after 2.5 s.", "Keep damaged arcs visible. Each full layer has its own dot."],
+      ["Vitals", "Damage arcs faded after 2.5 s.", "Keep damaged arcs visible and group full Hull, Shield and Armour dots under the Ship. Layers shatter on the Ship, Elites and Bosses without changing total HP."],
       ["High Risk loss causes", "Without Repair Bots, 31 of 41 losses came from boss contact.", "Rank three still lost 31 ships to contact. Repair helps with chip damage. Avoiding a boss remains essential."],
       ["Matched High Risk", "19 of 60 survived without Repair Bots.", "20 of 60 survived with rank three. Average repair was 25.7 HP across attempts. Keep testing before adjusting rates."]
     ],

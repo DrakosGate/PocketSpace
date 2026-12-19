@@ -3,7 +3,20 @@ using PocketSpace.Game;
 // Use each hull's resolved view, so a new item appears in coverage even before its first logged offer.
 internal static class Catalog
 {
-    internal sealed record Item(string Id, string Kind, string Name, string Weapon, string Family, List<string> Hulls);
+    internal sealed record Item(string Id, string Kind, string Name, string Weapon, string Family, List<string> Hulls)
+    {
+        public object? Module
+        {
+            get
+            {
+                if (Kind != "Module" || Modules.Find(Id["module/".Length..]) is not { } m)
+                    return null;
+                bool trader = m.Source is "Rivet" or "Kite" or "Vesper";
+                return new { m.Source, m.Slots, m.Benefit, Rarity = m.Rarity.ToString(),
+                    m.Unique, m.ForHold, Price = trader ? (int?)(m.Price * 5 / 4) : null };
+            }
+        }
+    }
 
     public static IEnumerable<Item> Items(GameConfig root)
     {
@@ -36,6 +49,9 @@ internal static class Catalog
                 Add($"fleet/{u.Id}", "Fleet", u.Name);
             foreach (var u in view.Upgrades.Masteries)
                 Add($"mastery/{u.Id}", "Mastery", u.Name);
+            foreach (var m in Modules.All)
+                if (m.ForHold || m.Slots <= Modules.ShipSlots(hull.Id))
+                    Add($"module/{m.Id}", "Module", m.Name);
             foreach (var f in view.LevelUp.Fallbacks)
                 Add($"fallback/{f.Id}", "Fallback", f.Name);
         }

@@ -58,6 +58,12 @@ def playtests(files):
                              hauler=hauler_trial(r), boss=r.get("BossCrackedAt"),
                              delivered=r.get("OreDelivered"), freight=hauler_progress(r),
                              stow=r.get("Collected", []), bonuses=r.get("BonusOre", []), banked=r["Banked"],
+                             market="ModuleDrops" in r, visitor=r.get("Trader"), opened=r.get("TraderOpened"),
+                             offered=r.get("ModuleOffer"), bought=r.get("ModuleBought"),
+                             paid=r.get("OrePaid", []), received=r.get("OreTradedIn", []),
+                             fitted={k: v for k, v in r.get("Permanent", {}).items() if k.startswith("module/")},
+                             drops=r.get("ModuleDrops", []),
+                             hunters=sum(e.get("Beacon", False) for e in r.get("Elites", [])),
                              chest=r.get("ChestResource"), chestAmount=r.get("ChestAmount"),
                              pulls=r.get("Sources", {}).get("magnet", {}).get("Activations"),
                              firstEvolution=next((e["Time"] for e in events if e["Stage"] == "Evolution"

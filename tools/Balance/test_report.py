@@ -59,6 +59,24 @@ class ReportTests(unittest.TestCase):
             self.assertEqual((99, 10, 109), (run["stow"][0], run["bonuses"][0], run["banked"][0]))
             self.assertEqual(3, run["chestAmount"])
 
+    def test_tracker_distinguishes_unseen_from_declined_and_preserves_module_cargo(self):
+        old = dict(Schema=1, Version="dev", Controls="Classic", AutoFire=True, Ship="pocket", Sector="calm",
+                   Start=0, Outcome="Died", Seconds=288, Banked=[0], Decisions=[], Impacts=[])
+        visit = dict(old, Trader="Vesper", TraderOpened=False, ModuleOffer="distress", ModuleBought=False,
+                     ModuleDrops=["shell"], Permanent={"module/bulkhead": 2, "gyroStabilisers": 1})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "log.jsonl"
+            path.write_text("\n".join(json.dumps(dict(Source="player", Round=r)) for r in
+                                      [old, visit, dict(visit, TraderOpened=True, OrePaid=[2], OreTradedIn=[0, 1])]))
+            legacy, unseen, declined = playtests([path])
+            self.assertFalse(legacy["market"])
+            self.assertFalse(unseen["opened"])
+            self.assertTrue(declined["opened"])
+            self.assertFalse(declined["bought"])
+            self.assertEqual("distress", declined["offered"])
+            self.assertEqual({"module/bulkhead": 2}, declined["fitted"])
+            self.assertEqual((["shell"], [2], [0, 1]), (declined["drops"], declined["paid"], declined["received"]))
+
     def test_tracker_keeps_retries_but_rejects_overlapping_exports_and_bot_data(self):
         r = dict(Schema=1, Version="dev", Controls="Classic", AutoFire=True, Ship="pocket", Sector="hard",
                  Start=0, Outcome="Died", Seconds=30, Banked=[2], Decisions=[], Impacts=[])
