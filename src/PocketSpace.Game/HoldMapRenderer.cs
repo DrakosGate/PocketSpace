@@ -43,8 +43,8 @@ internal static partial class DockRenderer
         {
             string id = Ports[i].Id;
             var def = g.Config.Hold.Find(id);
-            bool selected = id == g.HoldSelection;
             bool built = def == null || g.Upgrades[id] > 0;
+            bool selected = id == g.HoldSelection && (!built || !g.TouchUi || g.HoldPortTapped);
             bool ready = !built && g.WorkshopStatus(def!) == PurchaseStatus.Ok;
             uint ink = selected ? HighlightColor : built ? PortColor(g, def) : ready ? Green : DimColor;
             var box = l.Callout(i);
@@ -65,8 +65,6 @@ internal static partial class DockRenderer
             c.FillRect(box.X, box.Y, box.W, box.H, selected ? Scale(ink, 0.15f) : Midnight);
             uint edge = selected || built ? ink : ready ? Green : PanelColor;
             c.Rect(box.X, box.Y, box.W, box.H, edge);
-            if (def == next && next != null)
-                c.FillRect(x - 7, box.Y, 15, 2, ready ? Green : HighlightColor);
             if (selected && ready && g.BuyProgress > 0)
                 c.FillRect(box.X, box.Y + box.H - 3, (int)(box.W * g.BuyProgress), 3, Green);
 
@@ -74,7 +72,13 @@ internal static partial class DockRenderer
             int split = name.IndexOf(' ');
             bool twoLines = box.H >= 34 && box.W < 54 && split > 0 && PixelFont.MeasurePixels(name[..split], 1) <= box.W - 4;
             int iconY = box.Y + (box.H - (twoLines ? 28 : 20)) / 2;
-            if (id == Ships)
+            if (next != null && def == next)
+            {
+                int badge = Math.Min(x - 10, box.X + box.W - 33);
+                c.FillRect(badge, iconY, 20, 9, ready ? Green : HighlightColor);
+                c.TextFixed("NEXT", badge + 3, iconY + 2, Midnight);
+            }
+            else if (id == Ships)
                 DrawShipIcon(c, g.Config.Ship, new(x, iconY + 4), g.HullColor, 5, false);
             else
                 DrawPortIcon(c, id, x, iconY, ink);
@@ -103,7 +107,6 @@ internal static partial class DockRenderer
             }
         }
         DrawPortDetails(g, c, l);
-        DrawNextBuild(g, c, l.Next, next);
     }
 
     private static uint PortColor(PocketSpaceGame g, UpgradeDef? def) =>
@@ -173,47 +176,51 @@ internal static partial class DockRenderer
         Tile(c, button, true, ink);
         if (ready)
             c.FillRect(button.X, button.Y + button.H - 3, (int)(button.W * g.BuyProgress), 3, Green);
-        if (!built && ready)
+        if (!built)
         {
-            Label(c, button with { H = button.H / 2 }, HoldPrompt(g), ink);
-            Label(c, button with { Y = button.Y + button.H / 2 - 2, H = button.H / 2 }, "BUILD", ink, 2);
-        }
-        else
-        {
-            string open = g.TouchUi ? "OPEN" : g.ActiveDevice == InputDevice.Gamepad ? $"{g.PadLabels.Confirm}  OPEN" : "ENTER  OPEN";
-            Label(c, button, built ? open : "NEED ORE", ink, 2);
-        }
-    }
-
-    private static void DrawNextBuild(PocketSpaceGame g, Canvas c, UiRect row, UpgradeDef? next)
-    {
-        var selected = g.UnbuiltSelection;
-        var build = selected ?? next;
-        c.FillRect(row.X, row.Y, row.W, row.H, Grid);
-        if (build == null)
-        {
-            Label(c, row, "All facilities built", Green);
+            DrawBuildButton(g, c, button, def!, ready, ink);
             return;
         }
-        string lead = selected == null ? "NEXT" : "COST";
-        int x = row.X + 7, right = row.X + row.W - 7;
-        var costs = UpgradeRules.NextCost(g.Config.Hold, build, g.Upgrades);
-        int size = row.W >= 480 ? 2 : 1;
-        int y = row.Y + (row.H - 5 * size) / 2;
-        for (int i = costs.Length - 1; i >= 0; i--)
+
+        if (g.HoldPortTapped)
+        {
+            Label(c, button with { H = button.H / 2 }, g.TouchUi ? "Tap again" : "Click again", ink);
+            Label(c, button with { Y = button.Y + button.H / 2 - 2, H = button.H / 2 }, "OPEN", ink, 2);
+            return;
+        }
+        string open = g.TouchUi ? "SELECT" :
+            g.ActiveDevice == InputDevice.Gamepad ? $"{g.PadLabels.Confirm}  OPEN" : "ENTER  OPEN";
+        Label(c, button, open, ink, 2);
+    }
+
+    private static void DrawBuildButton(PocketSpaceGame g, Canvas c, UiRect button, UpgradeDef def, bool ready, uint ink)
+    {
+        // Stack the price under BUILD in portrait. Short screens fit both side by side.
+        bool stack = button.H >= 54;
+        var title = stack ? button with { H = button.H / 2 } : button with { W = button.W / 2 };
+        var price = stack ? button with { Y = button.Y + title.H, H = button.H - title.H } :
+            button with { X = button.X + title.W, W = button.W - title.W };
+        Label(c, title with { H = title.H / 2 }, ready ? HoldPrompt(g) : "NEED ORE", ink);
+        Label(c, title with { Y = title.Y + title.H / 2 - 2, H = title.H / 2 + 1 }, "BUILD", ink, 2);
+
+        var costs = UpgradeRules.NextCost(g.Config.Hold, def, g.Upgrades);
+        int rows = costs.Count(amount => amount > 0);
+        if (rows == 0)
+            return;
+        int spacing = Math.Min(9, (price.H - 4) / rows);
+        int x = price.X + (price.W - 49) / 2 - (stack ? 0 : 3);
+        int y = price.Y + (price.H - 5 - (rows - 1) * spacing) / 2 - 1;
+        for (int i = 0; i < costs.Length; i++)
         {
             if (costs[i] == 0)
                 continue;
             var ore = g.Config.Resources.Resources[i];
-            string price = $"{costs[i]} {ore.Name}";
-            right -= PixelFont.MeasurePixels(price, size);
-            c.TextFixed(price, right, y, g.Bank.Amounts[i] >= costs[i] ? ore.ColorValue : WarningColor, size);
-            c.FillRect(right - 6, y + (5 * size - 3) / 2, 3, 3, ore.ColorValue);
-            right -= 14;
+            c.FillRect(x, y + 1, 3, 3, ore.ColorValue);
+            c.TextFixed(ore.Name, x + 6, y, ore.ColorValue);
+            string amount = costs[i].ToString();
+            c.TextFixed(amount, x + 49 - PixelFont.MeasurePixels(amount, 1), y,
+                g.Bank.Amounts[i] >= costs[i] ? TextColor : WarningColor);
+            y += spacing;
         }
-        c.TextFixed(lead, x, y, DimColor, size);
-        x += 21 * size;
-        string name = build.Short.Length > 0 && x + PixelFont.MeasurePixels(build.Name, size) > right ? build.Short : build.Name;
-        c.TextFixed(name, x, y, HighlightColor, size);
     }
 }

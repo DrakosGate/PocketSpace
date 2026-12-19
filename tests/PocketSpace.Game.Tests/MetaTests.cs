@@ -532,7 +532,7 @@ public class MetaTests : IDisposable
         game.SetPlayfieldSize(width, height);
         ToHub(game);
         HoldMapTests.Dock(game);
-        HoldMapTests.TapSection(game, HoldMapLayout.Ships);
+        HoldMapTests.OpenSection(game, HoldMapLayout.Ships);
         return game;
     }
 
@@ -631,7 +631,7 @@ public class MetaTests : IDisposable
         Assert.False(g.SelectShip("hauler"));
         ToHub(g);
         HoldMapTests.Dock(g);
-        HoldMapTests.TapSection(g, HoldMapLayout.Ships);
+        HoldMapTests.OpenSection(g, HoldMapLayout.Ships);
         g.SelectWorkshopShipRow();
         Assert.True(g.CycleShip(1));
         var hauler = g.PickerShip;
@@ -664,7 +664,7 @@ public class MetaTests : IDisposable
         g.Upgrades["holdHangar"] = 1;
         Array.Fill(g.Bank.Amounts, 999);
         g.Step(new InputState { Back = true }, Dt);
-        HoldMapTests.TapSection(g, "holdHangar");
+        HoldMapTests.OpenSection(g, "holdHangar");
         var node = g.Config.Fleet.Find("flSalvage")!;
         var cell = g.WorkshopLayout.Node(node.BranchIndex, node.Row);
         var touch = new TouchInput { SplitUi = true };

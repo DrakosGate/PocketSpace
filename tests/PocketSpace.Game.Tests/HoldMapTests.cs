@@ -37,7 +37,94 @@ public sealed class HoldMapTests
 
     private static Vector2 Center(UiRect r) => new(r.X + r.W / 2, r.Y + r.H / 2);
     private static void Tap(PocketSpaceGame game, UiRect r) => Press(game, new() { Tap = true, TapPosition = Center(r) });
-    internal static void TapSection(PocketSpaceGame game, string id) => Tap(game, game.HoldMap.Section(id));
+    private static void TapSection(PocketSpaceGame game, string id) => Tap(game, game.HoldMap.Section(id));
+
+    internal static void OpenSection(PocketSpaceGame game, string id)
+    {
+        TapSection(game, id);
+        Assert.True(game.HoldMapOpen);
+        Assert.Equal(id, game.HoldSelection);
+        TapSection(game, id);
+        Assert.False(game.HoldMapOpen);
+    }
+
+    [Fact]
+    public void TouchNeedsTwoTapsEvenOnTheDefaultOrReturningSection()
+    {
+        var g = Home();
+        g.ActiveDevice = InputDevice.Touch;
+        Dock(g);
+        var touch = new TouchInput { SplitUi = true };
+        void Touch(Vector2 point)
+        {
+            touch.UiFingerDown(1, point);
+            g.Step(touch.Read(), Dt);
+            touch.UiFingerUp(1);
+            g.Step(touch.Read(), Dt);
+            touch.ConsumeTap();
+            g.Step(default, Dt);
+        }
+
+        var ships = Center(g.HoldMap.Section(HoldMapLayout.Ships));
+        var modules = Center(g.HoldMap.Section(HoldMapLayout.Fittings));
+        Touch(ships);
+        Assert.True(g.HoldMapOpen);
+        Assert.Equal(HoldMapLayout.Ships, g.HoldSelection);
+        Touch(modules);
+        Assert.True(g.HoldMapOpen);
+        Assert.Equal(HoldMapLayout.Fittings, g.HoldSelection);
+        Touch(ships);
+        Assert.True(g.HoldMapOpen);
+        Touch(ships);
+        Assert.Equal(WorkshopPage.Upgrades, g.WorkshopPageShown);
+        Touch(Center(g.WorkshopLayout.Close));
+        Assert.True(g.HoldMapOpen);
+        Touch(ships);
+        Assert.True(g.HoldMapOpen);
+        Touch(Center(g.HoldMap.Action));
+        Assert.Equal(WorkshopPage.Upgrades, g.WorkshopPageShown);
+    }
+
+    [Fact]
+    public void HullMarkerAndLabelShareASelectionButSwitchingDevicesClearsIt()
+    {
+        var g = Home();
+        g.Upgrades["holdHangar"] = 1;
+        g.ActiveDevice = InputDevice.Touch;
+        Dock(g);
+        Press(g, new() { Tap = true, TapPosition = g.MapHull.Hangar });
+        Assert.True(g.HoldMapOpen);
+        Assert.Equal("holdHangar", g.HoldSelection);
+        g.ActiveDevice = InputDevice.Gamepad;
+        g.ActiveDevice = InputDevice.Touch;
+        TapSection(g, "holdHangar");
+        Assert.True(g.HoldMapOpen);
+        Press(g, new() { Tap = true, TapPosition = g.MapHull.Hangar });
+        Assert.Equal(WorkshopPage.Fleet, g.WorkshopPageShown);
+    }
+
+    [Theory]
+    [InlineData(286, 407)]
+    [InlineData(310, 270)]
+    public void BuildButtonShowsAllThreeOresAndFlagsShortages(int width, int height)
+    {
+        var g = Home();
+        g.SetPlayfieldSize(width, height);
+        Dock(g);
+        TapSection(g, "holdHangar");
+        var button = g.HoldMap.Action;
+        var c = new Canvas(width, height);
+        IEnumerable<uint> Pixels() => Enumerable.Range(button.Y, button.H)
+            .SelectMany(y => c.Pixels.Skip(y * width + button.X).Take(button.W));
+        GameRenderer.Draw(g, c);
+        foreach (var ore in g.Config.Resources.Resources.Take(3))
+            Assert.Contains(ore.ColorValue, Pixels());
+        Assert.Contains(GameRenderer.WarningColor, Pixels());
+        Array.Fill(g.Bank.Amounts, 999);
+        GameRenderer.Draw(g, c);
+        Assert.DoesNotContain(GameRenderer.WarningColor, Pixels());
+        Assert.Equal(g.HoldMap.Y + g.HoldMap.H, g.HoldMap.Details.Y + g.HoldMap.Details.H);
+    }
 
     [Fact]
     public void DockingAnimatesToBayAndBackUndocksFromTheExpandedHull()
@@ -101,8 +188,7 @@ public sealed class HoldMapTests
             Assert.NotEqual(def, g.NextFacility);
             for (int i = 0; i < def.BaseCost.Length; i++)
                 Assert.Equal(999 - def.BaseCost[i], g.Bank.Amounts[i]);
-            TapSection(g, def.Id);
-            Assert.False(g.HoldMapOpen);
+            OpenSection(g, def.Id);
             switch (def.Id)
             {
                 case "holdHangar": Assert.Same(g.Config.Fleet, g.WorkshopTree); break;
@@ -130,7 +216,7 @@ public sealed class HoldMapTests
         var paint = g.Config.Hold.Find("holdLivery")!;
         paint.BaseCost.CopyTo(g.Bank.Amounts, 0);
         Assert.Equal(paint, g.NextFacility);
-        Tap(g, g.HoldMap.Next);
+        TapSection(g, g.NextFacility!.Id);
         Assert.Equal(paint.Id, g.HoldSelection);
         var press = new InputState { Pointer = true, PointerPosition = Center(g.HoldMap.Section(paint.Id)) };
         for (int i = 0; i < 30; i++)
@@ -155,6 +241,9 @@ public sealed class HoldMapTests
         Dock(g);
         Array.Fill(g.Bank.Amounts, 999);
         var at = Center(g.HoldMap.Section(HoldMapLayout.Ships));
+        g.Step(new() { Pointer = true, PointerPosition = at, Tap = true, TapPosition = at }, Dt);
+        Assert.True(g.HoldMapOpen);
+        g.Step(default, Dt);
         g.Step(new() { Pointer = true, PointerPosition = at, Tap = true, TapPosition = at }, Dt);
         Assert.Equal(WorkshopPage.Upgrades, g.WorkshopPageShown);
         var node = Center(g.WorkshopLayout.Node(0, 0));
@@ -213,7 +302,7 @@ public sealed class HoldMapTests
         Dock(g);
         var map = g.HoldMap;
         var sections = g.Config.Hold.Upgrades.Select(d => d.Id).Append(HoldMapLayout.Ships).Append(HoldMapLayout.Fittings);
-        var controls = sections.Select(map.Section).Append(map.Action).Append(map.Exit).Append(map.Next).ToArray();
+        var controls = sections.Select(map.Section).Append(map.Action).Append(map.Exit).ToArray();
         for (int i = 0; i < controls.Length; i++)
         {
             var r = controls[i];
@@ -243,7 +332,7 @@ public sealed class HoldMapTests
         g.SetSplitScreen((310, 270));
         Assert.True(g.HoldMapOpen);
         SecondScreenRenderer.Draw(g, new Canvas(310, 270));
-        TapSection(g, HoldMapLayout.Fittings);
+        OpenSection(g, HoldMapLayout.Fittings);
         Assert.Equal(HubPanel.Modules, g.Panel);
         Tap(g, g.ModuleLayout.Close);
         Assert.True(g.HoldMapOpen);

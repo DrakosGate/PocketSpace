@@ -51,7 +51,7 @@ public sealed class MarketTests
     private static void OpenModules(PocketSpaceGame game)
     {
         HoldMapTests.Dock(game);
-        Tap(game, game.HoldMap.Section(HoldMapLayout.Fittings));
+        HoldMapTests.OpenSection(game, HoldMapLayout.Fittings);
         Assert.Equal(HubPanel.Modules, game.Panel);
     }
 
@@ -81,7 +81,7 @@ public sealed class MarketTests
         Tap(game, game.Dock.Close);
         Assert.True(game.FlightControls);
         HoldMapTests.Dock(game);
-        Tap(game, game.HoldMap.Section("holdExchange"));
+        HoldMapTests.OpenSection(game, "holdExchange");
         Assert.Equal(HubPanel.Trader, game.Panel);
         Assert.Same(visitor, game.Bank.Visitor);
         Tap(game, game.Dock.Close);
@@ -363,7 +363,7 @@ public sealed class MarketTests
         Assert.Equal(1, game.Upgrades[id]);
         Assert.Equal(slots, game.ModuleLayout.HoldSlots);
         Assert.Equal(500 - service.BaseCost[0], game.Bank.Amounts[0]);
-        Tap(game, node);
+        HoldMapTests.OpenSection(game, id);
         Assert.Equal(HubPanel.Facility, game.Panel);
         Assert.Equal(id, game.FacilityId);
         GameRenderer.Draw(game, new Canvas(game.Width, game.Height));

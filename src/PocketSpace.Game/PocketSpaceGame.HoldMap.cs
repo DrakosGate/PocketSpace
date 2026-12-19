@@ -11,6 +11,8 @@ public sealed partial class PocketSpaceGame
     public bool HoldMapOpen => WorkshopOpen && _wsPage == WorkshopPage.Map;
     private int _port;
     public string HoldSelection => Ports[_port].Id;
+    // The initial focus and a finger landing on a port aren't completed taps.
+    internal bool HoldPortTapped { get; private set; }
     public HoldMapLayout HoldMap
     {
         get
@@ -59,6 +61,7 @@ public sealed partial class PocketSpaceGame
     {
         OpenPanel(HubPanel.Workshop);
         _wsPage = WorkshopPage.Map;
+        HoldPortTapped = false;
         _replacement = null;
         _wsRow = 0;
         ResetPurchase();
@@ -128,6 +131,7 @@ public sealed partial class PocketSpaceGame
         if (index != _port)
             Audio.Play(Sfx.MenuMove);
         _port = index;
+        HoldPortTapped = false;
         _buyHold = 0;
         _heldNode = null;
         _deniedFlash = _boughtFlash = 0;
@@ -168,14 +172,12 @@ public sealed partial class PocketSpaceGame
         {
             var point = contact ? input.PointerPosition : input.TapPosition;
             int hit = PortAt(point);
-            if (map.Next.Contains(point) && UnbuiltSelection == null && NextFacility is { } next)
-            {
-                FocusPort(Index(next.Id));
-                return;
-            }
             _holdingButton = map.Action.Contains(point);
             if (hit < 0 && !_holdingButton)
+            {
+                HoldPortTapped = false;
                 return;
+            }
             if (hit >= 0 && hit != _port)
                 FocusPort(hit);
             if (contact)
@@ -189,6 +191,11 @@ public sealed partial class PocketSpaceGame
         {
             if (!_buyLatched && (input.Tap || confirm))
             {
+                if (input.Tap && !HoldPortTapped)
+                {
+                    HoldPortTapped = true;
+                    return;
+                }
                 _waitForMapRelease = input.Pointer;
                 EnterSection();
             }

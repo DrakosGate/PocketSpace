@@ -646,7 +646,7 @@ public sealed class ShipTests
         var crimson = game.CurrentShip.PaintTree.Find("pocket.pnCrimson")!;
         Assert.Equal(PurchaseStatus.Locked, game.Buy(crimson));
         Assert.Equal(PurchaseStatus.Ok, game.Buy(game.Config.Hold.Find("holdLivery")!));
-        HoldMapTests.TapSection(game, "holdLivery");
+        HoldMapTests.OpenSection(game, "holdLivery");
         Assert.Equal(crimson, game.WorkshopSelected);
         for (var i = 0; i < 60; i++)
             game.Step(new InputState { Fire = true }, Dt);

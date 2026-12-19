@@ -21,9 +21,16 @@ public readonly record struct HoldMapLayout(int X, int Y, int W, int H)
     internal static int Columns => Ports.Length / 2;
     internal static int Index(string id) => Array.FindIndex(Ports, p => p.Id == id);
     public UiRect Exit => new(X + W - 62, Y, 62, 22);
-    public UiRect Next => new(X, Y + H - Math.Clamp(H / 10, 21, 36), W, Math.Clamp(H / 10, 21, 36));
-    public UiRect Details => new(X, Next.Y - Math.Clamp(H / 5, 43, 72) - 2, W, Math.Clamp(H / 5, 43, 72));
-    public UiRect Action => new(X + W - Math.Min(W / 3, 118), Details.Y + 4, Math.Min(W / 3, 118) - 4, Details.H - 8);
+    private int DetailHeight => Math.Clamp(H / 5, 43, 72);
+    public UiRect Details => new(X, Y + H - DetailHeight, W, DetailHeight);
+    public UiRect Action
+    {
+        get
+        {
+            int width = Math.Clamp(W / 3 - 4, DetailHeight >= 62 ? 80 : 106, 142);
+            return new(X + W - width - 4, Details.Y + 4, width, DetailHeight - 8);
+        }
+    }
     internal int Top => Y + 26;
     internal int Bottom => Details.Y - 5;
     internal int CentreY => (Top + Bottom) / 2;

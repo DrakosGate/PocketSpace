@@ -486,9 +486,9 @@ The Round Summary shows time, rocks broken, level, Ore settlement, salvage and u
 
 ### 10.2 The Hold map and Ship upgrades
 
-Docking opens a map of the mothership. Select a label or the compartment it points to. On a controller or keyboard, use the stick, D-pad or arrows and confirm. Ships and Modules are available from the start. Each purchased facility opens full screen. Back returns to the same location on the map. Back again or **Undock** returns to flight.
+Docking opens a map of the mothership. Tap or click a label or its compartment to highlight it, then select the same section again or choose **Open**. On a controller or keyboard, use the stick, D-pad or arrows and confirm. Ships and Modules are available from the start. Each purchased facility opens full screen. Back returns to the same location on the map and clears the tap selection. Back again or **Undock** returns to flight.
 
-Players can build in any order. The map marks affordable builds with a plus and shows a lock for builds that need more Ore. Select a planned facility to see its purpose and exact cost, with shortages in red. Hold its label, Build or Confirm for 0.8 s to purchase. Release and select again to enter. As the hull expands, the camera pulls back gradually while the labels stay in place.
+Players can build in any order. The map marks affordable builds with a plus and shows a lock for builds that need more Ore. Select a planned facility to see its purpose and the exact cost inside **Build**, with shortages in red. Hold its label, Build or Confirm for 0.8 s to purchase. Release before selecting the new section. As the hull expands, the camera pulls back gradually while the labels stay in place.
 
 **Next** recommends the first affordable facility, or the first unbuilt one if none are affordable. It checks the Exchange, Livery Bay, Salvage Yard, Hangar, Bounty Office, Museum, Weapons Lab, Recovery Dock, Experimental Reactor and Academy in that order.
 
