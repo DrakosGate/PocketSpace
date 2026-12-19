@@ -1,26 +1,28 @@
 # Pocket Space — Game Design Document and Implementation Plan
 
-> The [elite playtest for #12](docs/elite-playtest.md) supersedes the original timing, combat, boss and evolution rules below on the support design branch. Low, Mid and High Risk last 5, 10 and 15 minutes respectively.
->
-> **The Hold** is home. **The Asteroid Belt** is the mining area. Use **The Belt** in compact labels. Low, Mid and High Risk describe the trip. Follow the current [Ship Feats](docs/ship-feats.md) and [Ship loss](docs/ship-loss-playtest.md) rules for progression and Cargo.
+**Flight progression playtest · 19 December 2026**
 
-Working title: **Pocket Space**. Status: Draft v0.2. Phases 1-3 are implemented; Phase 4 is next.
+**The Hold** is home. **The Asteroid Belt**, or **The Belt** for short, is where a pilot risks a Ship to bring back Ore and Modules.
+
+[Launch and encounters](#7-round-structure-and-difficulty-scaling) · [Damage and loss](#9-ship-damage-and-loss) · [Traders](#104-visiting-traders-and-barter) · [Modules](#105-modules) · [Balance evidence](#141-distress-beacon-trials)
+
+Sections 1–14 describe the current branch. Section 15 records implementation milestones. Proposed [active skills for evolutions](docs/evolution-actives.md) remain a separate experiment.
 
 ---
 
 ## 1. Overview
 
-A pixel-art, vector-style take on classic Asteroids with a Vampire Survivors-like run loop. The player pilots a small craft (rotate + thrust, inertia, screen wrap), shoots asteroids, and mines them for resources and XP. Mine Ore in The Asteroid Belt and spend it at The Hold. Each level offers a choice of three cards.
+Pilot a Ship through a wrapping asteroid field. Break rocks for Ore and XP, pick cards to build a loadout, and hunt Bosses for exclusive Modules. A damaged Ship can warp back to The Hold early. Staying for the next Boss risks the Ship, its equipment and everything in Stow.
 
 **Tech:** C#, RocketWerkz Brutal packages (SDL for window/input/gamepad/touch; Vulkan for rendering).
-**Platforms:** Windows, macOS, Linux, Android.
+**Platforms** include Windows, macOS, Linux, Android and iOS.
 
 ### 1.1 Pillars
 
 1. **Classic feel first.** Rotate/thrust/inertia/wrap must feel like the 1979 original. Everything else layers on top of that without changing the core handling.
-2. **One stick, one button.** Every platform plays with direction + a single fire input. No extra buttons, ever. Menus and level-up cards use the same inputs.
+2. **Steer and shoot.** A single stick handles flight and aim. Brake lets a pilot turn while coasting. Interact handles nearby actions and escape.
 3. **Breaking rocks is the reward.** Splitting, sparks, ore drops, and XP vacuum must be juicy and readable.
-4. **Short runs, permanent growth.** Choose a 5, 10 or 15 minute run and bring Cargo back to The Hold.
+4. **Risk what you fly.** Choose a run lasting 5, 10 or 15 minutes. Fleet research and Mastery outlast a lost hull. Equipment fitted to that Ship is at risk.
 5. **Readable chaos.** Low-res vector line art, strict palette, clear silhouettes per asteroid type even when the screen is crowded.
 
 ### 1.2 Non-goals (initially)
@@ -31,44 +33,19 @@ Multiplayer, story, procedural levels beyond the single arena, microtransactions
 
 ## 2. Core Loop
 
-```
-                +------------------------------------------+
-                |         THE HOLD (fly the ship)          |
-                |  [Interact] hangar -> Workshop           |
-                |  Hold at a wormhole -> LAUNCH (3 Risks)  |
-                +--------------------+---------------------+
-                                     |
-                                     v
-   +-----------------------------------------------------------------+
-   |                  THE ASTEROID BELT (5, 10 or 15 min)            |
-   |                                                                 |
-   |  fly + shoot --> asteroid breaks --> drops ore + XP orbs        |
-   |       ^                                    |                    |
-   |       |                         collect (fly into / magnet)     |
-   |       |                                    |                    |
-   |       |                 XP bar fills --> LEVEL UP --> pick 1/3  |
-   |       |                 (weapon / weapon level / ship passive)  |
-   |       +------------------------------------+                    |
-   |  difficulty escalates with time (more, richer, faster rocks)    |
-   +-------------+---------------------------------+-----------------+
-                 |                                 |
-      Finish or warp early                    Ship destroyed
-                 |                                 |
-                 v                                 v
-          Deposit Cargo                     Ship and Cargo lost
-                 \_______________________________/
-                                 |
-                                 v
-                            THE HOLD
-```
+1. **Prepare at The Hold.** Choose a Ship in the Workshop. Buy Upgrades, fit Modules or barter with a visiting Trader. Each Ship has its own Ore reserves.
+2. **Launch.** Approach an unlocked wormhole, optionally set a Seed and hold Launch. Risk determines the number of five-minute stages and the completion bonus.
+3. **Build in The Belt.** Break rocks, fill Stow and earn XP. Pick one card per level. Defeating an Elite grants an extra choice. Each stage ends with a chance at a Boss-exclusive Module.
+4. **Decide when to leave.** Warp early to secure Cargo and salvage, or stay for the completion bonus. A destroyed Ship loses its equipment and Cargo.
+5. **Return.** The summary shows what reached The Hold, what was lost and progress toward the next Ship. Roll the next Trader visit once.
 
-In-round state (weapons, levels, passives, XP) is discarded at round end. Only resources and permanent upgrades persist.
+Weapons, Supports, weapon Mods, level and XP reset after each run. A fitted Module remains installed across safe returns. Section 9.1 lists what survives destruction.
 
 ---
 
 ## 3. Controls
 
-All gameplay input maps to an abstract `InputState { Turn; Thrust; Fire; Interact; Pause; ... }` produced by the platform layer. The simulation never reads devices directly.
+All gameplay input maps to an abstract `InputState { Turn; Thrust; Brake; Fire; Interact; Pause; ... }` produced by the platform layer. The simulation never reads devices directly.
 
 Movement semantic (all platforms) depends on the **Controls** setting (pause at The Hold -> Settings, saved; default **Classic**):
 
@@ -89,18 +66,20 @@ trackpad never counts as touch.
 |---|---|---|---|---|---|
 | Keyboard | A / D (arrows) | W (up) | Space | R | A/D move selection, W/S for lists, Space/Enter confirm |
 | Gamepad (incl. handheld built-in controls) | Left stick X, D-pad | Left stick up, D-pad up | A (South); right trigger is an alternate fire | Y (North) | Stick to select, A confirm; B back; Start or Back/Select pause |
-| Touch | Virtual stick X | Virtual stick up | Tap/hold the right half | Small on-screen button, bottom-right | Tap a card / button |
+| Touch | Virtual stick X | Virtual stick up | Tap/hold the right half | Diamond above Brake in The Belt | Tap a card / button |
 
 (Rotate / Thrust columns are the Classic scheme; in Directional the same inputs give the heading.) On Android the
 system Back button / gesture opens and closes the pause menu and quits from the title.
 
-Details:
+**Brake.** Hold B on the keyboard, the left trigger when unassigned on a gamepad, or the large square at bottom right on touch. Brake cuts thrust while the stick continues to turn the Ship. Existing velocity, drag and Ship-specific movement limits still apply. Release to restore thrust from the current stick position.
 
-- **Keyboard:** WASD + Space, R to interact. Arrow keys alias WASD. Esc/P = pause (system key, not a gameplay button).
-- **Gamepad:** one thumbstick (left) with a 0.25 radial deadzone and rescale. Stick up = thrust, scaled analog 0..1. Rotate is analog (turn rate scales with deflection, capped). A fires; the right trigger is an alternate fire (threshold 0.35). Y = interact. Start = pause. Rumble optional later.
-- **Touch:** Virtual stick is a **circle** anchored where the left thumb lands in the left ~40% of the screen (floating) with a faded default position as a hint. Drag within the circle to steer; clamp at radius. Any additional finger tapping/holding elsewhere fires (hold = auto-fire at weapon rate). Multi-touch tracked by finger id: first touch in the stick zone owns the stick; every other touch is a shoot touch. Minimum touch target 48dp equivalent. A pause icon sits in a corner (the only UI button besides cards).
-- **Interact.** At The Hold, tap near the hangar to open the Workshop. At a wormhole, tap to set a Seed or hold to launch. In The Belt, hold for 5 seconds to return to The Hold with Cargo. Warp Relay shortens the wait.
-- **Firing rule (decided, Phase 3):** holding Fire shoots the primary Pulse Blaster at its cadence. While Fire is held, each secondary weapon fires as soon as it is off cooldown, then goes back on cooldown. **Nothing fires while Fire is not held** (cooldowns keep ticking, so weapons are ready when Fire is pressed again). Continuous weapons follow the same rule: the beam is cut on release, and orbiting drones keep circling but only deal contact damage while Fire is held. See 8.1 and section 17 Q2/Q3. **AUTO FIRE** (Settings, off by default) treats Fire as always held in play (hub and rounds), so every weapon fires as soon as it is off cooldown; menus, cards and the Workshop still need a real Fire press. In touch play a small AUTO FIRE button (a ring with three bolts, lit while on) sits left of the Interact button whenever that button is shown; a press switches the setting and saves it, and that finger never fires or taps. With AUTO FIRE on, the right half has nothing to hold, so the touch stick can start wherever the first finger lands (except on the Interact and AUTO FIRE buttons).
+**Touch.** The floating stick follows the first steering finger. With manual fire, steer on the left and hold the right side to shoot. With Auto Fire enabled the stick can start on either side. In The Belt, Auto Fire sits left of Brake and the smaller Escape diamond sits above it. Buttons consume their own touches. The Hold keeps Interact in the bottom-right corner.
+
+**Interact.** At The Hold, use Interact near the hangar to open the Workshop or near a Trader to barter. At a wormhole, **Tap to set Seed** opens the keypad. Back removes one digit at a time and closes an empty keypad. The number replaces the prompt for the next departure. Hold Launch for 0.5 s to depart. Releasing early, leaving range or changing input device cancels the hold.
+
+**Fire.** Holding Fire drives the primary and all ready secondary weapons. Cooldowns continue on release, beams stop and drones orbit without dealing contact damage. Auto Fire defaults off and substitutes for holding Fire during flight. On return to The Hold, automatic shooting stops. The next launch restores the pilot’s Auto Fire preference. Menus and cards require deliberate input.
+
+**Escape.** In The Belt, hold Interact to charge the warp back to The Hold (7.1). Esc, P, Start or the pause icon pauses play.
 
 ---
 
@@ -108,19 +87,17 @@ Details:
 
 Logical render resolution: **480x270** at 16:9; other aspect ratios get a canvas sized to fill the window (section 14.4). World = the render target; edges wrap.
 
-> Note: pixel distances and speeds in this document were authored for 320x180. The implementation runs at 480x270 and scales them by 1.5x (counts such as the threat budget are unchanged). The scaled values live in `data/*.json`.
+Pocket uses the following reference values from `data/ship.json` and `data/weapons.json`. Section 10.3 covers the other Ships.
 
-| Param | Value |
+| Parameter | Starting value |
 |---|---|
-| Rotation speed | 270 deg/s (stick analog scales it) |
-| Thrust accel | 140 px/s^2 |
-| Max speed | 180 px/s (soft clamp) |
-| Drag | 0.15/s (light; original had none, a little helps pad play) |
-| Bullet speed | 280 px/s (+ inherits 0 ship velocity by default) |
-| Bullet life | 0.9 s |
-| Fire cooldown | 0.28 s |
-| Lives | 3 (see 9); 2.0 s invulnerability after respawn |
-| Ship collision | circle, radius 4 px |
+| Turn speed | 5.28 rad/s |
+| Thrust acceleration | 230 px/s² |
+| Max speed | 260 px/s |
+| Drag | 0.55/s |
+| Pulse Blaster | 330 px/s, 0.85 s lifetime, 0.16 s cooldown |
+| Hull | 100 HP, 2 s of launch protection |
+| Collision radius | 5 px |
 
 Rendering the ship: a triangle/chevron line sprite, with a flickering thrust flame while thrusting. Rotation at pixel resolution is done by rotating the vector line endpoints (not sprite rotation), then rasterised with nearest-neighbour friendly lines (Bresenham-style or 1px thin quads pixel-snapped).
 
@@ -132,13 +109,13 @@ Rendering the ship: a triangle/chevron line sprite, with a flickering thrust fla
 
 Large -> 2 Medium -> each 2 Small -> destroyed. Splitting inherits the parent's velocity plus a random divergence impulse. Smaller = faster.
 
-| Size | Radius (px) | Speed (px/s) | Splits into | Base score* |
-|---|---|---|---|---|
-| Large | 14 | 15–30 | 2 x Medium | 20 |
-| Medium | 8 | 30–55 | 2 x Small | 50 |
-| Small | 4 | 55–90 | none | 100 |
+| Size | Radius (px) | Base speed (px/s) | Usual split | Budget cost |
+|---|---:|---:|---|---:|
+| Large | 21 | 16.5–33.75 | 2 Medium | 4 |
+| Medium | 12 | 33.75–61.5 | 2 Small | 2 |
+| Small | 6 | 61.5–101.25 | None | 1 |
 
-*Score is optional; it is a cheap early readout of progress in Phase 1.
+The director applies type and Risk multipliers. Crystal and Comet have their own split rules.
 
 Shapes are generated procedurally: N-gon (8–12 vertices) with radial jitter, with a per-type signature (see below). Slow random spin.
 
@@ -155,26 +132,26 @@ Type determines resource, HP, tint, and behaviour. Size multiplies the base HP a
 | Crystal | Crystal | 10 / 6 / 3 | 3 | Cyan, faceted | Splits into 3 instead of 2; fragments scatter in a burst. |
 | Volatile | Plasma (rare) | 5 / 3 / 1 | 3 (from 3:00) | Magenta, pulsing | Explodes on death (damaging ring, hurts player and chips nearby rocks). |
 | Dense (Hazard) | Iron x3 | 20 / 12 / 6 | 4 (from 1:00) | Dark, thick double outline | Slow, tanky; bullets only chip it. Rewards high DPS builds. |
-| Comet (rare event) | Bundle: Gold 2, Silver 2, Crystal 2, Plasma 1 | 10 (always Medium) | 1.2 (from 0:40) | White head with a cyan core ring, glowing cyan/white tail (streak + particles) | Fast (`speedMul` 3.4); one straight pass across the screen, never wraps, then leaves. No children. 12 XP. Lethal on contact like any rock. |
+| Comet (rare event) | Bundle: Gold 2, Silver 2, Crystal 2, Plasma 1 | 10 (always Medium) | 1.2 (from 0:40) | White head with a cyan core ring, glowing cyan/white tail (streak + particles) | Fast (`speedMul` 3.4); one straight pass across the screen, never wraps, then leaves. No children. 12 XP. Uses Medium impact damage. |
 
-Rarity weights are the **base** spawn weights; they shift with elapsed round time (section 7). Names and exact count of types are tunable. Phase 2 ships Iron + Copper + Gold as a vertical slice; the rest follow in Phase 3-4.
+These are the base spawn weights. The director applies the time and Risk adjustments in section 7.
 
 **Movement (decided, Phase 6a):** every type moves in a straight line (`"behaviour": { "kind": "straight" }` for all of
 them in `asteroids.json`), so paths are predictable. Types differ in speed, HP, drops and on-death effects. The `sine`,
 `erratic` and `homing` behaviour kinds still exist in code (and are tested) but the shipped data doesn't use them.
 
-**Implemented (Phase 4):** all seven types are in `asteroids.json`, each with a distinct colour and outline style:
+**Implemented (Phase 4):** all eight types are in `asteroids.json`, each with a distinct colour and outline style:
 - **Silver** (`speedMul` 1.25, glints): faster than Iron.
 - **Crystal** (from 2:00, `style: facets`): near-regular 5-6 sided gem with inner facets; `splits: 3`, `splitBurst: 1.6` = children leave evenly spaced at 1.6x speed.
-- **Volatile** (from 3:00, `style: pulse`): pulsing magenta with a swelling core. Breaking it queues a blast (`explosion.radius` 40 px scaled by size 1/0.75/0.5, `damage` 4) that chips rocks in range, chains into other Volatiles, and destroys the ship (a Phase Shield charge absorbs it). Drops Plasma.
+- **Volatile** (from 3:00, `style: pulse`): pulsing magenta with a swelling core. Breaking it queues a blast (`explosion.radius` 40 px scaled by size 1/0.75/0.5, `damage` 4) that chips rocks in range, chains into other Volatiles, and hits the Ship like a Medium impact. Drops Plasma.
 - **Dense** (from 1:00, `style: double`, colour `#6e6670`, `speedMul` 0.6, `oreBase` 3 = Iron x3): flat `armor` 0.6 per hit with `armorMin` 0.25, so a level-1 blaster bolt deals 0.4 and heavy hitters are rewarded.
-- **Comet** (from 0:40, `comet: true`, `style: comet`, `fixedSize: medium`, `splits: 0`, `bundle`): only the spawn director sends one (never the round-start seed or a swarm), at most one at a time. It is placed `warnSeconds` (1 s) of travel outside an edge, heading through the middle 40% of the field; meanwhile a blinking cyan chevron marks the entry point and an icy rising shimmer plays (`Sfx.CometWarning`). It can't be hit (or hit you) until it is on screen, crosses once in a straight line without wrapping (its tail dust doesn't wrap either) and is removed once it has left. Breaking it pays the fixed mixed `bundle` instead of the size-based drop, plus 12 XP. Its resource is Crystal, so its weight counts as rare: the wormhole `rareWeightMul` (LOW 0.4x, HIGH 1.6x) and Cargo Scanner scale it.
+- **Comet.** From 0:40 the director can send one Comet at a time. It crosses the middle of the field on a single pass. A red chevron marks entry. Comets never wrap or split.
 
 ### 5.3 Spawning
 
-- Spawn off-screen edge (just outside the wrapped playfield) heading inward with a random angle offset, never directly at the ship within a 2-second approach window.
-- A **spawn director** keeps a target "threat budget" of live asteroids (sum of costs: L=4, M=2, S=1, type multiplier). It spawns whenever budget < target. The target rises with time (section 7).
-- Phase 1: simple director, start with 4 Large; when the field is clear, spawn a new wave of (count + 1) Large.
+The director checks the threat budget every 0.35 s. New approaches allow 24 px of clearance beyond the Ship and rock radii and check for an unsafe approach over the next two seconds. The budget rises throughout the run (7.3).
+
+**Edge warnings.** Draw a stemless red chevron at the point where the rock will cross the edge. Width conveys size and brightness increases as arrival approaches. Show wrapping rocks at the opposite edge, including diagonal and corner crossings. Keep the tip on the trajectory even where it overlaps controls or HUD elements. Comets warn on entry only.
 
 ---
 
@@ -189,12 +166,11 @@ them in `asteroids.json`), so paths are predictable. Types differ in speed, HP, 
 | Silver | Silver rocks | Shields, mobility |
 | Gold | Gold rocks | High-tier upgrades |
 | Crystal | Crystal rocks | Weapon unlocks / advanced |
-| Plasma | Volatile | Endgame / evolutions |
+| Plasma | Volatile | Advanced research and Barter |
 
 ### 6.2 Drops
 
-- A destroyed asteroid drops **ore chunks** and **XP orbs** at its position with a small random velocity that damps out.
-- Splits (Large -> Medium) do **not** drop ore; only the **final break** (Small destroyed, or a Medium/Large killed by a heavy hit that "shatters" it, e.g., an area weapon) drops ore. Alternative considered: drop on every break proportional to size. Chosen rule: **every break drops ore proportional to size** (L: 1 unit, M: 2... see table), because it keeps feedback immediate (open question 6).
+Player breaks pay Ore and XP at each split. Enemy gunfire can destroy a rock without generating any rewards or fragments. The ordinary Iron drop table follows.
 
 | Size | Ore amount (x type base) | XP orbs |
 |---|---|---|
@@ -202,11 +178,11 @@ them in `asteroids.json`), so paths are predictable. Types differ in speed, HP, 
 | Medium | 1 | 1 orb (2 xp) |
 | Small | 2 | 1 orb (3 xp) |
 
-Ore base amount per type: Iron 1, Copper 1, Silver 1, Gold 1, Crystal 1, Plasma 1, multiplied by size table, then by the "Ore Yield" upgrade multiplier. Rarer ores are worth less in quantity but gate better upgrades. Total expected: a competent 5-minute round yields roughly 150–300 Iron plus tens of the rarer ores (tunable, see section 14.5).
+Dense yields triple Iron. Comets drop a mixed bundle. Ore Yield and related effects give extra Ore a chance to drop. The XP amount comes from the rock type and size.
 
-- Chunks and orbs **time out** after 12 s (blink the last 3 s) so the screen doesn't fill. XP orbs despawn later than ore (20 s).
-- **Pickup:** touching the ship collects. A **magnet radius** pulls items toward the ship (base 24 px, upgradeable). XP orbs have a stronger magnet than ore.
-- Collected Ore goes into **Cargo**. The Ship’s **Stow** starts at 99 per Ore before ship multipliers and Cargo Bays. See section 9 for returns.
+- Ore expires after 24 s and XP after 40 s. Both blink for their final 3 s.
+- Pocket pulls Ore within 36 px and XP within 54 px before bonuses.
+- **Stow** is the Ship’s onboard capacity for each Ore. Add Cargo Bays and Freight Rigs to the base 99 before applying the Ship multiplier. Round halves up. **The Hold** stores the reserves used for purchases and Barter (10.3–10.4).
 
 ### 6.3 XP and level curve
 
@@ -225,7 +201,7 @@ XP is in-round only; level resets to 1 each round.
 
 (Values computed from the formula above; the formula and its `xp.json` coefficients are authoritative.)
 
-Target pacing: roughly 1 level every 15–25 s in the first 2 minutes slowing to every 30–40 s, giving ~12–16 levels in a full round. XP magnitudes above are placeholders; rely on the telemetry in section 14.5 to tune. An "XP gain" ship passive and the permanent "Prospector" upgrade scale XP.
+Early pacing aims for a level every 15–25 s during the first two minutes, then every 30–40 s. Count Elite hands separately from XP levels when reviewing the timing.
 
 ---
 
@@ -233,38 +209,40 @@ Target pacing: roughly 1 level every 15–25 s in the first 2 minutes slowing to
 
 ### 7.1 Round structure
 
-- Duration: **5:00** fixed (`RoundSeconds` in config).
-- Start: 3-second countdown, ship at centre, asteroid field seeded.
-- During: timer HUD counts down. At **0:00**, spawning stops, remaining asteroids are cleared with a fade, and the ship auto-returns (warp-out animation) = **Round Complete**.
-- **Return early (flee):** holding **Interact for 5.0 s** (`fleeHoldSeconds`) returns the ship to The Hold, banking all cargo (forfeits the remaining time and the completion bonus). A countdown ring fills around the ship with the seconds left shown above it; the ship moves and shoots normally while charging. Releasing cancels; dying cancels (Interact must then be released and held again); a level-up hand freezes the charge. The press that launched the round doesn't count, so Interact must be released after the countdown first. It uses the normal warp-out, sound and summary. This is the **only** voluntary way out of a round: the pause menu has just Resume. Quitting the app mid-round banks nothing (treated like a crash; in-round state isn't saved, 13.5).
-- **Completion bonus:** surviving the full time grants +10% cargo (rounded) and a one-time "Survivor" chest of the richest ore type unlocked by the end of the round (small).
+| Risk | Unlock on the selected Ship | Stages | Boss arrival times | Return | Bonus |
+|---|---|---:|---|---:|---:|
+| Low | Available from the start | 1 | Motherlode 4:00 | 5:00 | 10% |
+| Mid | Beat Low Risk | 2 | Motherlode 4:00, Splitjaw 9:00 | 10:00 | 25% |
+| High | Beat Mid Risk | 3 | Motherlode 4:00, Splitjaw 9:00, The Crown 14:00 | 15:00 | 50% |
 
-### 7.2 Interpretation of "rarer but more dangerous as each round goes on" (decided)
+A three-second countdown precedes flight. The HUD counts down the whole run. Times in encounter tables are elapsed time. Every five minutes the encounter clock restarts. Damage, equipment, drafted cards, XP, Stow and unbanked Modules carry into the next stage.
 
-> **Decision:** escalation happens **within a round only**. Every round on the same wormhole uses the same Risk settings; over the 5 minutes asteroids become more numerous, faster and tougher, and richer ore types appear and gain weight. There are no cross-round difficulty tiers: the player instead **chooses** a sector difficulty each round by picking one of the hub's three wormholes (7.5). Meta progression is purely the permanent upgrades (section 10).
+**Completion** means surviving the full timer. It pays the Risk bonus and a Survivor Chest even if a Boss escaped. **Beating a Risk** also requires cracking at least one Boss in that run. This unlocks the next Risk for that Ship. A locked prompt names the immediate prerequisite and the selected Ship, for example `Locked: Beat Mid Risk with Pocket`.
 
+**Early return.** Hold Interact for 5 s while flying and shooting. The charge ring shows time remaining. Warp Relay and Split Relay shorten the charge to a minimum of 1 s. Release to cancel. Card choices pause the charge. Release the Launch press before starting a new hold. A safe warp can advance a Feat and recover Modules. It grants no Risk clear, completion bonus or chest.
 
+### 7.2 Stage pressure
 
-Rarer = richer: as the weight of Iron falls relative to Copper/Silver/Gold/Crystal, ore is more valuable but each asteroid is tougher and faster. "More dangerous" comes from **count** (spawn budget), speed, HP, and special behaviours.
+A longer trip spreads the speed and budget ramps across its entire duration. Rock types unlock during the first stage and stay available. Swarms, Elites and Bosses use the repeating stage clock. The next stage keeps the pilot’s current position and damage.
 
-### 7.3 Scaling formulas (all tunable in `difficulty.json`)
+### 7.3 Scaling formulas
 
-Let `t` = minutes elapsed in the round (0..5).
+Let `p` be elapsed time divided by total duration, clamped to 0–1. Let `t` be elapsed minutes capped at 5. The following values use `data/difficulty.json`.
 
-- **Spawn budget target:** `Budget(t) = 8 + 3*t` plus 0.5*level for the player's in-round level (mild rubber-banding, optional).
-- **Speed multiplier (decided after playtest feedback):** the speeds in `asteroids.json` are the **end-of-round** speeds. Asteroids start at **50%** of them and ramp linearly to **100%** at 5:00: `speedStartMul + (speedEndMul - speedStartMul) * t/5` with `speedStartMul = 0.5`, `speedEndMul = 1.0`. Ship handling is unchanged.
-- **HP multiplier:** `1 + 0.08*t`.
-- **Rarity weight of type X:** `base_weight(X) * (1 + shift(X) * t/5)`, where `shift` is 0 for Iron (it effectively falls in share), positive for richer types (Copper 0.6, Silver 1.0, Gold 1.6, Crystal 2.2, Volatile 2.0). Then normalise.
-- **Time gates:** Dense from 1:00, Crystal from 2:00, Volatile from 3:00.
-- **Event waves:** at t = 1:30, 3:00, 4:30 a **swarm** event spawns a ring of 8–12 small/medium asteroids converging from the edges (telegraphed by a 1.5 s warning marker). The 4:30 swarm contains a guaranteed Gold/Crystal rock. **Implemented:** times, counts, medium chance and the rare-type list are in `difficulty.json` (`swarms`, `swarmWarning`); rocks spawn evenly round the edges aimed at the ship and use the normal speed ramp; the rare rock is the first listed type that exists (Crystal, else Gold).
+- **Threat budget** is `(8 + 15 × p + 0.5 × (min(level, 20) − 1)) × AreaScale × budgetMul` in flight.
+- **Speed** scales by `(0.5 + 0.5 × p) × speedMul`.
+- **Rock HP** rounds `base HP × (1 + 0.08 × t)` up.
+- **Rarity** scales base spawn weight by `1 + shift × t / 5`. Richer types also use the Ship’s rare weight and Risk multiplier. Copper, Silver, Gold, Crystal and Volatile have shifts of 0.6, 1.0, 1.6, 2.2 and 2.0.
+- **Time gates** open for Comet at 0:40, Dense at 1:00, Crystal at 2:00 and Volatile at 3:00.
+- **Swarms** arrive at 1:30, 3:00 and 4:30 of each stage with 1.5 s of warning. Start from 8–12 Small or Medium rocks, then apply the Risk multiplier. The final swarm includes a Crystal rock, with Gold as fallback.
 
-### 7.4 No cross-round tiers
+### 7.4 Seeds and repeat runs
 
-- There is no cross-round difficulty progression. Every round on a given wormhole starts at the same baseline (round 1 and round 50 are identical for the same profile); meta progression comes only from permanent upgrades (section 10).
+The launch Seed drives separate field and card streams. Hold Ship, loadout, Risk and playfield size constant when comparing runs. Different decisions can change later offers. Visit and salvage rolls also use the number of trips already played. Reusing a Seed on a later trip does not guarantee the same Trader or loot. The director applies no difficulty increase for previous wins.
 
-### 7.5 Wormhole difficulty profiles (implemented)
+### 7.5 Wormhole difficulty profiles
 
-The Hold has three wormholes (10.1), each a difficulty profile in `difficulty.json` `wormholes` (`id`, `label`, `color`, `size` = swirl radius px, and four multipliers). A profile **scales** the 7.3 formulas for the whole round; the within-round ramp, time gates, HP, cargo and death rules are unchanged:
+The three profiles in `difficulty.json` scale the director throughout the trip. The Hold and title screen use their own settings.
 
 | Wormhole | Swirl | `speedMul` | `budgetMul` | `rareWeightMul` (every type richer than Iron) | `swarmMul` (rounded, min 1) |
 |---|---|---|---|---|---|
@@ -272,62 +250,89 @@ The Hold has three wormholes (10.1), each a difficulty profile in `difficulty.js
 | **MID RISK** (id `standard`; yellow, medium) | 15 px | 1.0 | 1.0 | 1.0 | 1.0 |
 | **HIGH RISK** (id `hard`; red, large) | 19 px | 1.333 (the pre-cut speed) | 1.3 | 1.6 | 1.3 |
 
-Low Risk is a chill farming option (mostly Iron, slower, sparser); High Risk pays more rare ore for faster, denser fields. Mid Risk is the tuning in 7.3 (balance targets in 14 are measured on it). The profile only applies in the countdown / round / warp-out (The Hold and the title screen are unscaled). The round summary shows "THE BELT   HIGH RISK" for a High Risk run, `RoundResult` records it, and lifetime stats count rounds per Risk (`stats.roundsBySector` in the save; Stats panel "RUNS BY RISK"). A profile with `"boss": true` (only HIGH RISK) also sends the Motherlode (7.6).
+Low favours Iron and a sparser field. High offers richer rocks and denser swarms. Each profile records its own round count. All three send a Boss each stage.
 
-### 7.6 The Motherlode boss (implemented, HIGH RISK only)
+### 7.6 Bosses
 
-A huge boss asteroid in The Belt when the wormhole has `"boss": true` (`difficulty.json`; only `hard`). All tuning is in `data/boss.json` (`name`, `spawnTime` 240, `warningSeconds` 10, sizes, HP, segment counts and types, budget, rewards, juice). It is named Motherlode in game so it never gets confused with the hub's mothership.
+Each stage has one Boss. A siren, countdown and entry marker give ten seconds of warning. The Boss has one minute before it withdraws or the run ends. Cracking the core awards the normal drops and a roll on that Boss’s exclusive Module table (10.6).
 
-- **Telegraph (3:50):** a blinking "MOTHERLODE INBOUND" banner with an "ENTERING IN n" countdown, a slow deep two-tone siren (`Sfx.BossSiren`) and an edge marker where it will enter (a pulsing red arc and three chevrons pointing along its path). Normal spawns, comets and swarms carry on.
-- **Arrival (4:00):** it starts just outside the marked edge and slides in on a low brass-and-taiko sting (`Sfx.BossArrive`); while entering it doesn't wrap and its off-screen parts can't hit or be hit (like a comet). Once fully on screen it wraps like any rock. Movement is predictable: a slow straight drift (`speed` 9 px/s, aimed through the middle 24% of the field) and a slow spin (`spin` 0.12 rad/s). A low detuned drone loops while it's alive (a second mixer loop, `IGameAudio.SetDrone`).
+| Stage | Boss | Plates to break | Core HP | Attack |
+|---|---|---:|---:|---|
+| 1 | Motherlode | 5 of 8 | 70 | Slow drift and a single aimed shot |
+| 2 | Splitjaw | 4 of 6 | 87.5 | Oscillating path and two shots with a central gap |
+| 3 | The Crown | 6 of 10 | 105 | Spins faster as it takes damage and fires three lanes |
+
+The Motherlode supplies the reference geometry in `data/boss.json`. Later stages change the shape, motion, defences and volley.
+
+- **Telegraph.** At 3:50 of each stage the banner names the incoming Boss. The edge marker points along the entry path. Ordinary rocks and swarms continue.
+- **Motherlode arrival (4:00).** The Boss starts just outside the marked edge and slides in on a low brass-and-taiko sting (`Sfx.BossArrive`); while entering it doesn't wrap and its off-screen parts can't hit or be hit (like a comet). Once fully on screen it wraps like any rock. Movement is predictable: a slow straight drift (`speed` 9 px/s, aimed through the middle 24% of the field) and a slow spin (`spin` 0.12 rad/s). A low detuned drone loops while it's alive (a second mixer loop, `IGameAudio.SetDrone`).
 - **Shape and size:** outer radius `radiusMul` (3) x a large asteroid's, capped at `maxRadiusFraction` (0.22) of the canvas' shorter side so it fits 270-360 px canvases. An armoured core (`coreFraction` 0.42 of the radius, double outline with bolted seams) ringed by `segments` (8) jagged ring-sector chunks, each a chunk of a rock type from `segmentTypes` (Iron, Copper, Dense, Silver, in their colours).
-- **Implementation:** the core and segments are ordinary entries in the asteroid list flagged with a `BossPart`, placed rigidly by the boss each step (not moved by the normal update), so every weapon, mod, blast and contact check applies unchanged. Contact kills like any rock, but ramming never breaks a part.
+- **Implementation:** the core and segments are ordinary entries in the asteroid list flagged with a `BossPart`, placed rigidly by the boss each step (not moved by the normal update), so every weapon, mod, blast and contact check applies unchanged. Contact with any Boss part destroys the Ship, even with a Shield or Armour.
 - **Segments** (`segmentHp` 16) shoot off one at a time: each pays a large rock's ore and XP of its type and breaks into `segmentChildren` (2) normal `segmentChildSize` (medium) rocks of that type flying outward, which split and drop as usual.
-- **The core** (`coreHp` 70) shrugs off all damage (a dull spark per hit) until `coreExposedAfter` (5) segments are gone; then it cracks open (a ring and a clang, `Sfx.BossExposed`) and glows: a pulsing red heart that beats faster as it weakens, with glowing cracks. The HUD hint switches from "CORE ARMOURED: BREAK n MORE" to a blinking "CORE EXPOSED".
+- **Motherlode’s core** (`coreHp` 70) shrugs off all damage (a dull spark per hit) until `coreExposedAfter` (5) segments are gone; then it cracks open (a ring and a clang, `Sfx.BossExposed`) and glows: a pulsing red heart that beats faster as it weakens, with glowing cracks. The HUD hint switches from "CORE ARMOURED: BREAK n MORE" to a blinking "CORE EXPOSED".
 - **Defeat:** layered shockwave and rings, a shower of sparks, `shake` 1.0 and the capped hit-stop, a long boom under a rising major chord (`Sfx.BossDefeated`); it pays the `reward` bundle (Silver 8, Gold 8, Crystal 6, Plasma 4) and `rewardXp` 60 in `xpOrbs` 6 orbs; segments still attached break off as normal large rocks, topped up to `largeRocks` (3) of `largeRockTypes`.
 - **Budget:** while alive it counts as `budgetCost` (10) of the threat budget, so the director sends fewer normal rocks.
-- **HUD:** a slim bar top-centre under the timer (below the lives on narrow portrait canvases): the name, one block per segment filled by its HP in its rock colour, the core bar (dim while armoured, red when exposed) and the hint line.
-- **Round end:** if 5:00 arrives with it alive the round simply ends as normal; the warp to The Hold works throughout. Bosses cracked are counted at the round end (like ore) in `RoundResult.MotherlodesCracked` and the lifetime `stats.motherlodesCracked` (Stats panel "MOTHERLODES CRACKED").
-- **Testing:** `--boss-test` starts every round 4 s before the warning; with `--demo` the autopilot always takes HIGH RISK and goes for the segments (never the armoured core) unless a normal rock is close.
+- **HUD.** The bar below the timer shows the name, surviving plates, remaining core HP and how many plates still protect it. A broken plate or core layer shatters.
+- **Withdrawal.** An unbroken Boss disappears at the stage boundary without granting a crack or a Module. A pilot may warp out during the fight.
+- **Testing.** `--boss-test` starts four seconds before the first warning.
 
+### 7.7 Elites and hostile fire
 
+Elites pursue the pilot. Each defeat grants an extra upgrade hand. Two hunters can be active at once. An ordinary arrival is skipped if both places are occupied. The Distress Beacon hunter waits for room within the stage.
+
+| Time in stage | First stage | Second stage | Third stage |
+|---|---|---|---|
+| 1:00 | Armour, unarmed | Armour, armed | Armour and Shield, armed |
+| 2:00 | Shield, armed | Armour and Shield, armed | Armour and Shield, armed |
+| 3:00 | Armour, armed | Armour and Shield, armed | Armour and Shield, armed |
+| 3:30 with Distress Beacon | Shield, armed | Armour and Shield, armed | Armour and Shield, armed |
+
+- **Hull** rises from 85 to 165 to 245 HP. The bar above each Elite shows the layers still in play.
+- **Shield** has 40 HP. While active it blocks status effects and reduces elemental hits to 40% damage. Three seconds without a hit starts recovery at 6 HP/s, including from empty.
+- **Armour** has 40 HP and reduces each hit by 1.5 until it breaks. The breaking hit still pays the reduction. Weak hits wear it down slowly. Pierce strips four times the incoming damage from Armour. A Shield absorbs damage first.
+- **Guns** lock their aim before firing. The warning lasts 0.85 s, plus 0.15 s per later stage for Bosses. Keep the aim lines and bolts thin. At most four hostile bolts can be live. They travel at 105 px/s, leave the field without wrapping and can be intercepted by bullets or pellets.
+- **Cover.** A hostile bolt deals 12 damage to an ordinary rock and stops. A kill yields no Ore, XP, fragments or Volatile blast. Section 9 covers hits on the Ship.
 
 ---
 
 ## 8. Level-Up Cards (Phase 3)
 
-**Design review, 18 December 2026.** The [support synergy proposal](docs/support-synergies.md) and [measured baseline](docs/balance-baseline.md) cover the current ship pools, aiming costs, support interactions and candidate changes. The rules below describe the shipped mechanics. Proposed changes await playtesting.
+Build choices should reward deliberate aim as well as automated targeting. Compare both on matched Seeds and note which competing cards the pilot passed. The [support trials](docs/support-playtest.md) record the reasoning behind these pairings.
 
-On level up the game **pauses** (full pause, decided) and shows 3 cards. The player picks one with the single stick + fire input: stick / A-D / arrows / D-pad / touch stick left-right move the highlight (hold to repeat), Fire / Space / A / RT / tap on the right half confirms. Fire must be released after the cards appear (plus a 0.35 s guard), so fire held during play never picks by accident. Several level-ups at once are **queued**: each opens its own hand after the previous pick. Rules and weights are in `levelup.json`.
+A level-up pauses the simulation and offers three cards. Tap a card or move the highlight and press Fire. Release Fire first. A 0.35 s guard prevents accidental picks. Multiple levels and Elite rewards queue separate hands. The game resumes when all choices are complete.
 
 Card pool rules:
 - Each card is one of: **New weapon**, **Weapon upgrade** (owned weapons below max level), **Branch choice** (a weapon reaching level 4, 8.1), **Passive** (ship upgrade, stackable up to its max level), **Weapon mod** (new or a level, 8.3).
-- Slot limits: 4 weapons, 4 passives (including the starting blaster as weapon slot 1), 4 mods (`maxMods`). When full, only upgrades of owned items are offered.
+- Start with four Weapon slots including the starting Weapon, four Support slots and four weapon Mod slots. Filling a category still permits upgrades in that category. Workshop Upgrades and Diadem can add Weapon slots. Fitted Modules have a separate budget in section 10.5.
 - **Branch choice:** the card that would take a weapon to level 4 is dealt as **two adjacent cards**, one per path ("LV 4 PATH A" / "PATH B", the branch name and its delta), joined by a bracket labelled with the weapon and an "OR" in the gap. Picking one keeps that path for the run; levels 5+ improve it. The pair counts as one upgrade for the guaranteed-upgrade rule (it can be that upgrade, taking two of the three slots); a random pair that doesn't fit the last slot is skipped.
-- Weighted random; no duplicate cards in a hand; if the pool has fewer than 3 valid options, fill with a **fallback card** ("Extra Life +1" (capped) / "Salvage: +ore bundle").
+- Draw by weight without duplicates. Fallbacks include Repair for up to 35 missing Hull HP and Salvage for 6 Iron, 3 Copper and 1 Gold, subject to Stow.
 - **Guaranteed upgrade (implemented):** when anything owned can still improve (a weapon, passive or mod below max level, a branch choice, or an eligible evolution), **exactly one** card of each hand is drawn (by weight) from those upgrades and dealt at a random position; the other two are drawn from the rest of the pool by the normal weights (so they may be upgrades too). With nothing upgradable the hand is fully random / fallbacks as before. Rerolls follow the same rule; the Starting Cache L3 choice is exempt (still two new level-2 weapons).
-- **Reroll** (permanent upgrade): 1 reroll per round, a button-free selection (a 4th "Reroll" tile only appears if the player has charges).
+- **Reroll.** Workshop, Fleet and Royal Charter charges add together. Interact redraws a hand while charges remain. The Starting Cache cannot be rerolled.
 - Maxed items stop being offered. At max for everything, offer fallback cards.
 - Cards show: icon (16x16 pixel), name, level, 1-line effect, and the delta ("Damage 2 -> 3").
 
 Order preference: first 2 levels bias towards weapons so the player builds a loadout quickly (weights x2 for new weapons until 2 owned).
 
-Implementation notes: the HUD's icon row shows owned weapons then slotted passives with level pips. Spare Part has `usesSlot: false` (no passive slot, not in the icon row). The Extra Life fallback is capped by `maxLives`; Salvage adds a fixed ore bundle. Evolutions appear as an "EVOLUTION" card (weight `evolutionWeight`) once a weapon is at max level and its required passive is owned; the card replaces the weapon in its slot.
+**Evolution gate.** The run must reach 1:00, the Weapon must reach level 5 and its matching Support must reach its own maximum rank. Respect the chosen Weapon path. The Evolution then enters the weighted card pool and replaces that Weapon in its current slot when selected. Ordinary Support cards describe their mechanics without advertising recipes.
+
+**Terminology.** Use short, mixed-case effects. Capitalise stable names such as Pierce, Chain, Fork, Mark, Armour and Shield. Keep weapon Mods from the draft distinct from Modules fitted at The Hold.
 
 ### 8.1 Weapons (starting blaster plus 7)
 
-Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each level lists only what changes). Damage is relative to the basic bullet (1). All weapons obey the firing rule in section 3: they fire only while Fire is held, each as soon as it is off cooldown. The blaster keeps the Phase 1 feel (0.16 s, 5-bullet cap at L1) rather than the 0.28 s in the table below. Eight evolutions are implemented (table below and "Evolutions" after it); Orbit Drones has none yet.
+Pocket starts with Pulse Blaster and can draft seven more Weapon families. Hold Fire or enable Auto Fire to use them. Pulse Blaster, Spread Cannon and forward beams reward facing a target. Seekers, Hunters, Chain Arc and radial attacks can keep working while the pilot concentrates on dodging. Brake preserves aim during a drift.
 
-| # | Weapon | Behaviour | L1 | Progression (per level) | Evolution idea (L5 + paired passive) |
-|---|---|---|---|---|---|
-| 1 | **Pulse Blaster** (start) | Fires forward on Fire button (auto-fire optional) | 1 dmg, 0.28 s | +cadence (-10%/lvl), L3 +1 dmg, L5 +1 projectile (twin shot) | with Turn Servos -> **Gatling Pulse** |
-| 2 | **Spread Cannon** | Shotgun cone of short-range pellets, auto | 3 pellets, 1 dmg, 1.1 s | +pellets, +range, L4 pellets pierce 1 | with Damper Field -> **Flak Cannon** |
-| 3 | **Orbiting Drones** | 1+ drones circle the ship, contact damage | 1 drone, 1 dmg tick | +drones (to 4), +radius, +speed | with Phase Shield -> **Shield Halo** (blocks bullets/blasts) |
-| 4 | **Seeker Missiles** | Auto-targets nearest asteroid, homing, small AoE | 1 missile, 2 dmg, 2.0 s | +missiles, +AoE radius, +turn rate | Swarm with Overcharge -> **Swarm Rack** or Torpedo with Heavy Rounds -> **Siege Torpedo** |
-| 5 | **Beam Laser** | Short continuous beam forward in a fixed arc; pierces everything in line | 0.5 s on / 1.2 s off; swept hit test, full hit on contact then every 0.12 s | +duration, +width, +damage tick | with Cargo Hooks -> **Mining Beam**: killed rocks auto-collect ore |
-| 6 | **Mine Layer** | Drops a mine behind the ship; arms after 1 s, explodes on contact (AoE) | 1 mine / 3 s, 3 dmg AoE | +cooldown, +AoE, +count | with Magnet -> **Cluster Mines** |
-| 7 | **Chain Arc** | Lightning jumps between nearby asteroids from the target | 1 jump x 2 dmg, 1.5 s | +jumps, +range, +dmg | with Engine Tuning -> **Storm Coil** |
-| 8 | **Nova Pulse** | Periodic radial shockwave; pushes asteroids and damages | 0 push, 2 dmg, 4 s | +radius, +dmg, -cooldown | with Phase Shield -> **Supernova** |
+| Weapon | Level 1 | Aiming |
+|---|---|---|
+| Pulse Blaster | One bolt, 1 damage every 0.16 s, five active bolts | Forward |
+| Spread Cannon | Three pellets, 1 damage each every 1.1 s | Forward cone |
+| Orbit Drones | One Drone, 1 damage per 0.3 s contact tick | Steer the orbit into a target |
+| Seeker Missiles | One missile, 2 damage in a 14 px radius every 2 s | Homing |
+| Beam Laser | 1 damage on contact and every 0.12 s, 0.5 s on and 1.2 s off | Forward line |
+| Mine Layer | One mine every 3 s, arms in 1 s, 3 damage in a 20 px radius | Place by flying past |
+| Chain Arc | 2 damage and one jump every 1.5 s | Nearest target in range |
+| Nova Pulse | 2 damage in a 50 px radius every 4 s | Radial |
+
+Pocket has eight Evolution recipes. Orbit Drones retain their level-five paths on Pocket. Other Ships have their own pools and recipes (10.3). See `data/weapons.json` for cooldowns, caps and level-by-level values.
 
 **Evolutions (implemented).** `weapons.json` `"evolution": {"requiresPassive", "result", "branches"?}`; the result is an `evolutionOnly` weapon of the same kind with one level, its own colour and icon. Seeker uses an additional `alternateEvolution` with a separate path and passive. Each other recipe accepts both paths. Passive names map to `passives.json`: Magnet = Magnet Coil (`magnet`), Cargo Hooks = `hooks`, Engine Tuning = `engine`, Phase Shield = `shield`, Damper Field = `damper`.
 
@@ -348,7 +353,7 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 |---|---|---|
 | Pulse Blaster | **Twin**: two parallel bolts, faster fire | **Charged**: big slow bolts (size 2), 4-5 damage, pierce 1-2 |
 | Spread Cannon | **Wide Fan**: 7-9 pellets over 75-90 degrees, pierce 1 | **Choke**: 3 heavy slugs in a 10 degree cone, 3-4 damage, pierce |
-| Seeker Missiles | **Swarm**: 6-8 weak mini missiles | **Torpedo**: one warhead, 8–11 damage, 48–58 px blast, 1.65–1.45 s. Locks onto a target and favours large, armoured and exposed boss targets ahead |
+| Seeker Missiles | **Swarm** launches 6–8 small missiles | **Torpedo** deals 8–11 damage in a 48–58 px blast. It reacquires the highest current HP on every steering step. Larger radius breaks ties, then nearer distance. An armoured Boss core is ineligible. |
 | Beam Laser | **Sweep**: the beam swings around the ship (`sweep` 7.5 rad/s) | **Lance**: 320 px, 1 px wide, 3-4 damage, pierces everything |
 | Orbit Drones | **Ring**: 5-6 drones in a tight, fast ring | **Hunters**: 3-4 drones leave the orbit to chase rocks within 100-130 px (`hunt` px/s) |
 | Mine Layer | **Field**: 3-4 small mines per drop, up to 9-12 | **Charge**: one big mine (55-66 px) whose shockwave shoves rocks (`push`) |
@@ -361,23 +366,24 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 |---|---|---|
 | Engine Tuning | +8% thrust and max speed | Mobility |
 | Turn Servos | +8% rotation speed | Direct hits mark a target for missiles and Hunters for 1.25 s. Breaking a large rock on contact marks its largest child. |
-| Overcharge | +8% fire rate | Unlocks Swarm Rack with Swarm |
+| Overcharge | +8% Fire Rate | Adds to other rate bonuses |
 | Heavy Rounds | +10% damage | Torpedo passes up to two intervening small rocks for 2 chip damage each. |
 | Magnet Coil | +20% pickup radius | With Torpedo or Siege, six spark ore pickups arm a gravity burst. |
 | Prospector | +10% XP gain | Progress |
 | Ore Yield | +10% ore drop (random extra unit) | Economy |
-| Spare Part | +1 life (L1 only; one-time pickup card, repeatable up to 2x per round) | Defence |
+| Spare Plate | +1 Armour Plate | Two ranks, uses no Support slot |
 | Damper Field | +10% braking drag off thrust | A direct hit primes a 32 px burst after 0.25 s for 3 damage. One trigger per 0.6 s. |
-| Phase Shield | Absorbs 1 hit, recharges every 30 s -10% per level | Defence |
-| Cargo Hooks | Ore magnet range doubled | Economy |
+| Phase Shield | −10% Shield recharge time | First rank adds one empty Shield Charge |
+| Life Steal | Heal 5% of eligible damage per rank | Three ranks. All Weapons share a cap of 0.5 HP/s per rank. |
+| Cargo Hooks | Double Ore Magnet range | One rank |
 
 These effects last for the current round. The first compatible pair activates immediately in either pick order. Direct hits include unreflected bolts, pellets and forward beam ticks from any mount. Automatic fire works. Sweep and other autonomous hits cannot activate the aiming bonuses.
 
-The six pips under the ship show Magnet Coil charge. One regular ore drop per rock carries a spark. Bonus ore, XP, bundles and kills from Damper, piercing chip or the Siege aftershock give no charge. On impact at least 50 px from the ship, pull ordinary rocks up to `40 + 4 × rank` px towards the warhead before it explodes. Skip comets, volatiles, boss parts and movement closer to the player inside 50 px. The meter locks for 3 s after use.
+Six pips beneath the defence dots show Magnet Coil charge. One regular ore drop per rock carries a spark. Bonus ore, XP, bundles and kills from Damper, piercing chip or the Siege aftershock give no charge. On impact at least 50 px from the ship, pull ordinary rocks up to `40 + 4 × rank` px towards the warhead before it explodes. Skip comets, volatiles, boss parts and movement closer to the player inside 50 px. The meter locks for 3 s after use.
 
-Fire rate bonuses from Overcharge, loaders, Targeting CPU and Fire Control add together. Divide the weapon cooldown by `1 + total bonus`. Beam duration, beam tick spacing, burst spacing and projectile caps stay fixed. See the [prototype trials](docs/support-playtest.md).
+Fire rate bonuses from Overcharge, loaders, Targeting CPU, Fire Control and Twin Feed add together. Divide the weapon cooldown by `1 + total bonus`. Beam duration, beam tick spacing, burst spacing and projectile caps stay fixed. See the [prototype trials](docs/support-playtest.md).
 
-Passives are data in `passives.json`: `effects` apply once per level, `firstLevel` once when owned. Ops: `add`, `pct` (additive percentage) and `mul`; stat = `(base + sum(add)) * (1 + sum(pct)) * product(mul)`, so "+8%/level" is linear (+40% at L5). `lives` is instant (granted on pick). Phase Shield: the first level grants one charge (`shield`), each level cuts `shieldRecharge` by 10%; a charge absorbs a hit (the rock breaks, 0.75 s invulnerability).
+Support ranks come from `passives.json`. Apply `firstLevel` once and `effects` per rank using the stat calculation in section 13.4. See section 9 for recovery and collision rules.
 
 ---
 
@@ -387,7 +393,7 @@ A card category in `weapons.json` `"mods"`: each mod has 3 levels, applies to **
 
 | Mod | Effect (L1 / L2 / L3) | Visual tell |
 |---|---|---|
-| Piercing | Bolts and pellets pass through 1 / 2 / 3 small rocks | White streak behind the shot |
+| Piercing | Bolts and pellets pass through 1 / 2 / 3 Small rocks. Remaining Pierce strips Elite Armour at four times incoming damage. | White streak behind the shot |
 | Ricochet | A bolt / pellet that would stop bounces to the nearest other rock within 70 / 100 / 110 px (twice at L3) | Bounced shots turn yellow, a spark ring at the bounce |
 | Fragmenting | 35 / 50 / 65% of hits throw 3 / 3 / 4 shrapnel shards (0.5 damage each) | Orange shards |
 | Cryo | Hit rocks move at 0.6 / 0.5 / 0.4x speed for 1.5 / 1.8 / 2.2 s (heading unchanged) | Outline frosts blue, white frost glints |
@@ -397,27 +403,51 @@ A card category in `weapons.json` `"mods"`: each mod has 3 levels, applies to **
 
 There is no edge-wrap mod: shots already wrap.
 
-## 9. Lives, Death, and Failing
+## 9. Ship damage and loss
 
-- **Lives:** classic Asteroids lives, **3 baseline** (permanent upgrades add more). Any asteroid contact destroys the ship regardless of size (one hit = one life). Volatile explosions also destroy it. No HP bar, no regen. After a 1.5 s beat the ship respawns at screen centre with **2.0 s invulnerability** (blink), momentum zeroed (respawn waits for a clear 40 px radius, max 3 s). Weapons, level, passives and cargo persist across lives.
-- **Death** = losing the last life. The ship breaks into line fragments, a 2-second beat, then the **Round Summary** screen. Running out of lives ends the round and counts as death.
+One Ship flies the entire run. When Hull reaches zero, the Ship shatters and the run ends. There are no spare lives or mid-run respawns. Bare Ships start with Hull alone. Upgrades, Supports and fitted Modules can add protection.
 
-### 9.1 What is kept (resolved, Q1)
+| Hazard | Resolution |
+|---|---|
+| Elite shot or contact | 24 damage. Contact also knocks the Elite away. |
+| Boss shot | 32 damage. |
+| Small rock | Spend one full Shield Charge, otherwise one Armour Plate, otherwise take 110 Hull damage. Pocket starts at 100 HP. Hauler survives at 25 of 135 HP. |
+| Medium rock or Volatile blast | Same protection order, otherwise 220 Hull damage. |
+| Large rock or Boss part | Destroys any vulnerable Ship on contact. Armour, Shield and ramming cannot stop it. |
 
-| Outcome | Resources | Notes |
-|---|---|---|
-| Survive 5:00 (auto-return) | 100% + 10% completion bonus | - |
-| Return early (hold Interact 5 s) | 100% | No completion bonus |
-| Death (out of lives) | **50% of each ore (rounded down)**, "Emergency Beacon" permanent upgrade raises this (up to 80%) | Rare ores (Crystal, Plasma) kept at the same percentage |
+Shots and Elite contact drain Shield HP, then Armour HP, then Hull. A base 0.45 s grace period protects against repeated hits of this kind only. Surviving a rock impact grants a base 0.75 s of protection. Swordfish can destroy a Small or Medium rock with a head-on ram before the impact resolves.
 
-Rationale: voluntary early return is a real decision (bank vs push your luck) and dying does not feel like a total loss. A **"hardcore" option** (lose all) is out of scope.
+### 9.1 Returns and losses
 
-**Implemented (Phase 4):** `CargoRules.Bank` applies the table per ore: survive = `cargo + round(cargo * surviveBonus)` (half rounds up), return early = `cargo`, death = `floor(cargo * deathCargoKeep)`. The Survivor chest (7.1) adds `survivorChest` (3) units of the richest resource any type can drop by the round end (resources.json is ordered by value, so Plasma with the shipped data). Cargo is banked the moment the round ends, before the warp-out, so quitting or backgrounding during the animation can't lose it.
+| Outcome | Ore | Modules | Ship |
+|---|---|---|---|
+| Finish the timer | Stow plus the Risk bonus and Survivor Chest, limited by storage | Salvage enters inventory | Keep the hull and fittings |
+| Warp early | Stow up to available storage | Salvage enters inventory | Keep the hull and fittings |
+| Ship destroyed | Lose all Ore aboard | Lose salvage and Modules fitted to that Ship | Lose hull, Ship Upgrades and all Paint bought for that hull |
 
+Banked Ore, unlocked designs, cleared Risks, Feat progress, Mastery, Fleet research, spare Modules, fittings in The Hold and other Ships survive. Pocket is always free to replace. Section 10.3 lists the other hull prices.
+
+**Settlement.** Round each Ore’s completion bonus to the nearest unit, halves up. Add the three-unit Survivor Chest to the richest eligible Ore, currently Plasma. Apply the remaining storage limit separately per Ore and show excess as overflow. Save the result before the warp or destruction animation.
+
+**Stow, Bonus, Banked.** With room at The Hold, 99 Iron on Low Risk earns 10 extra Iron for 109 Banked. Only 99 count toward Hauler. If only 95 fit, the summary credits 95 Banked, zero accepted Bonus and 95 delivered toward Hauler.
+
+### 9.2 Protection and recovery
+
+- **Launch Shield** grants temporary invulnerability as flight begins. It starts at 2 s on Pocket. It adds no rechargeable Shield HP.
+- **Shield** starts empty. Each Charge holds 24 HP and takes 30 s to prime before modifiers. Fully spent impact Charges prime again. Gun damage pauses recovery for a base 6 s, then depleted HP in primed Charges refills at 4 HP/s. Partial HP can absorb gunfire. A rock requires a full Charge.
+- **Armour** starts full when equipped. A Plate has 20 HP, or 45 on Hauler. Armour does not regenerate.
+- **Repair Bots** restore 0.25 Hull HP/s per Fleet rank after 6 s without a hit, up to rank three.
+- **Life Steal** heals from damage actually dealt by Weapon hits. All projectiles, targets and Weapons draw on the same allowance. At most one second of unused healing accumulates.
+
+### 9.3 Layer feedback
+
+Full layers appear as small dots beneath the Ship. Base Hull is one layer, with another per 20 bonus HP. Each Shield Charge and Armour Plate gets its own dot. Show an incomplete layer as a curved meter until it fills. Hull sits on the left, Shield on the right and Armour outside the Hull arc. A missing system has no dot.
+
+Each broken layer shatters into six fragments over 0.32 s. Stagger simultaneous breaks by 0.04 s. Elite Hull, Shield and Armour bars and Boss cores use one, two or three segments according to stage. These boundaries preserve the existing HP pool and carry excess damage through. Boss plates shatter individually.
 
 ---
 
-## 10. The Hold and Permanent Upgrades (Phase 4-5)
+## 10. The Hold, progression and trade
 
 ### 10.1 Flying around The Hold
 
@@ -426,30 +456,27 @@ Fly around **The Hold** after the title and after each summary. The screen wraps
 - **Mothership**: a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. Static apart from the lights, the engine flicker and a slow 1 px bob; the hull stays around the bloom threshold, only the small lights glow. The **hangar bay is the Interact zone** (8 px + `interactRange`): "[R] UPGRADES" (drawn over the hull) opens the **Workshop** (10.2). Entering the hub from the title, the ship launches out of the hangar toward the middle (0.8 s coast; any input takes over at once).
 - **Three wormholes** lead to The Asteroid Belt. Low Risk is blue, Mid Risk yellow and High Risk red. A locked wormhole names the previous Risk and the selected Ship. Hold Launch for the warp. The banner shows The Asteroid Belt and the chosen Risk before the countdown.
 - **Layout (implemented, `HubLayout`):** the mothership and the three wormholes sit at random positions from a seed that is re-rolled on first arrival at The Hold and after every round, and kept while at The Hold (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others (wormholes and their labels keep `Gap` to the hull's drawn rectangle), stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre), which is never over the hull. The hull takes under a quarter of the canvas, leaving flying room at 360x360, 480x270, 600x270 and portrait.
-- Within range, the nearest hangar or wormhole shows its prompt. Tap the launch panel to set a Seed.
+- The nearest hangar, wormhole or visiting Trader in range shows its own prompt. The Trader docks in open space away from the other structures. Approach the ship marked **TRADER** and choose **Barter**.
 - **Practice rocks:** 4-6 slow Iron asteroids (`hub.rockType`, `speedMul` 0.3) drift around. They are harmless (no ship collision, no death, no lives). Shooting splits them as normal; each break drops `hub.orePerBreak` (1) Iron that is **banked straight into the inventory** on pickup. No XP orbs, no level-ups. They respawn one at a time every `hub.respawnSeconds` (5 s) to keep ~4-6 present.
 - The ship flies with the base loadout (starting weapon only); round loadouts never carry over.
 - **HUD:** the banked inventory across the top (all six resources), "+N ORE BANKED" after a round, lifetime stats (rounds, survived, best level) at the bottom. No lives or XP display.
 - **Pause** (Esc/P, Start, touch pause button): Resume / Stats / Settings / Quit to Title. Stats and Settings are panels over the pause menu (Phase 5); closing one returns to it.
 
-After a round: **Round Summary** (time survived, asteroids broken, ore gained with count-up animation, XP level reached, whether it was a full survive) then The Hold.
+The Round Summary shows time, rocks broken, level, Ore settlement, salvage and unlock progress before the pilot returns to The Hold.
 
-### 10.2 Permanent upgrade tree
+### 10.2 Workshop Upgrades
 
-Crafted using resources. Each node has levels; costs scale by `base * 1.5^(level-1) * costScale` rounded (half away from zero). The tree has 4 branches with prerequisites (a node unlocks when its prerequisite reaches the listed level, default 1). Tuned so that the first 3-4 upgrades are affordable after a single early round (~100 Iron).
-
-**Implemented (Phase 5):** `data/upgrades.json` holds the tree; costs below are the shipped values after balance pass #1 (the cheap Iron nodes were lowered 5 Iron each, Optics/Fast Loader 5 Iron and 2 Copper). Warp Drive has been **removed** from the design (decided, see the note and Q10); Engines has three nodes.
+Spend the active Ship’s banked Ore. A node requires its prerequisite at the indicated rank, defaulting to one. Each resource cost is `round(base × costGrowth^(rank − 1) × costScale)`, halves up. Pocket uses 1.5 growth and a scale of 1. The table gives its starting prices from `data/upgrades.json`. Ship Upgrades last until that hull is lost.
 
 | Branch | Node | Max Lvl | Effect per level | Example cost (L1) | Prereq |
 |---|---|---|---|---|---|
-| **Survival** | Spare Parts | 3 | +1 starting life (3 -> 6 max) | 35 Iron | - |
-| | Respawn Shielding | 3 | +0.5 s respawn invulnerability (base 2.0 s) | 60 Iron, 20 Copper | Spare Parts 1 |
-| | Phase Shield Core | 3 | Start each round with a 1-hit shield (absorbs one collision, recharges per level) | 40 Silver, 30 Copper | Respawn Shielding 1 |
-| | Emergency Beacon | 3 | Death keeps +10% cargo (base 50%) | 30 Gold, 50 Copper | Spare Parts 2 |
+| **Survival** | Bulkheads | 3 | +20 Hull HP | 35 Iron | — |
+| | Launch Shield | 3 | +0.5 s launch protection | 60 Iron, 20 Copper | Bulkheads 1 |
+| | Phase Shield Core | 3 | Add a Charge at rank one and cut recharge time by 15% per rank | 40 Silver, 30 Copper | Launch Shield 1 |
+| | Warp Relay | 3 | −0.5 s Warp Time | 30 Gold, 50 Copper | Bulkheads 2 |
 | **Engines** | Ion Thrusters | 5 | +5% base thrust/max speed | 25 Iron | - |
 | | Gyro Stabilisers | 5 | +5% rotation speed | 25 Iron | - |
 | | Inertial Dampers | 3 | +15% braking drag off thrust (control) | 40 Copper | Ion Thrusters 2 |
-| | ~~Warp Drive~~ | - | **Removed** (decided; see note) | - | - |
 | **Weapons** | Calibrated Optics | 5 | +5% base damage | 30 Iron, 8 Copper | - |
 | | Fast Loader | 5 | +5% fire rate | 30 Iron, 8 Copper | - |
 | | Armoury Slot | 1 | Slots 4 -> 5 weapons | 40 Gold, 20 Crystal | Calibrated Optics 3 |
@@ -460,47 +487,124 @@ Crafted using resources. Each node has levels; costs scale by `base * 1.5^(level
 | | Level-Up Reroll | 3 | +1 reroll per round (Interact on the cards, or the touch Interact button) | 30 Silver, 10 Gold | Prospector 2 |
 | | Cargo Scanner | 3 | Slightly raises rare asteroid weights (+8%) | 50 Gold, 30 Crystal | Ore Refinery 2 |
 
-Note on Warp Drive: **removed permanently (decided).** It would have needed an active-ability gesture (double-tap thrust or "hold fire + thrust") under the "one button" rule; it is left out of the game for good, and every upgrade stays passive. Q10 is closed.
-
-Phase Shield Core: level 1 adds one shield charge at round start; every level also cuts the shield recharge 15% (it stacks with the in-round Phase Shield passive). Emergency Beacon: death keeps `deathCargoKeep + 10%/level`, capped at `maxDeathKeep` (0.8). Cargo Scanner: +8%/level weight for every asteroid type richer than Iron, in rounds only. Armoury Slot raises `maxWeapons` by one. Respawn Shielding also lengthens the invulnerability when the round goes live.
-
-**Workshop UI:** a full-screen panel under the banked-ore strip: one column per branch, one cell per node (name, level pips, a green + when affordable now, a padlock when locked), then a details box (name, level, description, what the next level changes e.g. "LIVES 3>4", the cost in resource colours with shortfalls in red, the prerequisite when locked) and a hold-to-buy button that fills over `holdSeconds` (0.6 s). Stick / D-pad / arrows move (left-right between branches, up-down within one, hold to repeat); hold fire (A / Space) to buy; fire must be released between purchases; a refused purchase plays a buzz and flashes the box red; Interact, Esc or gamepad B / Backspace closes. Touch: tap a node, then press and hold the Buy button (a finger anywhere else never buys); the X top-right closes. Sounds: move tick, a purchase chime, a denied buzz. Laid out against the canvas (`WorkshopLayout`): fits 360x360, 480x270, 600x270 (and 270x480 with short names).
+**Buying.** A green plus marks an affordable node. A lock marks a missing prerequisite. The details panel shows the next change, costs and shortfalls. Tap an Upgrade to inspect it. Hold the tile itself for 0.6 s to buy one rank on Pocket. Sliding off cancels. Touch has no separate Upgrade purchase button. With a controller or keyboard, highlight the node and hold Fire. Release between purchases.
 
 ---
 
 ### 10.3 Ships (implemented)
 
-Deliver 200 Ore to The Hold across safe returns to unlock Hauler. Each later [Ship Feat](docs/ship-feats.md) requires two different methods on separate returns. Beating High Risk with the newest Ship also unlocks the next Ship. Each run unlocks at most one Ship.
+**Feats unlock designs.** Deliver 200 Ore to The Hold for Hauler. Multiple safe trips count, including early warps. Count only Ore carried from The Belt and accepted into storage. Exclude bonuses, chest rewards, practice rocks, trades and overflow. Spending Ore leaves progress intact.
+
+Each later Feat requires two different methods on separate safe returns. Interceptor rewards aimed kills, Carrier autonomous kills, Destroyer multi-target hits, Swordfish close-range kills and Turret fighting near the centre. The [Ship Feats table](docs/ship-feats.md#other-hulls) lists eligible Weapons and thresholds. Alternatively, beat High Risk with the newest Ship to unlock the next design. Award at most one design per run.
+
+**Replacement and capacity.** Preview a missing hull in the Workshop and hold to replace it. Deduct Iron from its own reserves first and cover any shortfall from Pocket. Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%.
+
+| Ship | Base Stow per Ore | Module Slots | Replacement Iron | With Salvage Crew III |
+|---|---:|---:|---:|---:|
+| Pocket | 99 | 2 | Free | Free |
+| Hauler | 198 | 4 | 80 | 56 |
+| Interceptor | 99 | 2 | 60 | 42 |
+| Carrier | 149 | 4 | 140 | 98 |
+| Destroyer | 124 | 3 | 120 | 84 |
+| Swordfish | 99 | 3 | 90 | 63 |
+| Turret | 99 | 3 | 100 | 70 |
+
+**Ship identities.** Each Ship starts at Low Risk and has its own Weapon pool, Support pool, handling and Workshop tree.
 
 | Ship | Feel | Starts with | Weapons | Themed evolutions | Workshop |
 |------|------|-------------|---------|-------------------|----------|
 | POCKET | the original, unchanged | Blaster | all 8 | the eight in 8.1 | `upgrades.json` |
-| HAULER (gold) | big boxy freighter, slow, heavy turning, 1 armour plate, big magnet | Breaker (slow hard slugs; RIVET / WRECKER) | Breaker, Spread, Beam, Mines, Nova | Breaker + Ore Yield = Ore Crusher (ore flies to you); Nova + Armour Plating = Quake; Beam + Hooks = Mining Beam; Spread + Damper = Flak Cannon | HULL / CARGO / DRIVE / TOOLS, `hl*` nodes |
-| INTERCEPTOR (pink) | tiny dart, very fast, twitchy, long drift, 2 lives | Needler (rapid short-range needles; STREAM / RAIL) | Needler, Spread, Chain, Seeker | Needler + Servos = Rail Driver; Spread + Targeting CPU = Flak Storm; Chain + Engine = Storm Coil | AFTERBURN / GUNS / PILOT / SALVAGE, `ib*` nodes |
-| CARRIER (blue) | slow hexagonal mothership, built-in Phase Shield charge, fights with drones | Escort Wing (drones that fly out to ram rocks; PICKET / STRIKE WING) | Escort Wing, Seeker, Mines, Nova | Escort Wing + Drone Bay = Carrier Wing (ore flies to you); Nova + Shield = Supernova | HANGAR / SHIELDS / LOGISTICS / ENGINES, `cv*` nodes |
-| DESTROYER (teal) | long gunship, very hard to fly: turn inertia (`turnAccel`), long drift, a long narrow hull (4 collision circles), 1 armour plate | Twin Battery (blasters fire from the bow AND the stern; SALVO / HEAVY SHELL) | Twin Battery, Spread (also fires both ways), Seeker, Mines, Chain | Twin Battery + Heavy Rounds = Dreadnought Guns; Spread + Fire Control = Broadside | HELM / GUNNERY / HULL / SALVAGE, `dd*` nodes |
-| SWORDFISH (orange) | long and sharp: never stops in rounds (`minSpeed` 110), rams rocks met within 45 degrees of its nose (`ramArc`, `ramDamage` 16), 1 armour plate | Harpoon (fast piercing spears; VOLLEY / BARBED) | Harpoon, Spread, Chain, Seeker, Nova | Harpoon + Engine Tuning = Trident; Chain + Engine = Storm Coil; Spread + Damper = Flak Cannon | SPEED / BILL / SPEARS / SURVIVAL, `sf*` nodes (Honed and Tempered Bill raise ram damage) |
-| TURRET (lilac) | anchored in the middle in rounds (`anchored`): it can only turn, so the player keeps swinging it round; big magnet, 1 armour plate; it still flies (slowly) at The Hold | Autocannon (long-range rapid fire; QUAD / RAILGUN) | Autocannon, Orbit Drones, Beam, Chain, Nova, Seeker | Autocannon + Overcharge = Citadel Guns; Beam + Turn Servos = Lighthouse | GUNS / MOUNT / RADAR / SUPPLY, `tu*` nodes |
+| HAULER (gold) | big boxy freighter, slow, heavy turning, big magnet | Breaker (slow hard slugs; RIVET / WRECKER) | Breaker, Spread, Beam, Mines, Nova | Breaker + Ore Yield = Ore Crusher (ore flies to you); Nova + Armour Plating = Quake; Beam + Hooks = Mining Beam. Spread + Damper Field gives Flak Cannon. | HULL / CARGO / DRIVE / TOOLS, `hl*` nodes |
+| INTERCEPTOR (pink) | tiny dart, very fast, twitchy, long drift | Needler (rapid short-range needles; STREAM / RAIL) | Needler, Spread, Chain, Seeker | Needler + Servos = Rail Driver; Spread + Targeting CPU = Flak Storm; Chain + Engine = Storm Coil | AFTERBURN / GUNS / PILOT / SALVAGE, `ib*` nodes |
+| CARRIER (blue) | slow hexagonal mothership, fights with drones | Escort Wing (drones that fly out to ram rocks; PICKET / STRIKE WING) | Escort Wing, Seeker, Mines, Nova | Escort Wing + Drone Bay = Carrier Wing (ore flies to you); Nova + Shield = Supernova | HANGAR / SHIELDS / LOGISTICS / ENGINES, `cv*` nodes |
+| DESTROYER (teal) | long gunship, very hard to fly: turn inertia (`turnAccel`), long drift, a long narrow hull (4 collision circles) | Twin Battery (blasters fire from the bow AND the stern; SALVO / HEAVY SHELL) | Twin Battery, Spread (also fires both ways), Seeker, Mines, Chain | Twin Battery + Heavy Rounds = Dreadnought Guns; Spread + Fire Control = Broadside | HELM / GUNNERY / HULL / SALVAGE, `dd*` nodes |
+| SWORDFISH (orange) | Always moving in The Belt at 110 px/s or faster. Rams Small and Medium rocks head-on. | Harpoon with Volley or Barbed | Harpoon, Spread, Chain, Seeker, Nova | Harpoon + Engine Tuning gives Trident. Chain + Engine Tuning gives Storm Coil. Spread + Damper Field gives Flak Cannon. | SPEED / BILL / SPEARS / SURVIVAL |
+| TURRET (lilac) | anchored in the middle in rounds (`anchored`): it can only turn, so the player keeps swinging it round; big magnet; it still flies (slowly) at The Hold | Autocannon (long-range rapid fire; QUAD / RAILGUN) | Autocannon, Orbit Drones, Beam, Chain, Nova, Seeker | Autocannon + Overcharge = Citadel Guns; Beam + Turn Servos = Lighthouse | GUNS / MOUNT / RADAR / SUPPLY, `tu*` nodes |
 
-Each ship leaves some passives out (the Hauler has no Engine Tuning, Servos or Overcharge; the Interceptor no Magnet, Hooks or Shield; the Carrier no Engine or Servos), so its level-up cards differ. New passives: Armour Plating (`armor` +1, Hauler), Targeting CPU (Interceptor), Drone Bay (`drones` +1 in every drone weapon, Carrier), Fire Control (Destroyer), Serrated Bill (`ram` +30%, Swordfish), Bunker Plates (`armor` +1, Turret).
+The Support pool depends on the Ship. Hauler can earn Armour Plating. Carrier’s Drone Bay adds a Drone to each drone weapon. Targeting CPU and Fire Control belong to Interceptor and Destroyer respectively. Swordfish specialises in ramming and Turret in surviving without thrust.
 
-**Handling keys** (ship overrides): `turnAccel` (rad/s^2; 0 = instant): the turn rate builds up and dies away at this rate, so Classic keeps swinging after the stick is let go; Directional brakes in time to stop on the asked heading. Turn upgrades scale it too. `hull`: collision circles `[x, y, r]` along a long hull (rocks and blasts test each). `guns`: mounts `[x, y, angle]`; blasters and spreads fire from every mount at once (the blaster's live-bullet cap is per mount). `minSpeed` (rounds only): the speed never drops below it, topped up along the heading. `ramArc` / `ramDamage`: a rock touching the hull within `ramArc` degrees of the nose takes `ramDamage` x damage x the new `ram` stat; if that breaks it the ship is unharmed (0.12 s of grace past the pieces), otherwise it's an ordinary hit. `anchored` (rounds only): no thrust and no movement, only turning; the ship stays where it spawns, the middle. The demo pilot meets rocks head on with a ram ship, and steers its velocity (not just its heading) with a heavy-turning ship so it can still reach the wormholes.
+**Ship tuning in playtest**
 
-**Data.** `ships.json` lists the ships in unlock order; the first (the Pocket) uses the main data files unchanged. Every other entry names a `ship-<id>.json` with `name`, `desc`, `ship` (overrides on `ship.json`: handling, `lives`, `shield`, `armor`, `color`, `shape` line segments and engine `flames`), `startingWeapon`, `shared` (ids of main weapons and passives it may be offered), its own `weapons` and `passives` (ids unique across all ships), `evolutions` (override or add an evolution on a weapon it has, keyed by weapon id) and its own `upgrades` tree (node ids unique across all trees; the save keeps one flat levels list, so each ship keeps its own purchases). A shared weapon keeps its normal evolution only if the ship has the required passive. Load errors name the ship's file. Each ship gets a `GameConfig` view with its pools, tree and starting weapon; the game swaps `Config` to it, so the sim needs no per-ship branches.
+- Interceptor’s Mod Rack adds a weapon Mod slot. Carrier’s Command Deck adds a Support slot and Flight Control extends Drone targeting range by 15% per rank.
+- Swordfish’s Honed Bill widens the ram arc by 3° per side per rank and adds 12% Ram Damage at rank one. Tempered Bill grants 0.06 s more protection per rank after a Ram kill. Serrated Bill releases two Shards per rank on a Ram kill.
+- Turret’s Bunker Plates add one Plate and 0.15 s of protection after impacts per rank. Shock Mounts extend protection against repeated gunfire by 0.1 s per rank.
+- Survival Mastery on Pocket adds 0.02 s of impact protection per rank. Carrier’s Shield branch Mastery shortens the delay before Shield recovery by 0.1 s per rank.
+- Ore Yield above 100% carries through. At 120%, a normal unit earns one guaranteed extra unit and a 20% chance of another.
 
-**New stats.** `armor`: plates per life; a hit takes a plate (shield first, then armour) with a ring and shield-hit sound and the respawn invulnerability, and a new life is whole again. HUD pips sit after the lives. `drones`: extra drones in every drone weapon.
+**Handling keys** (ship overrides): `turnAccel` (rad/s^2; 0 = instant): the turn rate builds up and dies away at this rate, so Classic keeps swinging after the stick is let go; Directional brakes in time to stop on the asked heading. Turn upgrades scale it too. `hull`: collision circles `[x, y, r]` along a long hull (rocks and blasts test each). `guns`: mounts `[x, y, angle]`; blasters and spreads fire from every mount at once (the blaster's live-bullet cap is per mount). `minSpeed` (rounds only): the speed never drops below it, topped up along the heading. `ramArc` / `ramDamage`: a Small or Medium rock touching the hull within `ramArc` degrees of the nose takes `ramDamage` x damage x the new `ram` stat; if that breaks it the ship is unharmed (a base 0.12 s of grace past the pieces), otherwise it's an ordinary hit. `anchored` (rounds only): no thrust and no movement, only turning; the ship stays where it spawns, the middle. The demo pilot meets rocks head on with a ram ship, and steers its velocity (not just its heading) with a heavy-turning ship so it can still reach the wormholes.
+
+**Data.** `ships.json` lists the ships in unlock order; the first (the Pocket) uses the main data files unchanged. Every other entry names a `ship-<id>.json` with `name`, `desc`, `ship` (overrides on `ship.json`: handling, Hull HP, Stow multiplier, replacement cost, `color`, `shape` line segments and engine `flames`), `startingWeapon`, `shared` (ids of main weapons and passives it may be offered), its own `weapons` and `passives` (ids unique across all ships), `evolutions` (override or add an evolution on a weapon it has, keyed by weapon id) and its own `upgrades` tree (node ids unique across all trees; the save keeps one flat levels list, so each ship keeps its own purchases). A shared weapon keeps its normal evolution only if the ship has the required passive. Load errors name the ship's file. Each ship gets a `GameConfig` view with its pools, tree and starting weapon; the game swaps `Config` to it, so the sim needs no per-ship branches.
+
 
 **Picking a ship.** The Workshop title row holds `< icon NAME >`. Up from the tree's top row (or a tap) selects it; Left / Right or Fire / Buy (and the arrows on touch) changes ship, and Down returns to the tree. The details box shows the ship's description, specs and what unlocks the next ship. Ships can only be changed outside a round. The Hold prompt reads SHIPS + UPGRADES once two are unlocked.
 
-**Each Ship has its own reserves at The Hold.** The inventory strip shows the active Ship’s Ore. Each Ship starts with storage for 999 of each Ore. Ore Storage raises that limit. Older saves assign existing Ore to Pocket.
+**Reserves.** Every Ship starts with room at The Hold for 999 of each Ore. Each of three Ore Storage ranks adds 999 per Ore per Ship. Ore Lockers add another 150 each. Removing a Locker preserves existing balances above the limit. New deposits can only fill available space.
 
-**Workshop pages.** A tab line under the title holds four pages; Up from the tree reaches the tabs (Left / Right or Fire change page, or tap one), Up again the ship picker.
-- **UPGRADES:** the ship's own tree, paid from its reserves.
-- **MASTERY:** one node per branch of the ship's tree (`masteries` in each tree, `masteryGrowth` 1.3), 15 levels of a small bonus in the branch's theme (+1% damage, +1% thrust and speed, +2% pickup radius, +0.05 s respawn invulnerability, ...). They open only once every node of that ship's tree is maxed, and each level costs 1.3 times the last (80 Iron, 10 Gold and 2 Plasma times the tree's `costScale` at level 1; level 15 is about 40 times that), so a maxed ship keeps a use for its ore.
-- **FLEET:** the Mothership tree (`data/fleet.json`, REFINERY / LABS / DOCKS): small bonuses for every ship (extra ore chance, rarer rocks, death keep, XP, damage, a reroll, respawn invulnerability, pickup radius, a spare life), paid from the active Ship’s reserves, `costScale` 3 and `costGrowth` 1.6.
-- **PAINT:** cosmetics (`data/paint.json`, slots HULL / FLAMES / TRAILS), bought per ship from its reserves (each ship's copy has ids `<ship>.<paint>`). Bought paint goes on at once; a press on owned paint takes it off or puts it back on (no hold, nothing spent). Hull paint colours the outline, life icons, armour pips and hit rings; flame paint the engine flames; a trail leaves sparks behind each engine while thrusting (particles only, no randomness, so the sim and snapshots don't change). Paint changes nothing in play.
+**Workshop pages**
 
-**Save.** Worn paint is `ships.paint: { shipId: { slot: nodeId } }`. `resources` is the first ship's reserves and `banks: { shipId: { resource: n } }` the others'; `ships: { unlocked, selected }` and `stats.winsByShip`; a locked or unknown selected ship falls back to the Pocket, and old saves start with only the Pocket. The run snapshot (v2) stores the ship flown and its armour plates.
+- **Upgrades** apply to the current hull. Losing it clears those ranks.
+- **Mastery** opens after maxing the Ship tree. Each branch has 15 ranks. Costs grow by 32% per rank. Earned bonuses remain active on replacement hulls. Max the tree again to buy further ranks.
+- **Fleet** research benefits all Ships. Two Cargo Bays ranks add 50 Stow each before the Ship multiplier. Ore Storage, Salvage Crew and Repair Bots are also Fleet purchases.
+- **Paint** changes Hull, Flames and Trails. Buying Paint equips it. Tap an owned choice to remove or reapply it. Ship loss destroys its Paint collection.
+- **Modules** manages spares, the selected Ship and the four Slots in The Hold. Fitting and removal are free.
+
+### 10.4 Visiting Traders and Barter
+
+Roll one visit at the end of each run, including early warp and destruction. Each Trader brings the listed Ore and **one** Module. The percentages in the last column are conditional on that Trader arriving.
+
+| Visitor | Chance | Iron | Copper | Silver | Gold | Crystal | Plasma | Module stock |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Rivet | 20% | 96 | 25 | 12 | 6 | 3 | 1 | Hull Brace 65%, Ore Locker 35% |
+| Kite | 20% | 64 | 42 | 24 | 10 | 5 | 2 | Vector Vanes 50%, Freight Rig 50% |
+| Vesper | 20% | 36 | 22 | 14 | 12 | 10 | 8 | Distress Beacon 99.8%, Star Forge 0.2% |
+| No Trader | 40% | — | — | — | — | — | — | — |
+
+The visit is shared across Ships. Closing Barter, changing Ships and reloading a save preserve the remaining stock. Ore given to a Trader does not replenish stock. A sold Module stays sold until the next visit.
+
+| Ore | Iron | Copper | Silver | Gold | Crystal | Plasma |
+|---|---:|---:|---:|---:|---:|---:|
+| Barter value | 1 | 2 | 3 | 4 | 6 | 8 |
+
+Mix any quantities of the six Ores from the active Ship’s reserves. Request any combination of available Ore and the offered Module. Each Ore can appear on only one side. **Price** is the requested Ore value times 1.25, rounded up once, plus the listed Module price if selected. The listed price already includes the Trader’s margin.
+
+For example, 2 Copper and 2 Silver have a combined value of 10. They buy 8 Iron. A pilot short on Iron can put surplus Ore straight toward the next Upgrade.
+
+**Confirmation.** Show Give / Owned, Take / Stock, Offer and Price. Tap plus or minus for individual units, or hold to accelerate. On a stick, move vertically to select a row, left to give and right to take. On the Module row, right includes it and left removes it. Hold Trade or Fire for 0.5 s. Show the excess on the button before accepting an overpayment. Traders give no change or carried credit. Reject insufficient payment, unavailable stock and purchases beyond storage without moving anything.
+
+### 10.5 Modules
+
+A Module belongs to the shared inventory, a specific Ship or The Hold. In **Workshop → Modules**, select a target and a Module, then Fit or Remove. The panel shows Slots used, spares, fitted copies, rarity, effect and source. A missing Module still shows where to find it.
+
+**Stacks** means each fitted copy takes its full Slot cost and adds its effect. **Unique** allows one fitted copy per target. A spare copy can stay in inventory. Ship Modules benefit only the Ship carrying them. Modules in The Hold benefit every Ship and survive Ship loss.
+
+| Module | Rarity | Target | Slots | Copies | Effect | Source and price in Barter value |
+|---|---|---|---:|---|---|---|
+| Hull Brace | Common | Ship | 1 | Stacks | +20 Hull HP | Rivet · 45 |
+| Ore Locker | Common | The Hold | 1 | Stacks | +150 storage per Ore per Ship | Rivet · 45 |
+| Vector Vanes | Uncommon | Ship | 1 | Stacks | +10% Turn Speed | Kite · 100 |
+| Freight Rig | Uncommon | The Hold | 1 | Stacks | +15 Stow per Ore before Ship multiplier | Kite · 100 |
+| Distress Beacon | Rare | Ship | 2 | Unique | Extra armed Elite, richer rocks and conditional Boss loot reroll | Vesper · 225 |
+| Mantle | Rare | Ship | 1 | Stacks | +1 Armour Plate | Motherlode |
+| Vein Scanner | Rare | The Hold | 1 | Stacks | +5 percentage points to extra Ore chance | Motherlode |
+| Twin Feed | Epic | Ship | 2 | Unique | +18% Fire Rate | Splitjaw |
+| Split Relay | Epic | The Hold | 2 | Unique | −0.5 s Warp Time | Splitjaw |
+| Royal Charter | Epic | The Hold | 2 | Unique | +1 Reroll per run | The Crown |
+| Star Forge | Legendary | The Hold | 3 | Unique | +20 percentage points to extra Ore chance | Vesper · 10,000 |
+| Diadem | Legendary | Ship | 2 | Unique | +1 Weapon slot. In playtest, grants a Support slot if all eligible Weapons already fit. | The Crown |
+
+### 10.6 Boss salvage and Distress Beacon
+
+Each cracked core makes one roll. The two outcomes on each row are exclusive to that Boss. A Module goes straight into unbanked Cargo without consuming Ore capacity. The summary names each Module recovered or lost.
+
+| Boss | Ship Module | The Hold Module | Empty |
+|---|---|---|---:|
+| Motherlode | Mantle 25% | Vein Scanner 15% | 60% |
+| Splitjaw | Twin Feed 18% | Split Relay 15% | 67% |
+| The Crown | Diadem 0.5% | Royal Charter 30% | 69.5% |
+
+**Distress Beacon** raises non-Iron rock weight by 40% of the base weight. At 3:30 of each stage an extra armed Elite with a violet outline hunts the pilot. Defeating it gives the ordinary Elite upgrade. Kill it before cracking that stage’s Boss to reroll an empty drop once. The reroll cannot grant a Legendary, replace a successful drop or carry into a later stage.
+
+**Legendary routes.** Star Forge appears on roughly one trip in 2,500. Diadem is exclusive to The Crown and keeps a 0.5% chance even with the Beacon. A pilot carrying earlier salvage can leave safely or risk it for a later Boss. See the [Trader and Module playtest](docs/traders-and-modules.md).
 
 ## 11. UI / HUD / Screens
 
@@ -509,20 +613,22 @@ All rendered into the low-res target using a bitmap pixel font (3x5), so UI scal
 | Screen | Contents | Input |
 |---|---|---|
 | **Splash** | The official Brutal logo (BRUTAL License 2.2), see 13.7 | Any button / tap after 1 s skips |
-| **Title** | Logo, "Press fire", version | Fire |
-| **The Hold** | Hangar, three wormholes, practice rocks and stored Ore | Fly, fire and interact |
-| **Workshop** | Branch columns, node icons, level pips, cost list, buy | Hold Fire or hold the Upgrade tile to buy |
+| **Title** | Logo, version and any saved run with elapsed time | Start, Resume Run or Abandon Run |
+| **The Hold** | Hangar, three wormholes, practice rocks, stored Ore and any visiting Trader | Fly, fire and interact |
+| **Workshop** | Ship picker, tabs, rank pips, costs, prerequisites and replacement preview | Hold Fire or hold an Upgrade tile to buy |
+| **Barter** | Owned quantities, finite stock, Module offer, price and overpayment | Adjust quantities, select Module, hold to trade |
+| **Modules** | Ship and The Hold tabs, available Slots, spares, source and effect | Select a row, then Fit or Remove |
 | **Launch** | Enter The Asteroid Belt on Low, Mid or High Risk | Tap to set Seed, hold to launch |
-| **HUD (round)** | Top-left: lives icons (ship pips); top-centre: timer (mm:ss); top-right: ore icons with counts (compact, only collected types); bottom: XP bar with level number; bottom-left: weapon/passive icon row (small) | none |
-| **Level-up** | Dimmed view of The Belt, 3 cards | Stick left/right to highlight, fire to pick |
+| **HUD in The Belt** | Level and XP at top left, timer and Boss bar at top centre, Stow at top right, loadout at bottom left, layered defences on the Ship | Red chevrons mark incoming and wrapping rocks |
+| **Level-up** | Dimmed view of The Belt, three cards and any Reroll charges | Tap a card or highlight and confirm. Interact rerolls. |
 | **Pause** | The Belt shows time left and Cargo. The Hold offers Stats, Settings and Quit to Title. | Esc, Start or pause icon |
-| **Round summary** | Stow, Bonus and Banked Ore | Fire to continue |
+| **Round summary** | Stow, Bonus, Banked, overflow, recovered Modules and next unlock | Tap or press Fire to continue |
 | **Ship loss** | Ship and Cargo lost, next unlock and summary | Fire to continue |
-| **Touch overlay** | Circle stick + pause icon (top-right) + Interact button (bottom-right, The Hold and The Belt) | n/a |
+| **Touch overlay** | Floating stick and pause icon. Brake, Auto Fire and Escape in The Belt | Hold Brake to turn without thrust |
 
-Phase 1 HUD: score and lives only (placeholder, minimal), plus an FPS/debug toggle.
+**Copy.** Use the mixed-case pixel font for descriptive text. Keep named mechanics and proper nouns recognisable. Use The Hold for home, The Asteroid Belt or The Belt for flight, Stow for capacity aboard a Ship and Banked for the amount actually credited. Show the cause of a lock and the next useful action.
 
-Accessibility: option to reduce screen shake/flash, larger stick, colour-blind-safe asteroid tint alternative (shapes already differ per type), hold-to-confirm toggles.
+**Accessibility.** Support larger text and stick sizes, reduced flashes and reduced screen shake. Keep distinct silhouettes and position cues for hazards.
 
 ---
 
@@ -537,7 +643,7 @@ Accessibility: option to reduce screen shake/flash, larger stick, colour-blind-s
 - **CRT post-process (implemented, `crt.json`, F2 toggles):** after playtest feedback the barrel curvature was reduced from 0.03 to **0.02** (about -33%); vignette (0.35) and corner radius (0.06) are unchanged, as both are measured on the curved image and stay consistent.
 - **Space-warp shockwaves (implemented, CRT only; `crt.json` `shockwave`):** impacts and explosions send a lens-like radial ripple across the screen, smooth at full output resolution (not snapped to canvas pixels), sized by the event: a tiny ripple on bullet / beam / drone / chain-arc hits, small and medium on small and medium rock breaks, medium for missile, mine and Nova blasts (at least as wide as the blast), large on large breaks, Volatile explosions and ship death. Inside the ring only, the scanlines and aperture grille bend with the warp over a faint local black lift, and a soft rim glows at the wavefront, tinted by the source (the rock type's colour, red-white for Volatile blasts and ship death, a neutral blue-white for weapon hits) at about the bloom threshold so it glows gently without reading as a gameplay object. A faint red/blue split marks the ring. Everything outside the rings stays true black (0,0,0) for OLED screens. Rings stay round on any canvas aspect, follow the curvature, and wrap: a ring crossing an edge also ripples on the opposite edge. The plain (F2) output has no warp.
 
-### 12.2 Palette (16 colours, fixed; all art restricted to it)
+### 12.2 Reference palette
 
 | Role | Hex |
 |---|---|
@@ -573,106 +679,74 @@ Colour identifies resources everywhere (asteroid outline, ore chunk, HUD count, 
 
 ### 13.1 Layering
 
-```
-+--------------------------------------------------------------+
-|  Platform host (per OS): window, SDL events, Vulkan device,   |
-|  swapchain, file paths, lifecycle (Android)                   |
-+---------------------+----------------------------------------+
-                      | InputState, dt, Frame callbacks
-+---------------------v----------------------------------------+
-|  Game.Core (pure C#, no SDL/Vulkan refs)                      |
-|   Simulation: ECS-lite world, systems, spawn director, rules  |
-|   Data: JSON-loaded definitions, Save data models             |
-|   Screens/State machine: Title, Home, Round, LevelUp, ...     |
-|   Output: RenderList (draw commands in logical pixels)        |
-+---------------------+----------------------------------------+
-                      | RenderList / AudioEvents
-+---------------------v----------------------------------------+
-|  Game.Rendering (Vulkan via Brutal): low-res render target,   |
-|  line/point batcher, font, nearest-neighbour upscale blit     |
-|  Game.Audio (IAudio impl)                                     |
-+--------------------------------------------------------------+
-```
-
-Suggested solution layout (adapt to the code already being built):
+`PocketSpace.Game` owns the simulation, data, screens, pixel rendering and save formats. It consumes `InputState` without depending on a specific device. `PocketSpace.Platform.Sdl` handles host input, audio and presentation. The deterministic game layer also powers the test suite and offline balance runner.
 
 ```
-PocketSpace.sln
-  src/PocketSpace.Core/        simulation, data, state machine (net library, no platform refs)
-  src/PocketSpace.Render/      Vulkan renderer, line batcher, font, upscale
-  src/PocketSpace.Platform/    SDL window/input/gamepad/touch -> InputState
-  src/PocketSpace.Desktop/     entry point (Win/macOS/Linux)
-  src/PocketSpace.Android/     entry point + lifecycle
-  tests/PocketSpace.Core.Tests/
-  data/                      JSON tuning (copied to output / packaged as assets)
+PocketSpace.slnx
+  src/PocketSpace.Game/
+  src/PocketSpace.Platform.Sdl/
+  src/PocketSpace.Desktop/
+  src/PocketSpace.Android/
+  src/PocketSpace.iOS/
+  tests/PocketSpace.Game.Tests/
+  tools/Balance/
+  data/
 ```
-
-Core has **no** reference to SDL/Vulkan. It takes an `InputState` and produces a `RenderList` and `AudioEvent`s. This makes the simulation unit-testable and deterministic (seeded RNG), and lets Android reuse the same Core.
 
 ### 13.2 Game loop and timestep
 
 - **Fixed timestep simulation at 60 Hz** (dt = 1/60), accumulator pattern, max 5 steps per frame (spiral-of-death clamp). Rendering at display rate; interpolate positions/angles with `alpha` for smoothness (or snap, since pixel art; interpolation recommended for high-refresh monitors).
 - Input sampled once per frame; per-step snapshot is held constant over the substeps (edge events like "fire pressed" latched until consumed).
 - Pause stops the accumulator, but UI still ticks on frame time.
-- Each round seeds two `System.Random` streams. The field, drops and combat share one. Starting Cache and the card roller use the other. A separate generator supplies fresh round seeds independently of time at The Hold.
+- The field and combat share one random stream. Starting Cache and the card draft use a second. Trader and Boss salvage rolls consume neither stream. A separate generator supplies fresh Seeds independently of time spent at The Hold.
 
 ### 13.3 Entity storage
 
 - Dense struct-of-arrays or an archetype-lite ECS; asteroids (hundreds), bullets, ore chunks, XP orbs and particles are high-count pooled entities. Use **fixed-capacity pools** with free lists, generation counters for handles, no allocation in the sim hot path (avoid GC hitches on Android).
-- Entity kinds: Ship, Asteroid, Bullet(+Missile), Pickup (Ore/XP), Mine, Drone, Effect (particle/line fragment).
+- The field tracks the Ship, rocks, Elites, Boss parts, player projectiles, hostile shots, pickups, mines, drones and visual effects. Inventory, Trader stock and fitted Modules live outside the field.
 - Components (conceptually): Transform (pos, vel, angle, spin), Collider (circle radius), Health, Lifetime, TypeId (def index), Owner.
 - Collision: circle-circle with a uniform grid broadphase (cell 32 px) with wrap-aware neighbour lookup (toroidal distance). A shape crossing the edge is tested against wrapped copies (or use toroidal delta in distance tests). Vector rendering draws a wrapped duplicate when near an edge.
 - Systems (ordered): Input -> Ship control -> Weapons -> Movement -> Wrap -> Collision -> Damage/Break -> Drops -> Pickup/Magnet -> XP/Level -> Spawn director -> Lifetime cleanup -> Effects.
 
 ### 13.4 Data-driven tuning (JSON)
 
-All numbers live in JSON loaded at startup (with a debug hot-reload on desktop). No gameplay constants in code beyond defaults for missing keys.
+Most tuning loads from JSON at startup. [Modules.cs](src/PocketSpace.Game/Modules.cs) defines Module IDs, effects, Slot limits, Trader offers, exchange values and Boss loot. [Dock controls](src/PocketSpace.Game/PocketSpaceGame.Dock.cs) handle Barter and fitting. [Encounters](src/PocketSpace.Game/PocketSpaceGame.Encounters.cs) schedule the extra Beacon Elite.
 
 ```
 data/
   ship.json          handling + base stats
   asteroids.json     size classes, types, hp, weights, behaviours, drop tables
-  difficulty.json    budget/speed/hp/rarity formulas, time gates, event waves
+  difficulty.json    stages, Risk profiles, spawn director, Elites, guns and swarms
+  boss.json          base Boss shape, timing, plate and core values, rewards
   resources.json     ids, colours, icons
   xp.json            curve coefficients
   weapons.json       per-level stats, evolutions
   passives.json      per-level stat modifiers (in-round)
   levelup.json       hand size, slot limits, card weights, fallback cards
-  upgrades.json      permanent tree: nodes, prereqs, costs, effects
+  upgrades.json      Pocket Upgrades and Mastery
   ships.json         ship roster in unlock order (10.3)
   ship-<id>.json     one per unlockable ship: handling, pools, evolutions, tree
-  fleet.json         the Mothership tree: upgrades for every ship (10.3)
+  fleet.json         research, storage, recovery and replacement discounts
   paint.json         cosmetics, bought per ship (10.3)
-  palette.json       colours
 ```
 
-Example (`asteroids.json` fragment):
-
-```json
-{
-  "types": [
-    { "id": "copper", "resource": "copper", "color": "copper",
-      "hp": [4, 3, 2], "weight": 28, "minTimeSec": 0,
-      "behaviour": { "kind": "sine", "amp": 6, "freq": 0.8 },
-      "xp": [1, 2, 3] }
-  ]
-}
-```
-
-Modifiers use a **stat pipeline**: base (JSON) -> permanent upgrades -> in-round passives -> weapon level, computed into a per-round `ShipStats` struct on change (not per frame). Effects are described as `{stat, op: add|mul, value}` so new upgrades need no code.
+**Stat calculation.** Apply the Ship’s Upgrades, Mastery, Fleet research, fitted Ship and Hold Modules, then in-round Supports. Combine effects as `(base + sum(add)) × (1 + sum(pct)) × product(mul)`. Rebuild stats when equipment changes. The simulation records fitted copies under `module/<id>` so the balance runner can reconstruct the launch loadout.
 
 ### 13.5 Save data (permanent progression)
 
-**Implemented (Phase 5):** `SaveSystem` + `ISaveStorage` in the platform-free game project (`FileSaveStorage` takes a directory, so an Android head can pass its app-data folder). Desktop uses `SDL_GetPrefPath("", "PocketSpace")` (e.g. `~/Library/Application Support/PocketSpace/`), `--save-dir <path>` overrides it and `--reset-save` deletes the save and backup first. Layout v1: `resources` and `upgrades` keyed by id, `stats` (rounds played / survived / returned / died, best level, best seconds, total ore, `oreByType`, `motherlodesCracked`), `settings` (master, music, sfx, musicMuted, crt, and from Phase 6a `controls` ("classic" / "directional") and `showFps`). Settings are **overrides only**: a key exists once the player changes it in game, otherwise `data/audio.json` / `crt.json` apply, so the tuned data defaults are never written back. Autosaves: entering the hub, the round end (with the bank, before the warp-out), each purchase, closing Settings, M / F2, pausing at The Hold, launching from the wormhole, quitting to the title and closing the app outside a round. In-round cargo only reaches the bank at the round end, so quitting mid-round banks nothing. A save that won't parse is copied to `save.json.corrupt` and the `.bak` is loaded; the next save doesn't back up the corrupt file over the good `.bak`. v0 (an index-ordered `inventory` array with flat stats, the Phase 4 in-memory layout) migrates to v1 (fixture `tests/.../Fixtures/save_v0.json`).
+**Persistent state.** `save.json` v1 stores Ship reserves, progression, upgrades, Paint, settings and statistics. The `modules` object stores shared spares and a rack per Ship or The Hold. The `visitor` object preserves the visit seed, remaining stock, Ore paid, whether the panel opened and whether the Module sold. A legacy save starts with no Modules or visitor. The next completed trip can bring a Trader.
 
-- `save.json` (versioned: `"version": 1`) in the platform's per-user data directory (`SDL_GetPrefPath` equivalent). Content: resources banked, permanent upgrade levels, stats, settings.
-- Write **atomically** (write temp -> flush -> rename) and keep one `.bak`. Save at: round end/return, any purchase, settings change, and on Android `OnPause`.
-- Migration function per version bump; unknown keys preserved; corrupt file falls back to `.bak`, then new game with a warning.
-- In-round state is **not** saved in save.json (an interrupted round on Android = treated as "return early" on next launch, or simply resume; see 13.6). **Implemented (resume run):** backgrounding mid-round (countdown or playing) writes a separate `run.snapshot` (`RunSnapshot`: a versioned, checksummed binary payload in base64) with everything the sim reads: field, ship, loadout, level-up hand and queue, timers, cargo, XP, swarms and the Motherlode. Particles, shockwaves, shake and the controls hint are dropped. Version 4 saves both random seeds and draw counts without changing either stream. The reader also accepts version 3 snapshots, which lack the original round seed. The next launch offers it once on the title (RESUME RUN / ABANDON RUN); resuming lands on the pause menu, abandoning is quitting mid-round (nothing banked). It is deleted when used, when the app returns to the foreground, when the round ends and by `--reset-save`; a damaged or unsupported snapshot is deleted with a warning.
+Write atomically and keep a backup. Save at settlement before the transition, after purchases, trades and fitting changes, and on the normal menu and lifecycle save points. Preserve balances above a reduced cap. Preserve unknown keys and migrate v0 saves. A corrupt main save falls back to its backup.
+
+**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 9 includes unbanked Module IDs, the Beacon hunter’s stage and whether it was defeated. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–9. Transient particles and camera effects need no replay.
+
+At launch, offer **Resume Run** with elapsed time or **Abandon Run**. Resume restores the saved simulation paused. Abandon discards the run without depositing anything. Consume the offer once. A damaged or unsupported snapshot is discarded with a warning. Playtest checkpoints described in 14.5 are separate from the playable snapshot.
+
+**Reset Progress.** At The Hold choose Pause → Settings → Reset Progress. The confirmation defaults to Cancel. Confirming clears progression, Ore, Ships, upgrades, Paint, Modules, the current visit, statistics and the queued Seed. Restart with Pocket and retain preferences and local playtest files.
 
 ### 13.6 Android considerations
 
-- **Touch input:** pointer-id tracking; stick anchored on first touch in the stick zone; all other pointers = fire. Touch coords converted from physical pixels to logical pixels through the same letterbox mapping used for rendering.
+- **Touch input.** Track finger IDs. Reserve touches on controls before assigning steering and shooting. When menus take over, ignore held flight fingers until released.
 - **Aspect ratios:** resolved by the resolution policy in 14.4: the canvas fills the screen at any aspect, the world wraps at the canvas size, and spawn budgets scale with the area.
 - Safe areas / notches: HUD margins respect display cutouts; the stick zone avoids gesture-navigation edges (inset 24 dp).
 - **Lifecycle:** on pause/background: pause the sim, save, release audio focus, stop the vsync-driven loop; on resume: recreate the Vulkan surface/swapchain if lost (`VK_ERROR_SURFACE_LOST` / `OUT_OF_DATE`), resume to the pause screen (never auto-resume into action). Handle `onTrimMemory` by dropping caches. Rotation locked to landscape.
@@ -699,37 +773,30 @@ Modifiers use a **stat pipeline**: base (JSON) -> permanent upgrades -> in-round
 
 ## 14. Balance and Tuning Notes
 
-### 14.1 Targets per round (average player)
+### 14.1 Distress Beacon trials
 
-| Metric | Target |
-|---|---|
-| Asteroids broken (all sizes) | 250–400 |
-| Levels reached | 10–14 |
-| Iron collected | 120–250 |
-| Rare ore (Copper+) | 20–60 total |
-| Death rate before 5:00 | ~15% |
+Compare Pocket with and without Distress Beacon on Seeds 3621–3632. Each condition covers 12 Seeds and five draft strategies, for 60 automated flights. Low uses a fresh Pocket. Mid and High use a fully upgraded Pocket with one rank in each Mastery. No Fleet upgrades are fitted. Each attempt starts independently. The measurements use gameplay commit `6688aef`, before the Ship tuning described in 10.3.
 
-(The per-tier death-rate row was removed: there are no cross-round tiers, 7.4. Difficulty within a round is the same every round; permanent upgrades are the only thing that changes between rounds.)
+| Risk | Survived without Beacon | Survived with Beacon | Modules recovered without Beacon | Modules recovered with Beacon |
+|---|---:|---:|---:|---:|
+| Low | 16/60 | 11/60 | 4 | 6 |
+| Mid | 23/60 | 28/60 | 8 | 27 |
+| High | 19/60 | 11/60 | 9 | 17 |
 
-### 14.2 Early upgrade affordability
+**Loot reroll.** Every successful High Risk flight filled Stow, so richer rocks alone paid nothing extra on completion. Replaying the Beacon flights with the conditional reroll raised total recovered Modules from 10 to 17 for the same 11 survivors. Mid Risk survival rose with the Beacon. Check whether the extra upgrade makes the encounter too favourable for experienced pilots. These are paired bot observations. Five policies on one Seed share starting conditions.
 
-First Workshop purchase after round 1 (about 100 Iron): 2-3 early nodes. Mid-game (rounds 5–8): the first silver/gold purchases. Full tree requires roughly 30+ rounds (tunable by `costScale`).
+### 14.2 Early affordability
 
-**Balance pass #1 (Phase 5), measured** with `BalanceTests` (headless, 480x270, demo pilot flying hub -> wormhole -> round x3, seeds 11/22/33/44/55; bank after three rounds, cheapest first-level nodes first, prerequisites respected):
+Pocket’s immediately available starting ranks cost 200 Iron and 16 Copper in aggregate. A fresh Ship can carry only 99 Iron. Barter gives pilots another way to turn excess Ore into a first purchase. Track the cost of the next desired rank, Iron left at The Hold, rejected overflow and the time until a useful Trader arrives.
 
-| Pilot | Per round | First-level upgrades affordable after 3 rounds |
-|---|---|---|
-| Dodging demo pilot (stand-in for a weaker player: dies every round at 0:40-3:50, banks 50%) | 21-387 broken, level 3-13, 9-179 Iron held | 3 3 5 6 6 (median 5) |
-| Invulnerable demo pilot (`--god`; survives every round) | 314-1134 broken, level 12-19, 233-627 Iron held, 60-300 Copper+ | 10 (every Iron/Copper/Silver node it can reach) |
+A safe early return can fund two or three starter purchases. Ship loss banks nothing. Compare starting warp at 1:30 or 3:00 with finishing Low Risk. Keep earlier runs with partial death payouts separate. See [Ship loss trials](docs/ship-loss-playtest.md) and [flight trials](docs/flight-playtest.md).
 
-A 14.1 "average" player (about 185 Iron and 40 rarer ore a round, 85% survival) lands between the two at roughly 7-9 first-level nodes after three rounds and 3-4 after the first, so the acceptance target (at least 5 after ~3 rounds) holds with margin; the weak bot sets the floor. Finding for pass #2: the invulnerable bot breaks 1.5-3x the 14.1 asteroid and ore targets (it never stops shooting and can't die), so the per-round targets should be re-checked with real-player telemetry before touching drop rates; costs, not drops, were tuned here.
+### 14.3 Playtest questions
 
-### 14.3 Pitfalls to watch
-
-- **Screen clutter:** pool caps (e.g. max 150 asteroids, 200 pickups, 400 particles) with graceful culling of oldest particles/pickups.
-- **Pickups behind the camera of attention:** orbs should be bright and the magnet strong enough to make hoovering feel good.
-- **Wrap fairness:** no spawn within 40 px of the ship; a "bullet wrap" lifetime keeps shots from circling forever.
-- **Touch fire discoverability:** show a brief tutorial hint ("tap anywhere to shoot") on first launch.
+- Do pilots take the Beacon voluntarily, and do they extract with salvage or stay for a later Boss?
+- How often does a pilot see the right Trader but lack the Ore or free Slots? Count a visit separately from a viewed offer.
+- Can pilots read the entry chevrons, hostile shots and layer breaks while braking on a phone?
+- Compare aimed and autonomous builds on the same Seeds. Record the competing pick, time to break Armour, first Evolution, Boss contact, early warps and Ship losses.
 
 ### 14.4 Resolution
 
@@ -743,17 +810,26 @@ A 14.1 "average" player (about 185 Iron and 40 rarer ore a round, 85% survival) 
 
 ### 14.5 Balance measurements and local playtest logs
 
-The [balance runner](tools/Balance/README.md) records simulated rounds and produces CSV tables and an offline interactive report. The [December baseline](docs/balance-baseline.md) covers 126,592 runs across seven ships. Section 14.1 gives human pacing targets. Bot results vary considerably with steering, permanent progress and draft choices.
+The [balance runner](tools/Balance/README.md) records simulated flights and generates reports. The [baseline](docs/balance-baseline.md) covers 126,592 earlier runs across seven Ships. Separate player, demo, automated and partial records. Compare Risk, Ship, permanent bonuses, fitted Modules, steering, firing mode and guidance before attributing a result to one item.
 
-Desktop players can opt in for one launch with `--balance-log <file.jsonl>`. An iOS development build made with `tools/build-ios.sh --playtest` records new rounds automatically in Files under Pocket Space → Playtests. Standard iOS builds leave recording off. Both platforms write locally at round end. Player, demo, test and simulated sources are analysed separately. At The Hold, tap the launch panel to enter a Seed. Back removes one digit and closes an empty keypad. Hold Launch to enter The Belt. Records include the build version, round seed, whether it was selected, starting settings, hull, Risk, upgrades, card offers and decisions, damage and overkill by source, ship hits, minute totals, boss time, outcome and cargo. There is no network collection. See the runner guide for interpretation and exclusions.
+**Player logs.** Desktop can opt in with `--balance-log <file.jsonl>`. iOS development builds made with `tools/build-ios.sh --playtest` record locally under Files → Pocket Space → Playtests. Standard iOS builds leave recording off. Nothing uploads automatically.
+
+The iPhone playtest writes a partial at launch, every five seconds of round time, after choices and rerolls, on backgrounding and on orderly exit. A crash can lose events since the last successful checkpoint. Resume restores prior choices from a matching `run.playtest` history. Missing history leaves the attempt marked partial. Match by Run ID and prefer a completed record over its checkpoint.
+
+**Balance workbook.** Record tuning in [changes.json](tools/Balance/changes.json) under the GitHub issue, including affected Weapons, Supports, Modules, before and after values and commit. Rebuild with `tools/Balance/tracker.sh`. The workbook separates item coverage, player records and bot trials.
+
+- **Choices and Exploration** distinguish picked, passed, rerolled and uncontested cards. Record the chosen alternative and whether the opening was guided.
+- **Rounds and Ore** show the Seed, Ship, build, Risk, outcome, Feat progress, Stow, accepted bonus and Banked totals. The launch log also records fitted Modules and combat outcomes.
+- **Traders** links the preceding visit to the next launch. Track unseen, passed and purchased offers, Ore exchanged in each direction, fitted copies, Beacon Elites and salvage lost or recovered. Mark older builds as unrecorded.
+- **Modules and Simulation** list equipment sources, prices, Slot costs and effects alongside matched survival, drops and recoveries.
 
 ---
 
 ## 15. Phased Implementation Plan
 
-Each phase is shippable/playable on desktop, with the acceptance criteria demonstrable via a short checklist. Android build arrives in Phase 6, but code in earlier phases must keep Core platform-free and the input abstraction touch-ready (touch mapping may be implemented earlier if cheap).
+These milestones record how the game was built. Use the preceding sections for current rules and the checks below when changing them.
 
-### Phase 1 — Flight, shooting, splitting (IN PROGRESS)
+### Phase 1 — Flight, shooting, splitting (IMPLEMENTED)
 
 **Goal:** the classic Asteroids core, rendered in pixel/vector style on all desktop platforms.
 
@@ -766,7 +842,7 @@ Tasks:
 6. Ship: rotation, thrust, inertia, drag, screen wrap, thrust flame visual.
 7. Bullets: pooled, lifetime, wrap, cooldown.
 8. Asteroids: procedural shapes, Large -> Medium -> Small splitting with inherited velocity; circle collision with toroidal distance; bullet-asteroid and ship-asteroid collision.
-9. Basic wave spawner (clear field -> next wave +1 Large), score, simple lives (3) and respawn/invuln, game-over -> restart.
+9. Basic wave spawning, score and collision handling. Section 9 now governs damage and Ship loss.
 10. Particle/line-fragment explosion on break and ship death.
 11. Handling and asteroid parameters loaded from `ship.json` and `asteroids.json` (so later phases do not refactor).
 
@@ -801,7 +877,7 @@ Acceptance criteria:
 
 ### Phase 3 — Level-up cards and weapons (IMPLEMENTED)
 
-Status: all 8 weapons, all 11 passives, Gatling Pulse evolution, Phase Shield, queued full-pause card UI (keyboard, gamepad, touch), HUD icon row. Unit tests cover 10k seeded draws, weapon level data, the stat pipeline, queued level-ups and a card-picking bot.
+The current draft includes Ship-specific pools, queued choices, paired paths and gated Evolutions. Sections 7–9 define the encounter rewards, inputs and recovery rules.
 
 **Goal:** the Vampire Survivors-style in-round build.
 
@@ -813,70 +889,41 @@ Tasks:
 5. Remaining weapons: Beam Laser, Mine Layer, Chain Arc, Nova Pulse (can slip to Phase 6 polish if schedule requires; at least 6 total weapons by end of phase).
 6. Passives (all in 8.2 that are not meta-dependent), shown in the HUD icon row.
 7. Icons (16x16) for weapons/passives; card art/layout.
-8. Optional evolutions (data format first; 1–2 implemented).
-9. Lives/damage model finalised (hit, respawn invulnerability, shield).
+8. Test Evolution path requirements, maxed partners and the one-minute gate.
+9. Verify Shield recharge, Armour consumption, Hull damage and Ship loss.
 
 Acceptance criteria:
 - A level-up always offers exactly 3 distinct valid cards (or fewer + fallback), never offers maxed items, respects slot limits (unit-tested over 10k seeded draws).
 - Each weapon's levels 1-5 visibly change behaviour per `weapons.json` and its numbers match the data.
 - Passives change stats as described (verified by stat-pipeline unit tests).
 - A full test run with a bot picking random cards never crashes or deadlocks the level-up flow, including simultaneous level-ups.
-- Fully playable with only the single stick + fire input (card selection included) on keyboard and gamepad.
+- Test flight, Brake, Interact and card selection on both keyboard and gamepad.
 
 ### Phase 4 — Rounds, timer, The Hold (IMPLEMENTED)
 
-Status: Title -> The Hold -> Countdown (3 s, field frozen, ship can turn) -> Round -> RoundEnd (1.5 s warp-out with the field fading, or a 2 s death beat) -> Summary (count-up) -> Home. The HUD timer counts down (yellow under 0:30, flashing red under 0:10). Pause menu (Resume / Return to The Hold) on Esc/P, gamepad Start or the touch pause button; `PocketSpaceGame.Pause()` is the entry point for Android backgrounding. Banked inventory (`Inventory`) is in memory. Home base shows the six-resource readout, a docked ship, lifetime stats, Launch and a Workshop placeholder panel (Phase 5). All menus use the shared `Menu` (stick/D-pad/arrows/WASD move, fire/A/trigger/Enter select, tap an item). F3 toggles a debug overlay (threat budget, speed/HP multipliers, live type mix). Silver, Crystal, Volatile and Dense are in (5.2). Tests: cargo outcome table, exact 5:00 auto-return with bonus and chest, return early at 0 s / 1 s / 40 s, pause and tap input, the full screen flow, round 1 vs round 50 identical (full state snapshot, then 100 s of identical play), no leftovers after a round, t=0:10-0:50 vs t=4:00-4:45 sim distributions over 5 seeds, and each new type's behaviour. Smoke: `--demo --god --time-scale 10` plays a whole round to the summary and home (`--round-seconds` also overrides the round length).
+**Flow.** Title → The Hold → Launch → Countdown → The Belt → Round Summary → The Hold. The field fades over 1.5 s on warp. Destruction has a 2 s beat.
 
-Superseded since: the home menu screen became The Hold (10.1), and Return to The Hold moved from the pause menu to the 5 s Interact hold (7.1). See "Hub, Interact and resolution" below.
+Acceptance checks
 
-Decisions: escalation is within a round only and `StartRound` resets every in-round field (asserted by the round 1 vs 50 test). Silver has no time gate (the GDD gates only Dense, Crystal and Volatile). Settings/Quit are not in the pause menu yet (settings arrive in Phase 5). On desktop Esc pauses or resumes in a round, goes back to the title from home, and quits from the title.
+- Complete Low, Mid and High at 5:00, 10:00 and 15:00. Confirm stage changes keep the Ship and its build.
+- Verify early warp, completion and destruction against the settlement rules in 9.1.
+- Check that a clear requires at least one Boss crack and unlocks only the next Risk on the selected Ship.
+- Verify that each departure starts a fresh field and draft. Test Seed entry and hold-to-launch with touch, keyboard and controller.
 
-**Goal:** the round loop and The Hold screen.
+### Phase 5 — Progression, trade and saves (IMPLEMENTED)
 
-Tasks:
-1. Game state machine: Title -> The Hold -> Launch -> Round -> Summary -> The Hold.
-2. Round timer (5:00), countdown start, end-of-round warp-out, early Return (pause menu), death flow with kept-cargo rules from section 9.1.
-3. Within-round difficulty escalation: formulas from `difficulty.json`, time-gated asteroid types, swarm events and telegraphs, remaining asteroid types (Silver, Crystal, Volatile, Dense).
-4. Bank cargo to a persistent inventory object (in memory; disk comes in Phase 5).
-5. The Hold screen + Round Summary screen, HUD timer, pause menu.
-6. Fresh run state at each round start (everything in-round reset; test enforced).
+Acceptance checks
 
-Acceptance criteria:
-- A round ends at exactly 5:00 with auto-return; Return Early works at any time; death follows the chosen death rule (default 50%).
-- Cargo banked equals the outcome table in 9.1 (unit tests for each outcome).
-- Starting a new round shows no leftover weapons/levels/pickups/asteroids from the previous round.
-- Spawn counts, speed, and type mix change over the 5 minutes per the formulas (verified in the debug overlay and by a sim test comparing t=0:30 vs t=4:30 distributions).
-- No cross-round difficulty state exists: round 1 and round 50 start identically (test enforced).
-
-### Hub, Interact and resolution (IMPLEMENTED, between Phases 4 and 5)
-
-Status: the canvas size follows the window (14.4); `InputState.Interact` (R / gamepad Y / touch button, gamepad fire moved to A with RT as an alternate); hold Interact 5 s to warp to The Hold (7.1); the pause menu in a round is Resume only; the home menu is replaced by The Hold (10.1). Tuning: `fleeHoldSeconds` and `hub` in `difficulty.json`. Tests: canvas size table (the examples in 14.4 plus odd and tiny sizes), area-scaled budgets, layouts at 360x360 / 600x270 / 270x480, the 5 s hold returning to The Hold with 100% cargo while flying and shooting, release and death cancelling, the launch press not charging a flee, hub rocks harmless and banking Iron directly with no XP, hub respawn, Interact at the wormhole starting a fresh round, hub pause to title. Smoke: `--demo` flies hub -> wormhole -> round; `--demo-flee` also holds Interact to test the warp; `--capture <dir>` saves canvas PNGs; `--touch-ui` shows the touch buttons.
-
-### Phase 5 — Permanent upgrades and save (IMPLEMENTED)
-
-Status: `data/upgrades.json` (16 nodes in 4 branches, Warp Drive left out) loads into `UpgradesConfig`; `UpgradeRules` does cost (`base * costGrowth^(level-1) * costScale`), prerequisites, max level and the purchase transaction. Owned levels feed the stat pipeline through `Loadout.Permanent` (`ShipStats.Build` takes passives and upgrades as `IEffectSource`s); new permanent stats `extraLives`, `invulnerability`, `deathKeep`, `rerolls`, `weaponSlots`, `rareWeight`, `startingCache`. They apply at round start (and at The Hold for handling): lives, respawn invulnerability, shield, death keep, rerolls (Interact on the level-up cards), Starting Cache (a weapon, or the "STARTING CACHE" two-card hand), Armoury Slot, Cargo Scanner. Workshop UI and save as described in 10.2 and 13.5. Hub pause menu: Resume / Stats / Settings / Quit to Title; Stats shows rounds played / survived / returned / lost, best level, longest round and lifetime ore by type; Settings has master / music / effects volume, music on/off and CRT on/off (M and F2 also persist). `InputState` gained `Back` (gamepad B, Backspace) and `Pointer` (a held finger, for the touch Buy button). Tests (`MetaTests`, `BalanceTests`): exact cost deduction and 1.5x level scaling, prerequisites / max level / funds, every upgrade's effect in the next round (lives, stats, respawn invulnerability at go, shield, beacon death banking and its cap, rerolls, cache L1/L2/L3, armoury slot, scanner weights), save round-trip, unknown keys kept, atomic write + `.bak`, corrupt -> `.bak` recovery (and both corrupt -> new game), v0 fixture migration, quit mid-round banks nothing, autosaves at the round end and at The Hold, settings defaulting to the data and not writing `audio.json`, the Stats / Settings panels, Workshop keyboard hold-to-buy / denied / back, touch tap + hold Buy, layout fits at 480x270 / 360x360 / 600x270 / 270x480, and the 3-round balance sim (numbers in 14.2). Smoke: `--demo` now flies to the base after each round and buys the cheapest affordable node (`[Workshop] bought ...`), with `POCKETSPACE_VK_VALIDATION=1` reporting 0 messages at 360x360 and 600x270.
-
-Decisions: Classic lives, so Spare Parts adds starting lives. Cargo rules unchanged (death 50% + Beacon, warp 100%, survive 100% + 10%). No abandon option; quitting mid-round banks nothing. Settings in the save are overrides of the data defaults. Warp Drive is out of the tree (later removed for good, Q10). Rerolls use Interact (no new button). Stats and Settings live at The Hold pause menu rather than separate stations. Upgrades also apply to the hub ship (same base loadout otherwise). Phase Shield Core stacks with the in-round Phase Shield passive. Rarity boost applies to every type richer than Iron. A save from a newer version loads its known fields.
-
-**Goal:** meaningful meta progression that persists.
-
-Tasks:
-1. `upgrades.json` tree loader, prerequisite and cost logic, purchase transaction.
-2. Workshop UI (branches, nodes, costs, level pips, hold-to-buy).
-3. Apply permanent upgrades through the same stat pipeline at round start (extra lives, engines, damage, cooldown, magnet, XP, ore yield, rerolls, starting cache, starting shield, respawn invulnerability, Emergency Beacon).
-4. Versioned `save.json`, atomic write, backup and migration; autosave points.
-5. Stats screen and settings persistence.
-6. Balance pass #1 (cost curves, ore/round targets from 14.1).
-
-Acceptance criteria:
-- Buying an upgrade deducts the exact cost, enforces prerequisites and max levels, and its effect is observable in the next round.
-- Quit and relaunch preserves resources, upgrades, and settings; a deliberately corrupted `save.json` recovers from `.bak` without a crash.
-- Save round-trip and migration are unit-tested; a v0 fixture upgrades cleanly.
-- After ~3 rounds, a typical player can afford at least 5 first-level upgrades (balance sanity).
+- Buy from the tile on touch. Check costs, prerequisites, maximum ranks and cancellation.
+- Verify replacement prices, persistent Mastery, shared Fleet effects and Feat progress after Ship loss.
+- Trade mixed Ore, exhaust a stock line and reload. Verify stock, balances and Feat progress. Try an underpayment and an over-cap request.
+- Fit stacked and Unique Modules. Verify Slot limits and isolate Ship loss from spares, other Ships and The Hold.
+- Resume before and after a Beacon kill and with Boss salvage aboard. Verify the same pending rewards and previous choices.
+- Load a legacy save and recover a corrupt main file from backup. Check both Cancel and confirmation on Reset Progress.
 
 ### Phase 6 — Android, polish, audio
 
-**Goal:** ship-quality on all four platforms.
+**Goal.** Verify the full loop on desktop, Android and iOS.
 
 Tasks:
 1. Android head project: SDL activity, Vulkan surface, touch input finalised (floating stick circle, tap-to-fire, multi-touch), lifecycle (pause/resume/surface loss), safe areas, landscape lock, back button, haptics.
@@ -885,14 +932,14 @@ Tasks:
 4. Juice (6b, done; tuning in `data/juice.json`): screen shake (trauma per event: large break, Volatile blast, ship death, swarm arrival, level-up; offsets the presented image sub-pixel inside the fixed CRT tube, capped at `shake.maxOffset`; Settings > Screen Shake, saved, default on; never touches the sim), hit-stop (45 ms on large breaks, 80 ms on ship death, capped at 90 ms total; small/medium hits never stop), pickup combo pitch (rapid pickups climb a major-pentatonic run; a same-instant burst shares one step), level-up transition (the sim eases to 0 over 0.35 s while an XP-green pulse + shockwave leaves the ship and a new major brass fanfare plays, the cards slide/pop in over 0.3 s with input ignored until they're in, the sim eases back up over 0.2 s after the pick; queued level-ups slide the next hand in over 0.18 s with the short arpeggio, no second intro), warp transitions (streaks rush into the wormhole and the screen whites out; home at the round end a radial zoom out of the ship and white-out; arrivals in the sector, summary and hub clear the white with outward streaks and a shockwave; Settings > Reduce Flashes, saved, default off, fades to dark instead of white and tones down hit flashes, the Nova Echo strobe, the level-up flash ring and shockwave glow, never touching the sim). Startup pre-warm (a throwaway game runs every screen, plus black frames through each GPU pipeline variant) removes the first-hub / first-level-up hitches.
 5. Tutorial hints (first launch), accessibility options, final font/icon passes.
 6. Performance pass (allocations, GC, battery 30 fps option), packaging (Windows zip/installer, macOS app bundle, Linux AppImage/tarball, Android APK/AAB).
-7. Balance pass #2 using telemetry; remaining evolutions if time.
+7. Evaluate the matched flight trials against unguided player choices. Keep Evolution actives in design until separately implemented.
 
 Acceptance criteria:
 - Android build plays start-to-finish with touch alone; stick + tap-to-shoot work simultaneously; backgrounding and returning never crashes or loses banked resources.
 - Stable 60 fps on a mid-range Android (reference device TBD) at 4:30+ late-round load; no per-frame GC allocations.
 - Audio plays on all platforms; muting works; no clipping.
 - All platforms pass the manual regression checklist (launch, round, level-up, die, return, buy, relaunch).
-- Packages produced for all four platforms from CI.
+- Verify packages for each supported release target.
 
 ---
 
@@ -901,29 +948,21 @@ Acceptance criteria:
 | Risk | Mitigation |
 |---|---|
 | Vulkan line rendering inconsistencies across GPUs/Android | CPU raster to a small buffer or quad-based lines behind `RenderList` abstraction |
-| Touch controls feel bad (stick + tap) | Early playtest in Phase 4 on a device; adjustable stick size/position |
+| Touch controls compete for thumb space | Check Brake, Escape, Auto Fire and hold-to-buy on a phone. Allow stick size adjustment. |
 | Screen clutter makes the game unreadable at 480x270 | Pool caps, palette-by-resource, try 400x225, pickup timeouts |
 | Balance spiral (too easy or too hard late) | JSON tuning, bot soak tests, telemetry |
 | GC hitches on Android | Pooled entities, struct data, allocation tests in CI |
-| Scope creep in weapons | Ship first 6; evolutions optional |
+| Evolution complexity | Keep the proposed active skills separate from the current card and Module rules. |
 | Audio library unspecified | `IAudio` abstraction; pick backend in Phase 6 (or earlier spike) |
 
 ---
 
-## 17. Open Questions
+## 17. Open questions
 
-1. ~~Death penalty~~ **RESOLVED:** running out of lives keeps 50% of cargo (Emergency Beacon upgrade can raise it). See 9.1.
-2. ~~Fire button semantics after Phase 3~~ **RESOLVED:** holding Fire shoots the primary blaster; while Fire is held each secondary weapon fires as soon as it is off cooldown, then goes back on cooldown. Nothing fires while Fire is not held. See section 3.
-3. ~~**Auto-fire default**~~ **RESOLVED** by Q2: hold-to-repeat on all platforms.
-4. ~~**Aspect ratio policy**~~ **Resolved:** canvas sized from the window (largest integer scale with a 270-360 px short side), playfield = canvas, budgets scaled by area (14.4).
-5. **Brake / reverse input:** should "down" (S / stick down) do anything (brake, flip, nothing)? Proposal: nothing in v1; possible Damper-style brake as a permanent upgrade.
-6. **Drop rule:** ore on every break (proposed) vs only on final break; which feels better against the XP orb economy?
-7. **Audio stack:** Brutal packages listed (SDL, Vulkan) do not cover audio; is there a Brutal audio package, or should we use SDL audio / a third-party library?
-8. ~~**Level-up pause**~~ **RESOLVED:** full pause; multi-level-up bursts queue one hand per level (section 8).
-9. ~~**Tier model**~~ **Resolved:** no cross-round tiers. Every round starts the same; escalation is within the round only.
-10. ~~**Active abilities**~~ **RESOLVED (removed):** Warp Drive is removed from the game permanently; all upgrades stay passive, keeping the "one button" rule. See 10.2.
-11. **Score:** keep an arcade score/high-score alongside mining, or drop it after Phase 1?
-12. **Currency sinks:** should Plasma/Crystal be used only in the tree, or also for a one-off "launch loadout" consumable?
-13. **Target hardware:** minimum Android API level, reference devices, and minimum desktop GPU/Vulkan version (MoltenVK on macOS assumed).
-14. **Round length and pacing:** fixed 5:00 (resolved by design: every round is identical, escalation is within the round only).
-15. **Name and branding:** working title only; legal check on the "Pocket Space" name (and avoiding the classic "Asteroids" trademark) before any public release.
+1. **Distress Beacon.** Does the extra upgrade make Mid Risk too easy once players learn the Violet Elite?
+2. **Iron demand.** How long does a pilot wait for a useful Trader, and how often does limited stock leave the next Upgrade out of reach?
+3. **Extraction.** Does exclusive Boss salvage make staying for another stage worth risking a fitted Ship?
+4. **Support discovery.** Do pilots return to an aimed or collection build after completing the Feat that introduced it?
+5. **Active skills.** The [Evolution active proposal](docs/evolution-actives.md) begins with Gatling Pulse, Swarm Rack and Siege Torpedo. Test intentional use, thumb reach and cooldowns before adding another control.
+6. **Platform targets.** Confirm minimum Android API level, reference devices and minimum desktop GPU requirements.
+7. **Presentation.** Decide whether to retain an arcade high score and confirm branding before public release.
