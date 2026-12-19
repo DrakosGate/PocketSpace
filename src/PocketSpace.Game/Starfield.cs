@@ -79,7 +79,9 @@ public sealed class Starfield
     /// <summary>Back to the layout's rest position (no drift).</summary>
     public void ResetDrift() => Array.Clear(_offsets);
 
-    public void Draw(Canvas canvas, StarfieldConfig config, float time)
+    public void Draw(Canvas canvas, StarfieldConfig config, float time) => Draw(canvas, config, time, default);
+
+    internal void Draw(Canvas canvas, StarfieldConfig config, float time, in RenderFrame frame)
     {
         int w = canvas.Width,
             h = canvas.Height;
@@ -91,8 +93,8 @@ public sealed class Starfield
             var layer = layers[l];
             var count = (int)(layer.Density * area);
             // The offset is in [0, w) x [0, h) unless the canvas just shrank; the modulo below copes either way
-            int ox = (int)_offsets[l].X,
-                oy = (int)_offsets[l].Y;
+            var offset = frame.Star(l, _offsets[l]);
+            int ox = (int)offset.X, oy = (int)offset.Y;
             var twinkle = (uint)(Math.Clamp(layer.Twinkle, 0f, 1f) * 1024f);
             for (var i = 0; i < count; i++)
             {

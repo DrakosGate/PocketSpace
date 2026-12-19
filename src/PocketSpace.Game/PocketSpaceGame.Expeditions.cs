@@ -126,10 +126,10 @@ public sealed partial class PocketSpaceGame
             result.UnlockedShip = next;
             result.ContractReward = "Bounty hull / " + next.Name;
         }
-        else if (roll < 12 && Upgrades[Facilities.Exchange] > 0)
+        else if (roll < 12 && Upgrades[Facilities.Exchange] > 0 && !hold.Traders.NomadDue)
         {
-            Bank.Visitor = TraderVisit.Nomad(random.Next(), (int)Stats[Stat.TraderStock]);
-            result.ContractReward = "Bounty / Nomad visiting";
+            hold.Traders.NomadSeed = random.Next();
+            result.ContractReward = "Bounty / Nomad next visit";
         }
         else if (roll < 25)
         {

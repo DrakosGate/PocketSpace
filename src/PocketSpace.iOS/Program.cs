@@ -48,7 +48,8 @@ public static unsafe class Program
             // SDL falls back to Playback when this is unset, which ignores the silent switch and stops the player's music
             Sdl.PInvoke.SetHint(Sdl.Constants.HintAudioCategory, "ambient");
             Sdl.PInvoke.SetHint(Sdl.Constants.HintVulkanLibrary, MoltenVkLoader.LibraryPath);
-            var demo = Environment.GetEnvironmentVariable("POCKETSPACE_DEMO") == "1";
+            var pacing = Environment.GetEnvironmentVariable("POCKETSPACE_PACING_TEST") == "1";
+            var demo = pacing || Environment.GetEnvironmentVariable("POCKETSPACE_DEMO") == "1";
 #if PLAYTEST_TELEMETRY
             var record = PlaytestLog.Create(demo);
 #endif
@@ -59,22 +60,26 @@ public static unsafe class Program
                     DataLabel = "embedded data/*.json",
                     Mobile = true,
                     PerfLogSeconds = 5,
-                    // The simulation runs at 60 Hz: on a 120 Hz screen every other frame would repeat the last one
+                    // Keep a power-conscious default. Only rendering follows the selected cap.
                     DefaultFrameRate = 60,
+                    UseIPhoneFrameRates = UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone,
                     PowerSaving = PowerSaving,
                     SetSurfaceScale = SetSurfaceScale,
                     SyncWindowLayout = UIKit.UIDevice.CurrentDevice.UserInterfaceIdiom == UIKit.UIUserInterfaceIdiom.Pad
                         ? SyncPadLayout : null,
                     DisplayCornerRadius = DisplayCornerRadius,
                     WaitInBackground = WaitInBackground,
-                    Haptics = new TapticHaptics(),
+                    Haptics = pacing ? null : new TapticHaptics(),
+                    PacingTest = pacing,
+                    God = pacing,
+                    SaveDir = pacing ? Path.Combine(Path.GetTempPath(), "PocketSpacePacing")
+                        : demo ? Path.Combine(Path.GetTempPath(), "PocketSpaceDemo") : null,
                     // Testing: SIMCTL_CHILD_POCKETSPACE_DEMO=1 / POCKETSPACE_DEMO=1 in the launch environment
                     Demo = demo ? new DemoPilot { Shop = true } : null,
 #if PLAYTEST_TELEMETRY
                     // Exercise the same device writer with a bot, without touching the player's progress.
-                    SaveDir = demo ? Path.Combine(Path.GetTempPath(), "PocketSpaceDemo") : null,
-                    TimeScale = demo ? 6 : 1,
-                    RecordBalance = record,
+                    TimeScale = demo && !pacing ? 6 : 1,
+                    RecordBalance = pacing ? null : record,
                     RecordCheckpoint = demo ? null : record,
 #endif
                 }

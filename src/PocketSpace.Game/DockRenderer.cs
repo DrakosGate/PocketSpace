@@ -48,9 +48,10 @@ internal static partial class DockRenderer
         c.TextFixed("TRADER", x - PixelFont.MeasurePixels("TRADER", 1) / 2, y + 14, tint);
     }
 
-    private static void Label(Canvas c, UiRect r, string text, uint ink, int size = 1)
+    private const int Body = 1, Heading = 2;
+    private static void Label(Canvas c, UiRect r, string text, uint ink, int size = Body)
     {
-        int px = Math.Min(PixelFont.FitPixels(text, size, r.W - 4), Math.Max(1, (r.H - 2) / PixelFont.GlyphHeight));
+        int px = size == Heading && r.H >= 2 * PixelFont.GlyphHeight + 2 && PixelFont.MeasurePixels(text, Heading) <= r.W - 4 ? Heading : Body;
         PixelFont.DrawPixels(c, text, r.X + (r.W - PixelFont.MeasurePixels(text, px)) / 2,
             r.Y + (r.H - PixelFont.GlyphHeight * px) / 2, ink, px);
     }
@@ -65,7 +66,7 @@ internal static partial class DockRenderer
     private static void DrawClose(PocketSpaceGame g, Canvas c, UiRect close)
     {
         Tile(c, close, false, DimColor);
-        Label(c, close, g.TouchUi ? "X" : g.ActiveDevice == InputDevice.Gamepad ? g.PadLabels.Back : "ESC", TextColor, 2);
+        Label(c, close, g.TouchUi ? "X" : g.ActiveDevice == InputDevice.Gamepad ? g.PadLabels.Back : "ESC", TextColor);
     }
 
     internal static void DrawMapBack(PocketSpaceGame g, Canvas c, UiRect button)
@@ -93,7 +94,7 @@ internal static partial class DockRenderer
         }
         var visitor = g.Bank.Visitor!;
         var tint = visitor.Color;
-        Label(c, new(l.X, l.Y, l.Width - 24, 22), visitor.Name + " / Barter", tint, 2);
+        Label(c, new(l.X, l.Y, l.Width - 24, 22), visitor.Name + " / Barter", tint, Heading);
         if (g.InBay)
             DrawMapBack(g, c, l.Close);
         else
@@ -103,8 +104,8 @@ internal static partial class DockRenderer
 
     private static void DrawBarter(PocketSpaceGame g, Canvas c, DockLayout l, TraderVisit v)
     {
-        Label(c, l.Tab(0), "Give / Owned", TextColor, 2);
-        Label(c, l.Tab(1), "Take / Stock", v.Color, 2);
+        Label(c, l.Tab(0), "Give / Owned", TextColor);
+        Label(c, l.Tab(1), "Take / Stock", v.Color);
         int third = l.Width / 3;
         for (int i = 0; i < 6; i++)
         {
@@ -112,7 +113,7 @@ internal static partial class DockRenderer
             var ore = g.Config.Resources.Resources[i];
             Tile(c, r, g.DockRow == i, ore.ColorValue);
             Label(c, new(l.X + third, r.Y, l.Width - 2 * third, r.H),
-                $"{PocketSpaceGame.DisplayName(ore.Name)} x{TraderVisit.Values[i]}", ore.ColorValue, 2);
+                $"{PocketSpaceGame.DisplayName(ore.Name)} x{TraderVisit.Values[i]}", ore.ColorValue);
             for (int side = 0; side < 2; side++)
             {
                 int x = side == 0 ? l.X : l.X + l.Width - third;
@@ -120,10 +121,10 @@ internal static partial class DockRenderer
                 var max = side == 0 ? g.Bank.Amounts[i] : v.Stock[i];
                 bool full = side == 1 && g.Bank.Amounts[i] + amount >= g.Stats.BaseCapacity;
                 var ink = amount > 0 ? (side == 0 ? HighlightColor : Green) : DimColor;
-                Label(c, new(x, r.Y, 15, r.H), "-", amount > 0 ? ink : PanelColor, 2);
-                Label(c, new(x + 14, r.Y, third - 28, r.H), $"{amount}/{max}", ink, 2);
+                Label(c, new(x, r.Y, 15, r.H), "-", amount > 0 ? ink : PanelColor, Heading);
+                Label(c, new(x + 14, r.Y, third - 28, r.H), $"{amount}/{max}", ink);
                 Label(c, new(x + third - 15, r.Y, 15, r.H), full ? "X" : "+",
-                    amount >= max || full ? PanelColor : TextColor, 2);
+                    amount >= max || full ? PanelColor : TextColor, Heading);
             }
         }
         var offer = l.Offer;
@@ -134,10 +135,10 @@ internal static partial class DockRenderer
             Tile(c, offer, g.RequestModule || g.DockRow == 6, color);
             var name = $"{(g.RequestModule ? "[X]" : "[ ]")} {m.Name}  {m.Price * 5 / 4}";
             int line = offer.H / 3;
-            Label(c, offer with { Y = offer.Y + 1, H = line }, name, color, 2);
+            Label(c, offer with { Y = offer.Y + 1, H = line }, name, color);
             Label(c, offer with { Y = offer.Y + line, H = line },
                 $"{item.Rarity} / {(m.ForHold ? "The Hold" : "Ship")} / {Slots(m)} / {(m.Unique ? "Unique" : "Stacks")}", color);
-            Label(c, offer with { Y = offer.Y + 2 * line - 1, H = offer.H - 2 * line }, item.Benefit, TextColor, 2);
+            Label(c, offer with { Y = offer.Y + 2 * line - 1, H = offer.H - 2 * line }, item.Benefit, TextColor);
         }
         else
             Label(c, offer, "Sold", DimColor);
@@ -146,14 +147,14 @@ internal static partial class DockRenderer
         var valid = price > 0 && given >= price;
         var over = valid && given > price;
         Label(c, new(l.X, offer.Y + offer.H, l.Width, 18), $"Offer {given}   Price {price}",
-            valid ? (over ? HighlightColor : Green) : TextColor, 2);
+            valid ? (over ? HighlightColor : Green) : TextColor);
         var action = l.Action();
         Tile(c, action, valid, over ? HighlightColor : Green);
         if (valid && g.TradeProgress > 0)
             c.FillRect(action.X, action.Y, (int)(action.W * g.TradeProgress), action.H, Scale(Green, 0.4f));
         string hold = HoldPrompt(g);
         Label(c, action, over ? $"{hold} to overpay by {given - price}" : $"{hold} to Trade",
-            valid ? TextColor : DimColor, 2);
+            valid ? TextColor : DimColor);
     }
 
     private static string Slots(ModuleDef m) => m.Slots == 1 ? "1 Slot" : $"{m.Slots} Slots";

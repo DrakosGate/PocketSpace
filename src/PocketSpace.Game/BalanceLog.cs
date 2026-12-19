@@ -132,8 +132,8 @@ public sealed class BalanceLog
         Height = game.Height;
         Start = game.RoundTime;
         Limit = game.RoundDuration;
-        FittedModules = [.. game.Bank.Modules.Active(Ship)];
-        ShipModuleCount = game.Bank.Modules.Fitted(Ship).Count;
+        FittedModules = game.ModulesUnlocked ? [.. game.Bank.Modules.Active(Ship)] : [];
+        ShipModuleCount = game.ModulesUnlocked ? game.Bank.Modules.Fitted(Ship).Count : 0;
         Experiment = game.ActiveExperiment;
         Contract = game.ActiveContract;
         Permanent = game.OwnedPermanent().GroupBy(u => u.Def.Id).ToDictionary(g => g.Key, g => g.Sum(u => u.Level));

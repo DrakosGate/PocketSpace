@@ -7,12 +7,13 @@ namespace PocketSpace.Game;
 public readonly record struct ModuleLayout(int X, int Y, int Width, int Height, int ShipSlots, int HoldSlots)
 {
     public UiRect Close => new(X + Width - 24, Y, 24, 22);
-    public UiRect Rack(bool hold) => new(X + (hold ? (Width + 4) / 2 : 0), Y + 24,
-        (Width - 4) / 2, Math.Clamp(Height / 3 - 9, 64, 124));
-    public int SlotSize => Math.Min((Rack(false).H - 24) / 2, (Rack(false).W - 12) / 4);
+    public UiRect SwitchRack => new(X, Y, 65, 22);
+    public UiRect Rack => new(X, Y + 24, Width, Math.Clamp(Height / 3 - 9, 64, 124));
+    public UiRect DropArea => new(X, Inventory.Y, Width, Details.Y - Inventory.Y);
+    public int SlotSize => Math.Min((Rack.H - 24) / 2, (Rack.W - 12) / 4);
     public UiRect Slot(bool hold, int i)
     {
-        var r = Rack(hold);
+        var r = Rack;
         int slots = hold ? HoldSlots : ShipSlots;
         int size = slots > 4 ? Math.Min(SlotSize, (r.H - 24) / 3) : SlotSize;
         int x = i % 2 == 0 ? r.X + 5 : r.X + r.W - size - 5;
@@ -22,7 +23,7 @@ public readonly record struct ModuleLayout(int X, int Y, int Width, int Height, 
         return new(x, y, size, size);
     }
 
-    public UiRect Inventory => new(X, Rack(false).Y + Rack(false).H, Width, 23);
+    public UiRect Inventory => new(X, Rack.Y + Rack.H, Width, 23);
     public UiRect PageButton(int step) => new(X + Width - (step < 0 ? 94 : 26), Inventory.Y + 1, 26, Inventory.H - 2);
     private int ActionHeight => Math.Clamp(Height / 12, 22, 32);
     public UiRect Action => new(X, Y + Height - ActionHeight, Width, ActionHeight);
@@ -55,39 +56,89 @@ public sealed partial class PocketSpaceGame
         }
     }
 
+    // Page indices map back to individual rolls in the shared, sorted inventory.
+    private readonly List<int> _moduleSpares = [];
+    public bool ModulesUnlocked => Upgrades[HoldMapLayout.Fittings] > 0;
+    public bool HoldModules { get; private set; }
+    internal bool SwitchingRack { get; private set; }
+    public int ModuleCount => _moduleSpares.Count;
+    public ModuleRoll ModuleSpare(int index) => Bank.Modules.Spares[_moduleSpares[index]];
     private int _spareIndex;
     private ModuleFitting? _selectedFitting;
     internal Vector2? DragPosition { get; private set; }
     internal int SpareIndex => _selectedFitting == null ? _spareIndex : -1;
-    internal ModuleRoll? SelectedModule => _selectedFitting?.Item ?? Bank.Modules.Spares.ElementAtOrDefault(_spareIndex);
+    internal ModuleRoll? SelectedModule => _selectedFitting?.Item ?? (ModuleCount > 0 ? ModuleSpare(_spareIndex) : null);
     internal bool IsFitted => _selectedFitting != null;
     internal bool Selected(ModuleFitting fitting) => _selectedFitting == fitting;
     internal int ModulePage => _spareIndex / ModuleLayout.PageSize;
-    internal int ModulePages => Math.Max(1, (Bank.Modules.Spares.Count + ModuleLayout.PageSize - 1) / ModuleLayout.PageSize);
+    internal int ModulePages => Math.Max(1, (ModuleCount + ModuleLayout.PageSize - 1) / ModuleLayout.PageSize);
     internal string ModuleTarget(bool hold) => hold ? Modules.Hold : CurrentShip.Id;
+
+    private string CurrentRack => ModuleTarget(HoldModules);
 
     private void OpenModules()
     {
-        _spareIndex = 0;
-        _selectedFitting = null;
+        ShowRack(false);
+        if (SelectedModule == null && (Bank.Modules.Spares.Count != 0 || Bank.Modules.Used(Modules.Hold) != 0))
+            ShowRack(true);
+    }
+
+    private void ShowRack(bool hold)
+    {
+        HoldModules = hold;
         DragPosition = null;
-        if (Bank.Modules.Spares.Count == 0)
-            _selectedFitting = Bank.Modules.Fitted(CurrentShip.Id).FirstOrDefault() ?? Bank.Modules.Fitted(Modules.Hold).FirstOrDefault();
+        _spareIndex = 0;
+        FilterSpares();
+        _selectedFitting = ModuleCount == 0 ? Bank.Modules.Fitted(CurrentRack).FirstOrDefault() : null;
+        SwitchingRack = SelectedModule == null;
+    }
+
+    private void FilterSpares()
+    {
+        _moduleSpares.Clear();
+        var spares = Bank.Modules.Spares;
+        for (int i = 0; i < spares.Count; i++)
+        {
+            var def = spares[i].Definition;
+            if (def.ForHold == HoldModules || (!HoldModules && Modules.SpecialtyFits(CurrentShip.Id, def.Id)))
+                _moduleSpares.Add(i);
+        }
     }
 
     private void SelectSpare(int index)
     {
-        if ((uint)index >= Bank.Modules.Spares.Count)
+        if ((uint)index >= ModuleCount)
             return;
+        SwitchingRack = false;
         _spareIndex = index;
         _selectedFitting = null;
     }
 
     private void NavigateModules(int dx, int dy)
     {
-        int count = Bank.Modules.Spares.Count;
+        if (SwitchingRack)
+        {
+            if (dx != 0)
+                ShowRack(!HoldModules);
+            else if (SelectedModule != null)
+                SwitchingRack = false;
+            return;
+        }
+        int count = ModuleCount;
         int columns = ModuleLayout.Columns;
-        if (!IsFitted && count > 0)
+        if (IsFitted)
+        {
+            if (dy < 0)
+                SwitchingRack = true;
+            else if (dy > 0)
+                SelectSpare(_spareIndex);
+            else
+            {
+                var fitted = Bank.Modules.Fitted(CurrentRack).OrderBy(f => f.FirstSlot).ToList();
+                _selectedFitting = fitted[(fitted.IndexOf(_selectedFitting!) + dx + fitted.Count) % fitted.Count];
+            }
+        }
+        else if (count > 0)
         {
             if (dx != 0)
                 SelectSpare((_spareIndex + dx + count) % count);
@@ -97,48 +148,36 @@ public sealed partial class PocketSpaceGame
             else if (_spareIndex >= columns)
                 SelectSpare(_spareIndex - columns);
             else
-                _selectedFitting = Fittings().FirstOrDefault();
+            {
+                _selectedFitting = Bank.Modules.Fitted(CurrentRack).FirstOrDefault();
+                SwitchingRack = !IsFitted;
+            }
         }
-        else if (dy != 0 && count > 0)
-            SelectSpare(_spareIndex);
-        else
-        {
-            var fitted = Fittings().ToList();
-            if (fitted.Count > 0)
-                _selectedFitting = fitted[(fitted.IndexOf(_selectedFitting!) + (dx != 0 ? dx : dy) + fitted.Count) % fitted.Count];
-        }
-
-        IEnumerable<ModuleFitting> Fittings() =>
-            Bank.Modules.Fitted(CurrentShip.Id).OrderBy(f => f.FirstSlot)
-                .Concat(Bank.Modules.Fitted(Modules.Hold).OrderBy(f => f.FirstSlot));
     }
 
-    internal bool OnCarrier(ModuleRoll item) => item.Id == "drones" && CurrentShip.Id == "carrier" &&
-        (_selectedFitting != null ? Bank.Modules.Fitted("carrier").Contains(_selectedFitting) :
-            Bank.Modules.CanFit("carrier", item.Definition));
-
-    private void MoveModule(int slot = -1, bool? hold = null)
+    private void MoveModule(int slot = -1)
     {
-        if (SelectedModule is not { } item)
+        if (!ModulesUnlocked || SelectedModule == null)
             return;
         var inv = Bank.Modules;
-        string target = ModuleTarget(hold ?? (item.Definition.ForHold && !OnCarrier(item)));
         if (_selectedFitting is { } fitted)
         {
-            int index = inv.Remove(target, fitted);
+            int index = inv.Remove(CurrentRack, fitted);
             if (index < 0)
                 return;
-            SelectSpare(index);
+            FilterSpares();
+            SelectSpare(_moduleSpares.IndexOf(index));
         }
         else
         {
-            _selectedFitting = inv.Fit(target, _spareIndex, slot);
+            _selectedFitting = inv.Fit(CurrentRack, _moduleSpares[_spareIndex], slot);
             if (_selectedFitting == null)
             {
                 Audio.Play(Sfx.Denied);
                 return;
             }
-            _spareIndex = Math.Clamp(_spareIndex, 0, Math.Max(0, inv.Spares.Count - 1));
+            FilterSpares();
+            _spareIndex = Math.Min(_spareIndex, Math.Max(0, ModuleCount - 1));
         }
         ApplyPermanent();
         Stats = Loadout.BuildStats(Config.Ship);
@@ -149,12 +188,24 @@ public sealed partial class PocketSpaceGame
     private void StepModules(in InputState input, int dx, int dy, bool confirm)
     {
         var layout = ModuleLayout;
-        if (dx != 0 || dy != 0)
+        if (input.PointerCanceled)
+        {
+            DragPosition = null;
+            return;
+        }
+        if (!input.Pointer && (dx != 0 || dy != 0))
+        {
+            DragPosition = null;
             NavigateModules(dx, dy);
-        if (confirm)
+            return;
+        }
+        if (confirm || (input.Tap && layout.SwitchRack.Contains(input.TapPosition)))
         {
             _tradeLatched = true;
-            MoveModule();
+            if (!confirm || SwitchingRack)
+                ShowRack(!HoldModules);
+            else
+                MoveModule();
             return;
         }
 
@@ -166,59 +217,75 @@ public sealed partial class PocketSpaceGame
             return -1;
         }
 
-        if (input.Pointer)
+        int HitSlot(Vector2 p)
         {
-            if (_dockContact == -1)
+            for (int i = 0; i < (HoldModules ? layout.HoldSlots : layout.ShipSlots); i++)
+                if (layout.Slot(HoldModules, i).Contains(p))
+                    return i;
+            return -1;
+        }
+
+        if (input.Pointer && _dockContact == -1)
+        {
+            var point = input.PointerPosition;
+            int index = HitSpare(point);
+            int socket = HitSlot(point);
+            _dockContact = -2;
+            if ((uint)index < ModuleCount)
             {
-                int index = HitSpare(input.PointerPosition);
-                _dockContact = (uint)index < Bank.Modules.Spares.Count ? index : -2;
-                if (_dockContact >= 0)
-                    SelectSpare(index);
+                SelectSpare(index);
+                _dockContact = 0;
             }
-            if (_dockContact >= 0)
-                DragPosition = input.PointerPosition;
+            else if (socket >= 0 && Bank.Modules.At(CurrentRack, socket) is { } fitting)
+            {
+                SwitchingRack = false;
+                _selectedFitting = fitting;
+                _dockContact = 0;
+            }
+        }
+        if (input.Pointer && _dockContact == 0)
+        {
+            DragPosition = input.PointerPosition;
             return;
         }
         var drag = DragPosition;
         DragPosition = null;
         if (!input.Tap && drag == null)
             return;
-        var point = input.Tap ? input.TapPosition : drag!.Value;
+        var at = input.Tap ? input.TapPosition : drag!.Value;
+        SwitchingRack = SelectedModule == null;
+        if (!input.Tap && IsFitted)
+        {
+            if (layout.DropArea.Contains(at))
+                MoveModule();
+            return;
+        }
         if (input.Tap)
         {
-            if (layout.Action.Contains(point))
+            if (layout.Action.Contains(at))
             {
                 MoveModule();
                 return;
             }
             if (ModulePages > 1)
                 for (int step = -1; step <= 1; step += 2)
-                    if (layout.PageButton(step).Contains(point))
+                    if (layout.PageButton(step).Contains(at))
                     {
                         SelectSpare(((ModulePage + step + ModulePages) % ModulePages) * layout.PageSize);
                         return;
                     }
-            SelectSpare(HitSpare(point));
+            SelectSpare(HitSpare(at));
         }
-        for (int side = 0; side < 2; side++)
+
+        int slot = HitSlot(at);
+        if (slot < 0)
+            return;
+        if (Bank.Modules.At(CurrentRack, slot) is { } fitted)
         {
-            bool hold = side == 1;
-            for (int i = 0; i < (hold ? layout.HoldSlots : layout.ShipSlots); i++)
-            {
-                if (!layout.Slot(hold, i).Contains(point))
-                    continue;
-                if (Bank.Modules.At(ModuleTarget(hold), i) is { } fitted)
-                {
-                    if (input.Tap)
-                        _selectedFitting = fitted;
-                }
-                else if (!IsFitted && SelectedModule is { } spare &&
-                    Bank.Modules.CanFit(ModuleTarget(hold), spare.Definition, i))
-                    MoveModule(i, hold);
-                else
-                    Audio.Play(Sfx.Denied);
-                return;
-            }
+            if (input.Tap)
+                _selectedFitting = fitted;
         }
+        else if (!IsFitted)
+            MoveModule(slot);
     }
 }

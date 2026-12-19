@@ -110,7 +110,7 @@ public sealed class GameSettings
     /// <summary>How much of the screen the game uses (hub Settings); Full unless set.</summary>
     public PlayArea? PlayArea { get; set; }
 
-    /// <summary>Frame-rate cap in frames per second (hub Settings): 30, 60 or 0 for the display's own rate; the platform's default unless set.</summary>
+    /// <summary>Frame-rate cap in fps, 0 for the display's own rate or null for the platform default.</summary>
     public int? FrameRate { get; set; }
 
     /// <summary>Second-screen mode (HUD and menus on a second display; hub Settings, shown only when one exists); off unless set.</summary>
@@ -518,7 +518,9 @@ public sealed class SaveSystem(ISaveStorage storage)
                 && Enum.TryParse<PlayArea>(area, ignoreCase: true, out var parsedArea) && Enum.IsDefined(parsedArea)
                     ? parsedArea
                     : null;
-            settings.FrameRate = Number(s["frameRate"]) is { } rate && FrameRates.Choices.Contains((int)rate) ? (int)rate : null;
+            // The same save can move between devices. Keep valid caps even when this host can't offer them.
+            settings.FrameRate = Number(s["frameRate"]) is { } rate &&
+                (FrameRates.Choices.Contains((int)rate) || FrameRates.IPhone.Contains((int)rate)) ? (int)rate : null;
             settings.HideControlsHint = Flag("hideControlsHint");
             if (s["padBindings"] is JsonObject pad)
             {

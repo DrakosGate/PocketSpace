@@ -37,7 +37,7 @@ Multiplayer, story, procedural levels beyond the single arena, microtransactions
 2. **Launch.** Approach an unlocked wormhole, optionally set a Seed and hold Launch. Risk determines the number of five-minute stages and the completion bonus.
 3. **Build in The Belt.** Break rocks, fill Stow and earn XP. Pick one card per level. Defeating an Elite grants an extra choice. Each stage ends with a chance at a Boss-exclusive Module.
 4. **Decide when to leave.** Warp early to secure Cargo and salvage, or stay for the completion bonus. A destroyed Ship loses its equipment and Cargo.
-5. **Return.** The summary shows what reached The Hold, what was lost and progress toward the next Ship. Roll the next Trader visit once.
+5. **Return.** The summary shows what reached The Hold, what was lost and progress toward the next Ship. Time flown in The Belt advances the next Trader draw.
 
 Weapons, Supports, weapon Mods, level and XP reset after each run. A fitted Module remains installed across safe returns. Section 9.1 lists what survives destruction.
 
@@ -83,7 +83,7 @@ lets you reassign Thrust, Shoot and Leave. The game saves bindings and controlle
 
 **Touch.** The floating stick follows the first steering finger. With manual fire, steer on the left and hold the right side to shoot. With Auto Fire enabled the stick can start on either side. In The Belt, Auto Fire sits left of Brake and the smaller Escape diamond sits above it. Buttons consume their own touches. The Hold keeps Interact in the bottom-right corner.
 
-**Interact.** At The Hold, use Interact near the bay to dock and open the map or near a Trader to barter. At a wormhole, **Tap to set Seed** opens the keypad. Back removes one digit at a time and closes an empty keypad. The number replaces the prompt for the next departure. Hold Launch for 0.5 s to depart. Releasing early, leaving range or changing input device cancels the hold.
+**Interact.** Hold Warp or the prompt above the bay for 0.55 s to dock. A visiting Trader's prompt opens Barter. Each visible Warp prompt accepts the same input as the Warp button. At a wormhole, **Tap to set Seed** opens the keypad. Back removes one digit at a time and closes an empty keypad. The number replaces the prompt for the next departure. Hold Launch for 0.5 s to depart. Releasing early, leaving range or changing input device cancels the hold.
 
 **Fire.** Holding Fire drives the primary and all ready secondary weapons. Cooldowns continue on release, beams stop and drones orbit without dealing contact damage. Auto Fire defaults off and substitutes for holding Fire during flight. On return to The Hold, automatic shooting stops. The next launch restores the pilot’s Auto Fire preference. Menus and cards require deliberate input.
 
@@ -321,7 +321,7 @@ Card pool rules:
 
 Order preference: first 2 levels bias towards weapons so the player builds a loadout quickly (weights x2 for new weapons until 2 owned).
 
-**Evolution gate.** Build the Weapons Lab in The Hold. Its panel lists the active Ship's recipes, including required paths. The run must reach 1:00, the Weapon must reach level 5 and its matching Support must reach its own maximum rank. Respect the chosen Weapon path. The Evolution then enters the weighted card pool and replaces that Weapon in its current slot when selected. Ordinary Support cards describe their mechanics without advertising recipes.
+**Evolution gate.** Repair the Weapons Lab in The Hold. Its panel lists the active Ship's recipes, including required paths. The run must reach 1:00, the Weapon must reach level 5 and its matching Support must reach its own maximum rank. Respect the chosen Weapon path. The Evolution then enters the weighted card pool and replaces that Weapon in its current slot when selected. Ordinary Support cards describe their mechanics without advertising recipes.
 
 **Terminology.** Use short, mixed-case effects. Capitalise stable names such as Pierce, Chain, Fork, Mark, Armour and Shield. Keep weapon Mods from the draft distinct from Modules fitted at The Hold.
 
@@ -471,9 +471,9 @@ Each broken layer shatters into six fragments over 0.32 s. Stagger simultaneous 
 
 ### 10.1 Flying around The Hold
 
-Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays. The Hold starts at half its mature length. The Exchange, Hangar, Weapons Lab, Academy and Livery Bay each add 10% of the mature length, a visible structure and a Module slot. The mature footprint is reserved from the start. Other services light up compartments along the hull.
+Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays. The Hold starts at half its mature length. The Exchange, Hangar, Weapons Lab, Academy and Livery Bay each add 10% of the mature length, a visible structure and a Module slot. The mature footprint is reserved from the start. The other repairs restore machinery on the existing hull.
 
-- **The mothership** is a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. It stays still apart from the lights, the engine flicker and a slow 1 px bob. The hull stays around the bloom threshold so only the small lights glow. Use **Dock at The Hold** within 8 px + `interactRange` of the bay. The Ship turns and flies into the bay over 0.55 s. On undocking or entering from the title, it launches toward the middle of the screen. Steering, thrust, braking or firing interrupts the 0.8 s coast.
+- **The mothership** starts with torn plating, exposed ribs, drifting smoke and bursts of sparks. Reduce Flashes suppresses sparks. Each repair closes one breach and restores a distinct silhouette, from the Exchange’s cargo stacks to the Weapons Lab’s twin rails. Flight, the map and the Hold Module rack share the same progress. The hull faces left or right by seed. The lit bay faces the middle of the screen. Hold Warp within 8 px + `interactRange` of the bay to turn and fly into it. Releasing early cancels the approach. Undocking or entering from the title launches the Ship toward the middle of the screen. Steering, thrust, braking or firing interrupts the 0.8 s coast.
 - **Three wormholes** lead to The Asteroid Belt. Low Risk is blue, Mid Risk yellow and High Risk red. A locked wormhole names the previous Risk and the selected Ship. Hold Launch for the warp. The banner shows The Asteroid Belt and the chosen Risk before the countdown.
 - **Layout.** `HubLayout` places the mothership and three wormholes using a new random seed on first arrival at The Hold and after each round. Pausing, docking and resizing preserve the seed. Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others (wormholes and their labels keep `Gap` to the hull's drawn rectangle), stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre), which is never over the hull. The hull takes under a quarter of the canvas, leaving flying room at 360x360, 480x270, 600x270 and portrait.
 - The nearest hangar, wormhole or visiting Trader in range shows its own prompt. The Trader docks in open space away from the other structures. Approach the ship marked **TRADER** and choose **Barter**.
@@ -486,11 +486,11 @@ The Round Summary shows time, rocks broken, level, Ore settlement, salvage and u
 
 ### 10.2 The Hold map and Ship upgrades
 
-Docking opens a map of the mothership. Tap or click a label or its compartment to highlight it, then select the same section again or choose **Open**. On a controller or keyboard, use the stick, D-pad or arrows and confirm. Ships and Modules are available from the start. Each purchased facility opens full screen. Back returns to the same location on the map and clears the tap selection. Back again or **Undock** returns to flight.
+Docking opens a map of the mothership. Tap or click a section to highlight it, then select it again or choose **Open**. On a controller or keyboard, navigate and confirm. Only Ships opens at the start. Each repaired facility has its own full screen. Back returns to the map and clears the tap selection. Release, then hold **Undock**, Back or Warp for 0.55 s to leave.
 
-Players can build in any order. The map marks affordable builds with a plus and shows a lock for builds that need more Ore. Select a planned facility to see its purpose and the exact cost inside **Build**, with shortages in red. Hold its label, Build or Confirm for 0.8 s to purchase. Release before selecting the new section. As the hull expands, the camera pulls back gradually while the labels stay in place.
+Repair facilities in any order. All damaged sections use the same locked style regardless of Ore reserves. Select one to see its purpose and the exact cost inside **Repair**, with shortages in red. Hold the label, Repair or Confirm for 0.8 s to purchase. Release before selecting the new section. As the hull expands, the camera pulls back gradually while the labels stay in place.
 
-**Next** recommends the first affordable facility, or the first unbuilt one if none are affordable. It checks the Exchange, Livery Bay, Salvage Yard, Hangar, Bounty Office, Museum, Weapons Lab, Recovery Dock, Experimental Reactor and Academy in that order.
+**Next** marks the first outstanding repair in a suggested order of Exchange, Modules, Livery Bay, Salvage Yard, Hangar, Bounty Office, Museum, Weapons Lab, Recovery Dock, Experimental Reactor and Academy.
 
 Spend banked Ore from The Hold on the selected Ship. A node requires its prerequisite at the indicated rank, defaulting to one. Each resource cost is `round(base × costGrowth^(rank − 1) × costScale)`, halves up. Pocket uses 1.5 growth and a scale of 1. The table gives its starting prices from `data/upgrades.json`. Ship Upgrades last until that hull is lost.
 
@@ -575,11 +575,12 @@ The automated pilots survived 408 of 4,140 runs before the changes and 398 after
 
 **Reserves.** All Ships share one balance and one storage limit per Ore at The Hold. The limit starts at 999 and stays the same when a Ship unlocks, changes or is lost. Each of three Ore Storage ranks adds 999 per Ore. Each fitted Ore Locker adds 150 per Ore. If a save migration or Locker removal leaves a balance above the limit, the excess remains spendable. New deposits only fill available space.
 
-**Hold facilities** are permanent purchases on the map. The Hold starts with one free Module slot and expands to six. The Exchange opens the current Trader’s barter page when a visitor is docked. Between visits it shows Ore values and reserves. The Weapons Lab lists the active Ship’s Evolution recipes and paths.
+**Hold facilities** are permanent purchases on the map. The Hold starts with one Module slot and expands to six. Repair Modules to use the slots. The Exchange shows arrival odds, Offer costs, Ore reserves, time remaining and Barter when a visitor is docked. The Weapons Lab lists the active Ship’s Evolution recipes and paths.
 
 | Facility | Ore cost | Unlock |
 |---|---|---|
-| Exchange | 80 Iron, 10 Copper | Trader visits after runs |
+| Exchange | 80 Iron, 10 Copper | Trader visits and Ore offers |
+| Modules | 40 Iron, 5 Copper | Fit and activate Ship and Hold Modules |
 | Hangar | 160 Iron, 25 Copper, 5 Silver | Fleet upgrades |
 | Weapons Lab | 180 Iron, 20 Silver, 5 Gold | Evolution cards for every Ship |
 | Academy | 300 Iron, 30 Gold, 10 Crystal | Mastery after maxing a Ship tree |
@@ -604,7 +605,11 @@ The automated pilots survived 408 of 4,140 runs before the changes and 398 after
 
 ### 10.4 Visiting Traders and Barter
 
-With an Exchange, roll one visit at the end of each run, including early warp and destruction. Each Trader brings the listed Ore and **one** Module. The percentages in the last column are conditional on that Trader arriving. Trade Beacon can move the outcome up one step from empty to Rivet to Kite to Vesper. Supply Contracts multiplies the resulting stock and rounds up per Ore.
+Once the Exchange is repaired, accumulate five minutes of gameplay in The Belt across runs. An early return clears the previous visitor. Each qualifying return rolls once and resets the timer, even after a long run. No time passes in The Hold or while paused. A pending Nomad bounty takes the next visit and preserves offers for the following regular draw.
+
+Choose a Trader and one Ore, then hold Offer for 0.65 s. Each of up to five lots reserves 10% of the next regular draw for that Trader. A lot costs 24 Iron, 12 Copper, 8 Silver, 6 Gold, 4 Crystal or 3 Plasma. The remaining share uses the base odds below with Trade Beacon applied. Without a Beacon, one offer raises a Trader from 20% to 28% and five raise it to 60%. Offers and elapsed Belt time persist across saves.
+
+Each Trader brings the listed Ore and **one** Module. The last column gives odds conditional on arrival. Trade Beacon can move a base result up one step from empty to Rivet to Kite to Vesper. Supply Contracts multiplies the resulting stock and rounds up per Ore.
 
 | Visitor | Chance | Iron | Copper | Silver | Gold | Crystal | Plasma | Module stock |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -627,7 +632,7 @@ For example, 2 Copper and 2 Silver have a combined value of 10. They buy 8 Iron.
 
 ### 10.5 Modules
 
-**The Hold → Modules** shows the current Ship and The Hold above one shared inventory. Each spare has its own tile. Undiscovered types and their sources stay hidden. Select a copy to see its rarity, effect, range and compatible Slots. Tap or drag to a free Slot, or choose Fit for automatic placement. Select a fitted copy to remove it. Linked Slots belong to the same copy.
+**The Hold → Modules** opens after repair. Existing fittings remain in place but provide no bonuses until repair. Switch between the current Ship and The Hold. Each page shows compatible spares with individual rolls. Tap or drag to a free Slot, or use Fit for automatic placement. Drag a fitted copy to Inventory or select Remove to return the same copy. Linked Slots belong to one copy.
 
 **Stacks** means each fitted copy takes its full Slot cost and adds its effect. **Unique** allows one fitted copy per target. A spare copy can stay in inventory. Ship Modules benefit only the Ship carrying them. Modules in The Hold benefit every Ship and survive Ship loss.
 
@@ -695,10 +700,11 @@ All rendered into the low-res target using a bitmap pixel font (3x5), so UI scal
 | **Splash** | The official Brutal logo (BRUTAL License 2.2), see 13.7 | Any button / tap after 1 s skips |
 | **Title** | Logo, version and any saved run with elapsed time | Start, Resume Run or Abandon Run |
 | **The Hold** | Hangar, three wormholes, practice rocks, stored Ore and any visiting Trader | Fly, fire and interact |
-| **The Hold map** | Mothership, section labels, suggested build and Ore costs | Select a section to open it or hold to build. Back undocks. |
+| **The Hold map** | Mothership, labels, suggested repair and Ore costs | Tap twice to open or hold to repair. Hold to undock. |
 | **Ships** | Ship picker, rank pips, costs, prerequisites and replacement preview | Hold Fire or hold an Upgrade tile to buy. Back returns to the map. |
+| **Exchange** | Trader odds, next draw, Ore reserves and current visit | Choose a Trader and Ore, hold to offer, or open Barter |
 | **Barter** | Owned quantities, finite stock, Module offer, price and overpayment | Adjust quantities, select Module, hold to trade |
-| **Modules** | Ship and Hold Slots, shared inventory, selected roll and effect | Select a tile to fit, or a fitted copy to remove |
+| **Modules** | Separate Ship and Hold racks with compatible spares | Drag a spare to fit it or drag a fitting back to Inventory |
 | **Launch** | Enter The Asteroid Belt on Low, Mid or High Risk | Tap to set Seed, hold to launch |
 | **HUD in The Belt** | Level and XP at top left, timer and Boss bar at top centre, Stow at top right, loadout at bottom left, layered defences on the Ship | Red chevrons mark incoming and wrapping rocks |
 | **Level-up** | Dimmed view of The Belt, three cards and any Reroll charges | Tap a card or highlight and confirm. Interact rerolls. |
@@ -706,6 +712,8 @@ All rendered into the low-res target using a bitmap pixel font (3x5), so UI scal
 | **Round summary** | Stow, Bonus, Banked, overflow, recovered Modules and next unlock | Tap or press Fire to continue |
 | **Ship loss** | Ship and Cargo lost, next unlock and summary | Fire to continue |
 | **Touch overlay** | Floating stick and pause icon. Brake, Auto Fire and Escape in The Belt | Hold Brake to turn without thrust |
+
+**Hold typography.** Use a 5 px body and 10 px headings on the internal canvas. Keep prices, quantities and descriptions at body size.
 
 **Copy.** Use the mixed-case pixel font for descriptive text. Keep named mechanics and proper nouns recognisable. Use The Hold for home, The Asteroid Belt or The Belt for flight, Stow for capacity aboard a Ship and Banked for the amount actually credited. Show the cause of a lock and the next useful action.
 
@@ -776,7 +784,8 @@ PocketSpace.slnx
 
 ### 13.2 Game loop and timestep
 
-- **Fixed timestep simulation at 60 Hz** (dt = 1/60), accumulator pattern, max 5 steps per frame (spiral-of-death clamp). Rendering at display rate; interpolate positions/angles with `alpha` for smoothness (or snap, since pixel art; interpolation recommended for high-refresh monitors).
+- **Fixed timestep simulation at 60 Hz** with a five-step catch-up limit. Wake for the next input tick or render deadline, whichever comes first. Divisors of 60 render the latest tick immediately. Other rates interpolate motion across the shortest wrapped path. Menus, prompts, collision checks and timers follow gameplay ticks.
+- **Frame Rate** defaults to 60 on iOS. The iPhone choices are 10, 12, 15, 16, 20, 24, 30, 40, 48, 60, 80, 120 FPS and MAX. Other platforms keep 30, 60 and MAX. Low Power Mode or serious thermal pressure limits the cap to 30 without changing the saved choice. See [frame pacing tests](docs/frame-pacing.md).
 - Input sampled once per frame; per-step snapshot is held constant over the substeps (edge events like "fire pressed" latched until consumed).
 - Pause stops the accumulator, but UI still ticks on frame time.
 - The field and combat share one random stream. Starting Cache and the card draft use a second. Trader and Boss salvage rolls consume neither stream. A separate generator supplies fresh Seeds independently of time spent at The Hold.

@@ -8,6 +8,9 @@ public readonly record struct FacilityLayout(int X, int Y, int W, int H)
     public UiRect Category => new(X, Y + 25, W, 22);
     public UiRect Arrow(int direction) => new(direction < 0 ? X : X + W - 38, Category.Y, 38, Category.H);
     public UiRect Action => new(X, Y + H - 26, W, 26);
+    private int TraderPitch => (H - 153) / 4;
+    public UiRect Trader(int index) => new(X, Y + 50 + TraderPitch * index, W, TraderPitch - 2);
+    public UiRect Ore(int index) => new(X + index * W / 6, Action.Y - 58, W / 6 - 1, 35);
     public UiRect Details => new(X, Action.Y - 54, W, 51);
     public int Rows => Math.Max(1, (H - 158) / 25);
     public UiRect Row(int index) => new(X, Y + 51 + 25 * index, W, 23);
@@ -185,6 +188,11 @@ public sealed partial class PocketSpaceGame
 
     private void StepFacility(in InputState input, int dx, int dy, bool press, float dt)
     {
+        if (FacilityId == Facilities.Exchange)
+        {
+            StepExchange(input, dx, dy, press, dt);
+            return;
+        }
         if (FacilityCategories.Length == 0)
             return; // Read-only reference pages.
         var l = FacilityLayout;
@@ -222,6 +230,13 @@ public sealed partial class PocketSpaceGame
                 FacilityRow = (FacilityRow + dy + _entries.Count) % _entries.Count;
             Audio.Play(Sfx.MenuMove);
         }
+        if (HoldFacilityAction(input, press, dt, _entries.Count > 0 && _entries[FacilityRow].Action.Length > 0))
+            UseFacility();
+    }
+
+    private bool HoldFacilityAction(in InputState input, bool press, float dt, bool enabled)
+    {
+        var l = FacilityLayout;
         if (!input.Pointer)
             _facilityPress = false;
         else if (_dockContact == -1)
@@ -231,16 +246,58 @@ public sealed partial class PocketSpaceGame
         }
         else if (!l.Action.Contains(input.PointerPosition))
             _facilityPress = false;
-        if (_tradeLatched || (!press && !_facilityPress) || _entries.Count == 0 || _entries[FacilityRow].Action.Length == 0)
+        if (_tradeLatched || (!press && !_facilityPress) || !enabled)
         {
             _facilityHold = 0;
+            return false;
+        }
+        if ((_facilityHold += dt) < 0.65f)
+            return false;
+        _tradeLatched = true;
+        _facilityHold = 0;
+        return true;
+    }
+
+    private void StepExchange(in InputState input, int dx, int dy, bool press, float dt)
+    {
+        var l = FacilityLayout;
+        int rows = Bank.Visitor != null ? 4 : 3;
+        if (input.Tap)
+        {
+            if (Bank.Visitor != null && l.Trader(3).Contains(input.TapPosition))
+            {
+                OpenDock(HubPanel.Trader);
+                return;
+            }
+            for (int i = 0; i < 3; i++)
+                if (l.Trader(i).Contains(input.TapPosition))
+                    dy = i - FacilityRow;
+            for (int i = 0; i < 6; i++)
+                if (l.Ore(i).Contains(input.TapPosition))
+                    dx = i - FacilityCategory;
+        }
+        if (dx != 0 || dy != 0)
+        {
+            FacilityRow = (FacilityRow + dy + rows) % rows;
+            FacilityCategory = (FacilityCategory + dx + 6) % 6;
+            _tradeLatched = input.Pointer || press;
+            _facilityPress = false;
+            _facilityHold = 0;
+            Audio.Play(Sfx.MenuMove);
             return;
         }
-        if ((_facilityHold += dt) >= 0.65f)
+        if (FacilityRow == 3)
         {
-            _tradeLatched = true;
-            _facilityHold = 0;
-            UseFacility();
+            if ((press && !_tradeLatched) || (input.Tap && l.Action.Contains(input.TapPosition)))
+                OpenDock(HubPanel.Trader);
+            return;
+        }
+        var schedule = Bank.Hold.Traders;
+        bool enabled = schedule.Offers < TraderSchedule.MaxOffers && Bank.Amounts[FacilityCategory] >= TraderSchedule.Cost(FacilityCategory);
+        if (HoldFacilityAction(input, press, dt, enabled) && schedule.Offer(Bank, FacilityRow, FacilityCategory))
+        {
+            Save();
+            Audio.Play(Sfx.Purchase);
         }
     }
 }

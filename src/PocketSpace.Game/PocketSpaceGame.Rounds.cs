@@ -115,9 +115,13 @@ public sealed partial class PocketSpaceGame
             _fleeTimer = 0;
         _recoveryTime = 0;
         CancelLaunchHold();
+        CancelDocking();
 
         _pointerDown = _holdingButton = _buyLatched = _waitForMapRelease = false;
         HoldPortTapped = false;
+        _undockReady = true;
+        _undockPointer = false;
+        _undockTime = 0;
         _heldNode = null;
         _buyHold = 0;
         DragPosition = null;
@@ -211,6 +215,7 @@ public sealed partial class PocketSpaceGame
         if (Paused || Phase is not (GamePhase.Countdown or GamePhase.Playing or GamePhase.Home) || Departing)
             return;
         CancelLaunchHold();
+        CancelDocking();
         Paused = true;
         Panel = HubPanel.None;
         if (!EmergencyWarp)
@@ -268,6 +273,7 @@ public sealed partial class PocketSpaceGame
         if (sector != null)
             _sectorId = sector;
         CancelLaunchHold();
+        CancelDocking();
         SeedWormhole = null;
         seed ??= NextRoundSeed;
         NextRoundSeed = null;
@@ -359,6 +365,12 @@ public sealed partial class PocketSpaceGame
     {
         if (Paused)
         {
+            if (input.Interact && !_previousInteract && PauseWarpPrompt.W > 0)
+            {
+                Resume();
+                _fleeLatched = false;
+                return;
+            }
             if (UpdateMenu(_pauseMenu, input, dt) == 0 || pausePressed)
                 Resume();
             return;
@@ -598,12 +610,14 @@ public sealed partial class PocketSpaceGame
             foreach (var item in _salvage)
                 Bank.Modules.Collect(item);
         _salvage.Clear();
-        Bank.Visitor = Upgrades[Facilities.Exchange] > 0
-            ? TraderVisit.Roll(SalvageSeed ^ 0x17be5a91, (int)Stats[Stat.TraderChance], (int)Stats[Stat.TraderStock])
-            : null;
+        int visitSeed = SalvageSeed ^ 0x17be5a91;
         Bank.Add(LastResult);
         LastResult.UnlockedShip = UnlockAfter(LastResult);
         FinishExpedition(LastResult);
+        Bank.Visitor = Upgrades[Facilities.Exchange] > 0
+            ? Bank.Hold.Traders.Return(_roundClock - RoundStartTime, Config.Difficulty.TraderRotationSeconds,
+                visitSeed, (int)Stats[Stat.TraderChance], (int)Stats[Stat.TraderStock])
+            : null;
         if (outcome == RoundOutcome.Died)
             LoseHull();
         _hubLayoutStale = true; // the hub's structures move after every round

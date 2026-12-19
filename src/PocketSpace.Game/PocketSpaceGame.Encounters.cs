@@ -43,6 +43,7 @@ public struct EnemyGun
 
 public struct EnemyShot
 {
+    internal Vector2? Previous;
     public Vector2 Position, Velocity;
     public bool Boss;
 }
@@ -137,7 +138,7 @@ public sealed partial class PocketSpaceGame
         // At most two hunters can share a small playfield.
         var regular = _nextElite < cfg.EliteTimes.Length;
         var beacon = _nextElite == cfg.EliteTimes.Length && StageTime >= 210f
-            && Bank.Modules.Installed(CurrentShip.Id, Modules.Beacon) > 0;
+            && ModulesUnlocked && Bank.Modules.Installed(CurrentShip.Id, Modules.Beacon) > 0;
         if (beacon || (regular && StageTime >= cfg.EliteTimes[_nextElite]))
         {
             var count = 0;

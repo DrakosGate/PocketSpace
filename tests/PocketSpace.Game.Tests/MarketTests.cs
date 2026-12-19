@@ -38,8 +38,10 @@ public sealed class MarketTests
         var game = Game(storage);
         game.Upgrades["holdExchange"] = 1;
         int seed = Enumerable.Range(1, 1000).First(s => TraderVisit.Roll(s ^ 0x17be5a91)?.Offer == "bulkhead");
-        game.StartRound(seed, false, "calm");
+        game.Config.Difficulty.TraderRotationSeconds = Dt;
+        QuietRound(game, seed);
         game.ReturnEarly();
+        game.Config.Difficulty.TraderRotationSeconds = 300;
         Home(game);
         game.Ship.Position = game.TraderPosition;
         game.Ship.Velocity = Vector2.Zero;
@@ -50,6 +52,7 @@ public sealed class MarketTests
 
     private static void OpenModules(PocketSpaceGame game)
     {
+        game.Upgrades[HoldMapLayout.Fittings] = 1;
         HoldMapTests.Dock(game);
         HoldMapTests.OpenSection(game, HoldMapLayout.Fittings);
         Assert.Equal(HubPanel.Modules, game.Panel);
@@ -74,6 +77,217 @@ public sealed class MarketTests
     }
 
     [Fact]
+    public void LockedModulesCannotOpenOrApplyFittingsFromEitherRack()
+    {
+        var g = Game();
+        Home(g);
+        float hull = g.Stats.Hull;
+        int capacity = g.Stats.BaseCapacity;
+        Assert.True(g.Bank.Modules.RestoreFitted("pocket", "bulkhead"));
+        Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, "locker"));
+        g.ApplyConfig(g.Config);
+        HoldMapTests.Dock(g);
+        Tap(g, g.HoldMap.Section(HoldMapLayout.Fittings), 2);
+        Assert.True(g.HoldMapOpen);
+        Assert.Equal(hull, g.Stats.Hull);
+        Assert.Equal(capacity, g.Stats.BaseCapacity);
+        Array.Fill(g.Bank.Amounts, 500);
+        Hold(g, g.HoldMap.Action, 55);
+        Assert.Equal(1, g.Upgrades[HoldMapLayout.Fittings]);
+        Assert.True(g.Stats.Hull > hull);
+        Assert.True(g.Stats.BaseCapacity > capacity);
+        HoldMapTests.OpenSection(g, HoldMapLayout.Fittings);
+        Assert.Equal(HubPanel.Modules, g.Panel);
+    }
+
+    [Fact]
+    public void QuickWarpsCannotSummonATrader()
+    {
+        var g = Game();
+        g.Upgrades["holdExchange"] = 1;
+        int seed = Enumerable.Range(1, 1000).First(s => TraderVisit.Roll(s ^ 0x17be5a91) != null);
+        g.StartRound(seed, false, "calm");
+        g.ReturnEarly();
+        Assert.Null(g.Bank.Visitor);
+    }
+
+    [Fact]
+    public void ExchangeOffersAndBeltTimeSurviveQuickReturnsAndReloadUntilTheDraw()
+    {
+        var storage = new MemorySaveStorage();
+        var g = Game(storage);
+        Home(g);
+        g.Upgrades["holdExchange"] = 1;
+        g.Bank.Deposit(1, 50);
+        HoldMapTests.Dock(g);
+        HoldMapTests.OpenSection(g, "holdExchange");
+        var l = g.FacilityLayout;
+        var draw = g.Bank.Hold.Traders;
+        Assert.Equal(300, g.Config.Difficulty.TraderRotationSeconds);
+        Assert.Equal(20m, draw.Percent(2, 0));
+        Assert.Equal(38m, draw.Percent(2, 90));
+        Tap(g, l.Trader(2));
+        Hold(g, l.Action);
+        Assert.Equal(0, draw.Offers); // no Iron
+        Tap(g, l.Ore(1));
+        Hold(g, l.Action, 20);
+        Assert.Equal(50, g.Bank.Amounts[1]);
+        Hold(g, l.Action, 100);
+        Assert.Equal(38, g.Bank.Amounts[1]);
+        Assert.Equal(1, draw.Offers);
+        Assert.Equal(28m, draw.Percent(2, 0));
+        Assert.Equal(100m, Enumerable.Range(0, 4).Sum(i => draw.Percent(i, 91)));
+
+        g = Game(storage);
+        Assert.Equal(38, g.Bank.Amounts[1]);
+        Assert.Equal(28m, g.Bank.Hold.Traders.Percent(2, 0));
+        g.Config.Difficulty.TraderRotationSeconds = 1;
+        QuietRound(g);
+        for (int i = 1; i < 30; i++)
+            g.Step(default, Dt);
+        g.Pause();
+        for (int i = 0; i < 90; i++)
+            g.Step(default, Dt);
+        g.Resume();
+        g.ReturnEarly();
+        Assert.Null(g.Bank.Visitor);
+        g = Game(storage);
+        g.Config.Difficulty.TraderRotationSeconds = 1;
+        Assert.Equal(0.5, g.Bank.Hold.Traders.Seconds, 4);
+        g.StartRound(5, false, "calm");
+        g.ReturnEarly();
+        Assert.Null(g.Bank.Visitor);
+        Assert.Equal(1, g.Bank.Hold.Traders.Offers);
+
+        // Choose an invitation ticket on a draw which would otherwise be empty.
+        var seed = Enumerable.Range(0, 10000).First(s => TraderVisit.Roll(s) == null &&
+            new Random(s ^ 0x37d54962).Next(10) == 0);
+        QuietRound(g, seed ^ 0x17be5a91 ^ (397 * g.Bank.RoundsPlayed));
+        for (int i = 1; i < 30; i++)
+            g.Step(default, Dt);
+        g.ReturnEarly();
+        Assert.Equal("Vesper", g.Bank.Visitor!.Name);
+        Assert.Equal(0, g.Bank.Hold.Traders.Offers);
+        Assert.Equal(0, g.Bank.Hold.Traders.Seconds);
+        var reloaded = Game(storage);
+        Assert.Equal(g.Bank.Visitor.ForSale, reloaded.Bank.Visitor!.ForSale);
+        reloaded.StartRound(7, false, "calm");
+        reloaded.ReturnEarly();
+        Assert.Null(reloaded.Bank.Visitor);
+    }
+
+    [Fact]
+    public void ControllerCanOfferEachOreAndCannotOverpayTheInvitationLimit()
+    {
+        var g = Game();
+        Home(g);
+        g.Upgrades["holdExchange"] = 1;
+        Array.Fill(g.Bank.Amounts, 100);
+        g.ActiveDevice = InputDevice.Gamepad;
+        HoldMapTests.Dock(g);
+        HoldMapTests.OpenSection(g, "holdExchange");
+        for (int i = 0; i < 6; i++)
+        {
+            for (int j = 0; j < 85; j++)
+                g.Step(new() { Confirm = true }, Dt);
+            Assert.Equal(100 - (i < 5 ? TraderSchedule.Cost(i) : 0), g.Bank.Amounts[i]);
+            g.Step(default, Dt);
+            g.Step(new() { Turn = 1 }, Dt);
+            g.Step(default, Dt);
+        }
+        Assert.Equal(60m, g.Bank.Hold.Traders.Percent(0, 0));
+        Assert.Equal(5, g.Bank.Hold.Traders.Offers);
+    }
+
+    [Fact]
+    public void BountyNomadWaitsForTheNextRotation()
+    {
+        var storage = new MemorySaveStorage();
+        var g = Game(storage);
+        g.Upgrades["holdOffice"] = g.Upgrades["holdExchange"] = 1;
+        g.Bank.Hold.Contract = Contract.Untouched;
+        g.Config.Difficulty.RoundSeconds = 0.5f;
+        var seed = Enumerable.Range(0, 10000).First(s => new Random(s ^ 397 ^ (int)Contract.Untouched * 0x26a71).Next(100) == 8);
+        QuietRound(g, seed);
+        for (int i = 0; i < 60 && g.Phase == GamePhase.Playing; i++)
+            g.Step(default, Dt);
+        Assert.Null(g.Bank.Visitor);
+        g = Game(storage);
+        Assert.True(g.Bank.Hold.Traders.NomadDue);
+        g.Config.Difficulty.TraderRotationSeconds = 1;
+        QuietRound(g);
+        for (int i = 1; i < 30; i++)
+            g.Step(default, Dt);
+        g.ReturnEarly();
+        Assert.Equal("Nomad", g.Bank.Visitor!.Name);
+        Assert.False(g.Bank.Hold.Traders.NomadDue);
+    }
+
+    [Fact]
+    public void DragFromEitherHalfOfAHoldFittingCanBeCancelledOrReturnedToInventory()
+    {
+        var storage = Inventory(new { relay = 1, locker = 1 }, new { });
+        var g = Game(storage);
+        Home(g);
+        OpenModules(g);
+        Assert.True(g.HoldModules);
+        var l = g.ModuleLayout;
+        Tap(g, l.Cell(Enumerable.Range(0, g.ModuleCount).First(i => g.ModuleSpare(i).Id == "relay")));
+        Tap(g, l.Slot(true, 3));
+        var touch = new TouchInput { Flight = false, SplitUi = true };
+        void Drag(int slot, UiRect end, bool cancel)
+        {
+            touch.UiFingerDown(1, Center(l.Slot(true, slot)));
+            g.Step(touch.Read(), Dt);
+            touch.UiFingerMove(1, Center(end));
+            g.Step(touch.Read(), Dt);
+            if (cancel) touch.UiFingerCancel(1);
+            else touch.UiFingerUp(1);
+            g.Step(touch.Read(), Dt);
+            touch.ConsumeTap();
+            g.Step(default, Dt);
+        }
+        Drag(0, l.Cell(0), true);
+        Assert.Equal(2, g.Bank.Modules.Used(Modules.Hold));
+        Drag(3, l.Details, false);
+        Assert.Equal(2, g.Bank.Modules.Used(Modules.Hold));
+        Drag(3, l.Cell(0), false);
+        Assert.Empty(g.Bank.Modules.Fitted(Modules.Hold));
+        Assert.Equal(0, g.Stats[Stat.WarpReduction]);
+        Assert.Equal(1, Game(storage).Bank.Modules.Spare("relay"));
+    }
+
+    [Fact]
+    public void DraggingFromAShipSocketToAnEmptyInventoryRemovesTheFitting()
+    {
+        var storage = new MemorySaveStorage();
+        var g = Game(storage);
+        Home(g);
+        Assert.True(g.Bank.Modules.RestoreFitted("pocket", "bulkhead"));
+        OpenModules(g);
+        var l = g.ModuleLayout;
+        g.Step(new() { Pointer = true, PointerPosition = Center(l.Slot(false, 0)) }, Dt);
+        g.Step(new() { Pointer = true, PointerPosition = Center(l.Cell(0)) }, Dt);
+        g.Step(default, Dt);
+        Assert.Empty(g.Bank.Modules.Fitted("pocket"));
+        Assert.Equal("bulkhead", Assert.Single(Game(storage).Bank.Modules.Spares).Id);
+    }
+
+    [Fact]
+    public void BarterKeepsOreLabelsAtBodySize()
+    {
+        var g = Docked(new());
+        g.Settings.TextSize = TextSize.ExtraLarge;
+        var c = new Canvas(g.Width, g.Height);
+        g.ApplyTextSize();
+        ScreenRenderer.DrawHubHud(g, c);
+        var r = g.Dock.Item(1);
+        int rows = Enumerable.Range(r.Y, r.H).Count(y => c.Pixels.AsSpan(y * c.Width + r.X, r.W)
+            .Contains(g.Config.Resources.Resources[1].ColorValue));
+        Assert.Equal(PixelFont.GlyphHeight, rows);
+    }
+
+    [Fact]
     public void TheExchangeAndFlyingToTheTraderShareOneVisitButReturnToTheirOwnEntryPoints()
     {
         var game = Docked(new MemorySaveStorage());
@@ -82,6 +296,8 @@ public sealed class MarketTests
         Assert.True(game.FlightControls);
         HoldMapTests.Dock(game);
         HoldMapTests.OpenSection(game, "holdExchange");
+        Assert.Equal(HubPanel.Facility, game.Panel);
+        Tap(game, game.FacilityLayout.Trader(3));
         Assert.Equal(HubPanel.Trader, game.Panel);
         Assert.Same(visitor, game.Bank.Visitor);
         Tap(game, game.Dock.Close);
@@ -211,7 +427,7 @@ public sealed class MarketTests
     {
         var storage = new MemorySaveStorage();
         storage.WriteAtomic(SaveSystem.FileName, JsonSerializer.Serialize(new { version = 1, modules = new { spares, racks },
-            upgrades = new { holdExchange = 1, holdLab = 1, holdHangar = 1 } }));
+            upgrades = new { holdExchange = 1, holdLab = 1, holdHangar = 1, holdModules = 1 } }));
         return storage;
     }
 
@@ -234,7 +450,7 @@ public sealed class MarketTests
         var hp = g.Stats.Hull;
         var l = g.ModuleLayout;
         Tap(g, l.Cell(1));
-        Tap(g, l.Slot(true, 0)); // incompatible
+        Tap(g, l.Slot(false, 2)); // incompatible specialty socket
         Assert.Equal(0, inv.Used(Modules.Hold));
         Assert.Equal(3, inv.Spares.Count);
         g.Step(new InputState { Pointer = true, PointerPosition = Center(l.Cell(1)) }, Dt);
@@ -269,7 +485,11 @@ public sealed class MarketTests
         g.SetSplitScreen((310, 270));
         var l = g.ModuleLayout;
         Tap(g, l.PageButton(-1));
-        Tap(g, l.Cell(52 % l.PageSize));
+        Tap(g, l.Cell(51 % l.PageSize));
+        Assert.False(g.HoldModules);
+        Tap(g, l.SwitchRack);
+        Assert.True(g.HoldModules);
+        Assert.Equal("locker", g.ModuleSpare(0).Id);
         Tap(g, l.Slot(true, 3));
         Assert.Equal("locker", Game(storage).Bank.Modules.At(Modules.Hold, 3)!.Item.Id);
         void Press(InputState input)
@@ -277,12 +497,13 @@ public sealed class MarketTests
             g.Step(input, Dt);
             g.Step(default, Dt);
         }
-        Press(new() { Vertical = 1 });
-        Press(new() { Fire = true });
-        Assert.Equal(1, g.Bank.Modules.Installed("pocket", "bulkhead"));
-        Press(new() { Turn = 1 });
         Press(new() { Confirm = true });
         Assert.Equal(1, g.Bank.Modules.Spare("locker"));
+        Press(new() { Vertical = -1 });
+        Press(new() { Turn = 1 });
+        Assert.False(g.HoldModules);
+        Press(new() { Fire = true });
+        Assert.Equal(1, g.Bank.Modules.Installed("pocket", "bulkhead"));
         Assert.Equal(1, g.Bank.Modules.Used("pocket"));
         Tap(g, l.Close);
         Assert.True(g.HoldMapOpen);
@@ -342,6 +563,7 @@ public sealed class MarketTests
         Assert.True(loaded.Loadout.EvolutionsUnlocked);
         Assert.Equal(6, loaded.ModuleLayout.HoldSlots);
         Assert.Equal(HubLayout.HullHalf(loaded.Width, loaded.Height), loaded.Layout.Hull);
+        loaded.Upgrades[HoldMapLayout.Fittings] = 1;
         for (int i = 0; i < 6; i++)
             Assert.True(loaded.Bank.Modules.RestoreFitted(Modules.Hold, "locker"));
         Assert.False(loaded.Bank.Modules.RestoreFitted(Modules.Hold, "locker"));
@@ -455,6 +677,7 @@ public sealed class MarketTests
     {
         var storage = new MemorySaveStorage();
         var g = Game(storage);
+        g.Upgrades[HoldMapLayout.Fittings] = 1;
         var item = new ModuleRoll("bore", ModuleRarity.Epic, 208, true);
         Assert.True(g.Bank.Modules.RestoreFitted("pocket", item));
         Assert.True(g.Bank.Modules.RestoreFitted("pocket", "vanes"));
@@ -544,10 +767,10 @@ public sealed class MarketTests
     {
         var storage = new MemorySaveStorage();
         var g = Game(storage);
-        g.Upgrades["holdOffice"] = g.Upgrades["holdExchange"] = 1;
+        g.Upgrades[HoldMapLayout.Fittings] = g.Upgrades["holdOffice"] = g.Upgrades["holdExchange"] = 1;
         g.Bank.Hold.Contract = Contract.Untouched;
         Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, new ModuleRoll("supply", ModuleRarity.Legendary, 239)));
-        g.Config.Difficulty.RoundSeconds = 0.5f;
+        g.Config.Difficulty.TraderRotationSeconds = g.Config.Difficulty.RoundSeconds = 0.5f;
         var seed = Enumerable.Range(0, 10000).First(s => new Random(s ^ 397 ^ (int)Contract.Untouched * 0x26a71).Next(100) == roll);
         QuietRound(g, seed);
         for (int i = 0; i < 60 && g.Phase == GamePhase.Playing; i++)
@@ -576,15 +799,17 @@ public sealed class MarketTests
         int seed = Enumerable.Range(1, 1000).First(s => TraderVisit.Roll(s ^ 0x17be5a91)?.Name == "Rivet"
             && TraderVisit.Roll(s ^ 0x17be5a91, 99)?.Name == "Kite");
         var closed = Game();
-        closed.StartRound(seed, false, "calm");
+        closed.Config.Difficulty.TraderRotationSeconds = Dt;
+        QuietRound(closed, seed);
         closed.ReturnEarly();
         Assert.Null(closed.Bank.Visitor);
         var g = Game(storage);
-        g.Upgrades["holdExchange"] = g.Upgrades["holdHangar"] = 1;
+        g.Upgrades[HoldMapLayout.Fittings] = g.Upgrades["holdExchange"] = g.Upgrades["holdHangar"] = 1;
         g.ApplyConfig(g.Config);
         Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, new ModuleRoll("trade", ModuleRarity.Epic, 99)));
         Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, new ModuleRoll("supply", ModuleRarity.Epic, 175)));
-        g.StartRound(seed, false, "calm");
+        g.Config.Difficulty.TraderRotationSeconds = Dt;
+        QuietRound(g, seed);
         g.ReturnEarly();
         Assert.Equal("Kite", g.Bank.Visitor!.Name);
         Assert.Equal(176, g.Bank.Visitor.Stock[0]);
@@ -606,7 +831,7 @@ public sealed class MarketTests
     public void ProspectorBringsNonIronToTheHoldAndDronesDepositIronDirectly()
     {
         var game = Game();
-        game.Upgrades["holdHangar"] = 1;
+        game.Upgrades[HoldMapLayout.Fittings] = game.Upgrades["holdHangar"] = 1;
         game.ApplyConfig(game.Config);
         Assert.True(game.Bank.Modules.RestoreFitted(Modules.Hold, new ModuleRoll("prospector", ModuleRarity.Epic, 69)));
         Assert.True(game.Bank.Modules.RestoreFitted(Modules.Hold, "drones"));
@@ -659,8 +884,9 @@ public sealed class MarketTests
         var hp = g.Stats.Hull;
         void Fit(string id)
         {
-            int index = g.Bank.Modules.Spares.ToList().FindIndex(item => item.Id == id);
-            Assert.True(index >= 0);
+            if (g.HoldModules != Modules.Find(id)!.ForHold)
+                Tap(g, g.ModuleLayout.SwitchRack);
+            int index = Enumerable.Range(0, g.ModuleCount).First(i => g.ModuleSpare(i).Id == id);
             Tap(g, g.ModuleLayout.Cell(index));
             Tap(g, g.ModuleLayout.Action);
         }

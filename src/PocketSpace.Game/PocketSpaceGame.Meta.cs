@@ -97,7 +97,9 @@ public static class FrameRates
     public const int Max = 0;
 
     /// <summary>In the order the setting steps through them.</summary>
-    public static readonly int[] Choices = [30, 60, Max];
+    public static ReadOnlySpan<int> Choices => [30, 60, Max];
+    // Apple's ProMotion table for iPhone. MAX preserves the existing uncapped setting.
+    public static ReadOnlySpan<int> IPhone => [10, 12, 15, 16, 20, 24, 30, 40, 48, 60, 80, 120, Max];
 
     /// <summary>The cap while the device saves power (iOS Low Power Mode or a hot phone).</summary>
     public const int PowerSaving = 30;
@@ -221,6 +223,8 @@ public sealed partial class PocketSpaceGame
             yield return owned;
         foreach (var owned in Upgrades.Owned(Config.Hold))
             yield return owned;
+        if (!ModulesUnlocked)
+            yield break;
         foreach (var item in Bank.Modules.Active(CurrentShip.Id))
             yield return (item.Upgrade(), 1);
     }
@@ -269,9 +273,11 @@ public sealed partial class PocketSpaceGame
     /// (60 on iOS, to save power, as the simulation runs at 60 Hz; <see cref="FrameRates.Max"/> elsewhere).
     /// </summary>
     public int DefaultFrameRate { get; set; } = FrameRates.Max;
+    public bool UseIPhoneFrameRates { get; set; }
+    private ReadOnlySpan<int> FrameRateChoices => UseIPhoneFrameRates ? FrameRates.IPhone : FrameRates.Choices;
 
     /// <summary>Frames per second the platform presents at most (hub Settings, saved); <see cref="FrameRates.Max"/> = no cap.</summary>
-    public int FrameRate => Settings.FrameRate ?? DefaultFrameRate;
+    public int FrameRate => Settings.FrameRate is { } rate && FrameRateChoices.Contains(rate) ? rate : DefaultFrameRate;
 
     /// <summary>Controller bindings for Thrust / Shoot / Leave (hub Settings, saved). The platform reads these.</summary>
     public PadBindings PadBindings => Settings.Pad;
@@ -279,8 +285,10 @@ public sealed partial class PocketSpaceGame
     public ControllerType ControllerType => Settings.ControllerType ?? ControllerType.Nintendo;
     public PadLabels PadLabels => new(ControllerType);
 
-    /// <summary>Makes the pixel font follow the text-size setting (layout and drawing read it).</summary>
-    public void ApplyTextSize() => PixelFont.Size = TextSize;
+    /// <summary>Layout and drawing share the player's setting, with fixed 5 px body and 10 px titles in Hold panels.</summary>
+    public void ApplyTextSize() => PixelFont.Size =
+        Panel is HubPanel.Workshop or HubPanel.Modules or HubPanel.Facility or HubPanel.Trader
+            ? TextSize.Normal : TextSize;
 
     /// <summary>Smoothed frame rate for the FPS counter; the platform ticks it once per presented frame.</summary>
     public FpsCounter Fps { get; } = new();
@@ -358,11 +366,12 @@ public sealed partial class PocketSpaceGame
             }
             case SettingsRow.FrameRate:
             {
-                var index = Array.IndexOf(FrameRates.Choices, FrameRate);
-                var next = Math.Clamp(index + direction, 0, FrameRates.Choices.Length - 1);
+                var choices = FrameRateChoices;
+                var index = choices.IndexOf(FrameRate);
+                var next = Math.Clamp(index + direction, 0, choices.Length - 1);
                 if (index >= 0 && next == index)
-                    return; // stops at 30 and MAX
-                Settings.FrameRate = FrameRates.Choices[next];
+                    return;
+                Settings.FrameRate = choices[next];
                 break;
             }
             case SettingsRow.TextSize:
@@ -681,7 +690,7 @@ public sealed partial class PocketSpaceGame
             else if (SettingsSelection == SettingsRow.PlayArea)
                 AdjustSetting(SettingsSelection, PlayArea == PlayArea.Small ? -3 : 1);
             else if (SettingsSelection == SettingsRow.FrameRate)
-                AdjustSetting(SettingsSelection, FrameRate == FrameRates.Choices[^1] ? 1 - FrameRates.Choices.Length : 1);
+                AdjustSetting(SettingsSelection, FrameRate == FrameRates.Max ? 1 - FrameRateChoices.Length : 1);
         }
     }
 
@@ -1046,31 +1055,17 @@ public sealed partial class PocketSpaceGame
         _previousBack = input.Back;
         _deniedFlash = MathF.Max(0f, _deniedFlash - dt);
         _boughtFlash = MathF.Max(0f, _boughtFlash - dt);
-        if (pausePressed || (interactPressed && !input.Confirm) || backPressed ||
-            (input.Tap && !Docking && (HoldMapOpen ? HoldMap.Exit : WorkshopLayout.Close).Contains(input.TapPosition)))
-        {
-            if (HoldMapOpen)
-            {
-                ClosePanel();
-                LaunchFromBay();
-            }
-            else
-            {
-                OpenHoldMap();
-                Audio.Play(Sfx.MenuMove);
-            }
-            return;
-        }
-        if (Docking)
-        {
-            StepDocking(dt);
-            _buyLatched = input.Fire || input.Confirm || input.Pointer;
-            _pointerDown = input.Pointer;
-            return;
-        }
         if (HoldMapOpen)
         {
-            StepHoldMap(input, dt);
+            if (!StepUndock(input, dt))
+                StepHoldMap(input, dt);
+            return;
+        }
+        if (pausePressed || (interactPressed && !input.Confirm) || backPressed ||
+            (input.Tap && WorkshopLayout.Close.Contains(input.TapPosition)))
+        {
+            OpenHoldMap();
+            Audio.Play(Sfx.MenuMove);
             return;
         }
         var layout = WorkshopLayout;

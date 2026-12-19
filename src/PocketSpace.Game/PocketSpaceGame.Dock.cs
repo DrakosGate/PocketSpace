@@ -83,7 +83,7 @@ public sealed partial class PocketSpaceGame
 
     private void OpenDock(HubPanel panel)
     {
-        _dockFromMap = HoldMapOpen;
+        _dockFromMap = HoldMapOpen || (Panel == HubPanel.Facility && FacilityId == Facilities.Exchange);
         OpenPanel(panel);
         if (panel == HubPanel.Trader && Bank.Visitor is { } visitor)
             visitor.Opened = true;

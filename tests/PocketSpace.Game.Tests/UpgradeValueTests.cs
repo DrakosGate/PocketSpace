@@ -209,6 +209,7 @@ public sealed class UpgradeValueTests
                 g.Upgrades[node.Id] = node.MaxLevel;
             g.ApplyConfig(g.Config);
             var before = g.Stats.DraftSlots(g.Config);
+            g.Upgrades[HoldMapLayout.Fittings] = 1;
             Assert.True(g.Bank.Modules.RestoreFitted(ship.Id, "diadem"));
             g.ApplyConfig(g.Config);
             var after = g.Stats.DraftSlots(g.Config);
@@ -322,6 +323,7 @@ public sealed class UpgradeValueTests
     public void HaulerPlatingAddsUsableStowAndExcessYieldPaysWithoutExtraSparks()
     {
         var g = Game("hauler", ("hlSmelter", 5), ("flSmelter", 5), ("holdHangar", 1), ("holdExchange", 1), ("holdLab", 1));
+        g.Upgrades[HoldMapLayout.Fittings] = 1;
         Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, "foundry"));
         Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, "vein"));
         var card = Take(g, "plating");

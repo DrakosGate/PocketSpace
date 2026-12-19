@@ -43,6 +43,8 @@ public sealed class TouchInput
 
     /// <summary>The main-screen pause target, including over cards in split mode. Empty when unavailable.</summary>
     public UiRect PauseButton { get; set; }
+    public UiRect WarpPrompt { get; set; }
+    public UiRect SecondWarpPrompt { get; set; }
 
     /// <summary>A UI finger that moves further than this (canvas pixels) is a drag, and lifting it taps nothing.</summary>
     public const float TapSlop = 6f;
@@ -85,7 +87,7 @@ public sealed class TouchInput
     private bool _pendingFire; // a press that lifts within the frame still counts once (no lost inputs)
     private bool _pendingBrake;
     private bool _pendingInteract;
-    private bool _interactCanceled;
+    private bool _interactCanceled, _pointerCanceled;
     private bool _pendingToggle;
     private bool _flight = true;
 
@@ -109,7 +111,8 @@ public sealed class TouchInput
                 return;
             _flight = value;
             foreach (var finger in _fingers.Values.Concat(_uiFingers.Values))
-                finger.Role = Role.Inert;
+                if (!value || finger.Role != Role.Interact) // keep a hold that resumed flight from Pause
+                    finger.Role = Role.Inert;
             _pointers.Clear();
             _stickFinger = null;
             ConsumeTap();
@@ -122,13 +125,19 @@ public sealed class TouchInput
         _pendingTap = null;
         _pendingFieldTap = null;
         _dragY = 0f;
-        _pendingFire = _pendingBrake = _pendingInteract = _pendingToggle = _interactCanceled = false;
+        _pendingFire = _pendingBrake = _pendingInteract = _pendingToggle = _interactCanceled = _pointerCanceled = false;
     }
 
     /// <summary>A finger on the second screen (split mode), in its canvas pixels: a UI pointer, never fire or the stick.</summary>
     public void UiFingerDown(ulong finger, Vector2 uiPos)
     {
         Used = true;
+        if (SecondWarpPrompt.Contains(uiPos))
+        {
+            _uiFingers[finger] = new Finger(Role.Interact, uiPos, secondScreen: true);
+            _pendingInteract = true;
+            return;
+        }
         var f = new Finger(Role.Ui, uiPos, secondScreen: true);
         _uiFingers[finger] = f;
         _pointers.Add(f);
@@ -148,8 +157,14 @@ public sealed class TouchInput
 
     public void UiFingerCancel(ulong finger)
     {
-        if (_uiFingers.Remove(finger, out var f))
-            _pointers.Remove(f);
+        if (!_uiFingers.Remove(finger, out var f))
+            return;
+        if (f.Role == Role.Interact)
+        {
+            _pendingInteract = false;
+            _interactCanceled = true;
+        }
+        _pointerCanceled |= _pointers.Remove(f) && !_flight;
     }
 
     /// <param name="canvasPos">The finger in canvas pixels.</param>
@@ -173,7 +188,7 @@ public sealed class TouchInput
         {
             if (brakeButton is { } stop && stop.Contains(canvasPos))
                 role = Role.Brake;
-            else if (interactButton is { } button && button.Contains(canvasPos))
+            else if (WarpPrompt.Contains(canvasPos) || (interactButton is { } button && button.Contains(canvasPos)))
                 role = Role.Interact;
             else if (autoFireButton is { } toggle && toggle.Contains(canvasPos))
                 role = Role.Toggle;
@@ -194,6 +209,11 @@ public sealed class TouchInput
             _pendingFire |= role == Role.Fire;
             if (role is Role.Stick or Role.Fire)
                 _pendingFieldTap = canvasPos; // the visible wormhole seed prompt also accepts the first touch
+        }
+        else if (!SplitUi && WarpPrompt.Contains(canvasPos))
+        {
+            role = Role.Interact;
+            _pendingInteract = true;
         }
         else if (!SplitUi)
             role = Role.Ui; // menus are on this screen
@@ -241,7 +261,7 @@ public sealed class TouchInput
             _pendingBrake = false;
         if (_stickFinger == finger)
             _stickFinger = null;
-        _pointers.Remove(f);
+        _pointerCanceled |= _pointers.Remove(f) && !_flight;
     }
 
     private void MovePointer(Finger f, Vector2 position)
@@ -272,9 +292,10 @@ public sealed class TouchInput
     {
         _fingers.Clear();
         _uiFingers.Clear();
+        ConsumeTap();
+        _pointerCanceled = !_flight && _pointers.Count > 0;
         _pointers.Clear();
         _stickFinger = null;
-        ConsumeTap();
     }
 
     /// <summary>A finger is driving the virtual stick (the overlay circle is drawn).</summary>
@@ -291,12 +312,15 @@ public sealed class TouchInput
             braking |= f.Role == Role.Brake;
             interacting |= f.Role == Role.Interact;
         }
+        foreach (var f in _uiFingers.Values)
+            interacting |= f.Role == Role.Interact;
         var state = new InputState
         {
             Brake = braking || _pendingBrake,
             Fire = firing || _pendingFire,
             Interact = interacting || _pendingInteract,
             InteractCanceled = _interactCanceled,
+            PointerCanceled = _pointerCanceled,
             Tap = _pendingTap.HasValue,
             TapPosition = _pendingTap ?? default,
             FieldTap = _pendingFieldTap.HasValue,

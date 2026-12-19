@@ -29,6 +29,7 @@ public sealed class GameHostOptions
     public Action<BalanceLog>? RecordBalance { get; init; }
     public Action<BalanceLog>? RecordCheckpoint { get; init; }
     public bool God { get; init; }
+    public bool PacingTest { get; init; }
 
     /// <summary>Testing: every round starts a few seconds before the Motherlode warning (boss.json spawnTime).</summary>
     public bool BossTest { get; init; }
@@ -66,6 +67,7 @@ public sealed class GameHostOptions
 
     /// <summary>The frame-rate cap until the player sets FRAME RATE (fps; <see cref="FrameRates.Max"/> = the display's rate).</summary>
     public int DefaultFrameRate { get; init; } = FrameRates.Max;
+    public bool UseIPhoneFrameRates { get; init; }
 
     /// <summary>
     /// Polled about once a second: why the device wants to save power (e.g. "low power mode"), or null. While it
@@ -110,7 +112,7 @@ public sealed class GameHostOptions
 /// <summary>The SDL + Vulkan frame loop shared by the desktop and Android heads.</summary>
 public static class GameHost
 {
-    private const double Step = 1.0 / 60.0; // fixed simulation rate
+    private const double Step = FrameSchedule.Step;
 
     public static int Run(GameHostOptions options)
     {
@@ -181,7 +183,8 @@ public static class GameHost
         game.LoadSave();
         if (options.SecondScreenOn)
             game.Settings.SecondScreen = true;
-        if (options.Demo != null)
+        var demo = options.Demo;
+        if (demo != null)
             game.ControlsHintEnabled = false; // the demo pilot doesn't read hints
         else
             game.OfferSavedRun(); // a round the OS closed the app on: the title offers RESUME RUN / ABANDON RUN
@@ -242,6 +245,7 @@ public static class GameHost
         var canvas = new Canvas(resolution.Width, resolution.Height);
         game.SetPlayfieldSize(canvas.Width, canvas.Height);
         game.DefaultFrameRate = options.DefaultFrameRate;
+        game.UseIPhoneFrameRates = options.UseIPhoneFrameRates;
         HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{resolution.Scale})");
         PrewarmGpu(game, canvas, presenter); // black frames: the screen is black until the splash fades in anyway
 
@@ -280,7 +284,10 @@ public static class GameHost
         var perfFrames = 0;
         Stopwatch clock = null!;
         var surfaceScale = 1f; // what SetSurfaceScale last applied; NaN = apply again (a new surface)
-        var limiter = new FrameLimiter();
+        var schedule = new FrameSchedule();
+        var history = new RenderHistory();
+        var trial = options.PacingTest ? new PacingTrial() : null;
+        double lastPresent = 0, pendingCpuMs = 0;
         void BackgroundWait()
         {
             if (options.WaitInBackground is { } wait)
@@ -318,10 +325,11 @@ public static class GameHost
                 ReportSaveWarnings();
                 presenter.RecreateSurface();
                 surfaceScale = float.NaN; // the new surface starts at full size
-                limiter.Reset();
+                pendingCpuMs = 0;
                 audioOutput.SetPaused(false);
                 accumulator = 0;
-                previous = clock.Elapsed.TotalSeconds;
+                previous = lastPresent = clock.Elapsed.TotalSeconds;
+                schedule.Reset(previous);
                 perf.Reset();
                 HostLog.Write("[Lifecycle] foreground");
             }
@@ -354,6 +362,8 @@ public static class GameHost
         string? powerSaving = null;
         var powerCheckedAt = double.NegativeInfinity;
 
+        if (trial != null)
+            game.StartRound(seed: 4242, countdown: false);
         while (!input.QuitRequested)
         {
             // Power saving (iOS Low Power Mode, a hot phone): checked once a second, cheap enough to poll
@@ -367,12 +377,21 @@ public static class GameHost
                         : "[Power] normal: frame rate back to the setting");
                 powerSaving = reason;
             }
-            // FRAME RATE: wait out the rest of the frame before reading input, so the wait adds no latency
-            if (options.LockstepSeed == null && !inBackground)
-                limiter.Wait(FrameRates.Effective(game.FrameRate, powerSaving != null), window, clock);
-            var now = options.LockstepSeed != null ? previous + Step / options.TimeScale : clock.Elapsed.TotalSeconds;
-            var frameSeconds = now - previous;
-            accumulator += Math.Min(frameSeconds, 0.25) * options.TimeScale;
+            // Don't sleep through an input tick even when drawing only ten or thirty frames a second.
+            // SDL pumps on the platform thread. Poll ahead of each step and on extra render frames.
+            bool lockstep = options.LockstepSeed != null;
+            int cap = FrameRates.Effective(trial?.Target ?? game.FrameRate, powerSaving != null);
+            bool interpolate = !lockstep && FrameSchedule.Interpolate(cap);
+            if (!lockstep && !inBackground)
+            {
+                double tick = previous + (Step - accumulator) / options.TimeScale;
+                double delay = schedule.Delay(clock.Elapsed.TotalSeconds, cap, tick);
+                if (delay > 0)
+                    Sdl.PInvoke.DelayNS((ulong)(delay * 1e9));
+            }
+            var now = lockstep ? previous + Step / options.TimeScale : clock.Elapsed.TotalSeconds;
+            var render = lockstep || schedule.TakeFrame(now, cap);
+            accumulator += Math.Min(now - previous, 0.25) * options.TimeScale;
             previous = now;
             if (options.QuitAfter is { } limit && now >= limit)
                 break;
@@ -385,6 +404,8 @@ public static class GameHost
 
             // Touch steers and fires only while the ship is flying; in menus it taps and drags
             input.Touch.Flight = game.FlightControls;
+            input.Touch.WarpPrompt = game.WarpPrompt;
+            input.Touch.SecondWarpPrompt = game.SecondWarpPrompt;
             input.Touch.PauseButton = game.PauseButtonAvailable ? game.PauseButton : default;
             input.Touch.StickRadius = TouchInput.RadiusFor(game.StickSize);
             input.Touch.AutoFire = game.AutoFire;
@@ -518,10 +539,12 @@ public static class GameHost
             var simFrom = clock.Elapsed.TotalSeconds;
             while (accumulator >= Step && steps++ < maxStepsPerFrame)
             {
-                if (options.Demo != null)
-                    state = options.Demo.Read(game);
+                if (demo != null)
+                    state = demo.Read(game);
                 if (options.God)
                     game.Ship.Invulnerable = 0.5f;
+                if (interpolate && accumulator < 2 * Step)
+                    history.Capture(game);
                 game.Step(state, (float)Step);
                 accumulator -= Step;
                 // Taps and latched presses are one-shot: only the first step of the frame sees them
@@ -529,10 +552,13 @@ public static class GameHost
                 state.DragY = 0f;
                 input.ConsumeOneShots();
                 input.Touch.Flight = game.FlightControls;
-                state = options.Demo == null ? input.Read() : state;
+                state = demo == null ? input.Read() : state;
             }
             if (steps > maxStepsPerFrame)
+            {
                 accumulator = 0; // fell too far behind; drop the backlog
+                schedule.Reset(now);
+            }
 
             // The Workshop opens without pausing. Stop any flight rumble on the frame a silent panel opens.
             rumble.Update(RumbleOn() && (rumbleFeedback.UiEnabled || game.Panel == HubPanel.None));
@@ -549,8 +575,16 @@ public static class GameHost
                 second?.SetKeepScreenOn(keepOn);
             }
 
+            trial?.Poll(simFrom, Math.Min(steps, maxStepsPerFrame));
             var drawFrom = clock.Elapsed.TotalSeconds;
-            GameRenderer.Draw(game, canvas);
+            if (!render)
+            {
+                pendingCpuMs += (drawFrom - now) * 1000;
+                continue;
+            }
+            double frameSeconds = now - lastPresent;
+            lastPresent = now;
+            GameRenderer.Draw(game, canvas, history, interpolate ? (float)(accumulator / Step) : 1f);
             if (input.TouchMode)
                 input.Touch.DrawOverlay(canvas);
             GameRenderer.DrawFps(game, canvas);
@@ -571,6 +605,16 @@ public static class GameHost
             var mainBlockedMs = presenter.LastBlockedMs;
             second?.Render(game, shot); // the UI canvas; presented only when it changed
             var cpuMs = (clock.Elapsed.TotalSeconds - now) * 1000.0 - mainBlockedMs - (second?.LastBlockedMs ?? 0);
+            cpuMs += pendingCpuMs;
+            pendingCpuMs = 0;
+            if (trial?.Present(clock.Elapsed.TotalSeconds, cpuMs, cap) == true)
+            {
+                if (trial.Finished)
+                    break;
+                demo = new DemoPilot();
+                game.StartRound(seed: 4242, countdown: false);
+                history = new RenderHistory();
+            }
             game.Fps.Tick(frameSeconds, Math.Max(cpuMs, presenter.LastGpuMs ?? 0));
             // A long frame: say where its time went (only with perf logging; formatting allocates, but only here)
             var gen0 = GC.CollectionCount(0);
@@ -865,51 +909,6 @@ public static class GameHost
         var text = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)path) ?? "";
         Sdl.PInvoke.Free(path);
         return text;
-    }
-
-    /// <summary>
-    /// FRAME RATE: holds the loop to the cap by sleeping out the rest of each frame. Only when the display refreshes
-    /// faster than the cap (e.g. 60 on a 120 Hz screen); at or below it vsync paces the loop already, and sleeping
-    /// as well could miss a refresh.
-    /// </summary>
-    private sealed class FrameLimiter
-    {
-        private double _next = -1;
-        private double _refreshCheckedAt = double.NegativeInfinity;
-        private float _refresh;
-
-        public void Reset() => _next = -1;
-
-        public void Wait(int fps, SdlWindow window, Stopwatch clock)
-        {
-            var now = clock.Elapsed.TotalSeconds;
-            if (now - _refreshCheckedAt >= 1.0)
-            {
-                _refreshCheckedAt = now;
-                var refresh = RefreshRate(window);
-                if (refresh != _refresh)
-                    HostLog.Write($"[Display] refresh {refresh:F0} Hz");
-                _refresh = refresh;
-            }
-            if (fps <= 0 || (_refresh > 0 && _refresh <= fps * 1.05f))
-            {
-                _next = -1;
-                return;
-            }
-            var interval = 1.0 / fps;
-            if (_next < 0 || now - _next > interval)
-                _next = now; // the first frame, or far behind: start again rather than rush to catch up
-            var wait = _next - now;
-            if (wait > 0.0005)
-                Thread.Sleep(TimeSpan.FromSeconds(wait));
-            _next += interval;
-        }
-
-        private static unsafe float RefreshRate(SdlWindow window)
-        {
-            var mode = Sdl.PInvoke.GetCurrentDisplayMode(Sdl.Video.GetDisplayForWindow(window));
-            return mode != null ? mode->refresh_rate : 0f;
-        }
     }
 
     /// <summary>Frame timing over a log window: frame rate, frame ms (avg / worst), CPU ms and GPU ms.</summary>

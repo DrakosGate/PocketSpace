@@ -396,6 +396,7 @@ public sealed class DifficultyConfig
 {
     public CombatConfig Combat { get; set; } = new();
     public float RoundSeconds { get; set; } = 300f;
+    public float TraderRotationSeconds { get; set; } = 300f;
     public float BudgetBase { get; set; } = 8f;
     public float BudgetPerMinute { get; set; } = 3f;
     public int BudgetLevelCap { get; set; } = 20;

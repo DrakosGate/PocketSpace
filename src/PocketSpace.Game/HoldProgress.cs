@@ -8,6 +8,7 @@ public enum Experiment { Off, Overrun, Velocity }
 /// <summary>Shared across ships. Run progress is kept separately until settlement.</summary>
 public sealed class HoldProgress
 {
+    public TraderSchedule Traders { get; } = new();
     public Contract Contract { get; set; }
     public Experiment Experiment { get; set; }
     public int ContractsWon { get; internal set; }
@@ -29,6 +30,7 @@ public sealed class HoldProgress
         return new JsonObject
         {
             ["contract"] = (int)Contract, ["experiment"] = (int)Experiment, ["completed"] = ContractsWon,
+            ["traders"] = Traders.Write(),
             ["wreckHull"] = WreckHull, ["wreck"] = parts, ["retired"] = retired,
             ["bosses"] = Names(Bosses), ["discovered"] = Names(inventory.Discovered)
         };
@@ -56,6 +58,7 @@ public sealed class HoldProgress
         var experiment = (Experiment)Number(data["experiment"]);
         Contract = Enum.IsDefined(contract) ? contract : Contract.None;
         Experiment = Enum.IsDefined(experiment) ? experiment : Experiment.Off;
+        Traders.Load(data["traders"] as JsonObject, config.Difficulty.TraderRotationSeconds);
         ContractsWon = Number(data["completed"]);
         foreach (var ship in config.Ships.Ships)
         {

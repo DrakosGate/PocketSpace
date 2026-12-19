@@ -7,25 +7,25 @@ internal static partial class DockRenderer
 {
     private static void DrawModules(PocketSpaceGame g, Canvas c, ModuleLayout l)
     {
-        Label(c, new(l.X, l.Y, l.Width, 22), "MODULES", HighlightColor, 2);
+        Tile(c, l.SwitchRack, g.SwitchingRack, Blue);
+        Label(c, l.SwitchRack, g.HoldModules ? "< SHIP" : "HOLD >", Blue);
+        Label(c, new(l.X + 66, l.Y, l.Width - 93, 22), g.HoldModules ? "HOLD MODULES" : "SHIP MODULES", HighlightColor, Heading);
         DrawMapBack(g, c, l.Close);
-        DrawRack(g, c, l, false);
-        DrawRack(g, c, l, true);
+        DrawRack(g, c, l, g.HoldModules);
 
-        var inv = g.Bank.Modules;
         var header = l.Inventory;
-        int count = inv.Spares.Count;
+        int count = g.ModuleCount;
         var pages = g.ModulePages;
-        Label(c, header with { W = Math.Min(142, l.Width - 96) }, $"INVENTORY  {count}", TextColor, 2);
+        Label(c, header with { W = Math.Min(142, l.Width - 96) }, $"INVENTORY  {count}", TextColor);
         if (pages > 1)
         {
             for (int step = -1; step <= 1; step += 2)
             {
                 var button = l.PageButton(step);
                 Tile(c, button, false, DimColor);
-                Label(c, button, step < 0 ? "<" : ">", TextColor, 2);
+                Label(c, button, step < 0 ? "<" : ">", TextColor, Heading);
             }
-            Label(c, new(header.X + header.W - 68, header.Y, 42, header.H), $"{g.ModulePage + 1}/{pages}", DimColor, 2);
+            Label(c, new(header.X + header.W - 68, header.Y, 42, header.H), $"{g.ModulePage + 1}/{pages}", DimColor);
         }
         else if (count > 0)
             Label(c, new(header.X + header.W - 95, header.Y, 95, header.H), "By rarity", DimColor);
@@ -37,14 +37,14 @@ internal static partial class DockRenderer
                 empty = empty with { H = l.Action.Y + l.Action.H - empty.Y };
             Tile(c, empty, false, DimColor);
             if (g.IsFitted)
-                Label(c, empty, "No spare modules", DimColor, 2);
+                Label(c, empty, "No spare modules", DimColor);
             else
             {
                 int y = empty.Y + empty.H / 2;
-                Label(c, new(empty.X, y - 30, empty.W, 21), "No modules yet", TextColor, 2);
+                Label(c, new(empty.X, y - 30, empty.W, 21), "No modules yet", TextColor);
                 Label(c, new(empty.X, y, empty.W, 15), g.Upgrades[Facilities.Exchange] > 0 ?
-                    "Trade with visitors or bring" : "Build the Exchange or bring", DimColor, 2);
-                Label(c, new(empty.X, y + 15, empty.W, 15), "Boss salvage back to The Hold.", DimColor, 2);
+                    "Trade with visitors or bring" : "Repair the Exchange or bring", DimColor);
+                Label(c, new(empty.X, y + 15, empty.W, 15), "Boss salvage back to The Hold.", DimColor);
             }
         }
         else
@@ -54,15 +54,22 @@ internal static partial class DockRenderer
             {
                 var cell = l.Cell(i);
                 if (start + i < count)
-                    DrawChip(c, cell, inv.Spares[start + i], g.SpareIndex == start + i);
+                    DrawChip(c, cell, g.ModuleSpare(start + i), g.SpareIndex == start + i);
                 else
                     c.Rect(cell.X, cell.Y, cell.W, cell.H, Midnight);
             }
         }
         DrawModuleDetails(g, c, l);
-        if (g.DragPosition is { } p && g.SpareIndex >= 0 && g.SelectedModule is { } drag &&
-            !l.Cell(g.SpareIndex % l.PageSize).Contains(p))
+        if (g.DragPosition is { } p && g.SelectedModule is { } drag &&
+            (g.IsFitted || !l.Cell(g.SpareIndex % l.PageSize).Contains(p)))
         {
+            if (g.IsFitted)
+            {
+                var area = l.DropArea;
+                c.Rect(area.X, area.Y, area.W, area.H, area.Contains(p) ? Green : HighlightColor);
+                Tile(c, l.Action, true, Green);
+                Label(c, l.Action, "Drop in Inventory to remove", Green);
+            }
             int size = l.SlotSize;
             DrawChip(c, new((int)p.X - size / 2, (int)p.Y - size / 2, size, size), drag, true);
         }
@@ -70,7 +77,7 @@ internal static partial class DockRenderer
 
     private static void DrawRack(PocketSpaceGame g, Canvas c, ModuleLayout l, bool hold)
     {
-        var r = l.Rack(hold);
+        var r = l.Rack;
         var inv = g.Bank.Modules;
         var target = g.ModuleTarget(hold);
         var name = hold ? "The Hold" : PocketSpaceGame.DisplayName(g.CurrentShip.Name);
@@ -80,7 +87,7 @@ internal static partial class DockRenderer
         c.FillRect(r.X, r.Y, r.W, r.H, Scale(tint, 0.065f));
         c.FillRect(r.X, r.Y, r.W, 17, Scale(tint, 0.15f));
         var caption = hold ? name : $"{name} / {Modules.Specialty(target)}";
-        Label(c, r with { H = 17 }, $"{caption}  {inv.Used(target)}/{slots}", tint, 2);
+        Label(c, r with { H = 17 }, $"{caption}  {inv.Used(target)}/{slots}", tint);
 
         int cx = r.X + r.W / 2, cy = r.Y + (r.H + 17) / 2;
         int space = r.W / 2 - l.SlotSize - 8;
@@ -122,7 +129,7 @@ internal static partial class DockRenderer
                 var ink = ready ? Green : PanelColor;
                 Tile(c, slot, false, ink);
                 c.Rect(slot.X, slot.Y, slot.W, slot.H, ink);
-                Label(c, slot, "+", ready ? Green : DimColor, 2);
+                Label(c, slot, "+", ready ? Green : DimColor, Heading);
             }
             if (special)
             {
@@ -139,7 +146,7 @@ internal static partial class DockRenderer
             return;
         var def = item.Definition;
         var inv = g.Bank.Modules;
-        bool hold = def.ForHold && !g.OnCarrier(item);
+        bool hold = g.HoldModules;
         string target = g.ModuleTarget(hold);
         string name = hold ? "The Hold" : PocketSpaceGame.DisplayName(g.CurrentShip.Name);
         var tint = Tint(item.Rarity);
@@ -147,8 +154,8 @@ internal static partial class DockRenderer
         c.FillRect(r.X, r.Y, 2, r.H, tint);
         int line = r.H / 4;
         string title = $"{def.Name}  /  {item.Rarity}";
-        Label(c, r with { H = line + 1 }, item.Corrupted ? "CORRUPTED  " + title : title, item.Corrupted ? WarningColor : tint, 2);
-        Label(c, r with { Y = r.Y + line + 1, H = line + 1 }, item.Benefit, TextColor, 2);
+        Label(c, r with { H = line + 1 }, item.Corrupted ? "CORRUPTED  " + title : title, item.Corrupted ? WarningColor : tint);
+        Label(c, r with { Y = r.Y + line + 1, H = line + 1 }, item.Benefit, TextColor);
         Label(c, r with { Y = r.Y + 2 * line + 2, H = line },
             $"{name} / {Slots(def)} / {(def.Unique ? "Unique" : "Stacks")} / {def.Source}", Common);
         var (min, max) = def.Range(item.Rarity);
@@ -166,7 +173,7 @@ internal static partial class DockRenderer
         if (item.Id == "supply")
             note += "  /  Applies on next arrival";
         if (item.Id is "trade" or "supply" && g.Upgrades[Facilities.Exchange] == 0)
-            note = $"Range {def.Number(min)} - {def.Number(max)}  /  Build Exchange on the Hold tab";
+            note = $"Range {def.Number(min)} - {def.Number(max)}  /  Repair the Exchange";
         if (item.Id == "plating")
             note += "  /  Boss contact stays lethal";
         if (item.Id == "escape")
@@ -188,6 +195,7 @@ internal static partial class DockRenderer
         bool enabled = g.IsFitted || inv.CanFit(target, def);
         string action = g.IsFitted ? $"Remove from {name}" :
             item.Id == "drones" && inv.Installed("carrier", "drones") > 0 ? "Fitted to Carrier" :
+            item.Id == "drones" && inv.Installed(Modules.Hold, "drones") > 0 ? "Fitted to The Hold" :
             enabled ? $"Fit to {name}" : def.Unique && inv.Installed(target, def.Id) > 0 ?
                 "Already fitted" : def.ForHold && def.Slots > inv.HoldSlots ? $"Expand The Hold to {def.Slots} slots" :
                 $"Needs {def.Slots} free {(def.Slots == 1 ? "slot" : "slots")}";
@@ -195,7 +203,7 @@ internal static partial class DockRenderer
         Tile(c, l.Action, enabled, color);
         if (enabled && !g.TouchUi)
             action = (g.ActiveDevice == InputDevice.Gamepad ? $"{g.PadLabels.Confirm}  " : "ENTER  ") + action;
-        Label(c, l.Action, action, color, 2);
+        Label(c, l.Action, action, color);
     }
 
     // A 7x7 pictogram, socket cost and actual roll stay legible even on the compact screen.

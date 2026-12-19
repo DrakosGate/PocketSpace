@@ -46,9 +46,10 @@ public sealed partial class PocketSpaceGame
     private const float DockSeconds = 0.55f;
     private float _dockTime, _approachAngle;
     private Vector2 _approachStart;
-    public bool Docking => HoldMapOpen && _dockTime < DockSeconds;
+    public bool Docking => _dockTime is > 0 and < DockSeconds;
+    internal float DockProgress => _dockTime / DockSeconds;
     internal bool InBay => WorkshopOpen || (_dockFromMap && Panel is HubPanel.Trader or HubPanel.Facility or HubPanel.Modules);
-    internal float BayScale => InBay ? Math.Clamp((1 - _dockTime / DockSeconds) * 2.5f, 0, 1) :
+    internal float BayScale => InBay || Docking ? Math.Clamp((1 - _dockTime / DockSeconds) * 2.5f, 0, 1) :
         Launching ? Math.Min(1, 0.25f + LaunchProgress * 4) : 1;
 
     private void DockAtHold()
@@ -63,13 +64,21 @@ public sealed partial class PocketSpaceGame
         _port = HoldMapLayout.Index(HoldMapLayout.Ships);
         _mapGrowth = HoldScale;
         _mapZoom = TargetZoom;
-        OpenHoldMap();
-        Audio.Play(Sfx.MenuConfirm);
+        _holdDevice = ActiveDevice;
+    }
+
+    private void CancelDocking()
+    {
+        if (!Docking)
+            return;
+        _dockTime = 0;
+        Ship.Position = _approachStart;
+        Ship.Angle = _approachAngle;
     }
 
     private void StepDocking(float dt)
     {
-        _dockTime = Math.Min(DockSeconds, _dockTime + dt);
+        _dockTime = _dockTime + dt >= DockSeconds - 1e-6f ? DockSeconds : _dockTime + dt;
         var t = _dockTime / DockSeconds;
         var layout = Layout;
         var to = WrappedDelta(_approachStart, layout.Hangar);
@@ -78,6 +87,11 @@ public sealed partial class PocketSpaceGame
         Ship.Position = Wrap(_approachStart + (2 * (1 - t) * control + t * to) * t);
         float angle = layout.BayDir > 0 ? 0 : MathF.PI;
         Ship.Angle = _approachAngle + MathF.IEEERemainder(angle - _approachAngle, MathF.Tau) * Math.Min(1, 2 * t);
+        if (_dockTime == DockSeconds)
+        {
+            OpenHoldMap();
+            Audio.Play(Sfx.MenuConfirm);
+        }
     }
 
     private void LaunchFromBay()
@@ -187,6 +201,71 @@ public sealed partial class PocketSpaceGame
     public UiRect InteractButton => Phase == GamePhase.Home
         ? new(Width - 30 - Safe.Right, Height - 30 - Safe.Bottom, 26, 26)
         : new(Width - 40 - Safe.Right, Height - 82 - Safe.Bottom, 24, 24);
+
+    internal const string RecoverLabel = "HOLD WARP TO RECOVER";
+    internal string DockLabel => NearbyTarget == HubTarget.Trader ? "BARTER" : "HOLD TO DOCK";
+
+    // The visible prompt is a second Interact button. Keep the seed editor's own target separate.
+    public UiRect WarpPrompt
+    {
+        get
+        {
+            if (Paused && !SplitScreen)
+                return PauseWarpPrompt;
+            if (!FlightButtonsAvailable)
+                return default;
+            if (Phase == GamePhase.Playing)
+                return NearWreck ? WreckLabel : default;
+            if (NearbyTarget == HubTarget.Wormhole)
+            {
+                int i = NearbyWormhole;
+                var box = LaunchBox(i);
+                return CanLaunch(i) ? box with { H = SeedButton(i).Y - box.Y } : default;
+            }
+            if (NearbyTarget is not (HubTarget.Base or HubTarget.Trader) || (Launching && NearbyTarget == HubTarget.Base))
+                return default;
+            int top = Safe.Top + (SplitScreen ? 2 : ScreenRenderer.HubStripHeight(this) + 2);
+            int bottom = Height - Safe.Bottom - 24;
+            // Keep the button off the hull and the ship's path into the bay.
+            var at = TraderPosition - new Vector2(0, 31);
+            if (NearbyTarget == HubTarget.Base)
+            {
+                float clearance = HubLayout.HullExtent(Layout.Hull).Y + 3;
+                float above = MothershipPosition.Y - clearance - 21, below = MothershipPosition.Y + clearance;
+                bool useTop = below > bottom || (above >= top && Layout.BayDir > 0);
+                at = new(BasePosition.X, useTop ? above : below);
+            }
+            int w = PixelFont.MeasurePixels(DockLabel, 1) + 26;
+            return new(Math.Clamp((int)at.X - w / 2, Safe.Left + 2, Width - Safe.Right - w - 2),
+                Math.Clamp((int)at.Y, top, bottom), w, 21);
+        }
+    }
+
+    internal UiRect WreckLabel
+    {
+        get
+        {
+            int width = PixelFont.MeasurePixels(NearWreck ? RecoverLabel : "WRECK", 1) + 8;
+            return new(Math.Clamp((int)WreckPosition.X - width / 2, 0, Width - width),
+                (int)WreckPosition.Y + (WreckPosition.Y > Height / 2 ? -39 : 17), width, 18);
+        }
+    }
+
+    internal UiRect PauseWarpPrompt
+    {
+        get
+        {
+            if (!Paused || Phase != GamePhase.Playing || _cards != null || ControlsHintOpen)
+                return default;
+            var last = PauseMenu.ItemRect(PauseMenu.Items.Length - 1);
+            return new(8, last.Y + last.H + 2, UiWidth - 16, 19);
+        }
+    }
+
+    public UiRect SecondWarpPrompt => SplitScreen && Paused ? PauseWarpPrompt : SplitScreen && Phase == GamePhase.Home && FlightButtonsAvailable &&
+        NearbyTarget != HubTarget.None && (NearbyTarget != HubTarget.Wormhole || CanLaunch(NearbyWormhole))
+            ? new(6, UiSafe.Top + ScreenRenderer.HubStripHeight(this) + PixelFont.Height(2) + PixelFont.LineHeight() + 12,
+                UiWidth - 12, PixelFont.Height() + 14) : default;
 
     public UiRect AutoFireButton => Phase == GamePhase.Home
         ? new(InteractButton.X - 26, InteractButton.Y + 4, 22, 22)
@@ -338,6 +417,18 @@ public sealed partial class PocketSpaceGame
             return;
         }
 
+        // Stay in flight input mode until the approach finishes so the same finger can keep holding.
+        if (Docking || (interactPressed && NearbyTarget == HubTarget.Base))
+        {
+            if (!Docking)
+                DockAtHold();
+            if (!input.Interact || input.InteractCanceled || input.Back || ActiveDevice != _holdDevice)
+                CancelDocking();
+            else
+                StepDocking(dt);
+            return;
+        }
+
         // Keep the ship at the selected wormhole during the launch hold.
         if (StepLaunchButton(input, interactPressed, dt))
             return;
@@ -361,7 +452,7 @@ public sealed partial class PocketSpaceGame
         _pendingBlasts.Clear();
         UpdateHubRocks(dt);
 
-        if (interactPressed && NearbyTarget is HubTarget.Base or HubTarget.Trader)
+        if (interactPressed && NearbyTarget == HubTarget.Trader)
             Interact(NearbyTarget, -1);
     }
 
@@ -371,9 +462,6 @@ public sealed partial class PocketSpaceGame
         {
             case HubTarget.Trader:
                 OpenDock(HubPanel.Trader);
-                break;
-            case HubTarget.Base:
-                DockAtHold();
                 break;
             case HubTarget.Wormhole when CanLaunch(wormhole):
                 Save(); // hub Iron picked up since the last save

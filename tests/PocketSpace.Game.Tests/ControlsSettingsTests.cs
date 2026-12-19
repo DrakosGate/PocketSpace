@@ -737,6 +737,35 @@ public class ControlsSettingsTests : IDisposable
     // ---------------------------------------------------------------- frame rate
 
     [Fact]
+    public void DuoTouchStepsThroughAndSavesIPhoneRefreshRates()
+    {
+        var storage = new MemorySaveStorage();
+        var g = NewGame(storage, 286, 407);
+        g.DefaultFrameRate = 60;
+        g.UseIPhoneFrameRates = true;
+        ToHub(g);
+        OpenSettings(g);
+        g.ActiveDevice = InputDevice.Touch;
+        var row = g.SettingsRowRect(SettingsRow.FrameRate);
+        Assert.True(row.W > 0);
+        void Tap(bool right, int expected)
+        {
+            g.Step(new() { Tap = true, TapPosition = new(row.X + (right ? row.W - 10 : 10), row.Y + row.H / 2) }, Dt);
+            Assert.Equal(expected, g.FrameRate);
+            g.Step(default, Dt);
+            g.Save();
+            var reloaded = NewGame(storage);
+            reloaded.UseIPhoneFrameRates = true;
+            Assert.Equal(expected, reloaded.FrameRate);
+        }
+        Tap(true, 80);
+        Tap(true, 120);
+        Tap(true, FrameRates.Max);
+        foreach (var rate in new[] { 120, 80, 60, 48, 40, 30, 24, 20, 16, 15, 12, 10, 10 })
+            Tap(false, rate);
+    }
+
+    [Fact]
     public void FrameRateSettingStepsFromThePlatformDefaultAndIsSaved()
     {
         var storage = new MemorySaveStorage();
@@ -769,6 +798,10 @@ public class ControlsSettingsTests : IDisposable
 
     [Theory]
     [InlineData(FrameRates.Max, false, FrameRates.Max)]
+    [InlineData(120, false, 120)]
+    [InlineData(80, false, 80)]
+    [InlineData(80, true, FrameRates.PowerSaving)]
+    [InlineData(120, true, FrameRates.PowerSaving)]
     [InlineData(60, false, 60)]
     [InlineData(30, false, 30)]
     [InlineData(FrameRates.Max, true, FrameRates.PowerSaving)]

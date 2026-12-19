@@ -28,9 +28,6 @@ public sealed class HoldMapTests
         game.Ship.Position = game.BasePosition;
         game.Ship.Velocity = Vector2.Zero;
         HubTests.Interact(game);
-        Assert.True(game.Docking);
-        for (int i = 0; i < 60 && game.Docking; i++)
-            game.Step(default, Dt);
         Assert.False(game.Docking);
         Assert.True(game.HoldMapOpen);
     }
@@ -46,6 +43,139 @@ public sealed class HoldMapTests
         Assert.Equal(id, game.HoldSelection);
         TapSection(game, id);
         Assert.False(game.HoldMapOpen);
+    }
+
+    [Fact]
+    public void DockPromptLeavesTheApproachVisible()
+    {
+        var g = Home();
+        g.Ship.Position = g.BasePosition + new Vector2(0, 16);
+        g.Step(new() { Interact = true }, Dt);
+        Assert.True(g.Docking);
+        var r = g.WarpPrompt;
+        Assert.True(r.W > 0);
+        var centre = g.MothershipPosition.Y;
+        float extent = HubLayout.HullExtent(g.Layout.Hull).Y;
+        Assert.True(r.Y + r.H <= centre - extent || r.Y >= centre + extent);
+    }
+
+    [Fact]
+    public void ReleasingWarpMidApproachCancelsDocking()
+    {
+        var g = Home();
+        g.Ship.Position = g.BasePosition + new Vector2(0, 22);
+        g.Ship.Velocity = Vector2.Zero;
+        var start = g.Ship.Position;
+        for (int i = 0; i < 15; i++)
+            g.Step(new() { Interact = true }, Dt);
+        Assert.True(g.Docking);
+        Assert.NotEqual(start, g.Ship.Position);
+        g.Step(default, Dt);
+        Assert.False(g.Docking);
+        Assert.False(g.WorkshopOpen);
+        Assert.True(g.FlightControls);
+    }
+
+    [Fact]
+    public void TappingUndockCannotLeaveTheMap()
+    {
+        var g = Home();
+        Dock(g);
+        Tap(g, g.HoldMap.Exit);
+        Assert.True(g.HoldMapOpen);
+        Assert.False(g.Launching);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void WarpButtonAndBothDockPromptsKeepTheSameFingerThroughTheApproach(bool prompt, bool split)
+    {
+        var g = Home();
+        g.ActiveDevice = InputDevice.Touch;
+        if (split)
+            g.SetSplitScreen((310, 270));
+        g.Step(new() { Brake = true }, Dt);
+        g.Ship.Position = g.BasePosition + new Vector2(0, 16);
+        g.Ship.Velocity = Vector2.Zero;
+        var touch = new TouchInput { SplitUi = split, WarpPrompt = g.WarpPrompt, SecondWarpPrompt = g.SecondWarpPrompt };
+        Assert.True(touch.WarpPrompt.W > 0);
+        if (split)
+            touch.UiFingerDown(1, Center(touch.SecondWarpPrompt));
+        else
+            touch.FingerDown(1, Center(prompt ? touch.WarpPrompt : g.InteractButton), g.Width, g.InteractButton);
+        for (int i = 0; i < 80; i++)
+        {
+            touch.Flight = g.FlightControls;
+            g.Step(touch.Read(), Dt);
+            touch.ConsumeTap();
+            if (i == 15)
+                Assert.True(g.Docking);
+        }
+        Assert.True(g.HoldMapOpen);
+        Assert.False(g.Launching);
+    }
+
+    [Fact]
+    public void LaunchPromptChargesWarpButTheSeedButtonStaysSeparate()
+    {
+        var g = Home();
+        g.ActiveDevice = InputDevice.Touch;
+        g.Ship.Position = g.WormholePositions[0];
+        g.Ship.Velocity = Vector2.Zero;
+        var touch = new TouchInput { WarpPrompt = g.WarpPrompt };
+        Assert.False(g.WarpPrompt.Contains(Center(g.SeedButton(0))));
+        touch.FingerDown(1, Center(g.WarpPrompt), g.Width, g.InteractButton);
+        for (int i = 0; i < 31; i++)
+        {
+            g.Step(touch.Read(), Dt);
+            touch.ConsumeTap();
+        }
+        Assert.True(g.Departing);
+    }
+
+    [Fact]
+    public void PauseWarpPromptResumesAndChargesOnlyInLivePlay()
+    {
+        var g = Home();
+        g.ActiveDevice = InputDevice.Touch;
+        g.StartRound(15, false, "calm");
+        g.Pause();
+        var touch = new TouchInput { Flight = false, WarpPrompt = g.WarpPrompt };
+        touch.FingerDown(1, Center(g.WarpPrompt), g.Width, null);
+        for (int i = 0; i < 20; i++)
+        {
+            touch.Flight = g.FlightControls;
+            g.Step(touch.Read(), Dt);
+            touch.ConsumeTap();
+        }
+        Assert.False(g.Paused);
+        Assert.True(g.FleeCharging);
+        touch.FingerUp(1);
+        g.Step(touch.Read(), Dt);
+        Assert.False(g.FleeCharging);
+    }
+
+    [Fact]
+    public void LockedCalloutsAreIndependentOfAvailableOre()
+    {
+        var g = Home();
+        Dock(g);
+        var before = new Canvas(g.Width, g.Height);
+        var after = new Canvas(g.Width, g.Height);
+        GameRenderer.Draw(g, before);
+        Array.Fill(g.Bank.Amounts, 999);
+        GameRenderer.Draw(g, after);
+        foreach (var def in g.Config.Hold.Upgrades)
+        {
+            var box = g.HoldMap.Section(def.Id);
+            for (int y = box.Y; y < box.Y + box.H; y++)
+            {
+                var offset = y * g.Width + box.X;
+                Assert.True(before.Pixels.AsSpan(offset, box.W).SequenceEqual(after.Pixels.AsSpan(offset, box.W)), def.Id);
+            }
+        }
     }
 
     [Fact]
@@ -133,23 +263,25 @@ public sealed class HoldMapTests
         var start = g.BasePosition + new Vector2(14, 20);
         g.Ship.Position = start;
         g.Ship.Velocity = Vector2.Zero;
-        HubTests.Interact(g);
+        g.Step(new() { Interact = true }, Dt);
         Assert.True(g.Docking);
-        Assert.False(g.FlightControls);
+        Assert.False(g.HoldMapOpen);
         Assert.False(g.Launching);
         for (int i = 0; i < 15; i++)
-            g.Step(new() { Confirm = true }, Dt);
+            g.Step(new() { Interact = true }, Dt);
         Assert.NotEqual(start, g.Ship.Position);
         Assert.NotEqual(g.BasePosition, g.Ship.Position);
         for (int i = 0; i < 60; i++)
-            g.Step(new() { Confirm = true }, Dt);
+            g.Step(new() { Interact = true }, Dt);
         Assert.Equal(g.BasePosition, g.Ship.Position);
         Assert.True(g.HoldMapOpen);
         Assert.False(g.Docking);
         Array.Fill(g.Bank.Amounts, 999);
         Assert.Equal(PurchaseStatus.Ok, g.Buy(g.Config.Hold.Find("holdLab")!));
         var bay = g.BasePosition;
-        Tap(g, g.HoldMap.Exit);
+        g.Step(default, Dt);
+        for (int i = 0; i < 34; i++)
+            g.Step(new() { Pointer = true, PointerPosition = Center(g.HoldMap.Exit) }, Dt);
         Assert.True(g.Launching);
         Assert.True(g.FlightControls);
         Assert.InRange(Vector2.Distance(g.Ship.Position, bay), 0, 4);
@@ -191,6 +323,7 @@ public sealed class HoldMapTests
             OpenSection(g, def.Id);
             switch (def.Id)
             {
+                case HoldMapLayout.Fittings: Assert.Equal(HubPanel.Modules, g.Panel); break;
                 case "holdHangar": Assert.Same(g.Config.Fleet, g.WorkshopTree); break;
                 case "holdAcademy": Assert.Same(g.Config.Upgrades.Mastery, g.WorkshopTree); break;
                 case "holdLivery": Assert.Same(g.CurrentShip.PaintTree, g.WorkshopTree); break;
@@ -209,14 +342,14 @@ public sealed class HoldMapTests
     }
 
     [Fact]
-    public void SuggestedBuildFollowsAvailableOreAndCancelledHoldsDoNotTransfer()
+    public void SuggestedBuildStaysStableAndCancelledHoldsDoNotTransfer()
     {
         var g = Home();
         Dock(g);
         var paint = g.Config.Hold.Find("holdLivery")!;
         paint.BaseCost.CopyTo(g.Bank.Amounts, 0);
-        Assert.Equal(paint, g.NextFacility);
-        TapSection(g, g.NextFacility!.Id);
+        Assert.Equal("holdExchange", g.NextFacility!.Id);
+        TapSection(g, paint.Id);
         Assert.Equal(paint.Id, g.HoldSelection);
         var press = new InputState { Pointer = true, PointerPosition = Center(g.HoldMap.Section(paint.Id)) };
         for (int i = 0; i < 30; i++)
@@ -284,7 +417,8 @@ public sealed class HoldMapTests
         g.Step(default, Dt);
         Press(g, new() { Vertical = -1 });
         Assert.Equal("holdAcademy", g.HoldSelection);
-        Press(g, new() { Back = true });
+        for (int i = 0; i < 34; i++)
+            g.Step(new() { Back = true }, Dt);
         Assert.True(g.Launching);
     }
 
@@ -301,7 +435,7 @@ public sealed class HoldMapTests
         g.Safe = new SafeInsets(8, 7, 8, 5);
         Dock(g);
         var map = g.HoldMap;
-        var sections = g.Config.Hold.Upgrades.Select(d => d.Id).Append(HoldMapLayout.Ships).Append(HoldMapLayout.Fittings);
+        var sections = g.Config.Hold.Upgrades.Select(d => d.Id).Append(HoldMapLayout.Ships);
         var controls = sections.Select(map.Section).Append(map.Action).Append(map.Exit).ToArray();
         for (int i = 0; i < controls.Length; i++)
         {
@@ -332,6 +466,7 @@ public sealed class HoldMapTests
         g.SetSplitScreen((310, 270));
         Assert.True(g.HoldMapOpen);
         SecondScreenRenderer.Draw(g, new Canvas(310, 270));
+        g.Upgrades[HoldMapLayout.Fittings] = 1;
         OpenSection(g, HoldMapLayout.Fittings);
         Assert.Equal(HubPanel.Modules, g.Panel);
         Tap(g, g.ModuleLayout.Close);

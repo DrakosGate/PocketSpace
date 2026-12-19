@@ -25,8 +25,9 @@ public static class GameRenderer
     /// playfield (world, ship, effects, stars, in-world prompts and warnings), the rest going to
     /// <see cref="SecondScreenRenderer"/>.
     /// </summary>
-    public static void Draw(PocketSpaceGame game, Canvas canvas)
+    public static void Draw(PocketSpaceGame game, Canvas canvas, RenderHistory? history = null, float alpha = 1)
     {
+        var frame = new RenderFrame(game, history, alpha);
         game.ApplyTextSize();
         canvas.Clear(Background);
         var split = game.SplitScreen;
@@ -41,7 +42,7 @@ public static class GameRenderer
         }
         // Stars first, under everything (hub and wormhole sectors)
         if (game.Phase is GamePhase.Home or GamePhase.Countdown or GamePhase.Playing or GamePhase.RoundEnd)
-            game.Stars.Draw(canvas, game.Config.Starfield, game.Time);
+            game.Stars.Draw(canvas, game.Config.Starfield, frame.Time, frame);
         if (game.Phase == GamePhase.Home)
             ScreenRenderer.DrawHubBackdrop(game, canvas);
 
@@ -51,16 +52,16 @@ public static class GameRenderer
         var bossEntering = game.Boss is { Entering: true };
         foreach (var a in game.Asteroids)
             if (a.Elite == null)
-                DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor, game.ReduceFlashes, wrap: !(bossEntering && a.BossPart != BossPart.None));
+                DrawAsteroid(canvas, a, frame.Rock(a), frame.Rotation(a), frame.Time, fade, chillColor, burnColor, game.ReduceFlashes, wrap: !(bossEntering && a.BossPart != BossPart.None));
         if (game.Boss is { } boss)
-            BossRenderer.DrawCore(game, canvas, boss, fade);
+            BossRenderer.DrawCore(game, canvas, boss, fade, frame.Rock(boss.Core), frame.Rotation(boss.Core));
         if (game.Phase == GamePhase.Playing)
-            DrawExpedition(game, canvas);
+            DrawExpedition(game, canvas, frame);
 
         var coil = game.CoilActive;
         if (game.Designated is { } marked)
         {
-            var p = marked.Position;
+            var p = frame.Rock(marked);
             var r = marked.Radius + 4f;
             for (var i = -1; i <= 1; i += 2)
                 for (var j = -1; j <= 1; j += 2)
@@ -75,8 +76,10 @@ public static class GameRenderer
         var blink = game.Config.Asteroids.Drops.BlinkTime;
         foreach (var p in game.Pickups)
         {
+            var position = frame.Position(p.Previous, p.Position);
             if (p.Drone is { } drone)
             {
+                drone = frame.Position(p.PreviousDrone, drone);
                 int dx = (int)drone.X, dy = (int)drone.Y;
                 uint light = p.Carried ? HighlightColor : PocketSpaceGame.ShieldColor;
                 canvas.Line(dx - 2, dy - 1, dx + 2, dy - 1, light, wrap: true);
@@ -89,8 +92,8 @@ public static class GameRenderer
                 continue;
             if (fade < 1f && (fade < 0.4f || (int)(game.Time * 20f) % 2 == 0))
                 continue; // warp-out: pickups flicker away
-            int x = (int)p.Position.X,
-                y = (int)p.Position.Y;
+            int x = (int)position.X,
+                y = (int)position.Y;
             if (p.Kind == PickupKind.Xp)
             {
                 // Small green diamond
@@ -109,8 +112,8 @@ public static class GameRenderer
                 var color = game.Config.Resources.Resources[p.Resource].ColorValue;
                 if (p.Pull > 0f && p.Velocity.LengthSquared() > 900f && game.Phase == GamePhase.Playing)
                 {
-                    var tail = p.Position - p.Velocity * 0.035f;
-                    canvas.Line(tail.X, tail.Y, p.Position.X, p.Position.Y, Scale(color, 0.75f), wrap: true);
+                    var tail = position - p.Velocity * 0.035f;
+                    canvas.Line(tail.X, tail.Y, position.X, position.Y, Scale(color, 0.75f), wrap: true);
                 }
                 canvas.PlotWrapped(x, y, color);
                 canvas.PlotWrapped(x + 1, y, color);
@@ -119,33 +122,35 @@ public static class GameRenderer
             }
         }
 
-        DrawWeapons(game, canvas);
+        DrawWeapons(game, canvas, frame);
 
         foreach (var p in game.Particles)
         {
+            var position = frame.Position(p.Previous?.Position, p.Position, p.Color == 0);
             if (p.Length <= 0f)
                 canvas.PlotWrapped(
-                    (int)p.Position.X, (int)p.Position.Y,
+                    (int)position.X, (int)position.Y,
                     p.Color == 0u ? DimColor : Scale(p.Color, MathF.Min(1f, 0.35f + p.Life * 1.6f))); // tails / embers fade
             else
             {
-                var half = new Vector2(MathF.Cos(p.Angle), MathF.Sin(p.Angle)) * (p.Length * 0.5f);
-                var a = p.Position - half;
-                var b = p.Position + half;
+                float angle = frame.Angle(p.Previous?.Angle, p.Angle);
+                var half = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (p.Length * 0.5f);
+                var a = position - half;
+                var b = position + half;
                 canvas.Line(a.X, a.Y, b.X, b.Y, ShipColor, wrap: true);
             }
         }
 
         var ship = game.Ship;
         if (game.Phase == GamePhase.RoundEnd && game.LastResult?.Outcome != RoundOutcome.Died)
-            DrawWarpOut(game, canvas);
+            DrawWarpOut(game, canvas, frame);
         else if (game.Departing)
         {
             // Pulled into the wormhole: the ship shrinks and spins in
             var k = 1f - game.DepartProgress;
             if (k > 0.05f)
                 foreach (var (a, b) in game.ShipSegments)
-                    DrawSegment(canvas, ship.Position, ship.Angle, a * k, b * k, game.HullColor);
+                    DrawSegment(canvas, frame.Ship, frame.Heading, a * k, b * k, game.HullColor);
             if (game.DepartingWormhole is var i and >= 0 && i < game.WormholePositions.Count)
             {
                 var def = game.Wormholes[i];
@@ -156,35 +161,35 @@ public static class GameRenderer
         {
             var visible = ship.Invulnerable <= 0f || (int)(game.Time * 10f) % 2 == 0;
             if (game.FleeCharging)
-                DrawFleeCharge(game, canvas);
-            if (visible && game.BayScale > 0)
+                DrawFleeCharge(game, canvas, frame.Ship);
+            if (visible && frame.BayScale > 0)
             {
                 var hull = game.Config.Ship;
-                float size = game.BayScale;
+                float size = frame.BayScale;
                 foreach (var (a, b) in game.ShipSegments)
-                    DrawSegment(canvas, ship.Position, ship.Angle, a * size, b * size, game.HullColor);
+                    DrawSegment(canvas, frame.Ship, frame.Heading, a * size, b * size, game.HullColor);
                 if ((ship.Thrusting || game.Launching) && (int)(game.Time * 30f) % 2 == 0)
                     foreach (var nozzle in hull.Nozzles)
                     {
                         Vector2 l = nozzle + new Vector2(-2.5f, 0f),
                             tip = nozzle + new Vector2(0f, 5f),
                             r = nozzle + new Vector2(2.5f, 0f);
-                        DrawSegment(canvas, ship.Position, ship.Angle, l * size, tip * size, game.EngineFlameColor);
-                        DrawSegment(canvas, ship.Position, ship.Angle, tip * size, r * size, game.EngineFlameColor);
+                        DrawSegment(canvas, frame.Ship, frame.Heading, l * size, tip * size, game.EngineFlameColor);
+                        DrawSegment(canvas, frame.Ship, frame.Heading, tip * size, r * size, game.EngineFlameColor);
                     }
             }
         }
 
         if (game.ShowHoldZone)
             WrappedCircle(canvas, new Vector2(game.Width / 2f, game.Height / 2f), PocketSpaceGame.HoldZoneRadius, Scale(HighlightColor, 0.4f), 24);
-        EncounterRenderer.Field(game, canvas);
+        EncounterRenderer.Field(game, canvas, frame);
         if (game.Phase == GamePhase.Playing && ship.Alive)
-            EncounterRenderer.ShipVitals(game, canvas);
+            EncounterRenderer.ShipVitals(game, canvas, frame.Ship);
 
         // Keep the charge in the pilot's line of sight, including on the split-screen field.
         if (coil && game.Ship.Alive)
         {
-            var pos = game.Ship.Position;
+            var pos = frame.Ship;
             for (var i = 0; i < PocketSpaceGame.CoilCapacity; i++)
             {
                 var x = (int)pos.X + 3 * i - 8;
@@ -196,12 +201,12 @@ public static class GameRenderer
                     canvas.PlotWrapped(x, y + 1, FlashColor);
             }
         }
-        JuiceRenderer.DrawLevelUpPulse(game, canvas);
+        JuiceRenderer.DrawLevelUpPulse(game, canvas, frame.Ship);
         if (split)
             DrawFieldHud(game, canvas);
         else
             DrawHud(game, canvas);
-        JuiceRenderer.DrawWarp(game, canvas);
+        JuiceRenderer.DrawWarp(game, canvas, frame.Ship, frame.Time);
         if (game.Phase == GamePhase.Playing && !game.Paused)
         {
             if (game.Cards != null && split)
@@ -214,7 +219,7 @@ public static class GameRenderer
         ScreenRenderer.DrawRoundOverlays(game, canvas);
         // Draw last so the HUD and touch targets never displace or hide an entry point.
         if (game.Phase == GamePhase.Playing && !game.Paused && game.Cards == null && !game.ControlsHintOpen)
-            DrawRockWarnings(game, canvas);
+            DrawRockWarnings(game, canvas, frame);
     }
 
     /// <summary>Scales a colour's brightness by k (0..1); used for fades.</summary>
@@ -235,34 +240,33 @@ public static class GameRenderer
     }
 
     // Warp-out (GDD 7.1): the ship shrinks into a streak along its heading inside an expanding ring
-    private static void DrawWarpOut(PocketSpaceGame game, Canvas canvas)
+    private static void DrawWarpOut(PocketSpaceGame game, Canvas canvas, in RenderFrame frame)
     {
-        var ship = game.Ship;
         var t = game.FieldFade;
-        var forward = ship.Forward;
+        var forward = new Vector2(MathF.Sin(frame.Heading), -MathF.Cos(frame.Heading));
         var scale = 1f - t;
         if (scale > 0.05f)
             foreach (var (a, b) in game.ShipSegments)
-                DrawSegment(canvas, ship.Position, ship.Angle, a * scale, b * scale, game.HullColor);
+                DrawSegment(canvas, frame.Ship, frame.Heading, a * scale, b * scale, game.HullColor);
         var length = 6f + t * 140f;
-        var tail = ship.Position - forward * (length * 0.2f);
-        var head = ship.Position + forward * length;
+        var tail = frame.Ship - forward * (length * 0.2f);
+        var head = frame.Ship + forward * length;
         canvas.Line(tail.X, tail.Y, head.X, head.Y, FlashColor, wrap: true);
         var side = new Vector2(-forward.Y, forward.X) * 2f;
         canvas.Line(tail.X + side.X, tail.Y + side.Y, head.X + side.X, head.Y + side.Y, PocketSpaceGame.ShieldColor, wrap: true);
         canvas.Line(tail.X - side.X, tail.Y - side.Y, head.X - side.X, head.Y - side.Y, PocketSpaceGame.ShieldColor, wrap: true);
-        WrappedCircle(canvas, ship.Position, 4f + t * 40f, Scale(PocketSpaceGame.ShieldColor, 1f - t), 24);
+        WrappedCircle(canvas, frame.Ship, 4f + t * 40f, Scale(PocketSpaceGame.ShieldColor, 1f - t), 24);
     }
 
     // Hold-Interact flee: a countdown arc fills clockwise around the ship, with the seconds left above it
-    private static void DrawExpedition(PocketSpaceGame g, Canvas c)
+    private static void DrawExpedition(PocketSpaceGame g, Canvas c, in RenderFrame frame)
     {
         if (g.Stats[Stat.Gravity] > 0)
             foreach (var rock in g.Asteroids)
                 if (rock.Orbit != 0)
-                    WrappedCircle(c, rock.Position, rock.Radius + 2, PocketSpaceGame.ShieldColor, 14);
+                    WrappedCircle(c, frame.Rock(rock), rock.Radius + 2, PocketSpaceGame.ShieldColor, 14);
         if (g.StandBonus > 0)
-            WrappedCircle(c, g.Ship.Position, g.Config.Ship.Extent + 4, WarningColor, 16);
+            WrappedCircle(c, frame.Ship, g.Config.Ship.Extent + 4, WarningColor, 16);
         if (!g.WreckVisible)
             return;
         var p = g.WreckPosition;
@@ -272,19 +276,15 @@ public static class GameRenderer
         WrappedCircle(c, p, 14, HighlightColor, 16);
         if (near)
             WrappedCircle(c, p, 38, Scale(tint, 0.45f), 32);
-        var text = near ? "HOLD WARP TO RECOVER" : "WRECK";
-        int width = PixelFont.MeasurePixels(text, 1);
-        int x = Math.Clamp((int)p.X - width / 2, 2, Math.Max(2, c.Width - width - 2));
-        int y = (int)p.Y + (p.Y > c.Height / 2 ? -33 : 22);
-        c.FillRect(x - 2, y - 2, width + 4, 10, Background);
-        c.TextFixed(text, x, y, HighlightColor);
+        var label = g.WreckLabel;
+        c.FillRect(label.X, label.Y, label.W, label.H, Background);
+        c.TextFixed(near ? PocketSpaceGame.RecoverLabel : "WRECK", label.X + 4, label.Y + 6, HighlightColor);
         if (near)
-            c.FillRect(x, y + 6, (int)(width * g.RecoveryProgress), 2, HighlightColor);
+            c.FillRect(label.X, label.Y + label.H - 2, (int)(label.W * g.RecoveryProgress), 2, HighlightColor);
     }
 
-    private static void DrawFleeCharge(PocketSpaceGame game, Canvas canvas)
+    private static void DrawFleeCharge(PocketSpaceGame game, Canvas canvas, Vector2 centre)
     {
-        var centre = game.Ship.Position;
         const float radius = 13f;
         WrappedCircle(canvas, centre, radius, PanelColor, 24);
         var sweep = game.FleeProgress * MathF.Tau;
@@ -311,7 +311,7 @@ public static class GameRenderer
 
     private static readonly uint ShieldColorFallback = Canvas.ParseHex("#5aa0ff");
 
-    private static void DrawAsteroid(Canvas canvas, Asteroid a, float time, float fade, uint chillColor, uint burnColor, bool reduceFlashes, bool wrap = true)
+    private static void DrawAsteroid(Canvas canvas, Asteroid a, Vector2 position, float angle, float time, float fade, uint chillColor, uint burnColor, bool reduceFlashes, bool wrap = true)
     {
         var type = a.Type;
         var seed = a.GetHashCode() & 0xff;
@@ -329,53 +329,53 @@ public static class GameRenderer
         if (comet)
         {
             // Comets never wrap: nothing while off screen (the edge warning shows instead), clipped while crossing in
-            if (a.Position.X < -a.Radius - 30f || a.Position.Y < -a.Radius - 30f
-                || a.Position.X > canvas.Width + a.Radius + 30f || a.Position.Y > canvas.Height + a.Radius + 30f)
+            if (position.X < -a.Radius - 30f || position.Y < -a.Radius - 30f
+                || position.X > canvas.Width + a.Radius + 30f || position.Y > canvas.Height + a.Radius + 30f)
                 return;
-            DrawCometTail(canvas, a, fade);
+            DrawCometTail(canvas, a, position, fade);
         }
         for (var i = 0; i < shape.Length; i++)
-            DrawSegment(canvas, a.Position, a.Angle, shape[i], shape[(i + 1) % shape.Length], color, wrap: wrap && !comet);
+            DrawSegment(canvas, position, angle, shape[i], shape[(i + 1) % shape.Length], color, wrap: wrap && !comet);
 
         switch (type.ParsedStyle)
         {
             case AsteroidStyle.Double:
                 // Thick armour: a second, inset outline
                 for (var i = 0; i < shape.Length; i++)
-                    DrawSegment(canvas, a.Position, a.Angle, shape[i] * 0.72f, shape[(i + 1) % shape.Length] * 0.72f, color, wrap);
+                    DrawSegment(canvas, position, angle, shape[i] * 0.72f, shape[(i + 1) % shape.Length] * 0.72f, color, wrap);
                 break;
             case AsteroidStyle.Facets:
                 // Gem facets: an inner polygon joined to the outline
                 for (var i = 0; i < shape.Length; i++)
                 {
                     var inner = shape[i] * 0.45f;
-                    DrawSegment(canvas, a.Position, a.Angle, shape[i], inner, color);
-                    DrawSegment(canvas, a.Position, a.Angle, inner, shape[(i + 1) % shape.Length] * 0.45f, color);
+                    DrawSegment(canvas, position, angle, shape[i], inner, color);
+                    DrawSegment(canvas, position, angle, inner, shape[(i + 1) % shape.Length] * 0.45f, color);
                 }
                 break;
             case AsteroidStyle.Pulse:
                 // Unstable core that swells and shrinks
-                WrappedCircle(canvas, a.Position, a.Radius * (0.28f + 0.14f * MathF.Sin(time * 9f + seed)), color, 10);
+                WrappedCircle(canvas, position, a.Radius * (0.28f + 0.14f * MathF.Sin(time * 9f + seed)), color, 10);
                 break;
             case AsteroidStyle.Comet:
             {
                 // Icy head: a bright white core and a cyan inner ring (the tail is particles)
-                int cx = (int)a.Position.X,
-                    cy = (int)a.Position.Y;
+                int cx = (int)position.X,
+                    cy = (int)position.Y;
                 var core = Scale(a.Flash > 0f ? HitFlash(PocketSpaceGame.CometCore, reduceFlashes) : PocketSpaceGame.CometCore, fade);
                 canvas.Plot(cx, cy, core);
                 canvas.Plot(cx + 1, cy, core);
                 canvas.Plot(cx, cy + 1, core);
                 canvas.Plot(cx + 1, cy + 1, core);
-                WrappedCircle(canvas, a.Position, a.Radius * 0.5f, Scale(PocketSpaceGame.CometTail, fade), 10, wrap: false);
+                WrappedCircle(canvas, position, a.Radius * 0.5f, Scale(PocketSpaceGame.CometTail, fade), 10, wrap: false);
                 break;
             }
         }
         if (shape.Length > 0 && a.Chill > 0f && (int)(time * 8f + seed) % 3 == 0)
         {
             // Frost glints on the rim
-            var v = PocketSpaceGame.Rotate(a.Shape[seed % a.Shape.Length], a.Angle);
-            canvas.PlotWrapped((int)(a.Position.X + v.X), (int)(a.Position.Y + v.Y), FlashColor);
+            var v = PocketSpaceGame.Rotate(a.Shape[seed % a.Shape.Length], angle);
+            canvas.PlotWrapped((int)(position.X + v.X), (int)(position.Y + v.Y), FlashColor);
         }
 
         // Glinting types (gold): a brief sparkle cross hops between vertices
@@ -385,7 +385,7 @@ public static class GameRenderer
             if (t - MathF.Floor(t) < 0.25f)
             {
                 var vertex = shape[((int)t + seed) % shape.Length];
-                var p = a.Position + PocketSpaceGame.Rotate(vertex, a.Angle);
+                var p = position + PocketSpaceGame.Rotate(vertex, angle);
                 int x = (int)p.X,
                     y = (int)p.Y;
                 canvas.PlotWrapped(x, y, FlashColor);
@@ -501,7 +501,7 @@ public static class GameRenderer
             canvas.TextCentered("SWARM INCOMING", BossRenderer.BannerY(game, canvas), WarningColor, 2);
     }
 
-    private static void DrawRockWarnings(PocketSpaceGame game, Canvas canvas)
+    private static void DrawRockWarnings(PocketSpaceGame game, Canvas canvas, in RenderFrame frame)
     {
         const float lead = PocketSpaceGame.ApproachSeconds;
         for (var i = 0; i < game.Approaches.Count; i++)
@@ -514,7 +514,7 @@ public static class GameRenderer
 
         foreach (var rock in game.Asteroids)
         {
-            var p = rock.Position;
+            var p = frame.Rock(rock);
             var v = rock.Velocity;
             if (rock.Type.Comet)
             {
@@ -628,14 +628,15 @@ public static class GameRenderer
 
     // ---------------------------------------------------------------- weapons
 
-    private static void DrawWeapons(PocketSpaceGame game, Canvas canvas)
+    private static void DrawWeapons(PocketSpaceGame game, Canvas canvas, in RenderFrame frame)
     {
         var ricochetColor = game.ModOf(ModKind.Ricochet)?.Def.ColorValue ?? HighlightColor;
         foreach (var b in game.Bullets)
         {
             var color = b.Tint != 0u ? b.Tint : b.Bounced ? ricochetColor : b.Source?.Def.ColorValue ?? BulletColor;
-            int x = (int)b.Position.X,
-                y = (int)b.Position.Y;
+            var position = frame.Position(b.Previous, b.Position);
+            int x = (int)position.X,
+                y = (int)position.Y;
             float extra = b.ExtraRadius(game.Stats);
             if (extra > 0 && b.Kind != ProjectileKind.Mine)
             {
@@ -652,12 +653,12 @@ public static class GameRenderer
                 {
                     // Torpedoes (size > 0) are longer and fatter
                     var dir = Vector2.Normalize(b.Velocity + new Vector2(0.001f, 0f));
-                    var tail = b.Position - dir * (4f + (b.Size + extra) * 2f);
-                    canvas.Line(tail.X, tail.Y, b.Position.X, b.Position.Y, color, wrap: true);
+                    var tail = position - dir * (4f + (b.Size + extra) * 2f);
+                    canvas.Line(tail.X, tail.Y, position.X, position.Y, color, wrap: true);
                     if (b.Size > 0f)
                     {
                         var side = new Vector2(-dir.Y, dir.X);
-                        canvas.Line(tail.X + side.X, tail.Y + side.Y, b.Position.X + side.X, b.Position.Y + side.Y, color, wrap: true);
+                        canvas.Line(tail.X + side.X, tail.Y + side.Y, position.X + side.X, position.Y + side.Y, color, wrap: true);
                         canvas.PlotWrapped((int)(tail.X - dir.X), (int)(tail.Y - dir.Y), (int)(game.Time * 20f) % 2 == 0 ? FlameColor : HighlightColor);
                     }
                     canvas.PlotWrapped(x, y, FlashColor);
@@ -677,7 +678,7 @@ public static class GameRenderer
                     canvas.PlotWrapped(x + rim, y, c);
                     canvas.PlotWrapped(x, y + rim, c);
                     if (extra > 0)
-                        WrappedCircle(canvas, b.Position, rim + 2, Scale(c, 0.6f), 12);
+                        WrappedCircle(canvas, position, rim + 2, Scale(c, 0.6f), 12);
                     if (b.Push > 0f)
                     {
                         // Charge mine: a bigger diamond
@@ -694,8 +695,8 @@ public static class GameRenderer
                     if (b.SmallPierce > 0)
                     {
                         // Piercing mod: a white streak behind the shot
-                        var tail = b.Position - Vector2.Normalize(b.Velocity + new Vector2(0.001f, 0f)) * 4f;
-                        canvas.Line(tail.X, tail.Y, b.Position.X, b.Position.Y, Scale(TextColor, 0.6f), wrap: true);
+                        var tail = position - Vector2.Normalize(b.Velocity + new Vector2(0.001f, 0f)) * 4f;
+                        canvas.Line(tail.X, tail.Y, position.X, position.Y, Scale(TextColor, 0.6f), wrap: true);
                     }
                     canvas.PlotWrapped(x, y, color);
                     if (b.Size > 0f)
@@ -720,8 +721,9 @@ public static class GameRenderer
             {
                 var color = w.Def.ColorValue;
                 if (w.Def.ParsedKind == WeaponKind.Drones)
-                    foreach (var d in game.DronePositions(w))
+                    for (int i = 0; i < w.DroneCount; i++)
                     {
+                        var d = frame.Position(i < w.PreviousDroneCount ? w.PreviousDrones[i] : null, w.Drones[i]);
                         int x = (int)d.X,
                             y = (int)d.Y;
                         canvas.PlotWrapped(x - 1, y, color);
@@ -735,8 +737,10 @@ public static class GameRenderer
                     var half = Math.Max(0, (int)(w.Stats.Width / 2f));
                     for (int lane = 0; lane < (game.Stats[Stat.Broadside] > 0 ? 3 : 1); lane++)
                     {
-                        var (start, end) = game.BeamSegment(w, lane);
-                        var forward = PocketSpaceGame.Barrel(game.BeamDirection(w), lane);
+                        float sweep = w.Stats.Sweep > 0 ? frame.Angle(w.PreviousPhase, w.Phase) : 0;
+                        var forward = PocketSpaceGame.Barrel(new(MathF.Sin(frame.Heading + sweep), -MathF.Cos(frame.Heading + sweep)), lane);
+                        var start = frame.Ship + forward * 7;
+                        var end = start + forward * w.EffectiveStats(game.Stats).Length;
                         var side = new Vector2(-forward.Y, forward.X);
                         for (var i = -half; i <= half; i++)
                         {
@@ -754,7 +758,7 @@ public static class GameRenderer
             var left = f.Delay > 0f ? Math.Clamp(f.Timer / f.Delay, 0f, 1f) : 0f;
             var r = (f.Rock.Hp > 0f ? f.Rock.Radius : 3f) + 2f + 4f * left;
             var c = !game.ReduceFlashes && ((int)(f.Timer * 24f) & 1) == 0 ? FlashColor : f.Color;
-            WrappedCircle(canvas, f.Position, r, c, 16);
+            WrappedCircle(canvas, f.Rock.Hp > 0 ? frame.Rock(f.Rock) : f.Position, r, c, 16);
         }
 
         foreach (var e in game.Effects)
@@ -785,7 +789,7 @@ public static class GameRenderer
                 case EffectKind.CargoHook:
                 {
                     // Reel the ore-coloured spark into the moving ship, even if it crosses a screen edge.
-                    var ship = e.B + game.WrappedDelta(e.B, game.Ship.Position);
+                    var ship = e.B + game.WrappedDelta(e.B, frame.Ship);
                     var spark = Vector2.Lerp(e.A, ship, t);
                     var fade = 1f - t * t;
                     var tint = Scale(e.Color, fade);
@@ -829,7 +833,7 @@ public static class GameRenderer
     }
 
     // Comet tail: a glowing streak behind the head (white near it, cyan, then dim), under the particle trail
-    private static void DrawCometTail(Canvas canvas, Asteroid a, float fade)
+    private static void DrawCometTail(Canvas canvas, Asteroid a, Vector2 position, float fade)
     {
         var speed = a.Velocity.Length();
         if (speed < 1f)
@@ -837,7 +841,7 @@ public static class GameRenderer
         var back = -a.Velocity / speed;
         var side = new Vector2(-back.Y, back.X);
         var length = a.Radius * 4f;
-        var start = a.Position + back * a.Radius * 0.7f;
+        var start = position + back * a.Radius * 0.7f;
         var mid = start + back * length * 0.35f;
         var end = start + back * length;
         canvas.Line(start.X, start.Y, mid.X, mid.Y, Scale(PocketSpaceGame.CometCore, fade * 0.85f));

@@ -29,13 +29,14 @@ internal static partial class DockRenderer
         c.FillRect(l.X, cy, l.W, 1, Grid);
         c.FillRect(cx, l.Top, 1, l.Bottom - l.Top, Grid);
 
-        Label(c, new(l.X, l.Y, 70, 22), "THE HOLD", HighlightColor, 2);
+        Label(c, new(l.X, l.Y, 70, 22), "THE HOLD", HighlightColor, Heading);
         int slots = g.Bank.Modules.HoldSlots;
         Label(c, new(l.X + 71, l.Y, l.W - 135, 22), $"MODULE SLOTS  {slots}/{Modules.HoldSlots}", DimColor);
         var exit = l.Exit;
         Tile(c, exit, false, Blue);
-        string back = g.TouchUi ? "<" : g.ActiveDevice == InputDevice.Gamepad ? g.PadLabels.Back : "ESC";
-        Label(c, exit, $"{back}  UNDOCK", TextColor);
+        string back = g.TouchUi ? "HOLD" : g.ActiveDevice == InputDevice.Gamepad ? $"HOLD {g.PadLabels.Back}" : "HOLD ESC";
+        Label(c, exit, $"{back} UNDOCK", TextColor);
+        c.FillRect(exit.X, exit.Y + exit.H - 3, (int)(exit.W * g.UndockProgress), 3, HighlightColor);
 
         ScreenRenderer.DrawMothership(g, c, ship, schematic: true);
         var next = g.NextFacility;
@@ -45,8 +46,7 @@ internal static partial class DockRenderer
             var def = g.Config.Hold.Find(id);
             bool built = def == null || g.Upgrades[id] > 0;
             bool selected = id == g.HoldSelection && (!built || !g.TouchUi || g.HoldPortTapped);
-            bool ready = !built && g.WorkshopStatus(def!) == PurchaseStatus.Ok;
-            uint ink = selected ? HighlightColor : built ? PortColor(g, def) : ready ? Green : DimColor;
+            uint ink = selected ? HighlightColor : built ? PortColor(g, def) : DimColor;
             var box = l.Callout(i);
             var pin = Anchor(ship, i);
             int x = box.X + box.W / 2, y = i < Columns ? box.Y + box.H : box.Y;
@@ -63,9 +63,9 @@ internal static partial class DockRenderer
                 c.Rect(px - 4, py - 4, 9, 9, Scale(ink, 0.7f + 0.25f * MathF.Sin(g.Time * 4)));
 
             c.FillRect(box.X, box.Y, box.W, box.H, selected ? Scale(ink, 0.15f) : Midnight);
-            uint edge = selected || built ? ink : ready ? Green : PanelColor;
+            uint edge = selected || built ? ink : PanelColor;
             c.Rect(box.X, box.Y, box.W, box.H, edge);
-            if (selected && ready && g.BuyProgress > 0)
+            if (selected && !built && g.BuyProgress > 0)
                 c.FillRect(box.X, box.Y + box.H - 3, (int)(box.W * g.BuyProgress), 3, Green);
 
             string name = def?.Name ?? (id == Ships ? "SHIPS" : "MODULES");
@@ -75,7 +75,7 @@ internal static partial class DockRenderer
             if (next != null && def == next)
             {
                 int badge = Math.Min(x - 10, box.X + box.W - 33);
-                c.FillRect(badge, iconY, 20, 9, ready ? Green : HighlightColor);
+                c.FillRect(badge, iconY, 20, 9, HighlightColor);
                 c.TextFixed("NEXT", badge + 3, iconY + 2, Midnight);
             }
             else if (id == Ships)
@@ -85,13 +85,8 @@ internal static partial class DockRenderer
             if (!built)
             {
                 int sx = box.X + box.W - 10, sy = box.Y + 4;
-                if (ready)
-                    c.TextFixed("+", sx, sy, Green);
-                else
-                {
-                    c.Rect(sx, sy, 4, 4, Blueprint);
-                    c.FillRect(sx - 1, sy + 3, 6, 4, Blueprint);
-                }
+                c.Rect(sx, sy, 4, 4, Blueprint);
+                c.FillRect(sx - 1, sy + 3, 6, 4, Blueprint);
             }
             uint text = built || selected ? TextColor : ink;
             if (twoLines)
@@ -151,9 +146,9 @@ internal static partial class DockRenderer
         string text = id switch
         {
             Ships => $"Change ship or upgrade {PocketSpaceGame.DisplayName(g.CurrentShip.Name)}.",
-            Fittings => "Fit spare Modules to your Ship or The Hold.",
+            Fittings when built => "Fit spare Modules to your Ship or The Hold.",
             Facilities.Exchange when built => g.Bank.Visitor is { } trader
-                ? $"{trader.Name} is here. Open the Exchange to barter." : "No Trader docked. Check Ore values and reserves.",
+                ? $"{trader.Name} is here. Open the Exchange to barter." : "Check visitor odds and offer Ore to attract a Trader.",
             Facilities.Hangar when built => "Research Fleet upgrades for every Ship.",
             Facilities.Academy when built => $"Master {PocketSpaceGame.DisplayName(g.CurrentShip.Name)} after maxing its upgrades.",
             Facilities.Lab when built => $"View Evolution recipes for {PocketSpaceGame.DisplayName(g.CurrentShip.Name)}.",
@@ -161,7 +156,7 @@ internal static partial class DockRenderer
             _ => def!.Desc,
         };
         int size = Math.Min(2, PixelFont.FitPixels(title, 2, width));
-        int body = box.H >= 60 && PixelFont.MeasurePixels(text, 2) <= width * 1.7f ? 2 : 1;
+        const int body = Body;
         var lines = MetaRenderer.WrapText(text, width / (4 * body)).ToArray();
         int y = box.Y + Math.Max(3, (box.H - size * 5 - 4 - lines.Length * (6 * body + 1)) / 2);
         PixelFont.DrawPixels(c, title, x, y, tint, size);
@@ -178,30 +173,30 @@ internal static partial class DockRenderer
             c.FillRect(button.X, button.Y + button.H - 3, (int)(button.W * g.BuyProgress), 3, Green);
         if (!built)
         {
-            DrawBuildButton(g, c, button, def!, ready, ink);
+            DrawRepairButton(g, c, button, def!, ready, ink);
             return;
         }
 
         if (g.HoldPortTapped)
         {
             Label(c, button with { H = button.H / 2 }, g.TouchUi ? "Tap again" : "Click again", ink);
-            Label(c, button with { Y = button.Y + button.H / 2 - 2, H = button.H / 2 }, "OPEN", ink, 2);
+            Label(c, button with { Y = button.Y + button.H / 2 - 2, H = button.H / 2 }, "OPEN", ink, Heading);
             return;
         }
         string open = g.TouchUi ? "SELECT" :
             g.ActiveDevice == InputDevice.Gamepad ? $"{g.PadLabels.Confirm}  OPEN" : "ENTER  OPEN";
-        Label(c, button, open, ink, 2);
+        Label(c, button, open, ink, Heading);
     }
 
-    private static void DrawBuildButton(PocketSpaceGame g, Canvas c, UiRect button, UpgradeDef def, bool ready, uint ink)
+    private static void DrawRepairButton(PocketSpaceGame g, Canvas c, UiRect button, UpgradeDef def, bool ready, uint ink)
     {
-        // Stack the price under BUILD in portrait. Short screens fit both side by side.
+        // Stack the price under REPAIR in portrait. Short screens fit both side by side.
         bool stack = button.H >= 54;
         var title = stack ? button with { H = button.H / 2 } : button with { W = button.W / 2 };
         var price = stack ? button with { Y = button.Y + title.H, H = button.H - title.H } :
             button with { X = button.X + title.W, W = button.W - title.W };
         Label(c, title with { H = title.H / 2 }, ready ? HoldPrompt(g) : "NEED ORE", ink);
-        Label(c, title with { Y = title.Y + title.H / 2 - 2, H = title.H / 2 + 1 }, "BUILD", ink, 2);
+        Label(c, title with { Y = title.Y + title.H / 2 - 2, H = title.H / 2 + 1 }, "REPAIR", ink, Heading);
 
         var costs = UpgradeRules.NextCost(g.Config.Hold, def, g.Upgrades);
         int rows = costs.Count(amount => amount > 0);

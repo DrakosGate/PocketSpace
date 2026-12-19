@@ -201,6 +201,9 @@ public sealed class WeaponInstance(WeaponDef def, int level = 1, int branch = -1
     /// <summary>Drones: positions (orbiting or hunting), kept between ticks for Hunters.</summary>
     public readonly System.Numerics.Vector2[] Drones = new System.Numerics.Vector2[MaxDrones];
     public int DroneCount;
+    internal readonly System.Numerics.Vector2[] PreviousDrones = new System.Numerics.Vector2[MaxDrones];
+    internal int PreviousDroneCount;
+    internal float PreviousPhase;
 
     /// <summary>Beam: the direction it pointed last frame (the swept hit test covers the arc since).</summary>
     public System.Numerics.Vector2 Anchor;

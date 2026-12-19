@@ -25,10 +25,10 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    // Suggest useful early builds first. Keep the independent purchases of existing saves.
-    private static readonly string[] BuildOrder =
+    // Suggest useful early repairs first. Keep the independent purchases of existing saves.
+    private static readonly string[] RepairOrder =
     [
-        Facilities.Exchange, Facilities.Livery, Facilities.Yard, Facilities.Hangar, Facilities.Office,
+        Facilities.Exchange, Fittings, Facilities.Livery, Facilities.Yard, Facilities.Hangar, Facilities.Office,
         Facilities.Museum, Facilities.Lab, Facilities.Recovery, Facilities.Reactor, Facilities.Academy
     ];
 
@@ -36,18 +36,10 @@ public sealed partial class PocketSpaceGame
     {
         get
         {
-            UpgradeDef? first = null;
-            foreach (var id in BuildOrder)
-            {
-                if (Upgrades[id] > 0 || Config.Hold.Find(id) is not { } def)
-                    continue;
-                var status = WorkshopStatus(def);
-                if (status == PurchaseStatus.Ok)
+            foreach (var id in RepairOrder)
+                if (Upgrades[id] == 0 && Config.Hold.Find(id) is { } def)
                     return def;
-                if (status == PurchaseStatus.TooExpensive)
-                    first ??= def;
-            }
-            return first;
+            return null;
         }
     }
 
@@ -62,6 +54,8 @@ public sealed partial class PocketSpaceGame
         OpenPanel(HubPanel.Workshop);
         _wsPage = WorkshopPage.Map;
         HoldPortTapped = false;
+        _undockReady = _undockPointer = false;
+        _undockTime = 0;
         _replacement = null;
         _wsRow = 0;
         ResetPurchase();
@@ -78,19 +72,16 @@ public sealed partial class PocketSpaceGame
 
     private void EnterSection()
     {
-        if (!HoldMapOpen || Docking)
+        if (!HoldMapOpen)
             return;
         string id = HoldSelection;
-        if (id is not (HoldMapLayout.Ships or Fittings) && Upgrades[id] == 0)
+        if (id != HoldMapLayout.Ships && Upgrades[id] == 0)
             return;
 
         switch (id)
         {
             case Fittings:
                 OpenDock(HubPanel.Modules);
-                return;
-            case Facilities.Exchange when Bank.Visitor != null:
-                OpenDock(HubPanel.Trader);
                 return;
             case HoldMapLayout.Ships: _wsPage = WorkshopPage.Upgrades; break;
             case Facilities.Hangar: _wsPage = WorkshopPage.Fleet; break;
@@ -137,7 +128,44 @@ public sealed partial class PocketSpaceGame
         _deniedFlash = _boughtFlash = 0;
     }
 
-    internal UpgradeDef? UnbuiltSelection => Upgrades[HoldSelection] == 0 ? Config.Hold.Find(HoldSelection) : null;
+    internal UpgradeDef? DamagedSelection => Upgrades[HoldSelection] == 0 ? Config.Hold.Find(HoldSelection) : null;
+
+    private bool _undockReady, _undockPointer;
+    private float _undockTime;
+    internal float UndockProgress => _undockTime / DockSeconds;
+
+    private bool StepUndock(in InputState input, float dt)
+    {
+        bool key = input.Back || input.Pause || (input.Interact && !input.Confirm);
+        bool inside = input.Pointer && HoldMap.Exit.Contains(input.PointerPosition);
+        if (!input.Pointer && !key)
+        {
+            _undockReady = true;
+            _undockTime = 0;
+            _undockPointer = false;
+            return false;
+        }
+        if (!_undockReady)
+            return key || inside || _undockPointer;
+        if (_undockTime == 0)
+        {
+            if (!key && (!inside || _pointerDown))
+                return false;
+            _undockPointer = inside;
+        }
+        if ((_undockPointer ? !inside : !key) || input.InteractCanceled || input.PointerCanceled)
+        {
+            _undockReady = false;
+            _undockTime = 0;
+            return true;
+        }
+        if ((_undockTime += dt) >= DockSeconds - 1e-6f)
+        {
+            ClosePanel();
+            LaunchFromBay();
+        }
+        return true;
+    }
 
     private void StepHoldMap(in InputState input, float dt)
     {
@@ -167,7 +195,7 @@ public sealed partial class PocketSpaceGame
         }
 
         // Touch taps arrive on release, desktop clicks may arrive together with first contact.
-        // A completed purchase consumes its release and cannot open the newly built section.
+        // A completed purchase consumes its release and cannot open the newly repaired section.
         if (contact || input.Tap)
         {
             var point = contact ? input.PointerPosition : input.TapPosition;
@@ -187,7 +215,7 @@ public sealed partial class PocketSpaceGame
             }
         }
 
-        if (UnbuiltSelection is not { } def)
+        if (DamagedSelection is not { } def)
         {
             if (!_buyLatched && (input.Tap || confirm))
             {

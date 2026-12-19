@@ -229,11 +229,15 @@ public class RoundSeedTests
     }
 
     [Fact]
-    public void BaseIsImmediateAndRegularFlightsAlsoRequireHoldAndClearance()
+    public void DockingAndRegularFlightsRequireAHoldAndFlightsNeedClearance()
     {
         var game = AtWormhole();
         game.Ship.Position = game.BasePosition;
         game.Step(new InputState { Interact = true }, Dt);
+        Assert.True(game.Docking);
+        Assert.False(game.WorkshopOpen);
+        for (int i = 0; i < 35; i++)
+            game.Step(new InputState { Interact = true }, Dt);
         Assert.True(game.WorkshopOpen);
         var regular = AtWormhole();
         regular.RecordBalance = null;

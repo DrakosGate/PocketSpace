@@ -100,13 +100,19 @@ public static class SecondScreenRenderer
             hint = game.NearbyTarget switch
             {
                 HubTarget.Trader => "BARTER",
-                HubTarget.Base => game.Docking ? "DOCKING" : "INTERACT: DOCK AT THE HOLD",
+                HubTarget.Base => game.Docking ? "DOCKING" : "HOLD TO DOCK",
                 HubTarget.Wormhole when game.NearbyWormhole is var i and >= 0 && i < game.Wormholes.Count =>
                     game.CanLaunch(i) ? $"HOLD TO LAUNCH {game.Wormholes[i].Label}" : game.RiskRequirement(i),
                 _ => "FLY TO A WORMHOLE TO LAUNCH",
             };
         if (game.NearbyTarget == HubTarget.None && !game.Departing)
             hintColor = DimColor;
+        if (game.SecondWarpPrompt is { W: > 0 } prompt)
+        {
+            canvas.Rect(prompt.X, prompt.Y, prompt.W, prompt.H, PanelColor);
+            var progress = game.Docking ? game.DockProgress : game.LaunchHoldProgress;
+            canvas.FillRect(prompt.X, prompt.Y + prompt.H - 2, (int)(prompt.W * progress), 2, HighlightColor);
+        }
         canvas.TextCentered(hint, y, hintColor);
         y += line + 10;
 

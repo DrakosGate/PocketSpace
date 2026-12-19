@@ -283,6 +283,7 @@ public sealed class TraderVisit
     public ModuleRoll? ForSale => Sold ? null : _item;
     public int VisitSeed { get; }
     private readonly int _chance, _stockBonus;
+    private int? _invited;
     internal IReadOnlyList<int> InitialStock { get; }
 
     private TraderVisit(int seed, int type, int roll, int chance, int stockBonus)
@@ -302,6 +303,9 @@ public sealed class TraderVisit
             Stock[i] += (Stock[i] * stockBonus + 99) / 100;
         InitialStock = (int[])Stock.Clone();
     }
+
+    internal static TraderVisit Invited(int seed, int type, int stockBonus) =>
+        new(seed, type, new Random(seed).Next(1000), 0, stockBonus) { _invited = type };
 
     internal static TraderVisit Nomad(int seed, int stockBonus) => new(seed, 3, new Random(seed).Next(1000), 0, stockBonus);
 
@@ -359,7 +363,7 @@ public sealed class TraderVisit
         foreach (int n in Paid) paid.Add((JsonNode)JsonValue.Create(n)!);
         return new JsonObject { ["seed"] = VisitSeed, ["stock"] = stock, ["paid"] = paid,
             ["chance"] = _chance, ["stockBonus"] = _stockBonus,
-            ["nomad"] = Name == "Nomad",
+            ["nomad"] = Name == "Nomad", ["invited"] = _invited,
             ["opened"] = Opened, ["sold"] = Sold };
     }
 
@@ -371,7 +375,8 @@ public sealed class TraderVisit
             || obj["stockBonus"] is JsonValue b && (!b.TryGetValue(out stockBonus) || stockBonus < 0 ||
                 stockBonus > Modules.Find("supply")!.Range(ModuleRarity.Legendary).Max)
             || (obj["nomad"] is JsonValue flag && flag.TryGetValue<bool>(out bool special) && special
-                ? Nomad(seed, stockBonus) : Roll(seed, chance, stockBonus)) is not { } visit
+                ? Nomad(seed, stockBonus) : obj["invited"] is JsonValue invited && invited.TryGetValue<int>(out int type) && type is >= 0 and < 3
+                    ? Invited(seed, type, stockBonus) : Roll(seed, chance, stockBonus)) is not { } visit
             || obj["stock"] is not JsonArray { Count: 6 } stock || obj["paid"] is not JsonArray { Count: 6 } paid
             || obj["sold"] is not JsonValue sold || !sold.TryGetValue<bool>(out var bought))
             return null;

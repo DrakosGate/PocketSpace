@@ -15,8 +15,7 @@ public static class MetaRenderer
     {
         if (game.HoldMapOpen)
         {
-            if (!game.Docking)
-                DockRenderer.DrawHoldMap(game, canvas);
+            DockRenderer.DrawHoldMap(game, canvas);
             return;
         }
         var l = game.WorkshopLayout;

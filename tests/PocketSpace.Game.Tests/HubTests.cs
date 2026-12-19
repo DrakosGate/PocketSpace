@@ -22,11 +22,12 @@ public class HubTests
         }
     }
 
-    /// <summary>Releases, then presses Interact once (hub interactions react to the press).</summary>
+    /// <summary>Holds for a docking or undocking sequence. Other interactions only need a press.</summary>
     internal static void Interact(PocketSpaceGame game)
     {
         game.Step(default, Dt);
-        game.Step(new InputState { Interact = true }, Dt);
+        int frames = game.HoldMapOpen || game.NearbyTarget == HubTarget.Base ? 36 : 1;
+        Run(game, frames, new InputState { Interact = true });
         game.Step(default, Dt);
     }
 

@@ -8,7 +8,7 @@ internal static partial class DockRenderer
     {
         var l = g.FacilityLayout;
         var title = g.Config.Hold.Find(g.FacilityId)!.Name;
-        Label(c, new(l.X, l.Y, l.W - 24, 22), title, HighlightColor, 2);
+        Label(c, new(l.X, l.Y, l.W - 24, 22), title, HighlightColor, Heading);
         DrawMapBack(g, c, l.Close);
         if (g.FacilityId == Facilities.Exchange)
         {
@@ -20,13 +20,13 @@ internal static partial class DockRenderer
             DrawRecipes(g, c, l);
             return;
         }
-        Label(c, l.Category, g.FacilityCategories[g.FacilityCategory], Blue, 2);
+        Label(c, l.Category, g.FacilityCategories[g.FacilityCategory], Blue);
         if (g.FacilityCategories.Length > 1)
             foreach (int step in new[] { -1, 1 })
             {
                 var button = l.Arrow(step);
                 Tile(c, button, false, Blue);
-                Label(c, button, step < 0 ? "<" : ">", Blue, 2);
+                Label(c, button, step < 0 ? "<" : ">", Blue, Heading);
             }
 
         if (g.FacilityEntries.Count == 0)
@@ -62,7 +62,7 @@ internal static partial class DockRenderer
             {
                 var page = l.Page(direction);
                 Tile(c, page, false, Blue);
-                Label(c, page, direction < 0 ? "<" : ">", Blue, 2);
+                Label(c, page, direction < 0 ? "<" : ">", Blue);
             }
         }
         string notice = g.FacilityNotice;
@@ -91,39 +91,94 @@ internal static partial class DockRenderer
         uint ink = g.FacilityId == Facilities.Yard && g.FacilityCategory == 0 ? WarningColor : Green;
         Tile(c, action, true, ink);
         c.FillRect(action.X, action.Y + action.H - 4, (int)(action.W * g.FacilityProgress), 4, ink);
-        Label(c, action, HoldPrompt(g) + " to " + entry.Action, ink, 2);
+        Label(c, action, HoldPrompt(g) + " to " + entry.Action, ink);
     }
 
-    // With a visitor the Exchange opens the live barter screen instead.
     private static void DrawExchange(PocketSpaceGame g, Canvas c, FacilityLayout l)
     {
-        Label(c, l.Category, "No Trader docked", DimColor, 2);
-        var values = TraderVisit.Values;
-        int width = l.W / 3, pitch = (l.H - 104) / values.Count;
-        for (int column = 0; column < 3; column++)
-            Label(c, new(l.X + column * width, l.Y + 49, width, 16), column switch
-            {
-                0 => "ORE",
-                1 => "IN THE HOLD",
-                _ => "VALUE EACH",
-            }, DimColor);
-        for (int i = 0; i < values.Count; i++)
+        var schedule = g.Bank.Hold.Traders;
+        int beacon = (int)g.Stats[Stat.TraderChance];
+        int selected = g.FacilityRow, oreIndex = g.FacilityCategory;
+        double interval = g.Config.Difficulty.TraderRotationSeconds;
+        int left = (int)Math.Ceiling(interval - schedule.Seconds);
+        var timer = l.Category;
+        Tile(c, timer, false, Blue);
+        string due = schedule.NomadDue ? "Nomad arrives" : "Next draw";
+        Label(c, timer, $"{due} after {left / 60}:{left % 60:00} more in The Belt", TextColor);
+        c.FillRect(timer.X, timer.Y + timer.H - 2, (int)(timer.W * schedule.Seconds / interval), 2, Blue);
+
+        for (int i = 0; i < 3; i++)
         {
-            var ore = g.Config.Resources.Resources[i];
-            var row = new UiRect(l.X, l.Y + 66 + pitch * i, l.W, pitch - 2);
-            Tile(c, row, false, ore.ColorValue);
-            c.FillRect(row.X, row.Y, 2, row.H, ore.ColorValue);
-            Label(c, row with { W = width }, ore.Name, ore.ColorValue, 2);
-            Label(c, row with { X = l.X + width, W = width }, g.Bank.Amounts[i].ToString(), TextColor, 2);
-            Label(c, row with { X = l.X + 2 * width, W = width }, values[i].ToString(), HighlightColor, 2);
+            var row = l.Trader(i);
+            uint ink = i switch { 0 => HighlightColor, 1 => Green, _ => Violet };
+            Tile(c, row, selected == i, ink);
+            c.FillRect(row.X, row.Y, 3, row.H, ink);
+            string items = i switch
+            {
+                0 => "Hull Brace / Ore Locker",
+                1 => "Vector Vanes / Freight Rig",
+                _ => "Distress Beacon / Star Forge"
+            };
+            int side = row.W / 4;
+            Label(c, row with { W = side }, TraderSchedule.Names[i], ink);
+            Label(c, row with { X = row.X + side, W = row.W - side * 2 }, items, TextColor);
+            Label(c, row with { X = row.X + row.W - side, W = side }, $"{schedule.Percent(i, beacon):0.##}%", ink);
         }
-        Label(c, l.Action, "A Trader may visit after your next run.", Blue, 2);
+
+        var berth = l.Trader(3);
+        if (g.Bank.Visitor is { } visitor)
+        {
+            Tile(c, berth, selected == 3, visitor.Color);
+            Label(c, berth, $"{visitor.Name} docked    BARTER >", visitor.Color);
+        }
+        else
+            Label(c, berth, "Dock empty    /    Nomad visits by bounty", DimColor);
+
+        var first = l.Ore(0);
+        Label(c, new(l.X, first.Y - 18, l.W, 16),
+            $"Regular draw   /   Empty {schedule.Percent(3, beacon):0.##}%   /   Offers {schedule.Offers}/{TraderSchedule.MaxOffers}", TextColor);
+        for (int i = 0; i < 6; i++)
+        {
+            var box = l.Ore(i);
+            var ore = g.Config.Resources.Resources[i];
+            Tile(c, box, selected < 3 && oreIndex == i, ore.ColorValue);
+            Label(c, box with { H = 13 }, ore.Name, ore.ColorValue);
+            Label(c, box with { Y = box.Y + 12, H = 10 }, $"{g.Bank.Amounts[i]} held", TextColor);
+            Label(c, box with { Y = box.Y + 22, H = 11 }, $"Cost {TraderSchedule.Cost(i)}", DimColor);
+        }
+
+        string hint = g.TouchUi ? "Choose a Trader and Ore" : "Up/down Trader    Left/right Ore";
+        if (schedule.NomadDue)
+            hint = "Offers apply after Nomad";
+        Label(c, new(l.X, l.Action.Y - 22, l.W, 21), hint, DimColor);
+        string action;
+        uint color = Green;
+        if (selected == 3)
+            action = $"Barter with {g.Bank.Visitor!.Name}";
+        else if (schedule.Offers >= TraderSchedule.MaxOffers)
+        {
+            color = DimColor;
+            action = "Offer limit reached for this draw";
+        }
+        else
+        {
+            int cost = TraderSchedule.Cost(oreIndex);
+            bool enough = g.Bank.Amounts[oreIndex] >= cost;
+            if (!enough)
+                color = DimColor;
+            string payment = $"{cost} {g.Config.Resources.Resources[oreIndex].Name}";
+            string verb = enough ? $"{HoldPrompt(g)} to offer" : "Need";
+            action = $"{verb} {payment}    {TraderSchedule.Names[selected]} > {schedule.Percent(selected, beacon, selected):0.##}%";
+        }
+        Tile(c, l.Action, true, color);
+        Label(c, l.Action, action, color);
+        c.FillRect(l.Action.X, l.Action.Y + l.Action.H - 3, (int)(l.Action.W * g.FacilityProgress), 3, Green);
     }
 
     private static void DrawRecipes(PocketSpaceGame g, Canvas c, FacilityLayout l)
     {
         int gate = (int)MathF.Ceiling(g.Config.LevelUp.EvolutionTime);
-        Label(c, l.Category, $"{g.CurrentShip.Name}  /  Evolutions from {gate / 60}:{gate % 60:00}", Blue, 2);
+        Label(c, l.Category, $"{g.CurrentShip.Name}  /  Evolutions from {gate / 60}:{gate % 60:00}", Blue);
         var recipes = MetaRenderer.EvolutionRecipes(g.Config).ToArray();
         int pitch = (l.H - 78) / Math.Max(1, recipes.Length);
         for (int i = 0; i < recipes.Length; i++)
@@ -133,11 +188,11 @@ internal static partial class DockRenderer
             var recipe = recipes[i];
             if (row.H >= 25 && PixelFont.MeasurePixels(recipe.Text, 2) > row.W - 4)
             {
-                Label(c, row with { H = row.H / 2 }, recipe.Ingredients, TextColor, 2);
-                Label(c, row with { Y = row.Y + row.H / 2, H = row.H / 2 }, recipe.Result, recipe.Color, 2);
+                Label(c, row with { H = row.H / 2 }, recipe.Ingredients, TextColor);
+                Label(c, row with { Y = row.Y + row.H / 2, H = row.H / 2 }, recipe.Result, recipe.Color);
             }
             else
-                Label(c, row, recipe.Text, recipe.Color, 2);
+                Label(c, row, recipe.Text, recipe.Color);
         }
         Label(c, l.Action, "Max both the Weapon and Support. Follow the listed path.", DimColor);
     }

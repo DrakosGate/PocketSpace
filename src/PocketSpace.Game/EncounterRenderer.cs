@@ -29,9 +29,8 @@ internal static class EncounterRenderer
     }
 
     // Only the damaged layer needs an arc. Full layers sit under the Ship in a stable order.
-    public static void ShipVitals(PocketSpaceGame game, Canvas canvas)
+    public static void ShipVitals(PocketSpaceGame game, Canvas canvas, Vector2 p)
     {
-        var p = game.Ship.Position;
         var radius = game.VitalsRadius;
         var hull = game.HullLayers.Filled(game.HullHp);
         var shield = game.ShieldLayers.Filled(game.ShieldHp);
@@ -89,7 +88,7 @@ internal static class EncounterRenderer
         }
     }
 
-    public static void Field(PocketSpaceGame game, Canvas canvas)
+    public static void Field(PocketSpaceGame game, Canvas canvas, in RenderFrame frame)
     {
         if (game.Phase != GamePhase.Playing)
             return;
@@ -98,8 +97,8 @@ internal static class EncounterRenderer
             if (a.Elite is not { } e)
                 continue;
             // Swept pincers flank a single eye that points at the pilot.
-            var p = a.Position;
-            var angle = a.Angle;
+            var p = frame.Rock(a);
+            var angle = frame.Rotation(a);
             var outline = e.BeaconStage >= 0 ? DockRenderer.Tint(ModuleRarity.Epic) : Bolt;
             var edge = a.Flash > 0 ? HitFlash(outline, game.ReduceFlashes) : outline;
             for (var sign = -1; sign <= 1; sign += 2)
@@ -131,11 +130,11 @@ internal static class EncounterRenderer
             {
                 var gun = game.BossGun;
                 gun.Direction = game.BossShot(gun.Direction, i);
-                Tell(canvas, boss.Centre, gun);
+                Tell(canvas, frame.Rock(boss.Core), gun);
             }
         foreach (var shot in game.EnemyShots)
         {
-            var p = shot.Position;
+            var p = frame.Position(shot.Previous, shot.Position, wrap: false);
             var tail = p - Vector2.Normalize(shot.Velocity) * 5;
             canvas.Line(tail.X, tail.Y, p.X, p.Y, Wing);
             canvas.Circle((int)p.X, (int)p.Y, 2, Bolt);

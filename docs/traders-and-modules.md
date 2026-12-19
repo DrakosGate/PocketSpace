@@ -1,6 +1,10 @@
 # Traders and Modules
 
-Open **Workshop → Hold** and build the **Exchange** for 80 Iron and 10 Copper. After each run, The Hold can host one visiting Trader. Fly to the Trader and choose **Barter**. Stock belongs to that visit. Changing Ships, closing the panel or reloading preserves the quantities left.
+Repair the **Exchange** on The Hold map for 80 Iron and 10 Copper. The next visit is drawn when you return after five minutes of play in The Belt. Time adds up across runs. Returning sooner leaves the berth empty. A longer trip earns at most one draw. The timer and offers survive a reload.
+
+The Exchange shows each Trader’s odds and what they might bring. Choose a Trader and Ore to preview the new odds. Hold to offer 24 Iron, 12 Copper, 8 Silver, 6 Gold, 4 Crystal or 3 Plasma. Each lot reserves 10% of the next regular draw for the selected Trader. You can offer up to five lots in total. The remaining share uses the odds below, adjusted for Trade Beacon. Without a Beacon, one lot raises Rivet from 20% to 28%. Five lots for Rivet raise it to 60%. A bounty visit from Nomad takes the next draw and keeps your offers for the following regular draw.
+
+Open **Barter** at the Exchange or fly to a docked Trader. Changing Ships, closing the panel or reloading preserves remaining stock.
 
 | Visitor | Chance | Iron | Copper | Silver | Gold | Crystal | Plasma | One Module |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -9,7 +13,7 @@ Open **Workshop → Hold** and build the **Exchange** for 80 Iron and 10 Copper.
 | Vesper | 20% | 36 | 22 | 14 | 12 | 10 | 8 | Distress Beacon 99.8%, Star Forge 0.2% |
 | None | 40% | | | | | | | |
 
-**Trade Beacon** rolls once per trip. On success it upgrades no visitor to Rivet, Rivet to Kite, or Kite to Vesper. Vesper stays. A 90% Beacon raises the chance of a visit from 60% to 96% and Vesper's chance from 20% to 38%. **Supply Contracts** increases the visitor’s Ore quantities, rounding up. Both effects use the loadout at settlement. Swapping equipment leaves an existing visit unchanged.
+**Trade Beacon** applies to the unreserved share of each regular draw. On success it upgrades no visitor to Rivet, Rivet to Kite, or Kite to Vesper. Vesper stays. A 90% Beacon raises the chance of a visit from 60% to 96% and Vesper's chance from 20% to 38%. **Supply Contracts** increases the visitor’s Ore quantities, rounding up. Both effects use the loadout at settlement. Swapping equipment leaves an existing visit unchanged.
 
 ## Barter
 
@@ -21,11 +25,11 @@ Use the minus and plus controls or hold to repeat. On a controller, select a row
 
 ## Fitting
 
-Open **Workshop → Modules**. The current Ship and The Hold sit above a shared inventory. Each spare has a tile with its own rolled value. The grid shows only what you have, ordered by rarity, type and value. Select a tile to see its effect, range and source. Green plus signs mark compatible free Slots.
+Repair **Modules** for 40 Iron and 5 Copper. Until then, you can collect spares. Existing fittings stay in their slots with their bonuses suspended. After repair, switch between Ship and Hold in the upper left. Each page shows compatible spares sorted by rarity, type and value. Select a tile to see its effect, range and source. Green plus signs mark compatible free Slots.
 
-Tap a free Slot or drag a tile onto it. **Fit** chooses a free Slot automatically. Select a fitted tile or one of its linked Slots and press **Remove** to return the same copy to inventory. Stackable copies consume Slots individually. Unique Modules allow one fitted copy per target.
+Tap a free Slot or drag a tile onto it. **Fit** picks a free Slot automatically. Drag a fitted tile back to Inventory, or select it and press **Remove**. Linked Slots release together and the copy keeps its rolled value. Stackable copies consume Slots individually. Unique Modules allow one fitted copy per target.
 
-On a controller, move through the grid with the stick. Move up from the first row to browse fitted copies, then left or right to switch between them. Move down to return to inventory. Press Fire to fit or remove the selection.
+On a controller, move up from the first row to browse fitted copies. Move up past the fittings to the rack switch. Press left, right or Fire there to change racks. Move down to return to inventory. Press Fire on a Module to fit or remove it.
 
 ## Specialty Slots
 
@@ -50,11 +54,11 @@ The Ship numbers below count universal Slots. Each hull also gets one gold Slot.
 
 Iron Drones can serve the Carrier alone or the entire fleet from The Hold. Remove the current set before switching locations.
 
-Build facilities in any order. The Hangar opens fleet upgrades, the Academy opens Mastery for fully upgraded ships and the Livery Bay opens Paint. Select the Weapons Lab to see evolution recipes for the current ship. Once the Lab is built, max both the listed weapon and support during a run. Follow the indicated weapon path where specified. Evolution cards can appear from 1:00 onward.
+Repair facilities in any order. The Hangar opens fleet upgrades, the Academy opens Mastery for fully upgraded ships and the Livery Bay opens Paint. Select the Weapons Lab to see evolution recipes for the current ship. Once the Lab is repaired, max both the listed weapon and support during a run. Follow the indicated weapon path where specified. Evolution cards can appear from 1:00 onward.
 
 ## Hold services
 
-Buy any second-row service under **Workshop → Hold**. Tap its tile or select it and press Fire. Choose a row, then hold the action button or Fire to confirm. Use left and right to change tabs.
+Select a damaged section on The Hold map to see its price. Hold **Repair** to pay. Tap a repaired section once to highlight it and again to open it. Back returns to the map. Hold **Undock** to leave.
 
 - **Salvage Yard** works on spares. Dismantling a Common copy gives 12 Iron and 3 Copper. Each higher tier adds 12 Iron and 3 units to the second payout, which advances through Silver, Gold, Crystal and Plasma. Both payouts must fit. On the Fuse tab, choose a spare to combine with the two weakest matching copies of its tier and corruption state. Preview the three values before confirming. The result advances one tier, up to Legendary.
 - **Bounty Office** offers Copper Rush, Untouched and Big Game. Finish the timer without losing Hull for Untouched. The other two allow an early return once you break 100 Copper rocks or crack a Boss core respectively. Rewards include Iron, a Rare fitting, the next ship design or a visit from Nomad if the Exchange is open.

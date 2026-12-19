@@ -2,6 +2,7 @@
   // t = minutes elapsed in the round (escalation is within a round only; GDD 7.2/7.3).
   // One stage. Longer runs in The Belt repeat the encounter clock while keeping the same ship, draft and cargo.
   "roundSeconds": 300,
+  "traderRotationSeconds": 300,
   "combat": {
     "eliteTimes": [60, 120, 180],
     "eliteHull": 85, "hullPerStage": 80, "eliteSpeed": 32,

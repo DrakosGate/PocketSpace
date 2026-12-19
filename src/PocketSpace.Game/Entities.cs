@@ -29,6 +29,7 @@ public enum AsteroidSize
 
 public sealed class Asteroid
 {
+    internal (Vector2 Position, float Angle)? Previous;
     public required AsteroidTypeDef Type;
     public AsteroidSize Size;
     public Vector2 Position;
@@ -78,6 +79,7 @@ public enum Warhead { Standard, Torpedo, Siege }
 /// <summary>Any weapon projectile: blaster bullet, spread pellet, seeker missile or mine.</summary>
 public struct Bullet
 {
+    internal Vector2? Previous;
     public Vector2 Position;
     public Vector2 Velocity;
     public float Life;
@@ -171,6 +173,7 @@ public enum PickupKind
 
 public struct Pickup
 {
+    internal Vector2? Previous, PreviousDrone;
     public PickupKind Kind;
     public bool Spark; // at most one regular ore drop per rock can charge a Magnet Coil
     public int Resource; // ore only
@@ -186,6 +189,7 @@ public struct Pickup
 /// <summary>Explosion dust (Length 0) or spinning ship-wreck line segments.</summary>
 public struct Particle
 {
+    internal (Vector2 Position, float Angle)? Previous;
     public Vector2 Position;
     public Vector2 Velocity;
     public float Angle;

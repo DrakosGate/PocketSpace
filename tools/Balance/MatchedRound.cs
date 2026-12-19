@@ -34,6 +34,8 @@ internal static class MatchedRound
         if (slots is > 1 and <= 4 && !view.Hold.Upgrades.Any(u => profile.Permanent.ContainsKey(u.Id)))
             foreach (var facility in view.Hold.Upgrades.Take(slots - 1))
                 profile.Permanent[facility.Id] = 1;
+        if (profile.FittedModules is { Length: > 0 } || profile.Permanent.Keys.Any(k => k.StartsWith("module/", StringComparison.Ordinal)))
+            profile.Permanent[HoldMapLayout.Fittings] = 1;
         string[] policies = profile.Ship == "pocket" ? ["rack", "beam", "salvo", "siege", "echo"] : ["weapons"];
         foreach (var seed in Enumerable.Range(first, count))
             foreach (var policy in policies)

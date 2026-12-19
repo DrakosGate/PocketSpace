@@ -146,7 +146,7 @@ public sealed class DemoPilot
         {
             // Linger a moment (shows the prompt), then press Interact
             _inRange++;
-            return new InputState { Interact = _inRange > 45 && (!shopping || _tick % 20 < 10) };
+            return new InputState { Interact = _inRange > 45 };
         }
         _inRange = 0;
         var to = game.WrappedDelta(game.Ship.Position, shopping ? game.BasePosition : game.WormholePositions[wormhole]);
@@ -175,8 +175,8 @@ public sealed class DemoPilot
     private InputState Workshop(PocketSpaceGame game)
     {
         if (game.HoldMapOpen)
-            return game.Docking ? default : _shoppedAfterRound == game.Bank.RoundsPlayed
-                ? new InputState { Back = _tick % 2 == 0 }
+            return _shoppedAfterRound == game.Bank.RoundsPlayed
+                ? new InputState { Back = _tick % 60 != 0 }
                 : new InputState { Confirm = _tick % 2 == 0 };
         var owned = game.Upgrades.All.Values.Sum();
         if (_upgradesAtOpen < 0)

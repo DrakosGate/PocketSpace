@@ -68,6 +68,7 @@ public struct InputState
     /// <summary>A finger is held on the UI (outside flight) at <see cref="PointerPosition"/> (canvas pixels).</summary>
     public bool Pointer;
     public Vector2 PointerPosition;
+    public bool PointerCanceled;
 
     /// <summary>
     /// Gamepad buttons held (or pressed since the last step), one bit per <see cref="PadButton"/>
@@ -102,6 +103,7 @@ public struct InputState
             FieldTapPosition = a.FieldTap ? a.FieldTapPosition : b.FieldTapPosition,
             AutoFireToggle = a.AutoFireToggle || b.AutoFireToggle,
             Pointer = a.Pointer || b.Pointer,
+            PointerCanceled = a.PointerCanceled || b.PointerCanceled,
             PointerPosition = a.Pointer ? a.PointerPosition : b.PointerPosition,
             DragY = a.DragY + b.DragY,
             PadButtons = a.PadButtons | b.PadButtons,

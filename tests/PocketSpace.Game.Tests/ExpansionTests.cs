@@ -12,6 +12,7 @@ public sealed class ExpansionTests
         config.Difficulty.BudgetBase = config.Difficulty.BudgetPerLevel = config.Difficulty.BudgetPerMinute = 0;
         config.Difficulty.Swarms.Clear();
         var game = new PocketSpaceGame(config, 42);
+        game.Upgrades[HoldMapLayout.Fittings] = 1;
         foreach (var item in items)
             Assert.True(game.Bank.Modules.RestoreFitted(item.Definition.ForHold ? Modules.Hold : "pocket", item));
         game.StartRound(42, false, "calm");

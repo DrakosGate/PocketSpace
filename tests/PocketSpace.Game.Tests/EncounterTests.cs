@@ -305,6 +305,7 @@ public class EncounterTests
     public void GrazesUseRelativeMotionAcrossTheSeamAndChipArmourDespiteGunGrace()
     {
         var g = Arena();
+        g.Upgrades[HoldMapLayout.Fittings] = 1;
         Assert.True(g.Bank.Modules.RestoreFitted("pocket", "shell"));
         g.StartRound(42, false, "hard");
         g.Ship.Invulnerable = 0;

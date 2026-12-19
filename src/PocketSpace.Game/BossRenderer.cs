@@ -14,7 +14,7 @@ public static class BossRenderer
     ];
 
     /// <summary>Armour bolts while the core is shielded; a pulsing glow and cracks once it's exposed.</summary>
-    public static void DrawCore(PocketSpaceGame game, Canvas canvas, BossState boss, float fade)
+    public static void DrawCore(PocketSpaceGame game, Canvas canvas, BossState boss, float fade, Vector2 position, float angle)
     {
         var core = boss.Core;
         var r = core.Radius;
@@ -28,21 +28,21 @@ public static class BossRenderer
             {
                 var a = i * MathF.Tau / 6f;
                 var dir = new Vector2(MathF.Cos(a), MathF.Sin(a));
-                GameRenderer.DrawSegment(canvas, core.Position, boss.Angle, dir * r * 0.3f, dir * r * 0.62f, plate, wrap);
+                GameRenderer.DrawSegment(canvas, position, angle, dir * r * 0.3f, dir * r * 0.62f, plate, wrap);
             }
-            GameRenderer.WrappedCircle(canvas, core.Position, r * 0.3f, plate, 8, wrap);
+            GameRenderer.WrappedCircle(canvas, position, r * 0.3f, plate, 8, wrap);
             return;
         }
         // Exposed: a hot pulsing heart that beats faster as it weakens, and glowing cracks out to the rim
         var weakness = 1f - Math.Clamp(core.Hp / MathF.Max(1f, boss.CoreHpMax), 0f, 1f);
         var pulse = 0.5f + 0.5f * MathF.Sin(game.Time * (6f + 10f * weakness));
         var hot = GameRenderer.Scale(core.Flash > 0f ? GameRenderer.HitFlash(cfg.ExposedColorValue, game.ReduceFlashes) : cfg.ExposedColorValue, fade);
-        GameRenderer.WrappedCircle(canvas, core.Position, r * (0.22f + 0.12f * pulse), hot, 10, wrap);
-        GameRenderer.WrappedCircle(canvas, core.Position, r * (0.42f + 0.06f * pulse), GameRenderer.Scale(cfg.ExposedColorValue, (0.45f + 0.4f * pulse) * fade), 12, wrap);
+        GameRenderer.WrappedCircle(canvas, position, r * (0.22f + 0.12f * pulse), hot, 10, wrap);
+        GameRenderer.WrappedCircle(canvas, position, r * (0.42f + 0.06f * pulse), GameRenderer.Scale(cfg.ExposedColorValue, (0.45f + 0.4f * pulse) * fade), 12, wrap);
         for (var i = 0; i + 2 < Cracks.Length; i += 3)
         {
-            GameRenderer.DrawSegment(canvas, core.Position, boss.Angle, Cracks[i] * r, Cracks[i + 1] * r, hot, wrap);
-            GameRenderer.DrawSegment(canvas, core.Position, boss.Angle, Cracks[i + 1] * r, Cracks[i + 2] * r, hot, wrap);
+            GameRenderer.DrawSegment(canvas, position, angle, Cracks[i] * r, Cracks[i + 1] * r, hot, wrap);
+            GameRenderer.DrawSegment(canvas, position, angle, Cracks[i + 1] * r, Cracks[i + 2] * r, hot, wrap);
         }
     }
 

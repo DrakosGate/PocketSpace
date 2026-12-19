@@ -9,7 +9,7 @@
   ],
   "upgrades": [
     { "id": "holdExchange", "branch": "trade", "name": "EXCHANGE",
-      "desc": "Traders can visit after a run. Adds one Hold module slot.",
+      "desc": "Offer Ore to attract Traders. Adds one Hold module slot.",
       "cost": { "iron": 80, "copper": 10 } },
     { "id": "holdHangar", "branch": "fleet", "name": "HANGAR",
       "desc": "Opens Fleet upgrades for all ships. Adds one Hold module slot.",
@@ -37,6 +37,9 @@
       "cost": { "iron": 90, "copper": 15 } },
     { "id": "holdMuseum", "branch": "paint", "name": "MUSEUM",
       "desc": "Exhibit discovered modules, defeated bosses and retired ships.",
-      "cost": { "iron": 80, "silver": 5 } }
+      "cost": { "iron": 80, "silver": 5 } },
+    { "id": "holdModules", "branch": "fleet", "name": "MODULES",
+      "desc": "Fit and remove Modules on your Ship and The Hold.",
+      "cost": { "iron": 40, "copper": 5 } }
   ]
 }

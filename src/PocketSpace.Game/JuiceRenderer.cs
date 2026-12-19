@@ -11,7 +11,7 @@ public static class JuiceRenderer
     /// Rings leaving the ship as the level-up starts (the CRT adds a shockwave in the same colour); without the white
     /// flash ring at their centre when Reduce Flashes is on.
     /// </summary>
-    public static void DrawLevelUpPulse(PocketSpaceGame game, Canvas canvas)
+    public static void DrawLevelUpPulse(PocketSpaceGame game, Canvas canvas, Vector2 centre)
     {
         var t = game.LevelUpPulse;
         if (t < 0f)
@@ -20,7 +20,6 @@ public static class JuiceRenderer
         var max = game.Config.Juice.LevelUp.PulseRadius;
         var ease = 1f - (1f - t) * (1f - t);
         var fade = (1f - t) * (1f - t);
-        var centre = game.Ship.Position;
         GameRenderer.WrappedCircle(canvas, centre, 6f + ease * max, GameRenderer.Scale(color, fade), 40);
         GameRenderer.WrappedCircle(canvas, centre, 4f + ease * max * 0.62f, GameRenderer.Scale(color, fade * 0.6f), 32);
         if (t < 0.25f && !game.ReduceFlashes)
@@ -66,7 +65,7 @@ public static class JuiceRenderer
     }
 
     /// <summary>Warp streaks and white-outs: into a wormhole, home at the round end, and the arrivals.</summary>
-    public static void DrawWarp(PocketSpaceGame game, Canvas canvas)
+    public static void DrawWarp(PocketSpaceGame game, Canvas canvas, Vector2 ship, float time)
     {
         var warp = game.Config.Juice.Warp;
         if (game.Departing && game.DepartingWormhole is var i and >= 0 && i < game.WormholePositions.Count)
@@ -74,19 +73,19 @@ public static class JuiceRenderer
             // Into the wormhole: streaks rush toward it, faster and brighter, then the screen whites out
             var p = game.DepartProgress;
             var color = GameRenderer.Lerp(game.Wormholes[i].ColorValue, GameRenderer.FlashColor, p);
-            Streaks(canvas, game.WormholePositions[i], game.Time, p * p, 0.35f + 0.65f * p, inward: true, color, warp.Streaks);
+            Streaks(canvas, game.WormholePositions[i], time, p * p, 0.35f + 0.65f * p, inward: true, color, warp.Streaks);
         }
         else if (game.Phase == GamePhase.RoundEnd && game.LastResult?.Outcome != RoundOutcome.Died)
         {
             // Warping home: a radial zoom out of the ship
             var p = game.FieldFade;
-            Streaks(canvas, game.Ship.Position, game.Time, p * p, 0.45f + 0.55f * p, inward: false, PocketSpaceGame.ShieldColor, warp.Streaks);
+            Streaks(canvas, ship, time, p * p, 0.45f + 0.55f * p, inward: false, PocketSpaceGame.ShieldColor, warp.Streaks);
         }
         else if (game.ArriveProgress is var a and >= 0f && game.Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.Home)
         {
             // Arrival: the streaks fly outward and fade as the ship drops out of the warp
             var k = (1f - a) * (1f - a);
-            Streaks(canvas, game.Ship.Position, game.Time, k, k, inward: false, GameRenderer.FlashColor, warp.Streaks);
+            Streaks(canvas, ship, time, k, k, inward: false, GameRenderer.FlashColor, warp.Streaks);
         }
         DrawWhite(game, canvas);
     }
