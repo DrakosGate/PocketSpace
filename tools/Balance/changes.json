@@ -2,7 +2,7 @@
   "10": {
     "date": "2026-12-17",
     "title": "Add the remaining weapon evolutions",
-    "commit": "1488733, a474ff9",
+    "commit": "1488733, a474ff9, a6890cb",
     "weapons": "Seeker Missiles, Beam Laser, Mine Layer, Chain Arc, Nova Pulse, Spread Cannon",
     "supports": "Overcharge, Cargo Hooks, Magnet Coil, Engine Tuning, Phase Shield, Damper Field",
     "reason": "Give five more weapons a level five payoff.",
