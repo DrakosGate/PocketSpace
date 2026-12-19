@@ -7,7 +7,7 @@ namespace PocketSpace.AndroidApp;
 
 /// <summary>
 /// The device vibrator as the game's haptics, behind <see cref="DeviceVibrator"/> (which owns the strength mapping
-/// and pacing). Predefined effects where the device supports them (API 29+), else a one-shot at the pulse's
+/// and pacing). Predefined effects where the device confirms it supports them (API 30+), else a one-shot at the pulse's
 /// amplitude where the vibrator controls amplitude (API 26+), else a plain timed buzz (API 24-25). Needs the VIBRATE
 /// permission. Called on SDL's game thread; the vibrator service is thread-safe.
 /// </summary>
@@ -20,7 +20,7 @@ internal static class AndroidHaptics
         if (vibrator is not { HasVibrator: true })
             return null;
         var amplitude = OperatingSystem.IsAndroidVersionAtLeast(26) && vibrator.HasAmplitudeControl;
-        var supported = new Dictionary<VibratorEffect, bool>();
+        var supported = new Dictionary<VibratorEffect, EffectSupport>();
         var clock = Stopwatch.StartNew();
         PocketSpace.Platform.HostLog.Write($"[Haptics] vibrator{(amplitude ? " with amplitude control" : "")}");
         return new DeviceVibrator(pulse => Vibrate(vibrator, pulse, amplitude, supported), vibrator.Cancel, () => clock.Elapsed.TotalSeconds);
@@ -35,11 +35,11 @@ internal static class AndroidHaptics
 #pragma warning restore CA1422
     }
 
-    private static void Vibrate(Vibrator vibrator, VibratorPulse pulse, bool amplitude, Dictionary<VibratorEffect, bool> supported)
+    private static void Vibrate(Vibrator vibrator, VibratorPulse pulse, bool amplitude, Dictionary<VibratorEffect, EffectSupport> supported)
     {
         try
         {
-            if (OperatingSystem.IsAndroidVersionAtLeast(29) && pulse.Effect != VibratorEffect.None && Supports(vibrator, pulse.Effect, supported))
+            if (OperatingSystem.IsAndroidVersionAtLeast(30) && DeviceVibrator.UsePredefined(pulse, Support(vibrator, pulse.Effect, supported)))
                 vibrator.Vibrate(VibrationEffect.CreatePredefined(EffectId(pulse.Effect)));
             else if (OperatingSystem.IsAndroidVersionAtLeast(26))
                 vibrator.Vibrate(VibrationEffect.CreateOneShot(pulse.Ms, amplitude ? pulse.Amplitude : VibrationEffect.DefaultAmplitude));
@@ -54,18 +54,22 @@ internal static class AndroidHaptics
         }
     }
 
-    // A predefined effect unless the device says it can't play it (API 30+ can tell; before that, trust the fallback)
-    private static bool Supports(Vibrator vibrator, VibratorEffect effect, Dictionary<VibratorEffect, bool> supported)
+    // Whether the device plays a predefined effect (asked once per effect; only API 30+ can tell)
+    [System.Runtime.Versioning.SupportedOSPlatform("android30.0")]
+    private static EffectSupport Support(Vibrator vibrator, VibratorEffect effect, Dictionary<VibratorEffect, EffectSupport> supported)
     {
-        if (!OperatingSystem.IsAndroidVersionAtLeast(30))
-            return true;
-        if (!supported.TryGetValue(effect, out var yes))
+        if (effect == VibratorEffect.None)
+            return EffectSupport.No;
+        if (!supported.TryGetValue(effect, out var support))
         {
-            yes = vibrator.AreAllEffectsSupported(EffectId(effect)) != (int)VibrationEffectSupport.No;
-            supported[effect] = yes;
-            PocketSpace.Platform.HostLog.Write($"[Haptics] {effect}: {(yes ? "predefined" : "one-shot")}");
+            var answer = vibrator.AreAllEffectsSupported(EffectId(effect));
+            support = answer == (int)VibrationEffectSupport.Yes ? EffectSupport.Yes
+                : answer == (int)VibrationEffectSupport.No ? EffectSupport.No
+                : EffectSupport.Unknown;
+            supported[effect] = support;
+            PocketSpace.Platform.HostLog.Write($"[Haptics] {effect}: {support} ({(support == EffectSupport.Yes ? "predefined" : "one-shot")})");
         }
-        return yes;
+        return support;
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("android29.0")]

@@ -189,6 +189,7 @@ public sealed class DeviceVibrator(Action<VibratorPulse> vibrate, Action cancel,
 {
     private double _until = double.NegativeInfinity;
     private HapticStrength _playing;
+    private bool _issued;
 
     /// <summary>The pulse a strength plays as; the one-shot also stands in where the effect is missing (API 24-28, or unsupported).</summary>
     public static VibratorPulse Pulse(HapticStrength strength) =>
@@ -209,15 +210,35 @@ public sealed class DeviceVibrator(Action<VibratorPulse> vibrate, Action cancel,
         vibrate(pulse);
         _until = now + pulse.Ms / 1000.0;
         _playing = strength;
+        _issued = true;
     }
 
+    /// <summary>
+    /// Cancels once after any vibration since the last cancel, whatever its estimated length: a predefined effect
+    /// can outlast <see cref="VibratorPulse.Ms"/>.
+    /// </summary>
     public void Stop()
     {
-        if (clock() >= _until)
+        if (!_issued)
             return;
         cancel();
+        _issued = false;
         _until = double.NegativeInfinity;
     }
+
+    /// <summary>
+    /// Whether a pulse plays as its predefined effect: only where the device confirms it supports it (Android 30+
+    /// says so); Unknown (API 29, or the device can't tell) and No take the one-shot, which every vibrator plays.
+    /// </summary>
+    public static bool UsePredefined(VibratorPulse pulse, EffectSupport support) => pulse.Effect != VibratorEffect.None && support == EffectSupport.Yes;
+}
+
+/// <summary>Whether the device plays a predefined effect (Android's <c>Vibrator.VIBRATION_EFFECT_SUPPORT_*</c>).</summary>
+public enum EffectSupport
+{
+    Unknown,
+    Yes,
+    No,
 }
 
 /// <summary>Plays the sound and the haptic pulse that goes with it (<see cref="HapticFeedback.For(Sfx)"/>).</summary>

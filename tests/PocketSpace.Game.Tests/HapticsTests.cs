@@ -218,14 +218,13 @@ public class HapticsTests
     }
 
     [Fact]
-    public void VibratorDoesNotCutAStrongerPulseShortAndStopsOnlyOneInProgress()
+    public void VibratorDoesNotCutAStrongerPulseShortAndCancelsOncePerVibration()
     {
         var played = new List<VibratorPulse>();
         var cancels = 0;
         var now = 0.0;
-        var vibrator = new DeviceVibrator(played.Add, () => cancels++, () => now);
-        IHaptics haptics = vibrator;
-        haptics.Stop(); // nothing playing
+        IHaptics haptics = new DeviceVibrator(played.Add, () => cancels++, () => now);
+        haptics.Stop(); // nothing issued
         Assert.Equal(0, cancels);
         haptics.Play(HapticStrength.Strong);
         now += 0.05;
@@ -235,10 +234,35 @@ public class HapticsTests
         haptics.Stop();
         Assert.Equal(1, cancels);
         haptics.Play(HapticStrength.Tick); // after a stop any pulse plays
-        now += 1;
-        haptics.Stop(); // over already: no cancel
-        Assert.Equal(1, cancels);
         Assert.Equal(DeviceVibrator.Pulse(HapticStrength.Tick), played[^1]);
+    }
+
+    [Fact]
+    public void VibratorCancelsAnEffectThatOutlastsItsEstimate()
+    {
+        // A predefined HEAVY_CLICK can run longer than its pulse's Ms: a stop well after the estimate still cancels
+        var cancels = 0;
+        var now = 0.0;
+        IHaptics haptics = new DeviceVibrator(_ => { }, () => cancels++, () => now);
+        haptics.Play(HapticStrength.Medium);
+        now += DeviceVibrator.Pulse(HapticStrength.Medium).Ms / 1000.0 * 10;
+        haptics.Stop(); // switching to another motor / backgrounding
+        Assert.Equal(1, cancels);
+        haptics.Stop(); // nothing issued since: no more cancels (it runs every frame off the device)
+        now += 5;
+        haptics.Stop();
+        Assert.Equal(1, cancels);
+    }
+
+    [Theory]
+    [InlineData(EffectSupport.Yes, true)]
+    [InlineData(EffectSupport.No, false)]
+    [InlineData(EffectSupport.Unknown, false)] // could play nothing, and routing has already left SDL rumble out
+    public void PredefinedEffectsOnlyWhereConfirmed(EffectSupport support, bool predefined)
+    {
+        foreach (var strength in new[] { HapticStrength.Tick, HapticStrength.Light, HapticStrength.Medium })
+            Assert.Equal(predefined, DeviceVibrator.UsePredefined(DeviceVibrator.Pulse(strength), support));
+        Assert.False(DeviceVibrator.UsePredefined(DeviceVibrator.Pulse(HapticStrength.Strong), support)); // always a one-shot
     }
 
     [Fact]
