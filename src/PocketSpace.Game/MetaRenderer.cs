@@ -118,7 +118,7 @@ public static class MetaRenderer
                     : $"Max all {PocketSpaceGame.DisplayName(ship)} Upgrades ({done}/{tree.Upgrades.Count})";
             }
             case WorkshopPage.Fleet:
-                return $"{PocketSpaceGame.HoldName} stores {game.Stats.BaseCapacity} per Ore per Ship";
+                return $"All Ships share {PocketSpaceGame.HoldName} ({game.Stats.BaseCapacity} per Ore)";
             case WorkshopPage.Paint:
                 return "Cosmetic. Each Ship owns its Paint";
             default:
@@ -209,10 +209,10 @@ public static class MetaRenderer
         if (game.NeedsReplacement(ship))
         {
             var price = game.HullPrice(ship);
-            var funds = game.ReplacementFunds(ship);
+            var funds = game.ReplacementFunds;
             var color = funds >= price ? GoColor : WarningColor;
             canvas.Text($"{funds} IRON AVAILABLE", x + 6, y, color);
-            canvas.Text("POCKET PAYS ANY SHORTFALL", x + 6, y + lineH, DimColor);
+            canvas.Text("SHARED BY ALL SHIPS", x + 6, y + lineH, DimColor);
             canvas.FillRect(buy.X, buy.Y, buy.W, buy.H, Background);
             if (funds >= price)
                 canvas.FillRect(buy.X + 1, buy.Y + 1, (int)((buy.W - 2) * game.BuyProgress), buy.H - 2, Scale(GoColor, 0.45f));

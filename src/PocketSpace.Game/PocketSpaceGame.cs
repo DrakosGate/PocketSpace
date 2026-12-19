@@ -85,7 +85,7 @@ public sealed partial class PocketSpaceGame
         Loadout.Reset(Config);
         Stats = Loadout.BuildStats(Config.Ship);
         Cargo = new int[Config.Resources.Resources.Count];
-        Bank = new Inventory(Cargo.Length, Config.CurrentShip.Id);
+        Bank = new Inventory(Cargo.Length);
         XpToNext = Config.Xp.ToNext(1);
         LayoutMenus();
         _titleMenu.Open();

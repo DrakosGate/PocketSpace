@@ -635,7 +635,7 @@ public sealed class GameConfig
     public MusicData Music { get; set; } = new();
     public UpgradesConfig Upgrades { get; set; } = new();
 
-    /// <summary>fleet.json: the Mothership tree (GDD 10.3); its upgrades help every ship and any ship's hold pays.</summary>
+    /// <summary>fleet.json: the Mothership tree (GDD 10.3). Its upgrades help every ship.</summary>
     public UpgradesConfig Fleet { get; set; } = new();
 
     /// <summary>paint.json: cosmetics (branches hull, flame, trail); each ship buys its own (<see cref="ShipDef.PaintTree"/>).</summary>

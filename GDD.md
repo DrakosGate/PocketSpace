@@ -33,7 +33,7 @@ Multiplayer, story, procedural levels beyond the single arena, microtransactions
 
 ## 2. Core Loop
 
-1. **Prepare at The Hold.** Choose a Ship in the Workshop. Buy Upgrades, fit Modules or barter with a visiting Trader. Each Ship has its own Ore reserves.
+1. **Prepare at The Hold.** Choose a Ship in the Workshop. Buy Upgrades, fit Modules or barter with a visiting Trader. All Ships share the Ore stored at The Hold.
 2. **Launch.** Approach an unlocked wormhole, optionally set a Seed and hold Launch. Risk determines the number of five-minute stages and the completion bonus.
 3. **Build in The Belt.** Break rocks, fill Stow and earn XP. Pick one card per level. Defeating an Elite grants an extra choice. Each stage ends with a chance at a Boss-exclusive Module.
 4. **Decide when to leave.** Warp early to secure Cargo and salvage, or stay for the completion bonus. A destroyed Ship loses its equipment and Cargo.
@@ -182,7 +182,7 @@ Dense yields triple Iron. Comets drop a mixed bundle. Ore Yield and related effe
 
 - Ore expires after 24 s and XP after 40 s. Both blink for their final 3 s.
 - Pocket pulls Ore within 36 px and XP within 54 px before bonuses.
-- **Stow** is the Ship’s onboard capacity for each Ore. Add Cargo Bays and Freight Rigs to the base 99 before applying the Ship multiplier. Round halves up. **The Hold** stores the reserves used for purchases and Barter (10.3–10.4).
+- **Stow** is the Ship’s onboard capacity for each Ore. Add Cargo Bays and Freight Rigs to the base 99 before applying the Ship multiplier. Round halves up. **The Hold** stores the fleet’s shared Ore for purchases and Barter (10.3–10.4).
 
 ### 6.3 XP and level curve
 
@@ -472,7 +472,7 @@ The Round Summary shows time, rocks broken, level, Ore settlement, salvage and u
 
 ### 10.2 Workshop Upgrades
 
-Spend the active Ship’s banked Ore. A node requires its prerequisite at the indicated rank, defaulting to one. Each resource cost is `round(base × costGrowth^(rank − 1) × costScale)`, halves up. Pocket uses 1.5 growth and a scale of 1. The table gives its starting prices from `data/upgrades.json`. Ship Upgrades last until that hull is lost.
+Spend banked Ore from The Hold on the selected Ship. A node requires its prerequisite at the indicated rank, defaulting to one. Each resource cost is `round(base × costGrowth^(rank − 1) × costScale)`, halves up. Pocket uses 1.5 growth and a scale of 1. The table gives its starting prices from `data/upgrades.json`. Ship Upgrades last until that hull is lost.
 
 | Branch | Node | Max Lvl | Effect per level | Example cost (L1) | Prereq |
 |---|---|---|---|---|---|
@@ -503,7 +503,7 @@ Spend the active Ship’s banked Ore. A node requires its prerequisite at the in
 
 Each later Feat requires two different methods on separate safe returns. Interceptor rewards aimed kills, Carrier autonomous kills, Destroyer multi-target hits, Swordfish close-range kills and Turret fighting near the centre. The [Ship Feats table](docs/ship-feats.md#other-hulls) lists eligible Weapons and thresholds. Alternatively, beat High Risk with the newest Ship to unlock the next design. Award at most one design per run.
 
-**Replacement and capacity.** Preview a missing hull in the Workshop and hold to replace it. Deduct Iron from its own reserves first and cover any shortfall from Pocket. Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%.
+**Replacement and capacity.** Preview a missing hull in the Workshop and hold to replace it. Pay the replacement cost in Iron from The Hold. Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%.
 
 | Ship | Base Stow per Ore | Module Slots | Replacement Iron | With Salvage Crew III |
 |---|---:|---:|---:|---:|
@@ -553,7 +553,7 @@ The automated pilots survived 408 of 4,140 runs before the changes and 398 after
 
 **Picking a ship.** The Workshop title row holds `< icon NAME >`. Up from the tree's top row (or a tap) selects it; Left / Right or Fire / Buy (and the arrows on touch) changes ship, and Down returns to the tree. The details box shows the ship's description, specs and what unlocks the next ship. Ships can only be changed outside a round. The Hold prompt reads SHIPS + UPGRADES once two are unlocked.
 
-**Reserves.** Every Ship starts with room at The Hold for 999 of each Ore. Each of three Ore Storage ranks adds 999 per Ore per Ship. Ore Lockers add another 150 each. Removing a Locker preserves existing balances above the limit. New deposits can only fill available space.
+**Reserves.** All Ships share one balance and one storage limit per Ore at The Hold. The limit starts at 999 and stays the same when a Ship unlocks, changes or is lost. Each of three Ore Storage ranks adds 999 per Ore. Each fitted Ore Locker adds 150 per Ore. If a save migration or Locker removal leaves a balance above the limit, the excess remains spendable. New deposits only fill available space.
 
 **Workshop pages**
 
@@ -580,7 +580,7 @@ The visit is shared across Ships. Closing Barter, changing Ships and reloading a
 |---|---:|---:|---:|---:|---:|---:|
 | Barter value | 1 | 2 | 3 | 4 | 6 | 8 |
 
-Mix any quantities of the six Ores from the active Ship’s reserves. Request any combination of available Ore and the offered Module. Each Ore can appear on only one side. **Price** is the requested Ore value times 1.25, rounded up once, plus the listed Module price if selected. The listed price already includes the Trader’s margin.
+Mix any quantities of the six Ores from the shared reserves at The Hold. Request any combination of available Ore and the offered Module. Each Ore can appear on only one side. **Price** is the requested Ore value times 1.25, rounded up once, plus the listed Module price if selected. The listed price already includes the Trader’s margin.
 
 For example, 2 Copper and 2 Silver have a combined value of 10. They buy 8 Iron. A pilot short on Iron can put surplus Ore straight toward the next Upgrade.
 
@@ -595,7 +595,7 @@ A Module belongs to the shared inventory, a specific Ship or The Hold. In **Work
 | Module | Rarity | Target | Slots | Copies | Effect | Source and price in Barter value |
 |---|---|---|---:|---|---|---|
 | Hull Brace | Common | Ship | 1 | Stacks | +20 Hull HP | Rivet · 45 |
-| Ore Locker | Common | The Hold | 1 | Stacks | +150 storage per Ore per Ship | Rivet · 45 |
+| Ore Locker | Common | The Hold | 1 | Stacks | +150 shared storage per Ore | Rivet · 45 |
 | Vector Vanes | Uncommon | Ship | 1 | Stacks | +10% Turn Speed | Kite · 100 |
 | Freight Rig | Uncommon | The Hold | 1 | Stacks | +15 Stow per Ore before Ship multiplier | Kite · 100 |
 | Distress Beacon | Rare | Ship | 2 | Unique | Extra armed Elite, richer rocks and conditional Boss loot reroll | Vesper · 225 |
@@ -749,7 +749,7 @@ data/
 
 ### 13.5 Save data (permanent progression)
 
-**Persistent state.** `save.json` v1 stores Ship reserves, progression, upgrades, Paint, settings and statistics. The `modules` object stores shared spares and a rack per Ship or The Hold. The `visitor` object preserves the visit seed, remaining stock, Ore paid, whether the panel opened and whether the Module sold. A legacy save starts with no Modules or visitor. The next completed trip can bring a Trader.
+**Persistent state.** `save.json` v1 stores shared Ore in `resources` alongside progression, upgrades, Paint, settings and statistics. Older saves keep Pocket’s Ore in `resources` and the other Ships’ Ore in `banks`. Load adds those balances once, including Ore from lost hulls. The next save writes the combined amounts to `resources`. Migration grants no lifetime or delivery credit. The `modules` object stores shared spares and a rack per Ship or The Hold. The `visitor` object preserves the visit seed, remaining stock, Ore paid, whether the panel opened and whether the Module sold. A legacy save starts with no Modules or visitor. The next completed trip can bring a Trader.
 
 Write atomically and keep a backup. Save at settlement before the transition, after purchases, trades and fitting changes, and on the normal menu and lifecycle save points. Preserve balances above a reduced cap. Preserve unknown keys and migrate v0 saves. A corrupt main save falls back to its backup.
 

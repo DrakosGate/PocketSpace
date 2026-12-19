@@ -253,12 +253,12 @@ public sealed class SaveSystem(ISaveStorage storage)
         }
     }
 
-    // Commit a clean main save before changing the live game. Never merge old ship banks into it.
+    // Commit a clean main save before changing the live game.
     // EnterHome's normal autosave then backs up the new state, not the retired playthrough.
     internal bool StartFresh(GameConfig config, GameSettings settings)
     {
         var first = config.Ships.Ships[0].Id;
-        var empty = new Inventory(config.Resources.Resources.Count, first) { SelectedShip = first };
+        var empty = new Inventory(config.Resources.Resources.Count) { SelectedShip = first };
         var raw = new JsonObject();
         if (_raw["settings"] is JsonObject previous)
             raw["settings"] = previous.DeepClone();
@@ -368,18 +368,35 @@ public sealed class SaveSystem(ISaveStorage storage)
     private static void Apply(JsonObject root, GameConfig config, Inventory bank, UpgradeLevels upgrades, GameSettings settings)
     {
         var resources = config.Resources.Resources;
-        void ReadBank(JsonObject amounts, int[] into)
+        void AddReserve(JsonObject amounts)
         {
-            for (var i = 0; i < resources.Count && i < into.Length; i++)
-                into[i] = (int)Math.Clamp(Number(amounts[resources[i].Id]) ?? 0, 0, int.MaxValue);
+            for (var i = 0; i < resources.Count && i < bank.Amounts.Length; i++)
+            {
+                var amount = (int)Math.Clamp(Number(amounts[resources[i].Id]) ?? 0, 0, int.MaxValue);
+                bank.Amounts[i] += Math.Min(amount, int.MaxValue - bank.Amounts[i]);
+            }
         }
-        // "resources" is the first ship's bank (before ships had their own, all ore was its); "banks" the others'
+        // Older saves put Pocket in "resources" and other ships in "banks". Carry over even
+        // excess Ore without awarding it again as a delivery or a lifetime pickup.
         if (root["resources"] is JsonObject amounts)
-            ReadBank(amounts, bank.BankOf(config.Ships.Ships[0].Id));
+            AddReserve(amounts);
         if (root["banks"] is JsonObject banks)
-            foreach (var (id, value) in banks)
-                if (value is JsonObject shipBank && id != config.Ships.Ships[0].Id)
-                    ReadBank(shipBank, bank.BankOf(id));
+        {
+            foreach (var (id, value) in banks.ToList())
+            {
+                if (value is not JsonObject shipBank)
+                    continue;
+                if (id != config.Ships.Ships[0].Id)
+                    AddReserve(shipBank);
+                // Only unknown keys should round-trip here. Known Ore is saved once in "resources".
+                foreach (var resource in resources)
+                    shipBank.Remove(resource.Id);
+                if (shipBank.Count == 0)
+                    banks.Remove(id);
+            }
+            if (banks.Count == 0)
+                root.Remove("banks");
+        }
         bank.Modules = ModuleInventory.Read(root["modules"] as JsonObject, config);
         bank.Visitor = TraderVisit.Read(root["visitor"] as JsonObject);
         if (root["upgrades"] is JsonObject levels)
@@ -500,20 +517,10 @@ public sealed class SaveSystem(ISaveStorage storage)
         root["version"] = CurrentVersion;
         var resources = config.Resources.Resources;
 
-        JsonObject WriteBank(JsonObject? into, int[] from)
-        {
-            into ??= new JsonObject();
-            for (var i = 0; i < resources.Count && i < from.Length; i++)
-                into[resources[i].Id] = from[i];
-            return into;
-        }
-        var first = config.Ships.Ships[0].Id;
-        root["resources"] = WriteBank(root["resources"] as JsonObject, bank.BankOf(first));
-        var banks = root["banks"] as JsonObject ?? new JsonObject();
-        foreach (var (id, shipBank) in bank.Banks.OrderBy(p => p.Key, StringComparer.Ordinal))
-            if (id.Length > 0 && id != first)
-                banks[id] = WriteBank(banks[id] as JsonObject, shipBank);
-        root["banks"] = banks;
+        var amounts = root["resources"] as JsonObject ?? new JsonObject();
+        for (var i = 0; i < resources.Count && i < bank.Amounts.Length; i++)
+            amounts[resources[i].Id] = bank.Amounts[i];
+        root["resources"] = amounts;
 
         var levels = new JsonObject();
         foreach (var (id, level) in upgrades.All.OrderBy(p => p.Key, StringComparer.Ordinal))

@@ -271,7 +271,6 @@ public sealed partial class PocketSpaceGame
         {
             Config = Ships.FirstOrDefault(sh => sh.Id == shipId)?.View ?? throw new InvalidDataException($"unknown ship {shipId}");
             Bank.SelectedShip = shipId;
-            Bank.UseBank(shipId);
             _workshopLayout = null;
         }
 

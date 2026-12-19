@@ -667,7 +667,6 @@ public sealed partial class PocketSpaceGame
         }
         DiscardRun();
         Upgrades.Clear();
-        Bank.UseBank(first.Id);
         Bank.Clear();
         SelectSavedShip();
         LastResult = null;

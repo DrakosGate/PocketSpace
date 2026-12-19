@@ -4,7 +4,7 @@
 
 ## What a pilot risks
 
-Destruction ends the run immediately. The active hull, its Workshop equipment, every paint purchase for that hull and all cargo are lost. Banked ore, unlocked designs, mastery, fleet research, Ore Storage and other ships survive. A free Pocket is always available. The Workshop previews a missing hull without buying it. Hold to replace it using that ship's banked iron first and Pocket's for any shortfall.
+Destruction ends the run immediately. The active hull, its Workshop equipment, every paint purchase for that hull and all cargo are lost. Banked ore, unlocked designs, mastery, fleet research, Ore Storage and other ships survive. A free Pocket is always available. The Workshop previews a missing hull without buying it. Hold to replace it with Iron from the shared reserves at The Hold.
 
 | Ship | Stow per Ore | Replacement iron | With Salvage Crew III |
 |---|---:|---:|---:|
@@ -16,7 +16,7 @@ Destruction ends the run immediately. The active hull, its Workshop equipment, e
 | Swordfish | 99 | 90 | 63 |
 | Turret | 99 | 100 | 70 |
 
-Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%. Cargo Bays add 50 Stow per Ore before the ship multiplier, twice. Ore Storage raises each ship's separate bank from 999 per ore to 3,996 in three steps. Old balances above the cap are preserved. Further deposits only fill available space. The survival bonus and chest are applied at base and count against that limit.
+Salvage Crew discounts replacement by 10 percentage points per rank, up to 30%. Cargo Bays add 50 Stow per Ore before the ship multiplier, twice. Ore Storage raises the shared limit from 999 per Ore to 3,996 in three steps. Unlocking Ships adds no storage. Older saves pool all balances and retain any excess above the cap. Further deposits only fill available space. The survival bonus and chest are applied at base and count against that limit.
 
 Mastery still requires a maxed tree to buy further ranks. Earned ranks remain active on a replacement. Each rank costs 32% more than the previous one before rounding. All hulls use the same mastery price curve so even the final rank fits a fully expanded bank.
 

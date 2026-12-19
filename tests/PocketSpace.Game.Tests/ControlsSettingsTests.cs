@@ -115,7 +115,7 @@ public class ControlsSettingsTests : IDisposable
         g.Bank.Deposit(0, 41);
         Assert.True(g.SelectShip("hauler"));
         g.Bank.Deposit(1, 18);
-        g.Bank.BankOf("interceptor")[3] = 45;
+        g.Bank.Deposit(3, 45);
         g.Bank.Wearing["hauler"] = new() { ["hull"] = "paint" };
         g.Bank.WinsByShip["pocket"] = 2;
         g.Bank.RoundsPlayed = 5;
@@ -162,7 +162,7 @@ public class ControlsSettingsTests : IDisposable
             Assert.Empty(game.Bank.WinsByShip);
             Assert.Equal(0, game.Bank.RoundsPlayed);
             Assert.Equal(0, game.Bank.TotalOre);
-            Assert.All(game.Bank.Banks.Values.SelectMany(bank => bank), n => Assert.Equal(0, n));
+            Assert.All(game.Bank.Amounts, n => Assert.Equal(0, n));
             Assert.True(game.Settings.AutoFire);
             Assert.True(game.Settings.MusicMuted);
             Assert.Equal(size, game.Settings.TextSize);

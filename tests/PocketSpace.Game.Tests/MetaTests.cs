@@ -307,7 +307,13 @@ public class MetaTests : IDisposable
         Directory.CreateDirectory(_dir);
         File.WriteAllText(
             Path.Combine(_dir, SaveSystem.FileName),
-            """{ "version": 1, "resources": { "iron": 7, "unobtainium": 3 }, "upgrades": { "spareParts": 1, "futureNode": 2 }, "achievements": [1, 2] }"""
+            """
+            {
+              "version": 1, "resources": { "iron": 7, "unobtainium": 3 },
+              "banks": { "hauler": { "copper": 22, "futureOre": 4 } },
+              "upgrades": { "spareParts": 1, "futureNode": 2 }, "achievements": [1, 2]
+            }
+            """
         );
         var game = NewGame();
         Assert.Equal(7, game.Bank.Amounts[0]);
@@ -317,6 +323,9 @@ public class MetaTests : IDisposable
         var json = JsonNode.Parse(File.ReadAllText(Path.Combine(_dir, SaveSystem.FileName)))!;
         Assert.Equal(8, (int)json["resources"]!["iron"]!);
         Assert.Equal(3, (int)json["resources"]!["unobtainium"]!);
+        Assert.Equal(22, (int)json["resources"]!["copper"]!);
+        Assert.Equal(4, (int)json["banks"]!["hauler"]!["futureOre"]!);
+        Assert.Equal(22, NewGame().Bank.Amounts[1]);
         Assert.Equal(2, (int)json["upgrades"]!["futureNode"]!);
         Assert.Equal(2, json["achievements"]!.AsArray().Count);
     }
@@ -608,7 +617,7 @@ public class MetaTests : IDisposable
         Assert.Equal("pocket", g.CurrentShip.Id);
         Assert.Equal(56, g.HullPrice(hauler));
         Assert.False(g.ReplaceHull(hauler));
-        Assert.Equal(40, g.ReplacementFunds(hauler));
+        Assert.Equal(40, g.ReplacementFunds);
         Give(g, "iron", 20);
         g.Step(default, Dt);
         var buy = g.WorkshopLayout.Buy;
@@ -619,8 +628,9 @@ public class MetaTests : IDisposable
         var loaded = NewGame();
         Assert.Equal("hauler", loaded.CurrentShip.Id);
         Assert.Empty(loaded.Bank.LostHulls);
-        Assert.Equal(0, loaded.Bank.Amounts[0]);
-        Assert.Equal(4, loaded.Bank.BankOf("pocket")[0]);
+        Assert.Equal(4, loaded.Bank.Amounts[0]);
+        Assert.True(loaded.SelectShip("pocket"));
+        Assert.Equal(4, loaded.Bank.Amounts[0]);
         Assert.Equal(1, loaded.Upgrades["hlmHull"]);
         Assert.Equal(0, loaded.Upgrades["hlPlates"]);
     }

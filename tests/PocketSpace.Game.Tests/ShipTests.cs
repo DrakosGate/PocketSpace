@@ -652,7 +652,7 @@ public sealed class ShipTests
     }
 
     [Fact]
-    public void MothershipUpgradesHelpEveryShipAndArePaidFromTheShipFlown()
+    public void FleetUpgradesUseSharedOreAndHelpEveryShip()
     {
         var game = InWorkshop(unlocked: 2);
         Rich(game);
@@ -660,10 +660,15 @@ public sealed class ShipTests
         var pocketDamage = game.Stats.Damage;
         Assert.Equal(PurchaseStatus.Ok, game.Buy(range));
         Assert.Equal(pocketDamage * 1.02f, game.Stats.Damage, 3);
-        // The Hauler pays from its own (empty) hold, and gets the bonus too
+        var remaining = game.Bank.Amounts.ToArray();
         Assert.True(game.SelectShip("hauler"));
-        Assert.Equal(PurchaseStatus.TooExpensive, game.WorkshopStatus(range));
+        Assert.Equal(remaining, game.Bank.Amounts);
+        Assert.Equal(PurchaseStatus.Ok, game.WorkshopStatus(range));
         Assert.Equal(1f * 1.02f, game.Stats.Damage, 3);
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(game.Config.Fleet.Find("baseStorage")!));
+        Assert.Equal(1998, game.Stats.BaseCapacity);
+        Assert.True(game.SelectShip("pocket"));
+        Assert.Equal(1998, game.Stats.BaseCapacity);
     }
 
     [Fact]
@@ -743,44 +748,80 @@ public sealed class ShipTests
     }
 
     [Fact]
-    public void EachShipBanksAndSpendsItsOwnOre()
+    public void ShipsShareDepositsAndPurchasesButKeepTheirOwnStow()
     {
         var storage = new MemorySaveStorage();
         var game = new PocketSpaceGame(Config(), 8) { Saves = new SaveSystem(storage) };
         game.Bank.ShipsUnlocked = 2;
         ToHub(game);
-        game.Bank.Amounts[0] = 5000; // a big Pocket hoard
+        Assert.Equal(99, game.HoldCapacity);
+        game.Bank.Deposit(0, 80);
         Assert.True(game.SelectShip("hauler"));
-        Assert.Equal(0, game.Bank.Amounts.Sum()); // the Hauler starts with an empty hold
-        var plates = game.Config.Upgrades.Find("hlPlates")!;
-        Assert.Equal(PurchaseStatus.TooExpensive, game.WorkshopStatus(plates));
-        Assert.Equal(PurchaseStatus.TooExpensive, game.Buy(plates));
-
-        // A round flown in the Hauler banks into the Hauler's hold only
-        var round = PlayRound(game);
-        Assert.Equal(round.Banked, game.Bank.Amounts);
-        Assert.Equal(5000, game.Bank.BankOf("pocket")[0]);
+        Assert.Equal(198, game.HoldCapacity);
+        game.StartRound(11, false, "calm");
+        game.Cargo[0] = 30;
+        Assert.Equal(80, game.Bank.Amounts[0]);
+        game.ReturnEarly();
+        ToHub(game);
+        Assert.Equal(110, game.Bank.Amounts[0]);
+        var tractor = game.Config.Upgrades.Find("hlTractor")!;
+        var cost = UpgradeRules.Cost(game.Config.Upgrades, tractor, 1)[0];
+        Assert.Equal(PurchaseStatus.Ok, game.WorkshopStatus(tractor));
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(tractor));
         Assert.True(game.SelectShip("pocket"));
-        Assert.Equal(5000, game.Bank.Amounts[0]);
+        Assert.Equal(110 - cost, game.Bank.Amounts[0]);
+        Assert.DoesNotContain(game.Loadout.Permanent, p => p.Def.Id == tractor.Id);
 
-        // Saved and loaded apart
         Assert.True(game.Save());
         var loaded = new PocketSpaceGame(Config(), 9) { Saves = new SaveSystem(storage) };
         loaded.LoadSave();
-        Assert.Equal(5000, loaded.Bank.Amounts[0]);
-        Assert.Equal(round.Banked, loaded.Bank.BankOf("hauler"));
+        Assert.Equal(110 - cost, loaded.Bank.Amounts[0]);
+        Assert.True(loaded.SelectShip("hauler"));
+        Assert.Equal(110 - cost, loaded.Bank.Amounts[0]);
+        Assert.Equal(1, loaded.Upgrades[tractor.Id]);
     }
 
     [Fact]
-    public void AnOldSavesOreBelongsToThePocket()
+    public void OldShipReservesMergeOnceEvenAboveTheSharedLimit()
     {
         var storage = new MemorySaveStorage();
-        storage.WriteAtomic(SaveSystem.FileName, """{ "version": 1, "resources": { "iron": 77 }, "ships": { "unlocked": 2, "selected": "hauler" } }""");
+        storage.WriteAtomic(SaveSystem.FileName, """
+            {
+              "version": 1,
+              "resources": { "iron": 80, "copper": 900 },
+              "banks": {
+                "pocket": { "iron": 80 },
+                "hauler": { "iron": 30, "copper": 200 },
+                "interceptor": { "gold": 4 }
+              },
+              "ships": { "unlocked": 3, "selected": "hauler", "lostHulls": ["interceptor"] },
+              "stats": { "totalOre": 1300, "oreByType": { "iron": 150 }, "haulerDelivered": 120 }
+            }
+            """);
         var game = new PocketSpaceGame(Config(), 1) { Saves = new SaveSystem(storage) };
         game.LoadSave();
         Assert.Equal("hauler", game.CurrentShip.Id);
-        Assert.Equal(0, game.Bank.Amounts.Sum());
-        Assert.Equal(77, game.Bank.BankOf("pocket")[0]);
+        Assert.Equal(999, game.Stats.BaseCapacity);
+        Assert.Equal([110, 1100, 0, 4, 0, 0], game.Bank.Amounts);
+        game.Bank.Deposit(1, 50, game.Stats.BaseCapacity);
+        Assert.True(game.Save());
+        Assert.DoesNotContain("\"banks\"", storage.Read(SaveSystem.FileName)!);
+        game.LoadSave();
+        Assert.Equal([110, 1100, 0, 4, 0, 0], game.Bank.Amounts);
+        Assert.Equal(1300, game.Bank.TotalOre);
+        Assert.Equal(150, game.Bank.LifetimeOre[0]);
+        Assert.Equal(120, game.Bank.HaulerDelivered);
+        Assert.True(game.SelectShip("pocket"));
+        Assert.Equal(999, game.Stats.BaseCapacity);
+        Assert.Equal(110, game.Bank.Amounts[0]);
+        game.Bank.Deposit(0, 885, game.Stats.BaseCapacity);
+        Assert.True(game.SelectShip("hauler"));
+        game.StartRound(12, false, "calm");
+        game.Cargo[0] = 10;
+        game.ReturnEarly();
+        Assert.Equal(999, game.Bank.Amounts[0]);
+        Assert.Equal(4, game.LastResult!.Banked[0]);
+        Assert.Equal(6, game.LastResult.Overflow);
     }
 
     [Fact]
@@ -815,8 +856,10 @@ public sealed class ShipTests
         var text = live.CaptureRun();
 
         var restored = new PocketSpaceGame(Config(), 77);
+        restored.Bank.Deposit(0, 80);
         Assert.True(restored.RestoreRun(text));
         Assert.Equal("interceptor", restored.CurrentShip.Id);
+        Assert.Equal(80, restored.Bank.Amounts[0]);
         Assert.Equal(live.Loadout.Weapons.Select(w => w.Def.Id), restored.Loadout.Weapons.Select(w => w.Def.Id));
         Assert.Equal(live.CaptureRun(), restored.CaptureRun());
     }

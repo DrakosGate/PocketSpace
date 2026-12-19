@@ -1,5 +1,5 @@
 {
-  // Paint (GDD 10.3): cosmetics bought in the Workshop's PAINT page. Each ship buys its own from its own reserves at The Hold; press
+  // Paint (GDD 10.3): cosmetics bought in the Workshop's PAINT page. Each ship owns its Paint. Pay with shared Ore at The Hold. Press
   // on a paint it owns to wear it or take it off. Branches are the slots: "hull" (the outline and life icons),
   // "flame" (engine flames) and "trail" (sparks left behind while thrusting). Each needs a "color", maxLevel 1 and
   // no effects. They change nothing in play.

@@ -85,49 +85,15 @@ public static class CargoRules
 }
 
 /// <summary>
-/// Resources banked across rounds plus lifetime stats (GDD 10.1 / 13.5). Persisted in save.json; it never holds
-/// in-round cargo, which only reaches it when a round ends. Each ship has its own bank (GDD 10.3): ore a ship mines
-/// is only spent in its own Workshop; <see cref="Amounts"/> is the bank of the ship flown.
+/// Ore at The Hold and lifetime stats (GDD 10.1 / 13.5). All ships share the same reserves.
+/// Cargo in Stow only reaches them on a safe return.
 /// </summary>
-public sealed class Inventory
+public sealed class Inventory(int resourceCount)
 {
-    private readonly Dictionary<string, int[]> _banks = new();
-
-    /// <param name="ship">Id of the ship whose bank <see cref="Amounts"/> starts as.</param>
-    public Inventory(int resourceCount, string ship = "")
-    {
-        Amounts = new int[resourceCount];
-        LifetimeOre = new long[resourceCount];
-        BankShip = ship;
-        _banks[ship] = Amounts;
-    }
-
-    /// <summary>The bank of <see cref="BankShip"/> (the ship flown): rounds, hub pickups and purchases use it.</summary>
-    public int[] Amounts { get; private set; }
-
-    /// <summary>Id of the ship whose bank <see cref="Amounts"/> is.</summary>
-    public string BankShip { get; private set; }
-
-    /// <summary>Every ship's bank by ship id.</summary>
-    public IReadOnlyDictionary<string, int[]> Banks => _banks;
-
-    /// <summary>A ship's bank (an empty one the first time).</summary>
-    public int[] BankOf(string ship)
-    {
-        if (!_banks.TryGetValue(ship, out var bank))
-            _banks[ship] = bank = new int[Amounts.Length];
-        return bank;
-    }
-
-    /// <summary>Switches <see cref="Amounts"/> to a ship's bank.</summary>
-    public void UseBank(string ship)
-    {
-        Amounts = BankOf(ship);
-        BankShip = ship;
-    }
+    public int[] Amounts { get; private set; } = new int[resourceCount];
 
     /// <summary>All ore ever banked, by resource (rounds and hub pickups; spending doesn't lower it).</summary>
-    public long[] LifetimeOre { get; private set; }
+    public long[] LifetimeOre { get; private set; } = new long[resourceCount];
     public ModuleInventory Modules { get; internal set; } = new();
     public TraderVisit? Visitor { get; internal set; }
 
@@ -209,9 +175,6 @@ public sealed class Inventory
         Modules = new();
         Visitor = null;
         LostHulls.Clear();
-        foreach (var id in _banks.Keys.ToList())
-            if (id != BankShip)
-                _banks.Remove(id);
         Array.Clear(Amounts);
         Array.Clear(LifetimeOre);
         RoundsPlayed = RoundsSurvived = RoundsReturned = RoundsDied = BestLevel = MotherlodesCracked = 0;
@@ -232,15 +195,11 @@ public sealed class Inventory
     {
         if (count == Amounts.Length)
             return;
-        foreach (var (id, bank) in _banks.ToList())
-        {
-            var amounts = new int[count];
-            Array.Copy(bank, amounts, Math.Min(count, bank.Length));
-            _banks[id] = amounts;
-        }
-        Amounts = _banks[BankShip];
-        var lifetime = new long[count];
-        Array.Copy(LifetimeOre, lifetime, Math.Min(count, LifetimeOre.Length));
+        var amounts = Amounts;
+        var lifetime = LifetimeOre;
+        Array.Resize(ref amounts, count);
+        Array.Resize(ref lifetime, count);
+        Amounts = amounts;
         LifetimeOre = lifetime;
     }
 }

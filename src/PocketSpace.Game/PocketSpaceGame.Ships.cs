@@ -33,26 +33,20 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    // Spending the lost hull's reserve first lets Pocket cover a shortfall even if the
-    // player lost the new hull on its very first launch.
     private int IronIndex => Config.Resources.Resources.FindIndex(r => r.Id == "iron");
-    public int ReplacementFunds(ShipDef ship) => IronIndex < 0 ? 0 :
-        Bank.BankOf(ship.Id)[IronIndex] + Bank.BankOf(Ships[0].Id)[IronIndex];
+    public int ReplacementFunds => IronIndex < 0 ? 0 : Bank.Amounts[IronIndex];
 
     public bool ReplaceHull(ShipDef ship)
     {
         if (!WorkshopOpen || !IsUnlocked(ship) || !NeedsReplacement(ship) || PickerShip != ship)
             return false;
         var price = HullPrice(ship);
-        if (ReplacementFunds(ship) < price)
+        if (ReplacementFunds < price)
         {
             Audio.Play(Sfx.Denied);
             return false;
         }
-        var reserve = Bank.BankOf(ship.Id);
-        var paid = Math.Min(price, reserve[IronIndex]);
-        reserve[IronIndex] -= paid;
-        Bank.BankOf(Ships[0].Id)[IronIndex] -= price - paid;
+        Bank.Amounts[IronIndex] -= price;
         Bank.LostHulls.Remove(ship.Id);
         SelectShip(ship.Id);
         Audio.Play(Sfx.Purchase);
@@ -83,7 +77,6 @@ public sealed partial class PocketSpaceGame
             return false;
         _replacement = null;
         Bank.SelectedShip = ship.Id;
-        Bank.UseBank(ship.Id); // each ship spends its own ore
         if (ship == CurrentShip)
             return true;
         Config = ship.View;
@@ -136,7 +129,6 @@ public sealed partial class PocketSpaceGame
         if (ship != CurrentShip)
             SelectShip(ship.Id);
         Bank.SelectedShip = ship.Id;
-        Bank.UseBank(ship.Id);
     }
 
     /// <summary>

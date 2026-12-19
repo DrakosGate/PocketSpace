@@ -13,7 +13,7 @@ After a run, The Hold has one visiting Trader or none. Fly to the Trader and cho
 
 Iron, Copper, Silver, Gold, Crystal and Plasma have respective values of **1, 2, 3, 4, 6 and 8**. Mix any quantities on either side of the trade. A given Ore can only appear on one side. The price includes a 25% markup, rounded up once on the basket. There is no change or stored credit. Excess payment appears on the confirmation button.
 
-For example, 2 Copper and 2 Silver pay for 8 Iron. Purchases use the active Ship's reserves in The Hold. Traded Ore earns no delivery credit.
+For example, 2 Copper and 2 Silver pay for 8 Iron. All Ships barter from the same Ore reserves at The Hold. Traded Ore earns no delivery credit.
 
 Use the minus and plus controls or hold to repeat. On a controller, select a row vertically and press left to give or right to take. Select the Module row and press right to include it or left to remove it. Hold Fire to trade.
 
