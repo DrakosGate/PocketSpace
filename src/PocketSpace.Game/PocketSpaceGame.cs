@@ -971,14 +971,15 @@ public sealed partial class PocketSpaceGame
                     WrappedDelta(ship.Position, asteroid.Position)) * 140;
                 break;
             }
-            // Large impacts crush every hull even with ram, Phase Shield or armour plates.
-            if (asteroid.Size == AsteroidSize.Large || asteroid.BossPart != BossPart.None)
+            var offset = RockOffset(asteroid);
+            bool large = asteroid.Size == AsteroidSize.Large;
+            if (asteroid.BossPart != BossPart.None || large && offset <= 0.5f)
             {
                 _balance?.Hit(this, asteroid.BossPart == BossPart.None ? asteroid.Type.Id : "boss", "life", asteroid.Size);
                 KillShip();
                 break;
             }
-            if (Rams(asteroid))
+            if (!large && Rams(asteroid))
             {
                 // Sliced head on: the rock takes the ram; the ship is only hit if it survives
                 var damage = Config.Ship.RamDamage * Stats.Damage * Stats.Ram;
@@ -992,11 +993,69 @@ public sealed partial class PocketSpaceGame
                     break;
                 }
             }
-            // Smaller impacts consume a charge, a plate or hull HP.
-            DestroyAsteroid(ai, ship.Velocity);
-            AbsorbImpact(asteroid.Type.Id, asteroid.Size);
+            if (!large)
+                DestroyAsteroid(ai, ship.Velocity);
+            if (offset > 0.5f)
+                Graze(asteroid, offset);
+            else
+                AbsorbImpact(asteroid.Type.Id, asteroid.Size);
             break;
         }
+    }
+
+    // Closest pass as a fraction of the two radii. Measure across the relative path so a
+    // head-on hit at the first pixel of overlap is just as dangerous as a deep overlap.
+    private float RockOffset(Asteroid rock)
+    {
+        var velocity = rock.Velocity * (rock.Chill > 0 ? rock.ChillMul : 1) - Ship.Velocity;
+        float offset = 1;
+        if (Config.Ship.HullCircles is { } circles)
+        {
+            foreach (var (centre, radius) in circles)
+                Test(Rotate(centre, Ship.Angle), radius);
+        }
+        else
+            Test(Vector2.Zero, Config.Ship.Radius);
+        return offset;
+
+        void Test(Vector2 arm, float radius)
+        {
+            var delta = WrappedDelta(Ship.Position + arm, rock.Position);
+            float reach = radius + rock.Radius;
+            if (delta.LengthSquared() > reach * reach)
+                return;
+            var relative = velocity - new Vector2(-arm.Y, arm.X) * Ship.Spin;
+            // If grace just expired while the rock was leaving, only the remaining overlap counts.
+            float approach = Vector2.Dot(delta, relative);
+            if (approach < 0 && relative.LengthSquared() > 0.0001f)
+                delta -= relative * (approach / relative.LengthSquared());
+            offset = MathF.Min(offset, delta.Length() / reach);
+        }
+    }
+
+    private void Graze(Asteroid rock, float offset)
+    {
+        // A scrape chips protection without costing more than a direct hit on the same layer.
+        float depth = 2 * (1 - offset);
+        float max = rock.Size switch { AsteroidSize.Small => 45, AsteroidSize.Medium => 65, _ => 85 };
+        float damage = MathF.Ceiling(5 + (max - 5) * depth * depth);
+        if (ShieldCharges > 0)
+            damage = Math.Min(damage, Config.Ship.ShieldHp);
+        else if (ArmorPlates > 0)
+            damage = Math.Min(damage, ShieldHp + Math.Min(ArmorHp, Config.Ship.ArmorHp));
+
+        // A large rock stays in play. Give slow scrapes room to clear before grace expires.
+        if (rock.Size == AsteroidSize.Large)
+        {
+            var normal = Vector2.Normalize(WrappedDelta(Ship.Position, rock.Position));
+            float separating = Vector2.Dot(rock.Velocity - Ship.Velocity, normal);
+            var kick = Math.Clamp(20 - separating, 0, 40) * normal;
+            rock.BaseVelocity += kick;
+            rock.Velocity += kick;
+        }
+        DrainHealth(rock.Type.Id, damage, rock.Size);
+        if (Ship.Alive)
+            Ship.Invulnerable = Stats[Stat.ImpactGrace];
     }
 
     /// <summary>Whether a circle touches the ship's hull (its hull circles, or one circle of its radius).</summary>
@@ -1033,7 +1092,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>A point of the ship's local space (nose toward -y) in the world.</summary>
     public Vector2 ShipPoint(Vector2 local) => Ship.Position + Rotate(local, Ship.Angle);
 
-    /// <summary>A lethal hit (rock contact or blast): a shield charge absorbs it, otherwise the hull is lost.</summary>
+    /// <summary>A blast uses the same protection and damage as a direct Medium rock hit.</summary>
     private void HitShip(string cause) => AbsorbImpact(cause, null);
 
     private void AbsorbImpact(string cause, AsteroidSize? size)

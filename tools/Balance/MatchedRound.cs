@@ -42,15 +42,24 @@ internal static class MatchedRound
                         continue;
                     }
                     var m = Modules.Find(id["module/".Length..]) ?? throw new InvalidDataException($"Unknown {id}");
+                    if (profile.FittedModules is { Length: > 0 })
+                        continue;
                     for (int i = 0; i < rank; i++)
                         if (!game.Bank.Modules.RestoreFitted(m.ForHold ? Modules.Hold : profile.Ship, m.Id))
                             throw new InvalidDataException($"Invalid {id} count for {profile.Ship}");
                 }
+                foreach (var item in profile.FittedModules ?? [])
+                {
+                    var def = Modules.Find(item.Id) ?? throw new InvalidDataException($"Unknown {item.Id}");
+                    if (!game.Bank.Modules.RestoreFitted(def.ForHold ? Modules.Hold : profile.Ship, item))
+                        throw new InvalidDataException($"Invalid {item.Id} roll for {profile.Ship}");
+                }
                 BalanceLog? result = null;
                 game.RecordBalance = r => result = r;
                 game.StartRound(seed, sector: profile.Sector);
-                if (game.OwnedPermanent().Count() != profile.Permanent.Count ||
-                    game.OwnedPermanent().Any(u => profile.Permanent[u.Def.Id] != u.Level))
+                var owned = game.OwnedPermanent().GroupBy(u => u.Def.Id).ToArray();
+                if (owned.Length != profile.Permanent.Count ||
+                    owned.Any(g => !profile.Permanent.TryGetValue(g.Key, out int rank) || rank != g.Sum(u => u.Level)))
                     throw new InvalidDataException("Profile uses unknown or out-of-range permanent upgrades.");
                 var pilot = new Pilot("balanced");
                 var random = new Random(seed);
@@ -144,5 +153,5 @@ internal static class MatchedRound
 
     private sealed record Profile(string Source, Settings Round);
     private sealed record Settings(int Schema, string Ship, string Sector, int Width, int Height,
-        string Controls, bool AutoFire, float Start, float Limit, Dictionary<string, int> Permanent);
+        string Controls, bool AutoFire, float Start, float Limit, Dictionary<string, int> Permanent, ModuleRoll[]? FittedModules);
 }

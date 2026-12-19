@@ -4,6 +4,7 @@ using System.Text.Json;
 
 namespace PocketSpace.Game.Tests;
 
+[Collection(nameof(TextSizeCollection))]
 public sealed class MarketTests
 {
     private const float Dt = 1f / 60;
@@ -81,6 +82,8 @@ public sealed class MarketTests
         var g = Docked(storage);
         var l = g.Dock;
         Assert.Equal("Rivet", g.Bank.Visitor!.Name);
+        var offer = g.Bank.Visitor.ForSale!;
+        Assert.Equal(offer, Game(storage).Bank.Visitor!.ForSale);
         // Pay 55 with five different Ores for 8 Iron and one Hull Brace.
         for (int i = 1; i < 6; i++)
         {
@@ -106,13 +109,15 @@ public sealed class MarketTests
         Home(fresh);
         Workshop(fresh);
         var hp = fresh.Stats.Hull;
-        Tap(fresh, fresh.Dock.Action(0));
-        Assert.Equal(hp + 20, fresh.Stats.Hull);
-        Tap(fresh, fresh.Dock.Action(1));
+        Assert.Equal(offer, Assert.Single(fresh.Bank.Modules.Spares));
+        Tap(fresh, fresh.ModuleLayout.Action);
+        Assert.Equal(hp + offer.Amount, fresh.Stats.Hull);
+        Tap(fresh, fresh.ModuleLayout.Action);
         Assert.Equal(hp, fresh.Stats.Hull);
-        Tap(fresh, fresh.Dock.Action(0));
+        Tap(fresh, fresh.ModuleLayout.Slot(false, 1));
         var restored = Game(storage);
-        Assert.Equal(hp + 20, restored.Stats.Hull);
+        Assert.Equal(offer, restored.Bank.Modules.At("pocket", 1)!.Item);
+        Assert.Equal(hp + offer.Amount, restored.Stats.Hull);
         Assert.Equal(0, restored.Bank.Modules.Spare("bulkhead"));
         BalanceLog? log = null;
         restored.RecordBalance = result => log = result;
@@ -126,6 +131,7 @@ public sealed class MarketTests
         Assert.Equal(55L, TraderVisit.Value(log.OrePaid));
         Assert.Equal(8, log.OreTradedIn[0]);
         Assert.Equal(1, log.Permanent["module/bulkhead"]);
+        Assert.Equal(offer, Assert.Single(log.FittedModules));
     }
 
     [Fact]
@@ -195,6 +201,129 @@ public sealed class MarketTests
     }
 
     [Fact]
+    public void DuplicateRollsStaySeparateThroughDragRemovalStatsAndReload()
+    {
+        var storage = Inventory(new[]
+        {
+            new { id = "bulkhead", rarity = 0, amount = 18 },
+            new { id = "bulkhead", rarity = 2, amount = 35 },
+            new { id = "bulkhead", rarity = 2, amount = 31 },
+            new { id = "bulkhead", rarity = 2, amount = 800 },
+            new { id = "missing", rarity = 2, amount = 35 }
+        }, new { });
+        var g = Game(storage);
+        Home(g);
+        Workshop(g);
+        var inv = g.Bank.Modules;
+        Assert.Equal([35, 31, 18], inv.Spares.Select(m => m.Amount));
+        var hp = g.Stats.Hull;
+        var l = g.ModuleLayout;
+        Tap(g, l.Cell(1));
+        Tap(g, l.Slot(true, 0)); // incompatible
+        Assert.Equal(0, inv.Used(Modules.Hold));
+        Assert.Equal(3, inv.Spares.Count);
+        g.Step(new InputState { Pointer = true, PointerPosition = Center(l.Cell(1)) }, Dt);
+        g.Step(new InputState { Pointer = true, PointerPosition = Center(l.Slot(false, 1)) }, Dt);
+        g.Step(default, Dt);
+        Assert.Equal(31, inv.At("pocket", 1)!.Item.Amount);
+        Tap(g, l.Cell(0));
+        Tap(g, l.Action);
+        Assert.Equal(hp + 66, g.Stats.Hull);
+        var loaded = Game(storage);
+        Assert.Equal(hp + 66, loaded.Stats.Hull);
+        Assert.Equal(31, loaded.Bank.Modules.At("pocket", 1)!.Item.Amount);
+        BalanceLog? log = null;
+        loaded.RecordBalance = r => log = r;
+        loaded.StartRound(42, false, "calm");
+        loaded.ReturnEarly();
+        Assert.Equal(2, log!.Permanent["module/bulkhead"]);
+        Assert.Equal([31, 35], log.FittedModules.Select(m => m.Amount));
+        Tap(g, l.Slot(false, 1));
+        Tap(g, l.Action);
+        Assert.Equal(hp + 35, g.Stats.Hull);
+        Assert.Equal([31, 18], Game(storage).Bank.Modules.Spares.Select(m => m.Amount));
+    }
+
+    [Fact]
+    public void InventoryPagesAndControllerReachEveryCopyAndEitherRack()
+    {
+        var storage = Inventory(new { bulkhead = 52, locker = 1 }, new { });
+        var g = Game(storage);
+        Home(g);
+        Workshop(g);
+        g.SetSplitScreen((310, 270));
+        var l = g.ModuleLayout;
+        Tap(g, l.PageButton(-1));
+        Tap(g, l.Cell(52 % l.PageSize));
+        Tap(g, l.Slot(true, 3));
+        Assert.Equal("locker", Game(storage).Bank.Modules.At(Modules.Hold, 3)!.Item.Id);
+        void Press(InputState input)
+        {
+            g.Step(input, Dt);
+            g.Step(default, Dt);
+        }
+        Press(new() { Vertical = 1 });
+        Press(new() { Fire = true });
+        Assert.Equal(1, g.Bank.Modules.Installed("pocket", "bulkhead"));
+        Press(new() { Turn = 1 });
+        Press(new() { Confirm = true });
+        Assert.Equal(1, g.Bank.Modules.Spare("locker"));
+        Assert.Equal(1, g.Bank.Modules.Used("pocket"));
+        Tap(g, l.Close);
+        Assert.True(g.WorkshopOpen);
+    }
+
+    [Fact]
+    public void MultiSlotItemCanBeRemovedFromAnyOccupiedSlot()
+    {
+        var storage = Inventory(new { relay = 1 }, new { });
+        var g = Game(storage);
+        Home(g);
+        Workshop(g);
+        Tap(g, g.ModuleLayout.Slot(true, 3));
+        var loaded = Game(storage);
+        Home(loaded);
+        Workshop(loaded);
+        var inv = loaded.Bank.Modules;
+        Assert.Equal(2, inv.Used(Modules.Hold));
+        Assert.Equal(0.5f, loaded.Stats[Stat.WarpReduction], 3);
+        Assert.Same(inv.At(Modules.Hold, 0), inv.At(Modules.Hold, 3));
+        Tap(loaded, loaded.ModuleLayout.Slot(true, 3));
+        Tap(loaded, loaded.ModuleLayout.Action);
+        Assert.Empty(inv.Fitted(Modules.Hold));
+        Assert.Equal(Modules.Find("relay")!.Legacy, Assert.Single(inv.Spares));
+        Assert.Equal(0, loaded.Stats[Stat.WarpReduction]);
+    }
+
+    [Fact]
+    public void EachSourceRollsValuesAndHigherTiersAlwaysBeatLowerOnes()
+    {
+        var rolls = new HashSet<ModuleRoll>();
+        for (int seed = 1; seed <= 20000; seed++)
+        {
+            if (TraderVisit.Roll(seed)?.ForSale is { } offer)
+                rolls.Add(offer);
+            for (int stage = 0; stage < 3; stage++)
+                if (Modules.Drop(seed, stage) is { } item)
+                    rolls.Add(item);
+        }
+        foreach (var def in Modules.All)
+        {
+            var tiers = rolls.Where(m => m.Id == def.Id).GroupBy(m => m.Rarity).OrderBy(t => t.Key).ToArray();
+            Assert.Equal(def.Rarity == ModuleRarity.Legendary ? 1 : 4, tiers.Length);
+            int prev = 0;
+            foreach (var tier in tiers)
+            {
+                var (min, max) = def.Range(tier.Key);
+                Assert.True(min > prev);
+                Assert.True(tier.Count() >= 2);
+                Assert.All(tier, m => Assert.InRange(m.Amount, min, max));
+                prev = max;
+            }
+        }
+    }
+
+    [Fact]
     public void StacksConsumeSlotsAndUniqueModulesCannotBeDuplicated()
     {
         var storage = Inventory(new { bulkhead = 3, relay = 2, locker = 2 }, new { });
@@ -202,18 +331,24 @@ public sealed class MarketTests
         Home(g);
         Workshop(g);
         var hp = g.Stats.Hull;
-        Assert.True(g.MoveModule("bulkhead", false));
-        Assert.True(g.MoveModule("bulkhead", false));
-        Assert.False(g.MoveModule("bulkhead", false));
+        void Fit(string id)
+        {
+            int index = g.Bank.Modules.Spares.ToList().FindIndex(item => item.Id == id);
+            Assert.True(index >= 0);
+            Tap(g, g.ModuleLayout.Cell(index));
+            Tap(g, g.ModuleLayout.Action);
+        }
+        Fit("bulkhead");
+        Fit("bulkhead");
+        Fit("bulkhead"); // no free ship slot
         Assert.Equal(hp + 40, g.Stats.Hull);
         Assert.Equal(2, g.Bank.Modules.Used("pocket"));
         Assert.Equal(1, g.Bank.Modules.Spare("bulkhead"));
-        Assert.False(g.MoveModule("locker", false));
-        Tap(g, g.Dock.Tab(1));
-        Assert.True(g.MoveModule("relay", false));
-        Assert.False(g.MoveModule("relay", false));
-        Assert.True(g.MoveModule("locker", false));
-        Assert.True(g.MoveModule("locker", false));
+        Fit("relay");
+        Fit("relay"); // unique even with two free slots
+        Assert.Equal(1, g.Bank.Modules.Installed(Modules.Hold, "relay"));
+        Fit("locker");
+        Fit("locker");
         Assert.Equal(1299, g.Stats.BaseCapacity);
         Assert.Equal(4, g.Bank.Modules.Used(Modules.Hold));
         var fresh = Game(storage);
@@ -243,16 +378,19 @@ public sealed class MarketTests
         Assert.NotNull(g.Boss);
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         typeof(PocketSpaceGame).GetMethod("BreakCore", flags)!.Invoke(g, [g.Boss]);
-        Assert.Equal(["shell"], g.ModuleCargo);
+        var drop = Assert.Single(g.ModuleCargo);
+        Assert.Equal("shell", drop.Id);
+        Assert.Equal(Modules.Drop(seed, 0), drop);
         Assert.Equal(0, g.Bank.Modules.Spare("shell"));
         var fresh = Game(storage);
         Assert.True(fresh.RestoreRun(g.CaptureRun()));
-        Assert.Equal(["shell"], fresh.ModuleCargo);
+        Assert.Equal(drop, Assert.Single(fresh.ModuleCargo));
         fresh.Resume();
         typeof(PocketSpaceGame).GetMethod("EndRound", flags)!.Invoke(fresh, [outcome]);
         var loaded = Game(storage);
         int kept = outcome == RoundOutcome.Died ? 0 : 1;
         Assert.Equal(kept, loaded.Bank.Modules.Spare("shell"));
+        Assert.Equal(kept == 1, loaded.Bank.Modules.Spares.Contains(drop));
         Assert.Equal(kept, loaded.Bank.Modules.Installed("pocket", "bulkhead"));
         Assert.Equal(1, loaded.Bank.Modules.Spare("bulkhead"));
         Assert.Equal(1, loaded.Bank.Modules.Installed("hauler", "vanes"));
@@ -304,7 +442,7 @@ public sealed class MarketTests
         second.Resume();
         Assert.NotNull(second.Boss);
         typeof(PocketSpaceGame).GetMethod("BreakCore", flags)!.Invoke(second, [second.Boss]);
-        Assert.Equal([Modules.Drop(seed, 0, true)!.Id], second.ModuleCargo);
+        Assert.Equal(Modules.Drop(seed, 0, true), Assert.Single(second.ModuleCargo));
     }
 
     [Fact]

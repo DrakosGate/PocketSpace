@@ -12,7 +12,8 @@ internal static class Catalog
                 if (Kind != "Module" || Modules.Find(Id["module/".Length..]) is not { } m)
                     return null;
                 bool trader = m.Source is "Rivet" or "Kite" or "Vesper";
-                return new { m.Source, m.Slots, m.Benefit, Rarity = m.Rarity.ToString(),
+                string tiers = m.Lowest == m.Highest ? m.Lowest.ToString() : $"{m.Lowest}-{m.Highest}";
+                return new { m.Source, m.Slots, Benefit = m.BenefitRange, Rarity = tiers,
                     m.Unique, m.ForHold, Price = trader ? (int?)(m.Price * 5 / 4) : null };
             }
         }

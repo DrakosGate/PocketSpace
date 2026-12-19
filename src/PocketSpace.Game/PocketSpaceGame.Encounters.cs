@@ -284,8 +284,13 @@ public sealed partial class PocketSpaceGame
     {
         if (!Ship.Alive || Ship.Invulnerable > 0 || _gunGrace > 0)
             return;
-        DamageDisplay = 2.5f;
         _gunGrace = 0.45f; // a bolt can never grant immunity to an asteroid
+        DrainHealth(cause, damage);
+    }
+
+    private void DrainHealth(string cause, float damage, AsteroidSize? size = null)
+    {
+        DamageDisplay = 2.5f;
         _screenDelay = Stats[Stat.ShieldDelay];
         _repairDelay = 6f;
         var before = (HullHp, ShieldHp, ArmorHp);
@@ -299,7 +304,7 @@ public sealed partial class PocketSpaceGame
         damage -= plate;
         HullHp = MathF.Max(0, HullHp - damage);
         ShipBreaks(before.HullHp, before.ShieldHp, before.ArmorHp);
-        _balance?.Hit(this, cause, HullHp <= 0 ? "life" : damage > 0 ? "hull" : plate > 0 ? "armour" : "shield");
+        _balance?.Hit(this, cause, HullHp <= 0 ? "life" : damage > 0 ? "hull" : plate > 0 ? "armour" : "shield", size);
         if (HullHp <= 0)
             KillShip();
         else

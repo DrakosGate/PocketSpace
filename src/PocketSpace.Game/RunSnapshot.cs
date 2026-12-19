@@ -13,8 +13,8 @@ public static class RunSnapshot
 {
     public const string FileName = "run.snapshot";
 
-    /// <summary>v10 combines Flak shells with flight progression (approaches, Feats, Module cargo and Beacon state).</summary>
-    public const int Version = 10;
+    /// <summary>v11 keeps each unbanked Module's rarity and rolled amount alongside its ID.</summary>
+    public const int Version = 11;
 
     private const string Magic = "POCKETSPACE-RUN";
 

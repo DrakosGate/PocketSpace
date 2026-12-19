@@ -215,12 +215,8 @@ public sealed partial class PocketSpaceGame
                 yield return owned;
         foreach (var owned in Upgrades.Owned(Config.Fleet))
             yield return owned;
-        foreach (var module in Modules.All)
-        {
-            int count = Bank.Modules.Installed(module.ForHold ? Modules.Hold : CurrentShip.Id, module.Id);
-            if (count > 0)
-                yield return (module.Upgrade, count);
-        }
+        foreach (var item in Bank.Modules.Active(CurrentShip.Id))
+            yield return (item.Upgrade(), 1);
     }
 
     // ---------------------------------------------------------------- settings

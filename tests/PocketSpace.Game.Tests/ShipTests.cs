@@ -466,12 +466,13 @@ public sealed class ShipTests
         tough.Step(default, Dt);
         Assert.False(tough.Ship.Alive);
 
-        // Side on: hit, however weak the rock
+        // The flank grazes a rock outside the ram arc.
         var side = Flying("swordfish");
         side.Ship.Angle = 0f;
         Rock(side, side.Ship.Position + new Vector2(6f, 1f), hp: 1f, radius: 4f);
         side.Step(default, Dt);
-        Assert.False(side.Ship.Alive);
+        Assert.True(side.Ship.Alive);
+        Assert.InRange(side.HullHp, 1, hull - 1);
     }
 
     [Fact]

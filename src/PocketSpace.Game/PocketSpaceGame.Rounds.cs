@@ -195,10 +195,10 @@ public sealed partial class PocketSpaceGame
     // Keep rewards outside the flight and draft RNG streams. Repeating a known Seed
     // on a later trip doesn't guarantee the same loot.
     private int SalvageSeed => unchecked((RoundSeed ?? 0) ^ Bank.RoundsPlayed * 397);
-    private readonly List<string> _salvage = [];
+    private readonly List<ModuleRoll> _salvage = [];
     private float _dropTime = -10;
-    public IReadOnlyList<string> ModuleCargo => _salvage;
-    internal ModuleDef? RecentDrop => _salvage.Count > 0 && RoundTime - _dropTime < 2.5f ? Modules.Find(_salvage[^1]) : null;
+    public IReadOnlyList<ModuleRoll> ModuleCargo => _salvage;
+    internal ModuleRoll? RecentDrop => _salvage.Count > 0 && RoundTime - _dropTime < 2.5f ? _salvage[^1] : null;
     public bool SeedSelected { get; private set; }
 
     /// <summary>
@@ -530,8 +530,8 @@ public sealed partial class PocketSpaceGame
             Ship = CurrentShip.Id,
         };
         if (outcome != RoundOutcome.Died)
-            foreach (var id in _salvage)
-                Bank.Modules.Collect(Modules.Find(id)!);
+            foreach (var item in _salvage)
+                Bank.Modules.Collect(item);
         _salvage.Clear();
         Bank.Visitor = TraderVisit.Roll(SalvageSeed ^ 0x17be5a91);
         Bank.Add(LastResult);

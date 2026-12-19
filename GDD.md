@@ -417,9 +417,12 @@ One Ship flies the entire run. When Hull reaches zero, the Ship shatters and the
 |---|---|
 | Elite shot or contact | 24 damage. Contact also knocks the Elite away. |
 | Boss shot | 32 damage. |
-| Small rock | Spend one full Shield Charge, otherwise one Armour Plate, otherwise take 110 Hull damage. Pocket starts at 100 HP. Hauler survives at 25 of 135 HP. |
-| Medium rock or Volatile blast | Same protection order, otherwise 220 Hull damage. |
-| Large rock or Boss part | Destroys any vulnerable Ship on contact. Armour, Shield and ramming cannot stop it. |
+| Glancing rock hit | Drains Shield HP, then Armour HP, then Hull. Damage ranges from 5 to 45 for Small rocks, 5 to 65 for Medium and 5 to 85 for Large. |
+| Direct Small rock hit | Spend one full Shield Charge, otherwise one Armour Plate, otherwise take 110 Hull damage. Pocket starts at 100 HP. Hauler survives at 25 of 135 HP. |
+| Direct Medium rock hit or Volatile blast | Same protection order, otherwise 220 Hull damage. |
+| Direct Large rock hit or any Boss part contact | Destroys any vulnerable Ship. Armour, Shield and ramming cannot stop it. |
+
+**Glancing blows.** At contact, measure how close the rock's path passes to the centre of each touching hull circle, accounting for relative motion and screen wrap. A pass within half the combined radii is a direct hit. Outside that, damage falls quadratically toward the edge. A full Shield Charge or one Armour Plate can stop the graze. Large rocks deflect and stay in play. Small and Medium rocks still break.
 
 Shots and Elite contact drain Shield HP, then Armour HP, then Hull. A base 0.45 s grace period protects against repeated hits of this kind only. Surviving a rock impact grants a base 0.75 s of protection. Swordfish can destroy a Small or Medium rock with a head-on ram before the impact resolves.
 
@@ -440,7 +443,7 @@ Banked Ore, unlocked designs, cleared Risks, Feat progress, Mastery, Fleet resea
 ### 9.2 Protection and recovery
 
 - **Launch Shield** grants temporary invulnerability as flight begins. It starts at 2 s on Pocket. It adds no rechargeable Shield HP.
-- **Shield** starts empty. Each Charge holds 24 HP and takes 30 s to prime before modifiers, or 24 s on Carrier. Fully spent impact Charges prime again. Gun damage pauses recovery for a base 6 s, then depleted HP in primed Charges refills at 4 HP/s. Partial HP can absorb gunfire. A rock requires a full Charge.
+- **Shield** starts empty. Each Charge holds 24 HP and takes 30 s to prime before modifiers, or 24 s on Carrier. Fully spent impact Charges prime again. Gun damage and grazes pause recovery for a base 6 s, then depleted HP in primed Charges refills at 4 HP/s. Partial HP can absorb gunfire and grazes. A direct Small or Medium rock hit requires a full Charge.
 - **Armour** starts full when equipped. A Plate has 20 HP, or 45 on Hauler. Armour does not regenerate.
 - **Repair Bots** restore 0.25 Hull HP/s per Fleet rank after 6 s without a hit, up to rank three.
 - **Life Steal** heals from damage actually dealt by Weapon hits. All projectiles, targets and Weapons draw on the same allowance. At most one second of unused healing accumulates.
@@ -588,24 +591,26 @@ For example, 2 Copper and 2 Silver have a combined value of 10. They buy 8 Iron.
 
 ### 10.5 Modules
 
-A Module belongs to the shared inventory, a specific Ship or The Hold. In **Workshop → Modules**, select a target and a Module, then Fit or Remove. The panel shows Slots used, spares, fitted copies, rarity, effect and source. A missing Module still shows where to find it.
+**Workshop → Modules** shows the current Ship and The Hold above one shared inventory. Each spare has its own tile. Undiscovered types and their sources stay hidden. Select a copy to see its rarity, effect, range and compatible Slots. Tap or drag to a free Slot, or choose Fit for automatic placement. Select a fitted copy to remove it. Linked Slots belong to the same copy.
 
 **Stacks** means each fitted copy takes its full Slot cost and adds its effect. **Unique** allows one fitted copy per target. A spare copy can stay in inventory. Ship Modules benefit only the Ship carrying them. Modules in The Hold benefit every Ship and survive Ship loss.
 
-| Module | Rarity | Target | Slots | Copies | Effect | Source and price in Barter value |
+Each offer or drop rolls rarity and then a value within that tier. For each type below, the four ranges run from Common through Uncommon and Rare to Epic. The two Legendary types have one range each. Within a type, every higher tier beats every lower tier. Trader prices stay fixed per type. See [Trader and Module playtest](docs/traders-and-modules.md) for the odds.
+
+| Module | Usual tier | Target | Slots | Copies | Effect and ranges | Source and price in Barter value |
 |---|---|---|---:|---|---|---|
-| Hull Brace | Common | Ship | 1 | Stacks | +20 Hull HP | Rivet · 45 |
-| Ore Locker | Common | The Hold | 1 | Stacks | +150 shared storage per Ore | Rivet · 45 |
-| Vector Vanes | Uncommon | Ship | 1 | Stacks | +10% Turn Speed | Kite · 100 |
-| Freight Rig | Uncommon | The Hold | 1 | Stacks | +15 Stow per Ore before Ship multiplier | Kite · 100 |
-| Distress Beacon | Rare | Ship | 2 | Unique | Extra armed Elite, richer rocks and conditional Boss loot reroll | Vesper · 225 |
-| Mantle | Rare | Ship | 1 | Stacks | +1 Armour Plate | Motherlode |
-| Vein Scanner | Rare | The Hold | 1 | Stacks | +5 percentage points to extra Ore chance | Motherlode |
-| Twin Feed | Epic | Ship | 2 | Unique | +18% Fire Rate | Splitjaw |
-| Split Relay | Epic | The Hold | 2 | Unique | −0.5 s Warp Time | Splitjaw |
-| Royal Charter | Epic | The Hold | 2 | Unique | +1 Reroll per run | The Crown |
-| Star Forge | Legendary | The Hold | 3 | Unique | +20 percentage points to extra Ore chance | Vesper · 10,000 |
-| Diadem | Legendary | Ship | 2 | Unique | +1 Weapon slot. In playtest, grants a Support slot if all eligible Weapons already fit. | The Crown |
+| Hull Brace | Common | Ship | 1 | Stacks | Hull HP +16–22 / 23–29 / 30–36 / 37–43 | Rivet · 45 |
+| Ore Locker | Common | The Hold | 1 | Stacks | Storage per Ore +120–180 / 181–241 / 242–302 / 303–363 | Rivet · 45 |
+| Vector Vanes | Uncommon | Ship | 1 | Stacks | Turn Speed +5–8 / 9–12 / 13–16 / 17–20% | Kite · 100 |
+| Freight Rig | Uncommon | The Hold | 1 | Stacks | Stow per Ore +8–12 / 13–17 / 18–22 / 23–27 before Ship multiplier | Kite · 100 |
+| Distress Beacon | Rare | Ship | 2 | Unique | Extra armed Elite, conditional Boss loot reroll and Rare Rock weight +15–24 / 25–34 / 35–44 / 45–54% | Vesper · 225 |
+| Mantle | Rare | Ship | 1 | Stacks | +1 Armour Plate and Hull HP +1–3 / 4–6 / 7–9 / 10–12 | Motherlode |
+| Vein Scanner | Rare | The Hold | 1 | Stacks | Extra Ore chance +1–2 / 3–4 / 5–6 / 7–8 percentage points | Motherlode |
+| Twin Feed | Epic | Ship | 2 | Unique | Fire Rate +6–9 / 10–13 / 14–17 / 18–21% | Splitjaw |
+| Split Relay | Epic | The Hold | 2 | Unique | Warp Time reduced by 0.15–0.24 / 0.25–0.34 / 0.35–0.44 / 0.45–0.54 s | Splitjaw |
+| Royal Charter | Epic | The Hold | 2 | Unique | +1 Reroll per run and XP +2–4 / 5–7 / 8–10 / 11–13% | The Crown |
+| Star Forge | Legendary | The Hold | 3 | Unique | Extra Ore chance +16–24 percentage points | Vesper · 10,000 |
+| Diadem | Legendary | Ship | 2 | Unique | Damage +8–15% and +1 Weapon slot, or +1 Support slot if all eligible Weapons fit | The Crown |
 
 ### 10.6 Boss salvage and Distress Beacon
 
@@ -617,7 +622,7 @@ Each cracked core makes one roll. The two outcomes on each row are exclusive to 
 | Splitjaw | Twin Feed 18% | Split Relay 15% | 67% |
 | The Crown | Diadem 0.5% | Royal Charter 30% | 69.5% |
 
-**Distress Beacon** raises non-Iron rock weight by 40% of the base weight. At 3:30 of each stage an extra armed Elite with a violet outline hunts the pilot. Defeating it gives the ordinary Elite upgrade. Kill it before cracking that stage’s Boss to reroll an empty drop once. The reroll cannot grant a Legendary, replace a successful drop or carry into a later stage.
+**Distress Beacon** raises non-Iron rock weight by its rolled percentage of the base weight. At 3:30 of each stage an extra armed Elite with a violet outline hunts the pilot. Defeating it gives the ordinary Elite upgrade. Kill it before cracking that stage’s Boss to reroll an empty drop once. The reroll cannot grant a Legendary, replace a successful drop or carry into a later stage.
 
 **Legendary routes.** Star Forge appears on roughly one trip in 2,500. Diadem is exclusive to The Crown and keeps a 0.5% chance even with the Beacon. A pilot carrying earlier salvage can leave safely or risk it for a later Boss. See the [Trader and Module playtest](docs/traders-and-modules.md).
 
@@ -632,7 +637,7 @@ All rendered into the low-res target using a bitmap pixel font (3x5), so UI scal
 | **The Hold** | Hangar, three wormholes, practice rocks, stored Ore and any visiting Trader | Fly, fire and interact |
 | **Workshop** | Ship picker, tabs, rank pips, costs, prerequisites and replacement preview | Hold Fire or hold an Upgrade tile to buy |
 | **Barter** | Owned quantities, finite stock, Module offer, price and overpayment | Adjust quantities, select Module, hold to trade |
-| **Modules** | Ship and The Hold tabs, available Slots, spares, source and effect | Select a row, then Fit or Remove |
+| **Modules** | Ship and Hold Slots, shared inventory, selected roll and effect | Select a tile to fit, or a fitted copy to remove |
 | **Launch** | Enter The Asteroid Belt on Low, Mid or High Risk | Tap to set Seed, hold to launch |
 | **HUD in The Belt** | Level and XP at top left, timer and Boss bar at top centre, Stow at top right, loadout at bottom left, layered defences on the Ship | Red chevrons mark incoming and wrapping rocks |
 | **Level-up** | Dimmed view of The Belt, three cards and any Reroll charges | Tap a card or highlight and confirm. Interact rerolls. |
@@ -745,15 +750,17 @@ data/
   paint.json         cosmetics, bought per ship (10.3)
 ```
 
-**Stat calculation.** Apply the Ship’s Upgrades, Mastery, Fleet research, fitted Ship and Hold Modules, then in-round Supports. Combine effects as `(base + sum(add)) × (1 + sum(pct)) × product(mul)`. Rebuild stats when equipment changes. The simulation records fitted copies under `module/<id>` so the balance runner can reconstruct the launch loadout.
+**Stat calculation.** Apply the Ship’s Upgrades, Mastery, Fleet research, fitted Ship and Hold Modules, then in-round Supports. Combine effects as `(base + sum(add)) × (1 + sum(pct)) × product(mul)`. Rebuild stats when equipment changes. The simulation records counts under `module/<id>` and individual rolls in `FittedModules` so the balance runner can reconstruct the launch loadout.
 
 ### 13.5 Save data (permanent progression)
 
-**Persistent state.** `save.json` v1 stores shared Ore in `resources` alongside progression, upgrades, Paint, settings and statistics. Older saves keep Pocket’s Ore in `resources` and the other Ships’ Ore in `banks`. Load adds those balances once, including Ore from lost hulls. The next save writes the combined amounts to `resources`. Migration grants no lifetime or delivery credit. The `modules` object stores shared spares and a rack per Ship or The Hold. The `visitor` object preserves the visit seed, remaining stock, Ore paid, whether the panel opened and whether the Module sold. A legacy save starts with no Modules or visitor. The next completed trip can bring a Trader.
+**Persistent state.** `save.json` v1 stores shared Ore in `resources` alongside progression, upgrades, Paint, settings and statistics. Older saves keep Pocket’s Ore in `resources` and the other Ships’ Ore in `banks`. Load adds those balances once, including Ore from lost hulls. The next save writes the combined amounts to `resources`. Migration grants no lifetime or delivery credit.
+
+The `modules` object records ID, rarity and amount for each spare and each fitted copy. Racks store occupied Slots as a bit mask. Older counts and bare IDs retain their original bonuses. The `visitor` object preserves the seed that determines the offer and its roll, remaining stock, Ore paid, whether the panel opened and whether the Module sold.
 
 Write atomically and keep a backup. Save at settlement before the transition, after purchases, trades and fitting changes, and on the normal menu and lifecycle save points. Preserve balances above a reduced cap. Preserve unknown keys and migrate v0 saves. A corrupt main save falls back to its backup.
 
-**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 10 preserves the burst settings of each Flak shell in flight alongside unbanked Module IDs, the Beacon hunter’s stage and whether it was defeated. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–10, including both version 7 layouts. Transient particles and camera effects need no replay.
+**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 11 stores the ID, rarity and amount of each unbanked Module alongside Flak shell settings, the Beacon hunter’s stage and whether it was defeated. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–11, including both version 7 layouts. Transient particles and camera effects need no replay.
 
 At launch, offer **Resume Run** with elapsed time or **Abandon Run**. Resume restores the saved simulation paused. Abandon discards the run without depositing anything. Consume the offer once. A damaged or unsupported snapshot is discarded with a warning. Playtest checkpoints described in 14.5 are separate from the playable snapshot.
 

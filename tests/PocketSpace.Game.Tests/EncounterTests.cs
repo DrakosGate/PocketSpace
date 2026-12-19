@@ -267,6 +267,88 @@ public class EncounterTests
         Assert.Equal(0, g.ArmorPlates);
     }
 
+    [Theory]
+    [InlineData(AsteroidSize.Small, 6)]
+    [InlineData(AsteroidSize.Medium, 12)]
+    [InlineData(AsteroidSize.Large, 21)]
+    public void OnlyDirectImpactsObliteratePocket(AsteroidSize size, float radius)
+    {
+        PocketSpaceGame Pass(float fraction)
+        {
+            var g = Arena();
+            float reach = g.Config.Ship.Radius + radius;
+            // The rock travels one pixel per step. Start it just outside first contact.
+            float x = MathF.Sqrt(1 - fraction * fraction) * reach + 0.8f;
+            var rock = Rock(g, g.Ship.Position + new Vector2(x, fraction * reach), size, radius: radius);
+            rock.BaseVelocity = new(-60, 0);
+            g.Step(default, Dt);
+            return g;
+        }
+        Assert.False(Pass(0).Ship.Alive);
+        var solid = Pass(0.6f);
+        var skim = Pass(0.95f);
+        Assert.InRange(solid.HullHp, 1, skim.HullHp - 1);
+        Assert.InRange(skim.HullHp, 90, 99);
+        Assert.Equal(skim.Stats[Stat.ImpactGrace], skim.Ship.Invulnerable);
+        if (size == AsteroidSize.Large)
+        {
+            Assert.Single(skim.Asteroids);
+            Assert.Equal(0, skim.AsteroidsBroken);
+            var hp = skim.HullHp;
+            for (int i = 0; i < 60; i++)
+                skim.Step(default, Dt);
+            Assert.Equal(hp, skim.HullHp);
+        }
+    }
+
+    [Fact]
+    public void GrazesUseRelativeMotionAcrossTheSeamAndChipArmourDespiteGunGrace()
+    {
+        var g = Arena();
+        Assert.True(g.Bank.Modules.RestoreFitted("pocket", "shell"));
+        g.StartRound(42, false, "hard");
+        g.Ship.Invulnerable = 0;
+        g.Ship.Position = new(1, 100);
+        g.Ship.Velocity = new(0, 120);
+        var rock = Rock(g, new(g.Width - 9.5f, 100), AsteroidSize.Small);
+        rock.BaseVelocity = new(0, 60);
+        g.Step(default, Dt);
+        Assert.Equal(g.Stats.Hull, g.HullHp);
+        Assert.InRange(g.ArmorHp, 1, g.Config.Ship.ArmorHp - 1);
+        Assert.Equal(1, g.ArmorPlates);
+
+        var bare = Arena();
+        bare.EnemyShots.Add(new EnemyShot { Position = bare.Ship.Position });
+        bare.Step(default, Dt);
+        float afterGun = bare.HullHp;
+        Rock(bare, bare.Ship.Position + new Vector2(10, 0), AsteroidSize.Small);
+        bare.Step(default, Dt);
+        Assert.InRange(bare.HullHp, 1, afterGun - 1);
+    }
+
+    [Fact]
+    public void FinishingGraceOnARecedingEdgeDoesNotReplayADirectHit()
+    {
+        var g = Arena();
+        g.Ship.Invulnerable = Dt;
+        var rock = Rock(g, g.Ship.Position + new Vector2(24, 0), AsteroidSize.Large, radius: 21);
+        rock.BaseVelocity = new(60, 0);
+        g.Step(default, Dt);
+        Assert.InRange(g.HullHp, 90, 99);
+        Assert.Contains(rock, g.Asteroids);
+    }
+
+    [Fact]
+    public void APassThroughTheSternIsDirectEvenWhenItMissesTheShipCentre()
+    {
+        var g = Arena(hull: "destroyer");
+        g.Ship.Angle = 0;
+        var rock = Rock(g, g.Ship.Position + new Vector2(9, 9), AsteroidSize.Large);
+        rock.BaseVelocity = new(-60, 0);
+        g.Step(default, Dt);
+        Assert.False(g.Ship.Alive);
+    }
+
     [Fact]
     public void MaxedRecipeWaitsForOneMinuteAndCannotBeAppliedWithAMissingSupport()
     {

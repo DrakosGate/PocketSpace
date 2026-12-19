@@ -23,8 +23,7 @@ public readonly record struct DockLayout(int X, int Y, int Width, int Row)
         return -1;
     }
     public UiRect Offer => new(X, Item(6).Y, Width, Row + 5);
-    public UiRect Action(int side = -1) => new(X + Math.Max(side, 0) * (Width / 2),
-        Offer.Y + Offer.H + 18, side == -1 ? Width : Width / 2 - 1, Row + 4);
+    public UiRect Action() => new(X, Offer.Y + Offer.H + 18, Width, Row + 4);
 }
 
 public sealed partial class PocketSpaceGame
@@ -74,10 +73,6 @@ public sealed partial class PocketSpaceGame
     public IReadOnlyList<int> Take => _take;
     public bool RequestModule { get; private set; }
     public int DockRow { get; private set; }
-    internal int DockColumn { get; private set; }
-    internal bool FittingHold { get; private set; }
-    public string Rack => FittingHold ? Modules.Hold : CurrentShip.Id;
-    internal ModuleDef Fitting(int i) => Modules.All[i + (FittingHold ? 6 : 0)];
     private float _tradeTime, _repeatTime, _axisTime;
     private int _axisDirection;
     private bool _tradeLatched;
@@ -91,8 +86,9 @@ public sealed partial class PocketSpaceGame
             visitor.Opened = true;
         _axisDirection = 0;
         _axisTime = 0;
-        FittingHold = false;
-        DockRow = DockColumn = 0;
+        DockRow = 0;
+        if (panel == HubPanel.Modules)
+            OpenModules();
         _dockContact = -1;
         _tradeLatched = true;
         ClearOffer();
@@ -140,24 +136,13 @@ public sealed partial class PocketSpaceGame
         Audio.Play(Sfx.MenuConfirm);
     }
 
-    public bool MoveModule(string id, bool remove)
-    {
-        if (Phase != GamePhase.Home || Panel != HubPanel.Modules || Modules.Find(id) is not { } m
-            || !Bank.Modules.Change(Rack, m, remove))
-            return false;
-        ApplyPermanent();
-        Stats = Loadout.BuildStats(Config.Ship);
-        Save();
-        return true;
-    }
-
     private void StepDock(in InputState input, float dt, bool pausePressed, bool interactPressed)
     {
         var layout = Dock;
         bool parts = Panel == HubPanel.Modules;
         bool back = input.Back && !_previousBack;
         _previousBack = input.Back;
-        if (back || pausePressed || interactPressed || (input.Tap && layout.Close.Contains(input.TapPosition)))
+        if (back || pausePressed || interactPressed || (input.Tap && (parts ? ModuleLayout.Close : layout.Close).Contains(input.TapPosition)))
         {
             ClosePanel();
             if (parts)
@@ -172,40 +157,13 @@ public sealed partial class PocketSpaceGame
             _dockContact = -1;
         }
         int dy = _navY.Step(input.Vertical, dt), dx = _navX.Step(input.Turn, dt);
-        if (dy != 0)
-            DockRow = (DockRow + dy + (parts ? 6 : 7)) % (parts ? 6 : 7);
         if (parts)
         {
-            if (dx != 0)
-            {
-                int action = ((FittingHold ? 2 : 0) + DockColumn + dx + 4) % 4;
-                FittingHold = action >= 2;
-                DockColumn = action % 2;
-            }
-            var move = press && !_tradeLatched;
-            if (input.Tap)
-            {
-                for (int side = 0; side < 2; side++)
-                {
-                    if (layout.Tab(side).Contains(input.TapPosition))
-                        FittingHold = side == 1;
-                    if (layout.Action(side).Contains(input.TapPosition))
-                    {
-                        DockColumn = side;
-                        move = true;
-                    }
-                }
-                for (int i = 0; i < 6; i++)
-                    if (layout.Item(i).Contains(input.TapPosition))
-                        DockRow = i;
-            }
-            if (move)
-            {
-                _tradeLatched = true;
-                Audio.Play(MoveModule(Fitting(DockRow).Id, DockColumn == 1) ? Sfx.MenuConfirm : Sfx.Denied);
-            }
+            StepModules(input, dx, dy, press && !_tradeLatched);
             return;
         }
+        if (dy != 0)
+            DockRow = (DockRow + dy + 7) % 7;
 
         // Barter with the stick: Up/Down selects Ore, Left/Right sets a signed amount.
         // Touch uses separate minus and plus targets, with a faster repeat for large offers.

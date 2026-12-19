@@ -435,7 +435,7 @@ public sealed partial class PocketSpaceGame
         MotherlodesCrackedThisRound++;
         if (Modules.Drop(SalvageSeed, Stage, _beaconCleared) is { } drop)
         {
-            _salvage.Add(drop.Id);
+            _salvage.Add(drop);
             _dropTime = RoundTime;
         }
         if (_balance != null)

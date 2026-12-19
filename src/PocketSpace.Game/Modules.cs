@@ -1,23 +1,116 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace PocketSpace.Game;
 
 public enum ModuleRarity { Common, Uncommon, Rare, Epic, Legendary }
 
-public sealed record ModuleDef(string Id, string Name, string Benefit, ModuleRarity Rarity, int Slots,
-    bool ForHold, bool Unique, string Source, Stat Stat, StatOp Op, float Value)
+// Amounts are whole points, percentage points or hundredths of a second. Keep the old amount
+// separately so pre-roll saves keep their exact effects, including the three fixed bonuses.
+public sealed record ModuleDef(string Id, string Name, ModuleRarity Rarity, int Slots, bool ForHold,
+    bool Unique, string Source, Stat Stat, int Minimum, int BandSize, int OriginalAmount, Stat? FixedStat = null)
 {
+    // Barter prices belong to the product, so a lucky find doesn't put it out of reach.
     public int Price => Rarity switch
     {
         ModuleRarity.Common => 36, ModuleRarity.Uncommon => 80, ModuleRarity.Rare => 180,
         ModuleRarity.Epic => 480, _ => 8000
     };
 
-    internal UpgradeDef Upgrade { get; } = new()
+    public ModuleRoll Legacy => new(Id, Rarity, OriginalAmount);
+    public ModuleRarity Lowest => Rarity == ModuleRarity.Legendary ? Rarity : ModuleRarity.Common;
+    public ModuleRarity Highest => Rarity == ModuleRarity.Legendary ? Rarity : ModuleRarity.Epic;
+
+    public (int Min, int Max) Range(ModuleRarity tier)
     {
-        Id = "module/" + Id, Name = Name, Desc = Benefit,
-        Effects = [new EffectDef { ParsedStat = Stat, ParsedOp = Op, Value = Value }]
+        if (tier < Lowest || tier > Highest)
+            throw new ArgumentOutOfRangeException(nameof(tier));
+        int min = Minimum + (tier - Lowest) * BandSize;
+        return (min, min + BandSize - 1);
+    }
+
+    internal string Number(int value) => Stat switch
+    {
+        Stat.WarpReduction => $"0.{value:00}s",
+        Stat.Hull or Stat.BaseCapacity or Stat.HoldCapacity => value.ToString(),
+        _ => $"{value}%"
     };
+
+    public string BenefitRange => Describe($"{Number(Minimum)}-{Number(Range(Highest).Max)}");
+
+    internal string Describe(string amount)
+    {
+        string Bonus(string name) => amount.Length == 0 ? "" : $"  +{amount} {name}";
+        return Id switch
+        {
+            "bulkhead" => $"+{amount} Hull",
+            "vanes" => $"+{amount} Turn Speed",
+            Modules.Beacon => $"+1 armed Elite  +{amount} Rare Rocks",
+            "shell" => "+1 Armour Plate" + Bonus("Hull"),
+            "jaw" => $"+{amount} Fire Rate",
+            "diadem" => "+1 Weapon or Support" + Bonus("Damage"),
+            "locker" => $"+{amount} storage per Ore",
+            "freight" => $"+{amount} Stow per Ore",
+            "foundry" or "vein" => $"+{amount} extra Ore chance",
+            "relay" => $"-{amount} Warp Time",
+            "court" => "+1 Reroll" + Bonus("XP"),
+            _ => throw new InvalidOperationException(Id)
+        };
+    }
+
+    internal ModuleRoll Roll(Random rng)
+    {
+        int n = rng.Next(100);
+        var tier = Rarity switch
+        {
+            ModuleRarity.Common => Tier(70, 92, 99),
+            ModuleRarity.Uncommon => Tier(15, 75, 95),
+            ModuleRarity.Rare => Tier(5, 20, 80),
+            ModuleRarity.Epic => Tier(1, 5, 30),
+            _ => ModuleRarity.Legendary
+        };
+        var (min, max) = Range(tier);
+        return new(Id, tier, rng.Next(min, max + 1));
+
+        ModuleRarity Tier(int common, int uncommon, int rare) => n < common ? ModuleRarity.Common :
+            n < uncommon ? ModuleRarity.Uncommon : n < rare ? ModuleRarity.Rare : ModuleRarity.Epic;
+    }
+}
+
+public sealed record ModuleRoll(string Id, ModuleRarity Rarity, int Amount)
+{
+    public override string ToString() => $"{Rarity} {Id} ({Amount})";
+
+    [JsonIgnore]
+    public ModuleDef Definition => Modules.Find(Id)!;
+    [JsonIgnore]
+    public string Source => Definition.Source;
+    [JsonIgnore]
+    public int Price => Definition.Price;
+
+    internal bool Valid()
+    {
+        if (Modules.Find(Id) is not { } def || Rarity < def.Lowest || Rarity > def.Highest)
+            return false;
+        var (min, max) = def.Range(Rarity);
+        return Amount >= min && Amount <= max || this == def.Legacy;
+    }
+
+    [JsonIgnore]
+    public string Benefit => Definition.Describe(Amount == 0 ? "" : Definition.Number(Amount));
+
+    internal UpgradeDef Upgrade()
+    {
+        var def = Definition;
+        var result = new UpgradeDef { Id = "module/" + Id, Name = def.Name, Desc = Benefit };
+        if (def.FixedStat is { } fixedStat)
+            result.Effects.Add(new EffectDef { ParsedStat = fixedStat, ParsedOp = StatOp.Add, Value = 1 });
+        var percent = def.Stat is Stat.TurnSpeed or Stat.RareWeight or Stat.FireRate or Stat.Damage or Stat.XpGain;
+        var scale = percent || def.Stat is Stat.OreYield or Stat.WarpReduction;
+        result.Effects.Add(new EffectDef { ParsedStat = def.Stat, ParsedOp = percent ? StatOp.Pct : StatOp.Add,
+            Value = scale ? Amount / 100f : Amount });
+        return result;
+    }
 }
 
 // Stable item IDs are saved. Each row has exactly one source. Boss salvage never enters Trader stock.
@@ -28,21 +121,22 @@ public static class Modules
     public const string Beacon = "distress";
     public static readonly IReadOnlyList<ModuleDef> All = Array.AsReadOnly<ModuleDef>(
     [
-        new("bulkhead", "Hull Brace", "+20 Hull", ModuleRarity.Common, 1, false, false, "Rivet", Stat.Hull, StatOp.Add, 20),
-        new("vanes", "Vector Vanes", "+10% Turn Speed", ModuleRarity.Uncommon, 1, false, false, "Kite", Stat.TurnSpeed, StatOp.Pct, 0.1f),
-        new(Beacon, "Distress Beacon", "+1 armed Elite. +40% Rare Rocks", ModuleRarity.Rare, 2, false, true, "Vesper", Stat.RareWeight, StatOp.Pct, 0.4f),
-        new("shell", "Mantle", "+1 Armour Plate", ModuleRarity.Rare, 1, false, false, "Motherlode", Stat.Armor, StatOp.Add, 1),
-        new("jaw", "Twin Feed", "+18% Fire Rate", ModuleRarity.Epic, 2, false, true, "Splitjaw", Stat.FireRate, StatOp.Pct, 0.18f),
-        new("diadem", "Diadem", "+1 Weapon slot or +1 Support if all Weapons fit", ModuleRarity.Legendary, 2, false, true, "The Crown", Stat.WeaponSlots, StatOp.Add, 1),
-        new("locker", "Ore Locker", "+150 storage per Ore", ModuleRarity.Common, 1, true, false, "Rivet", Stat.BaseCapacity, StatOp.Add, 150),
-        new("freight", "Freight Rig", "+15 Stow per Ore", ModuleRarity.Uncommon, 1, true, false, "Kite", Stat.HoldCapacity, StatOp.Add, 15),
-        new("foundry", "Star Forge", "+20% extra Ore chance", ModuleRarity.Legendary, 3, true, true, "Vesper", Stat.OreYield, StatOp.Add, 0.2f),
-        new("vein", "Vein Scanner", "+5% extra Ore chance", ModuleRarity.Rare, 1, true, false, "Motherlode", Stat.OreYield, StatOp.Add, 0.05f),
-        new("relay", "Split Relay", "-0.5s Warp Time", ModuleRarity.Epic, 2, true, true, "Splitjaw", Stat.WarpReduction, StatOp.Add, 0.5f),
-        new("court", "Royal Charter", "+1 Reroll per run", ModuleRarity.Epic, 2, true, true, "The Crown", Stat.Rerolls, StatOp.Add, 1)
+        new("bulkhead", "Hull Brace", ModuleRarity.Common, 1, false, false, "Rivet", Stat.Hull, 16, 7, 20),
+        new("vanes", "Vector Vanes", ModuleRarity.Uncommon, 1, false, false, "Kite", Stat.TurnSpeed, 5, 4, 10),
+        new(Beacon, "Distress Beacon", ModuleRarity.Rare, 2, false, true, "Vesper", Stat.RareWeight, 15, 10, 40),
+        new("shell", "Mantle", ModuleRarity.Rare, 1, false, false, "Motherlode", Stat.Hull, 1, 3, 0, Stat.Armor),
+        new("jaw", "Twin Feed", ModuleRarity.Epic, 2, false, true, "Splitjaw", Stat.FireRate, 6, 4, 18),
+        new("diadem", "Diadem", ModuleRarity.Legendary, 2, false, true, "The Crown", Stat.Damage, 8, 8, 0, Stat.WeaponSlots),
+        new("locker", "Ore Locker", ModuleRarity.Common, 1, true, false, "Rivet", Stat.BaseCapacity, 120, 61, 150),
+        new("freight", "Freight Rig", ModuleRarity.Uncommon, 1, true, false, "Kite", Stat.HoldCapacity, 8, 5, 15),
+        new("foundry", "Star Forge", ModuleRarity.Legendary, 3, true, true, "Vesper", Stat.OreYield, 16, 9, 20),
+        new("vein", "Vein Scanner", ModuleRarity.Rare, 1, true, false, "Motherlode", Stat.OreYield, 1, 2, 5),
+        new("relay", "Split Relay", ModuleRarity.Epic, 2, true, true, "Splitjaw", Stat.WarpReduction, 15, 10, 50),
+        new("court", "Royal Charter", ModuleRarity.Epic, 2, true, true, "The Crown", Stat.XpGain, 2, 3, 0, Stat.Rerolls)
     ]);
 
-    public static ModuleDef? Find(string id) => All.FirstOrDefault(m => m.Id == id);
+    private static readonly Dictionary<string, ModuleDef> ById = All.ToDictionary(m => m.Id);
+    public static ModuleDef? Find(string id) => ById.GetValueOrDefault(id);
     public static int ShipSlots(string id) => id switch
     {
         "hauler" or "carrier" => 4,
@@ -50,15 +144,18 @@ public static class Modules
         _ => 2
     };
 
-    public static ModuleDef? Drop(int seed, int stage, bool beaconCleared = false)
+    public static ModuleRoll? Drop(int seed, int stage, bool beaconCleared = false)
     {
         var random = new Random(unchecked(seed ^ (stage + 1) * 0x1f123bb5));
         var drop = Reward(random.Next(1000));
-        if (drop != null || !beaconCleared)
-            return drop;
-        // Only reroll a miss. One chance at the Diadem, with or without the Beacon.
-        var extra = Reward(random.Next(1000));
-        return extra?.Rarity == ModuleRarity.Legendary ? null : extra;
+        if (drop == null && beaconCleared)
+        {
+            // Only reroll a miss. One chance at Diadem, with or without the Beacon.
+            var extra = Reward(random.Next(1000));
+            if (extra?.Rarity != ModuleRarity.Legendary)
+                drop = extra;
+        }
+        return drop?.Roll(random);
 
         ModuleDef? Reward(int roll) => stage switch
         {
@@ -73,99 +170,6 @@ public static class Modules
     }
 }
 
-public sealed class ModuleInventory
-{
-    private readonly Dictionary<string, int> _spares = new();
-    private readonly Dictionary<string, List<string>> _loadouts = new();
-
-    public int Spare(string id) => _spares.GetValueOrDefault(id);
-    public int Installed(string target, string id) => _loadouts.TryGetValue(target, out var fitted)
-        ? Count(fitted, id) : 0;
-
-    private static int Count(List<string> fitted, string id)
-    {
-        int n = 0;
-        foreach (var part in fitted)
-            if (part == id)
-                n++;
-        return n;
-    }
-
-    public int Used(string target) => _loadouts.TryGetValue(target, out var fitted)
-        ? fitted.Sum(id => Modules.Find(id)!.Slots) : 0;
-    internal void Collect(ModuleDef m) => _spares[m.Id] = Spare(m.Id) + 1;
-    internal void Lose(string ship) => _loadouts.Remove(ship);
-
-    internal bool CanFit(string target, ModuleDef m) => Spare(m.Id) > 0 && Fits(target, m);
-
-    private bool Fits(string target, ModuleDef m) =>
-        m.ForHold == (target == Modules.Hold) &&
-        (!m.Unique || Installed(target, m.Id) == 0) &&
-        Used(target) + m.Slots <= (m.ForHold ? Modules.HoldSlots : Modules.ShipSlots(target));
-
-    internal bool Change(string target, ModuleDef m, bool remove)
-    {
-        if (remove)
-        {
-            if (!_loadouts.TryGetValue(target, out var parts) || !parts.Remove(m.Id))
-                return false;
-            Collect(m);
-            return true;
-        }
-        if (Spare(m.Id) <= 0 || !RestoreFitted(target, m.Id))
-            return false;
-        _spares[m.Id]--;
-        return true;
-    }
-
-    /// <summary>Restore a single installed copy from a save or recorded starting loadout.</summary>
-    public bool RestoreFitted(string target, string id)
-    {
-        if (Modules.Find(id) is not { } m || !Fits(target, m))
-            return false;
-        if (!_loadouts.TryGetValue(target, out var list))
-            _loadouts[target] = list = [];
-        list.Add(m.Id);
-        return true;
-    }
-
-    internal JsonObject Write()
-    {
-        var spares = new JsonObject();
-        foreach (var (id, n) in _spares)
-            if (n > 0)
-                spares[id] = n;
-        var racks = new JsonObject();
-        foreach (var (target, fitted) in _loadouts)
-        {
-            var row = new JsonArray();
-            foreach (var id in fitted)
-                row.Add(JsonValue.Create(id));
-            racks[target] = row;
-        }
-        return new JsonObject { ["spares"] = spares, ["racks"] = racks };
-    }
-
-    internal static ModuleInventory Read(JsonObject? source, GameConfig config)
-    {
-        var inventory = new ModuleInventory();
-        if (source?["spares"] is JsonObject spares)
-            foreach (var (id, value) in spares)
-                if (Modules.Find(id) != null && value is JsonValue v && v.TryGetValue<int>(out var count))
-                    inventory._spares[id] = Math.Clamp(count, 0, 1000000);
-        if (source?["racks"] is JsonObject racks)
-            foreach (var (target, row) in racks)
-            {
-                if (row is not JsonArray parts || (target != Modules.Hold && !config.Ships.Ships.Any(s => s.Id == target)))
-                    continue;
-                foreach (var part in parts)
-                    if (part is JsonValue v && v.TryGetValue<string>(out var id))
-                        inventory.RestoreFitted(target, id);
-            }
-        return inventory;
-    }
-}
-
 public sealed class TraderVisit
 {
     // Iron, Copper, Silver, Gold, Crystal, Plasma. Value is internal to an offer, never banked.
@@ -177,7 +181,8 @@ public sealed class TraderVisit
     public string Offer { get; }
     public bool Sold { get; private set; }
     public bool Opened { get; internal set; }
-    public ModuleDef? ForSale => Sold ? null : Modules.Find(Offer);
+    private readonly ModuleRoll _item;
+    public ModuleRoll? ForSale => Sold ? null : _item;
     public int VisitSeed { get; }
 
     private TraderVisit(int seed, int type, int roll)
@@ -189,6 +194,7 @@ public sealed class TraderVisit
             1 => ("Kite", Canvas.ParseHex("#58e3d1"), new[] { 64, 42, 24, 10, 5, 2 }, roll < 500 ? "vanes" : "freight"),
             _ => ("Vesper", Canvas.ParseHex("#cc9bff"), new[] { 36, 22, 14, 12, 10, 8 }, roll < 2 ? "foundry" : "distress")
         };
+        _item = Modules.Find(Offer)!.Roll(new Random(seed ^ 0x639fa273));
     }
 
     public static TraderVisit? Roll(int seed)

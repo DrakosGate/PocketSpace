@@ -39,7 +39,7 @@ public sealed class RoundResult
 
     public int Overflow { get; init; }
     public float CompletionBonus { get; init; }
-    public string[] Salvage { get; init; } = [];
+    public ModuleRoll[] Salvage { get; init; } = [];
 
     /// <summary>Motherlode bosses cracked this round.</summary>
     public int MotherlodesCracked { get; init; }

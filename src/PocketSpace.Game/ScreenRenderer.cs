@@ -122,7 +122,7 @@ public static class ScreenRenderer
     /// flickering engines at the stern, blinking running lights and a lit hangar bay facing the middle of the screen.
     /// Static apart from the lights and a slow 1 px bob. Fits <see cref="HubLayout.HullExtent"/>.
     /// </summary>
-    private static void DrawMothership(PocketSpaceGame game, Canvas canvas, HubLayout.Result layout)
+    internal static void DrawMothership(PocketSpaceGame game, Canvas canvas, HubLayout.Result layout)
     {
         var t = game.Time;
         var half = layout.Hull;
@@ -518,7 +518,7 @@ public static class ScreenRenderer
         if (r.Salvage.Length > 0)
         {
             var prefix = r.Outcome == RoundOutcome.Died ? "Lost: " : "Recovered: ";
-            hints = [prefix + string.Join(", ", r.Salvage.Select(id => Modules.Find(id)?.Name)), .. hints];
+            hints = [prefix + string.Join(", ", r.Salvage.Select(item => item.Definition.Name)), .. hints];
         }
         var rows = r.Banked.Where((banked, i) => banked != 0 || r.Collected[i] != 0).Count();
         // Keep the Total and Continue prompt clear of even a six-ore cargo on a short screen.

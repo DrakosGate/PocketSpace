@@ -1,0 +1,205 @@
+using System.Numerics;
+using static PocketSpace.Game.GameRenderer;
+
+namespace PocketSpace.Game;
+
+internal static partial class DockRenderer
+{
+    private static void DrawModules(PocketSpaceGame g, Canvas c, ModuleLayout l)
+    {
+        Label(c, new(l.X, l.Y, l.Width, 22), "MODULES", HighlightColor, 2);
+        Tile(c, l.Close, false, DimColor);
+        Label(c, l.Close, "X", TextColor, 2);
+        DrawRack(g, c, l, false);
+        DrawRack(g, c, l, true);
+
+        var inv = g.Bank.Modules;
+        var header = l.Inventory;
+        int count = inv.Spares.Count;
+        var pages = g.ModulePages;
+        Label(c, header with { W = Math.Min(142, l.Width - 96) }, $"INVENTORY  {count}", TextColor, 2);
+        if (pages > 1)
+        {
+            for (int step = -1; step <= 1; step += 2)
+            {
+                var button = l.PageButton(step);
+                Tile(c, button, false, DimColor);
+                Label(c, button, step < 0 ? "<" : ">", TextColor, 2);
+            }
+            Label(c, new(header.X + header.W - 68, header.Y, 42, header.H), $"{g.ModulePage + 1}/{pages}", DimColor, 2);
+        }
+        else if (count > 0)
+            Label(c, new(header.X + header.W - 95, header.Y, 95, header.H), "By rarity", DimColor);
+
+        if (count == 0)
+        {
+            var empty = new UiRect(l.X, header.Y + header.H, l.Width, l.Details.Y - header.Y - header.H - 4);
+            if (!g.IsFitted)
+                empty = empty with { H = l.Action.Y + l.Action.H - empty.Y };
+            Tile(c, empty, false, DimColor);
+            if (g.IsFitted)
+                Label(c, empty, "No spare modules", DimColor, 2);
+            else
+            {
+                int y = empty.Y + empty.H / 2;
+                Label(c, new(empty.X, y - 30, empty.W, 21), "No modules yet", TextColor, 2);
+                Label(c, new(empty.X, y, empty.W, 15), "Trade with visitors or bring", DimColor, 2);
+                Label(c, new(empty.X, y + 15, empty.W, 15), "Boss salvage back to The Hold.", DimColor, 2);
+            }
+        }
+        else
+        {
+            int start = g.ModulePage * l.PageSize;
+            for (int i = 0; i < l.PageSize; i++)
+            {
+                var cell = l.Cell(i);
+                if (start + i < count)
+                    DrawChip(c, cell, inv.Spares[start + i], g.SpareIndex == start + i);
+                else
+                    c.Rect(cell.X, cell.Y, cell.W, cell.H, Midnight);
+            }
+        }
+        DrawModuleDetails(g, c, l);
+        if (g.DragPosition is { } p && g.SpareIndex >= 0 && g.SelectedModule is { } drag &&
+            !l.Cell(g.SpareIndex % l.PageSize).Contains(p))
+        {
+            int size = l.SlotSize;
+            DrawChip(c, new((int)p.X - size / 2, (int)p.Y - size / 2, size, size), drag, true);
+        }
+    }
+
+    private static void DrawRack(PocketSpaceGame g, Canvas c, ModuleLayout l, bool hold)
+    {
+        var r = l.Rack(hold);
+        var inv = g.Bank.Modules;
+        var target = g.ModuleTarget(hold);
+        var name = hold ? "The Hold" : PocketSpaceGame.DisplayName(g.CurrentShip.Name);
+        int slots = hold ? Modules.HoldSlots : l.ShipSlots;
+        var tint = hold ? HighlightColor : Blue;
+        var selected = g.SelectedModule;
+        bool ready = !g.IsFitted && selected != null && inv.CanFit(target, selected.Definition);
+        c.FillRect(r.X, r.Y, r.W, r.H, Scale(tint, 0.065f));
+        c.FillRect(r.X, r.Y, r.W, 17, Scale(tint, 0.15f));
+        Label(c, r with { H = 17 }, $"{name}  {inv.Used(target)}/{slots}", tint, 2);
+
+        int cx = r.X + r.W / 2, cy = r.Y + (r.H + 17) / 2;
+        int space = r.W / 2 - l.SlotSize - 8;
+        for (int i = 0; i < slots; i++)
+        {
+            var slot = l.Slot(hold, i);
+            int x = slot.X + slot.W / 2, y = slot.Y + slot.H / 2;
+            int joint = cx + Math.Sign(x - cx) * space * 2 / 3;
+            c.Line(x, y, joint, y, PanelColor);
+            c.Line(joint, y, cx, cy, PanelColor);
+        }
+        if (hold)
+        {
+            int width = Math.Max(12, space - 5);
+            ScreenRenderer.DrawMothership(g, c, new(new(cx + 3, cy), [], new(width, Math.Clamp(width / 3, 6, 15))));
+        }
+        else
+        {
+            var ship = g.Config.Ship;
+            float k = Math.Min(space - 2, (r.H - 25) / 2) / ship.Extent;
+            foreach (var (a, b) in ship.Segments)
+                DrawSegment(c, new(cx, cy), 0, a * k, b * k, g.HullColor, wrap: false);
+            foreach (var nozzle in ship.Nozzles)
+            {
+                var p = new Vector2(cx, cy) + nozzle * k;
+                c.Line(p.X, p.Y + 1, p.X, p.Y + 4, g.EngineFlameColor);
+            }
+        }
+
+        for (int i = 0; i < slots; i++)
+        {
+            var slot = l.Slot(hold, i);
+            if (inv.At(target, i) is { } fitted)
+                DrawChip(c, slot, fitted.Item, g.Selected(fitted), i != fitted.FirstSlot);
+            else
+            {
+                var ink = ready ? Green : PanelColor;
+                Tile(c, slot, false, ink);
+                c.Rect(slot.X, slot.Y, slot.W, slot.H, ink);
+                Label(c, slot, "+", ready ? Green : DimColor, 2);
+            }
+        }
+    }
+
+    private static void DrawModuleDetails(PocketSpaceGame g, Canvas c, ModuleLayout l)
+    {
+        var r = l.Details;
+        if (g.SelectedModule is not { } item)
+            return;
+        var def = item.Definition;
+        var inv = g.Bank.Modules;
+        string target = g.ModuleTarget(def.ForHold);
+        string name = def.ForHold ? "The Hold" : PocketSpaceGame.DisplayName(g.CurrentShip.Name);
+        var tint = Tint(item.Rarity);
+        c.FillRect(r.X, r.Y, r.W, r.H, Scale(tint, 0.09f));
+        c.FillRect(r.X, r.Y, 2, r.H, tint);
+        int line = r.H / 4;
+        Label(c, r with { H = line + 1 }, $"{def.Name}  /  {item.Rarity}", tint, 2);
+        Label(c, r with { Y = r.Y + line + 1, H = line + 1 }, item.Benefit, TextColor, 2);
+        Label(c, r with { Y = r.Y + 2 * line + 2, H = line },
+            $"{name} / {Slots(def)} / {(def.Unique ? "Unique" : "Stacks")} / {def.Source}", Common);
+        var (min, max) = def.Range(item.Rarity);
+        string note = item.Amount == 0 ? "Original fitting" : $"Range {def.Number(min)} - {def.Number(max)}";
+        if (item.Id == Modules.Beacon)
+            note += "  /  Elite kill rerolls empty Boss loot";
+        if (item.Id == "diadem")
+            note += "  /  Support if all Weapons fit";
+        Label(c, r with { Y = r.Y + 3 * line + 1, H = r.H - 3 * line - 1 }, note, DimColor);
+
+        bool enabled = g.IsFitted || inv.CanFit(target, def);
+        string action = g.IsFitted ? $"Remove from {name}" :
+            enabled ? $"Fit to {name}" : def.Unique && inv.Installed(target, def.Id) > 0 ?
+                "Already fitted" : $"Needs {def.Slots} free {(def.Slots == 1 ? "slot" : "slots")}";
+        var color = !enabled ? DimColor : g.IsFitted ? HighlightColor : Green;
+        Tile(c, l.Action, enabled, color);
+        Label(c, l.Action, action, color, 2);
+    }
+
+    // A 7x7 pictogram, socket cost and actual roll stay legible even on the compact screen.
+    private static void DrawChip(Canvas c, UiRect r, ModuleRoll item, bool selected, bool linked = false)
+    {
+        var color = Tint(item.Rarity);
+        c.FillRect(r.X, r.Y, r.W, r.H, Scale(color, selected ? 0.27f : 0.08f));
+        c.Rect(r.X, r.Y, r.W, r.H, color);
+        if (selected)
+            c.Rect(r.X + 1, r.Y + 1, r.W - 2, r.H - 2, FlashColor);
+        if (linked)
+        {
+            int x = r.X + r.W / 2, y = r.Y + r.H / 2;
+            c.Rect(x - 7, y - 3, 7, 7, color);
+            c.Rect(x + 1, y - 3, 7, 7, color);
+            c.Line(x - 3, y, x + 3, y, color);
+            return;
+        }
+        ReadOnlySpan<byte> icon = item.Id switch
+        {
+            "bulkhead" => [0x7F,0x49,0x49,0x7F,0x49,0x49,0x7F],
+            "vanes" => [0x01,0x07,0x1E,0x79,0x67,0x1E,0x78],
+            Modules.Beacon => [0x22,0x49,0x55,0x49,0x2A,0x08,0x1C],
+            "shell" => [0x3E,0x7F,0x7F,0x7F,0x3E,0x1C,0x08],
+            "jaw" => [0x22,0x77,0x77,0x22,0x22,0x77,0x77],
+            "diadem" => [0x08,0x49,0x5D,0x77,0x3E,0x00,0x3E],
+            "locker" => [0x7F,0x63,0x55,0x49,0x55,0x63,0x7F],
+            "freight" => [0x1C,0x14,0x7F,0x55,0x7F,0x55,0x7F],
+            "foundry" => [0x08,0x2A,0x1C,0x77,0x1C,0x2A,0x08],
+            "vein" => [0x0E,0x13,0x21,0x49,0x42,0x64,0x38],
+            "relay" => [0x44,0x66,0x33,0x19,0x33,0x66,0x44],
+            "court" => [0x3C,0x42,0x01,0x07,0x41,0x22,0x1C],
+            _ => []
+        };
+        int scale = Math.Clamp((r.H - 10) / 7, 1, 3);
+        int x0 = r.X + (r.W - 7 * scale) / 2, y0 = r.Y + (r.H - 6 - 7 * scale) / 2;
+        for (int y = 0; y < icon.Length; y++)
+        for (int x = 0; x < 7; x++)
+            if ((icon[y] & (64 >> x)) != 0)
+                c.FillRect(x0 + x * scale, y0 + y * scale, scale, scale, y < 2 ? Lerp(color, FlashColor, 0.5f) : color);
+        for (int i = 0; i < item.Definition.Slots; i++)
+            c.FillRect(r.X + 2, r.Y + 3 + 3 * i, 2, 2, color);
+        var value = item.Amount > 0 ? item.Definition.Number(item.Amount) : "+1";
+        c.TextFixed(value, r.X + (r.W - PixelFont.MeasurePixels(value, 1)) / 2, r.Y + r.H - 8, TextColor);
+    }
+}

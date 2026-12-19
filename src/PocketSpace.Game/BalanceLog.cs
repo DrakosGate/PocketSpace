@@ -41,6 +41,7 @@ public sealed class BalanceLog
     public float Start { get; init; }
     public float Limit { get; init; }
     public Dictionary<string, int> Permanent { get; init; } = [];
+    public ModuleRoll[] FittedModules { get; init; } = [];
     public List<Decision> Decisions { get; init; } = [];
     public List<Impact> Impacts { get; init; } = [];
     public Dictionary<string, Output> Sources { get; init; } = [];
@@ -128,7 +129,8 @@ public sealed class BalanceLog
         Height = game.Height;
         Start = game.RoundTime;
         Limit = game.RoundDuration;
-        Permanent = game.OwnedPermanent().ToDictionary(u => u.Def.Id, u => u.Level);
+        FittedModules = [.. game.Bank.Modules.Active(Ship)];
+        Permanent = game.OwnedPermanent().GroupBy(u => u.Def.Id).ToDictionary(g => g.Key, g => g.Sum(u => u.Level));
     }
 
     public string? Trader { get; init; }
@@ -211,7 +213,7 @@ public sealed class BalanceLog
         Level = game.Level;
         Broken = game.AsteroidsBroken;
         Collected = [.. game.Cargo];
-        ModuleDrops = [.. game.ModuleCargo];
+        ModuleDrops = game.ModuleCargo.Select(m => m.Id).ToArray();
         // No cargo has been banked. Finish supplies the actual result.
     }
 
@@ -225,7 +227,7 @@ public sealed class BalanceLog
         Level = result.Level;
         Broken = result.AsteroidsBroken;
         Collected = result.Collected;
-        ModuleDrops = result.Salvage;
+        ModuleDrops = result.Salvage.Select(m => m.Id).ToArray();
         Banked = result.Banked;
         BonusOre = new int[Banked.Length];
         for (var i = 0; i < Banked.Length; i++)

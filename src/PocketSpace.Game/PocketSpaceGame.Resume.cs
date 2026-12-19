@@ -319,9 +319,22 @@ public sealed partial class PocketSpaceGame
             var drops = s.Count(_salvage.Count, 3);
             for (int i = 0; i < drops; i++)
             {
-                var id = s.String(s.Reading ? "" : _salvage[i]);
-                if (s.Reading && Modules.Find(id) != null)
-                    _salvage.Add(id);
+                var item = s.Reading ? null : _salvage[i];
+                var id = s.String(item?.Id ?? "");
+                if (version >= 11)
+                {
+                    var tier = (ModuleRarity)s.Int((int)(item?.Rarity ?? ModuleRarity.Common));
+                    var amount = s.Int(item?.Amount ?? 0);
+                    if (s.Reading)
+                    {
+                        var roll = new ModuleRoll(id, tier, amount);
+                        if (!roll.Valid())
+                            throw new InvalidDataException($"Invalid Module roll for {id}");
+                        _salvage.Add(roll);
+                    }
+                }
+                else if (s.Reading && Modules.Find(id) is { } def)
+                    _salvage.Add(def.Legacy);
             }
         }
         SwarmsSpawned = s.Int(SwarmsSpawned);

@@ -2,7 +2,7 @@ using static PocketSpace.Game.GameRenderer;
 
 namespace PocketSpace.Game;
 
-internal static class DockRenderer
+internal static partial class DockRenderer
 {
     private static readonly uint Common = Canvas.ParseHex("#c1cee5");
     private static readonly uint Green = Canvas.ParseHex("#61e6ad");
@@ -63,16 +63,18 @@ internal static class DockRenderer
     internal static void Draw(PocketSpaceGame g, Canvas c)
     {
         var l = g.Dock;
-        var visitor = g.Panel == HubPanel.Trader ? g.Bank.Visitor : null;
-        var tint = visitor?.Color ?? HighlightColor;
         c.Clear(Background);
-        Label(c, new(l.X, l.Y, l.Width - 24, 22), visitor == null ? "Modules" : visitor.Name + " / Barter", tint, 2);
+        if (g.Panel == HubPanel.Modules)
+        {
+            DrawModules(g, c, g.ModuleLayout);
+            return;
+        }
+        var visitor = g.Bank.Visitor!;
+        var tint = visitor.Color;
+        Label(c, new(l.X, l.Y, l.Width - 24, 22), visitor.Name + " / Barter", tint, 2);
         Tile(c, l.Close, false, tint);
         Label(c, l.Close, "X", TextColor, 2);
-        if (visitor != null)
-            DrawBarter(g, c, l, visitor);
-        else
-            DrawModules(g, c, l);
+        DrawBarter(g, c, l, visitor);
     }
 
     private static void DrawBarter(PocketSpaceGame g, Canvas c, DockLayout l, TraderVisit v)
@@ -101,16 +103,17 @@ internal static class DockRenderer
             }
         }
         var offer = l.Offer;
-        if (v.ForSale is { } m)
+        if (v.ForSale is { } item)
         {
-            var color = Tint(m.Rarity);
+            var m = item.Definition;
+            var color = Tint(item.Rarity);
             Tile(c, offer, g.RequestModule || g.DockRow == 6, color);
             var name = $"{(g.RequestModule ? "[X]" : "[ ]")} {m.Name}  {m.Price * 5 / 4}";
             int line = offer.H / 3;
             Label(c, offer with { Y = offer.Y + 1, H = line }, name, color, 2);
             Label(c, offer with { Y = offer.Y + line, H = line },
-                $"{m.Rarity} / {(m.ForHold ? "The Hold" : "Ship")} / {Slots(m)} / {(m.Unique ? "Unique" : "Stacks")}", color);
-            Label(c, offer with { Y = offer.Y + 2 * line - 1, H = offer.H - 2 * line }, m.Benefit, TextColor, 2);
+                $"{item.Rarity} / {(m.ForHold ? "The Hold" : "Ship")} / {Slots(m)} / {(m.Unique ? "Unique" : "Stacks")}", color);
+            Label(c, offer with { Y = offer.Y + 2 * line - 1, H = offer.H - 2 * line }, item.Benefit, TextColor, 2);
         }
         else
             Label(c, offer, "Sold", DimColor);
@@ -130,47 +133,4 @@ internal static class DockRenderer
     }
 
     private static string Slots(ModuleDef m) => m.Slots == 1 ? "1 Slot" : $"{m.Slots} Slots";
-
-    private static void DrawModules(PocketSpaceGame g, Canvas c, DockLayout l)
-    {
-        var inv = g.Bank.Modules;
-        for (int side = 0; side < 2; side++)
-        {
-            bool home = side == 1;
-            var tab = l.Tab(side);
-            Tile(c, tab, home == g.FittingHold, HighlightColor);
-            var target = home ? Modules.Hold : g.CurrentShip.Id;
-            var name = home ? "The Hold" : PocketSpaceGame.DisplayName(g.CurrentShip.Name);
-            Label(c, tab, $"{name} {inv.Used(target)}/{(home ? Modules.HoldSlots : Modules.ShipSlots(target))}",
-                home == g.FittingHold ? HighlightColor : DimColor, 2);
-        }
-        for (int i = 0; i < 6; i++)
-        {
-            var m = g.Fitting(i);
-            var r = l.Item(i);
-            var count = inv.Installed(g.Rack, m.Id);
-            var spare = inv.Spare(m.Id);
-            var ink = Tint(m.Rarity);
-            Tile(c, r, g.DockRow == i, ink);
-            Label(c, r with { W = r.W / 2 }, m.Name, ink, 2);
-            Label(c, r with { X = r.X + r.W / 2, W = r.W / 2 }, count + spare > 0
-                ? $"{spare} spare {count} fitted" : m.Source, count > 0 ? Green : DimColor, 2);
-        }
-        var selected = g.Fitting(g.DockRow);
-        var offer = l.Offer;
-        var rarity = Tint(selected.Rarity);
-        Label(c, offer with { H = offer.H / 2 }, selected.Benefit, TextColor, 2);
-        Label(c, offer with { Y = offer.Y + offer.H / 2, H = offer.H / 2 },
-            $"{selected.Rarity} / {Slots(selected)} / {(selected.Unique ? "Unique" : "Stacks")}", rarity, 2);
-        var detail = selected.Id == Modules.Beacon
-            ? "Vesper / Defeat Violet Elite for a Boss loot reroll" : $"Source / {selected.Source}";
-        Label(c, new(l.X, offer.Y + offer.H, l.Width, 18), detail, DimColor, 2);
-        for (int side = 0; side < 2; side++)
-        {
-            var action = l.Action(side);
-            bool enabled = side == 0 ? inv.CanFit(g.Rack, selected) : inv.Installed(g.Rack, selected.Id) > 0;
-            Tile(c, action, g.DockColumn == side, enabled ? Green : DimColor);
-            Label(c, action, side == 0 ? "Fit" : "Remove", enabled ? Green : DimColor, 2);
-        }
-    }
 }
