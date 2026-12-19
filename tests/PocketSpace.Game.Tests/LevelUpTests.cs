@@ -318,7 +318,8 @@ public class LevelUpTests
         Assert.Equal(1f / 1.4f, s.Cooldown, 4);
         Assert.Equal(1.3f, s.Damage, 4);
         Assert.Equal(1.2f, s.Magnet, 4);
-        Assert.Equal(2f, s.OreMagnet, 4);
+        Assert.Equal(ship.MagnetRadius * 1.2f, s.OreScoopRadius(ship), 4);
+        Assert.Equal(ship.Radius + ship.PickupRadius, s.ScoopRadius);
         Assert.Equal(1, s.Shield);
         Assert.Equal(ship.ShieldRecharge * 0.8f, s.ShieldRecharge, 3);
         Assert.Equal(1.4f, s.XpGain, 4);

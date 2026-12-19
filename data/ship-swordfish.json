@@ -1,7 +1,6 @@
 {
   // The Swordfish (ships.json): long and sharp. In rounds it never stops (minSpeed): it keeps going along its heading,
-  // and a rock it meets head on (within ramArc of the nose) takes ramDamage instead of killing it. Only a rock that
-  // survives the ram, or one that hits it side on, can destroy the hull.
+  // and small and medium rocks within ramArc of the nose take ramDamage. Large rocks and bosses still crush it.
   "name": "SWORDFISH",
   "desc": "Always moving. Ram small and medium rocks head-on",
   "ship": {
@@ -67,8 +66,8 @@
   ],
   "passives": [
     {
-      "id": "serrated", "name": "SERRATED BILL", "desc": "+30% Ram Damage", "color": "#ff8a3a",
-      "effects": [ { "stat": "ram", "op": "pct", "value": 0.3 } ],
+      "id": "serrated", "name": "SERRATED BILL", "desc": "Ram kills release +2 Shards", "color": "#ff8a3a",
+      "effects": [ { "stat": "ramShards", "op": "add", "value": 2 } ],
       "icon": [[8,0,6,14],[8,0,10,14],[6,4,4,5],[6,8,4,9],[10,4,12,5],[10,8,12,9]]
     }
   ],
@@ -83,14 +82,14 @@
         "desc": "+1% Thrust and Max Speed per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "thrust", "op": "pct", "value": 0.01 }, { "stat": "maxSpeed", "op": "pct", "value": 0.01 } ] },
       { "id": "sfmBill", "branch": "bill", "name": "BILL MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+3% Ram Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-        "effects": [ { "stat": "ram", "op": "pct", "value": 0.03 } ] },
+        "desc": "+1 degree of Ram angle per side per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "ramArc", "op": "add", "value": 1 } ] },
       { "id": "sfmSpears", "branch": "spears", "name": "SPEARS MASTERY", "short": "MASTERY", "maxLevel": 15,
         "desc": "+1% Weapon Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
       { "id": "sfmSurvival", "branch": "survival", "name": "SURVIVAL MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] }
+        "desc": "+0.02s protection after impacts per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "impactGrace", "op": "add", "value": 0.02 } ] }
     ],
     "branches": [
       { "id": "speed",    "name": "SPEED",    "color": "#e07a3a" },
@@ -106,14 +105,15 @@
         "desc": "+6% Thrust and Max Speed", "cost": { "iron": 30 },
         "effects": [ { "stat": "thrust", "op": "pct", "value": 0.06 }, { "stat": "maxSpeed", "op": "pct", "value": 0.06 } ] },
       { "id": "sfLateral", "branch": "speed", "name": "LATERAL LINE", "short": "LATERAL", "maxLevel": 5,
-        "desc": "+12% Pickup Radius", "cost": { "iron": 20 },
+        "desc": "+12% Ore and XP Magnet range", "cost": { "iron": 20 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.12 } ] },
       { "id": "sfHoned", "branch": "bill", "name": "HONED BILL", "short": "HONED", "maxLevel": 5,
-        "desc": "+12% Ram Damage", "cost": { "iron": 30, "copper": 10 },
-        "effects": [ { "stat": "ram", "op": "pct", "value": 0.12 } ] },
+        "desc": "+3 degrees per side. Rank 1 adds 12% Ram Damage", "cost": { "iron": 30, "copper": 10 },
+        "firstLevel": [ { "stat": "ram", "op": "pct", "value": 0.12 } ],
+        "effects": [ { "stat": "ramArc", "op": "add", "value": 3 } ] },
       { "id": "sfTempered", "branch": "bill", "name": "TEMPERED BILL", "short": "TEMPERED", "maxLevel": 2,
-        "desc": "+25% Ram Damage", "cost": { "gold": 40, "crystal": 20 }, "prereq": "sfHoned", "prereqLevel": 3,
-        "effects": [ { "stat": "ram", "op": "pct", "value": 0.25 } ] },
+        "desc": "+0.06s protection after a Ram kill", "cost": { "gold": 40, "crystal": 20 }, "prereq": "sfHoned", "prereqLevel": 3,
+        "effects": [ { "stat": "ramGrace", "op": "add", "value": 0.06 } ] },
       { "id": "sfBarbs", "branch": "spears", "name": "BARBS", "maxLevel": 5,
         "desc": "+7% Weapon Damage", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.07 } ] },

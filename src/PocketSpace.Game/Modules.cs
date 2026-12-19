@@ -33,7 +33,7 @@ public static class Modules
         new(Beacon, "Distress Beacon", "+1 armed Elite. +40% Rare Rocks", ModuleRarity.Rare, 2, false, true, "Vesper", Stat.RareWeight, StatOp.Pct, 0.4f),
         new("shell", "Mantle", "+1 Armour Plate", ModuleRarity.Rare, 1, false, false, "Motherlode", Stat.Armor, StatOp.Add, 1),
         new("jaw", "Twin Feed", "+18% Fire Rate", ModuleRarity.Epic, 2, false, true, "Splitjaw", Stat.FireRate, StatOp.Pct, 0.18f),
-        new("diadem", "Diadem", "+1 Weapon slot", ModuleRarity.Legendary, 2, false, true, "The Crown", Stat.WeaponSlots, StatOp.Add, 1),
+        new("diadem", "Diadem", "+1 Weapon slot or +1 Support if all Weapons fit", ModuleRarity.Legendary, 2, false, true, "The Crown", Stat.WeaponSlots, StatOp.Add, 1),
         new("locker", "Ore Locker", "+150 storage per Ore", ModuleRarity.Common, 1, true, false, "Rivet", Stat.BaseCapacity, StatOp.Add, 150),
         new("freight", "Freight Rig", "+15 Stow per Ore", ModuleRarity.Uncommon, 1, true, false, "Kite", Stat.HoldCapacity, StatOp.Add, 15),
         new("foundry", "Star Forge", "+20% extra Ore chance", ModuleRarity.Legendary, 3, true, true, "Vesper", Stat.OreYield, StatOp.Add, 0.2f),

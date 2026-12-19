@@ -883,9 +883,15 @@ public static class ScreenRenderer
     private static void DrawModsRow(PocketSpaceGame game, Canvas canvas, int y)
     {
         var mods = game.Loadout.Mods;
-        var width = PixelFont.Measure("MODS") + 6;
+        var compact = PixelFont.Measure("MODS") + 6;
+        var names = 0;
         foreach (var m in mods)
-            width += 12 + PixelFont.Measure(m.Def.Name) + 4 + PixelFont.Measure(NumberText(m.Level)) + 8;
+        {
+            compact += 12 + PixelFont.Measure(NumberText(m.Level)) + 8;
+            names += PixelFont.Measure(m.Def.Name) + 4;
+        }
+        var showNames = compact + names <= canvas.Width - 4;
+        var width = compact + (showNames ? names : 0);
         var x = Math.Max(2, (canvas.Width - width) / 2);
         var ty = y + 2 - (PixelFont.Height() - 5) / 2;
         canvas.Text("MODS", x, ty, DimColor);
@@ -894,8 +900,11 @@ public static class ScreenRenderer
         {
             DrawIcon(canvas, m.Def.Icon, x, y, 9f, m.Def.ColorValue);
             x += 12;
-            canvas.Text(m.Def.Name, x, ty, m.Def.ColorValue);
-            x += PixelFont.Measure(m.Def.Name) + 4;
+            if (showNames)
+            {
+                canvas.Text(m.Def.Name, x, ty, m.Def.ColorValue);
+                x += PixelFont.Measure(m.Def.Name) + 4;
+            }
             canvas.Text(NumberText(m.Level), x, ty, TextColor);
             x += PixelFont.Measure(NumberText(m.Level)) + 8;
         }

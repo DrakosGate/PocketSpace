@@ -193,6 +193,7 @@ public sealed partial class PocketSpaceGame
     private void Restore(SavedRun run)
     {
         SnapshotStream.Read(run.Payload, s => SyncRun(s, run.Version));
+        RefreshSavedHand();
         // Older builds could be closed between death and respawn. Finish that pending spawn once.
         if (!Ship.Alive)
             SpawnShip();
@@ -226,6 +227,29 @@ public sealed partial class PocketSpaceGame
         ShipThrust = 0f;
         Paused = false;
         Pause();
+    }
+
+    // A snapshot stores the old card text. Keep the hand and RNG position when the choices still
+    // exist, but redeal a hand containing a retired rank or an incompatible mod.
+    private void RefreshSavedHand()
+    {
+        if (_cards == null || CacheHand)
+            return;
+        var pool = CardRoller.Pool(Loadout, Config);
+        for (var i = 0; i < _cards.Count; i++)
+        {
+            var old = _cards[i];
+            if (old.Kind == CardKind.Fallback)
+                continue;
+            var card = pool.Find(p => p.Card.Kind == old.Kind && p.Card.Id == old.Id &&
+                p.Card.Level == old.Level && p.Card.Branch == old.Branch).Card;
+            if (card == null)
+            {
+                OpenCards();
+                return;
+            }
+            _cards[i] = card;
+        }
     }
 
     // ---------------------------------------------------------------- the snapshot layout (one routine, both ways)
@@ -449,6 +473,8 @@ public sealed partial class PocketSpaceGame
         for (var i = 0; i < mods; i++)
         {
             var id = s.String(s.Reading ? "" : Loadout.Mods[i].Def.Id);
+            if (s.Reading && id == "magnetised")
+                id = "coreDrill"; // Preserve an in-flight Mod slot and its earned rank.
             var def = Config.FindMod(id) ?? throw new InvalidDataException($"unknown mod {id}");
             var level = s.Int(s.Reading ? 0 : Loadout.Mods[i].Level);
             if (s.Reading)

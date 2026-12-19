@@ -298,7 +298,7 @@
   //   fragmenting: a hit throws `count` shrapnel shards (each `value` damage) with `chance`
   //   cryo:        hit rocks move at `value` x speed for `duration` s
   //   incendiary:  hit rocks burn for `value` damage/s for `duration` s
-  //   magnetised:  ore from broken rocks flies to the ship (`value` px/s^2 pull, from anywhere)
+  //   coreDrill:   extra damage fraction against Large rocks and boss parts
   //   critical:    `chance` of `value` x damage (white star flash and a ping)
   "mods": [
     {
@@ -332,10 +332,10 @@
       "levels": [ { "value": 1, "duration": 2 }, { "value": 1.5 }, { "value": 2, "duration": 2.5 } ]
     },
     {
-      "id": "magnetised", "name": "MAGNETISED", "effect": "magnetised", "color": "#d94fc8",
-      "desc": "Pull Ore from any distance",
-      "icon": [[3,2,3,10],[3,10,8,14],[8,14,13,10],[13,10,13,2],[6,2,6,9],[10,2,10,9],[1,2,6,2],[10,2,15,2]],
-      "levels": [ { "value": 260 }, { "value": 420 }, { "value": 640 } ]
+      "id": "coreDrill", "name": "CORE DRILL", "effect": "coreDrill", "color": "#d94fc8",
+      "desc": "Extra Damage to large rocks and Boss parts",
+      "icon": [[3,2,13,2],[13,2,13,5],[13,5,8,15],[8,15,3,5],[3,5,3,2],[3,5,13,5],[5,9,12,6],[7,12,10,10]],
+      "levels": [ { "value": 0.15 }, { "value": 0.30 }, { "value": 0.50 } ]
     },
     {
       "id": "critical", "name": "CRITICAL", "effect": "critical", "color": "#fff6a8",

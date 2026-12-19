@@ -2,7 +2,7 @@
   // In-round passive ship upgrades (GDD 8.2). Stat pipeline: (base + sum(add)) * (1 + sum(pct)) * product(mul).
   // "effects" apply once per level owned; "firstLevel" applies once when owned at all.
   // Stats: thrust, maxSpeed, turnSpeed, brakeDrag (drag multiplier while not thrusting), fireRate,
-  // damage, magnet (ore + xp pull radius), oreMagnet (ore only), xpGain, oreYield (extra-ore chance),
+  // damage, magnet (ore + xp pull radius), oreScoop (instant ore collection in range), xpGain, oreYield (extra-ore chance),
   // shield (charges), shieldRecharge (seconds), armor (collision plates).
   "passives": [
     {
@@ -26,7 +26,7 @@
       "icon": [[5,3,11,3],[11,3,11,13],[11,13,5,13],[5,13,5,3],[5,6,11,6]]
     },
     {
-      "id": "magnet", "name": "MAGNET COIL", "desc": "+20% Pickup Radius", "color": "#4fe3e0",
+      "id": "magnet", "name": "MAGNET COIL", "desc": "+20% Ore and XP Magnet range", "color": "#4fe3e0",
       "effects": [ { "stat": "magnet", "op": "pct", "value": 0.20 } ],
       "icon": [[3,2,3,10],[3,10,8,14],[8,14,13,10],[13,10,13,2],[6,2,6,9],[10,2,10,9],[6,9,10,9]]
     },
@@ -63,8 +63,8 @@
       "icon": [[2,7,6,7],[6,7,6,3],[6,3,10,3],[10,3,10,7],[10,7,14,7],[14,7,14,10],[14,10,10,10],[10,10,10,14],[10,14,6,14],[6,14,6,10],[6,10,2,10],[2,10,2,7]]
     },
     {
-      "id": "hooks", "name": "CARGO HOOKS", "desc": "Double Ore Magnet range", "color": "#f2c94c", "maxLevel": 1,
-      "effects": [ { "stat": "oreMagnet", "op": "mul", "value": 2 } ],
+      "id": "hooks", "name": "CARGO HOOKS", "desc": "Instantly collect Ore in Magnet range", "color": "#f2c94c", "maxLevel": 1,
+      "effects": [ { "stat": "oreScoop", "op": "add", "value": 1 } ],
       "icon": [[8,1,8,9],[8,9,5,13],[5,13,8,15],[8,15,11,13],[4,4,12,4]]
     }
   ]

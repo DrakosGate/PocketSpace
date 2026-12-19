@@ -20,7 +20,11 @@ public sealed class ShipStats
     public float Cooldown => 1f / this[Stat.FireRate];
     public float Damage => this[Stat.Damage];
     public float Magnet => this[Stat.Magnet];
-    public float OreMagnet => this[Stat.OreMagnet];
+    public float MagnetPull => this[Stat.MagnetPull];
+    public float ScoopRadius => this[Stat.ScoopRadius];
+    public float OreRange(ShipConfig ship) => ship.MagnetRadius * Magnet;
+    public float XpRange(ShipConfig ship) => ship.XpMagnetRadius * Magnet;
+    public float OreScoopRadius(ShipConfig ship) => this[Stat.OreScoop] > 0f ? MathF.Max(ScoopRadius, OreRange(ship)) : ScoopRadius;
     public float XpGain => this[Stat.XpGain];
     public float OreYield => this[Stat.OreYield];
     public int Shield => (int)MathF.Round(this[Stat.Shield]);
@@ -38,17 +42,34 @@ public sealed class ShipStats
     public int Drones => (int)MathF.Round(this[Stat.Drones]);
     public float Ram => this[Stat.Ram];
 
+    // Evolutions replace a weapon. If the entire arsenal already fits, Diadem's extra slot holds a Support.
+    public (int Weapons, int Passives, int Mods) DraftSlots(GameConfig config)
+    {
+        var rules = config.LevelUp;
+        var arsenal = config.Weapons.Weapons.Count(w =>
+            !w.EvolutionOnly && (w.Weight > 0 || w.Id == rules.StartingWeapon));
+        var extra = Math.Min(WeaponSlots, Math.Max(0, arsenal - rules.MaxWeapons));
+        return (rules.MaxWeapons + extra, rules.MaxPassives + (int)this[Stat.PassiveSlots] + WeaponSlots - extra,
+            rules.MaxMods + (int)this[Stat.ModSlots]);
+    }
+
     public static float Base(ShipConfig ship, Stat stat) =>
         stat switch
         {
             Stat.Thrust => ship.ThrustAccel,
             Stat.MaxSpeed => ship.MaxSpeed,
             Stat.TurnSpeed => ship.TurnSpeed,
+            Stat.ScoopRadius => ship.Radius + ship.PickupRadius,
+            Stat.OreScoop => 0f,
             Stat.ShieldRecharge => ship.ShieldRecharge,
+            Stat.ShieldDelay => ship.ShieldDelay,
+            Stat.ImpactGrace => ship.ShieldInvulnerability,
+            Stat.RamArc => ship.RamArc,
+            Stat.RamGrace => 0.12f,
             Stat.Invulnerability => ship.Invulnerability,
             Stat.Shield => ship.Shield,
             Stat.Armor => ship.Armor,
-            Stat.Drones => 0f,
+            Stat.Drones or Stat.RamShards or Stat.PassiveSlots or Stat.ModSlots or Stat.ShotReduction => 0f,
             Stat.Hull => ship.HullHp,
             Stat.BaseCapacity => 999,
             Stat.HoldCapacity => 99,
@@ -101,13 +122,23 @@ public sealed class ShipStats
 
     /// <summary>Stats shown as percentages on cards.</summary>
     public static bool IsPercent(Stat stat) =>
-        stat is Stat.BrakeDrag or Stat.FireRate or Stat.Damage or Stat.Ram or Stat.Magnet or Stat.OreMagnet or Stat.XpGain
-            or Stat.OreYield or Stat.LifeSteal or Stat.RefitDiscount or Stat.RareWeight;
+        stat is Stat.BrakeDrag or Stat.FireRate or Stat.Damage or Stat.Ram or Stat.Magnet or Stat.MagnetPull or Stat.XpGain
+            or Stat.OreYield or Stat.LifeSteal or Stat.RefitDiscount or Stat.RareWeight or Stat.DroneRange;
 
     public static string Format(Stat stat, float value) =>
         IsPercent(stat)
             ? $"{MathF.Round(value * 100f).ToString(CultureInfo.InvariantCulture)}%"
             : WeaponStats.Format(value);
+
+    public string Display(Stat stat, ShipConfig ship) => stat switch
+    {
+        Stat.HoldCapacity => HoldCapacity(ship).ToString(CultureInfo.InvariantCulture),
+        Stat.OreScoop => WeaponStats.Format(OreScoopRadius(ship)) + "PX",
+        Stat.ScoopRadius => WeaponStats.Format(ScoopRadius) + "PX",
+        Stat.WarpReduction or Stat.Invulnerability or Stat.ShieldRecharge or Stat.ShieldDelay
+            or Stat.RamGrace or Stat.ImpactGrace => Format(stat, this[stat]) + "S",
+        _ => Format(stat, this[stat]),
+    };
 }
 
 public sealed class WeaponInstance(WeaponDef def, int level = 1, int branch = -1)

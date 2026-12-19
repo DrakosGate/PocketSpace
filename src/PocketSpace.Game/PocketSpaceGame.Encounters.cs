@@ -264,7 +264,9 @@ public sealed partial class PocketSpaceGame
                 (Config.Ship.Extent + 2) * (Config.Ship.Extent + 2) && ShipTouches(shot.Position, 1.5f))
             {
                 stopped = true;
-                IncomingDamage(shot.Boss ? "boss-gun" : "elite-gun", shot.Boss ? cfg.BossDamage : cfg.EliteDamage);
+                var damage = (shot.Boss ? cfg.BossDamage : cfg.EliteDamage) - Stats[Stat.ShotReduction];
+                if (damage > 0)
+                    IncomingDamage(shot.Boss ? "boss-gun" : "elite-gun", damage);
                 if (Phase != GamePhase.Playing)
                     return;
             }
@@ -284,7 +286,7 @@ public sealed partial class PocketSpaceGame
             return;
         DamageDisplay = 2.5f;
         _gunGrace = 0.45f; // a bolt can never grant immunity to an asteroid
-        _screenDelay = Config.Ship.ShieldDelay;
+        _screenDelay = Stats[Stat.ShieldDelay];
         _repairDelay = 6f;
         var before = (HullHp, ShieldHp, ArmorHp);
         var shield = MathF.Min(ShieldHp, damage);

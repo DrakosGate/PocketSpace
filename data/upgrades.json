@@ -12,8 +12,8 @@
   "masteryGrowth": 1.32,
   "masteries": [
     { "id": "msSurvival", "branch": "survival", "name": "SURVIVAL MASTERY", "short": "MASTERY", "maxLevel": 15,
-      "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-      "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] },
+      "desc": "+0.02s protection after impacts per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+      "effects": [ { "stat": "impactGrace", "op": "add", "value": 0.02 } ] },
     { "id": "msEngines", "branch": "engines", "name": "ENGINES MASTERY", "short": "MASTERY", "maxLevel": 15,
       "desc": "+1% Thrust and Max Speed per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
       "effects": [ { "stat": "thrust", "op": "pct", "value": 0.01 }, { "stat": "maxSpeed", "op": "pct", "value": 0.01 } ] },
@@ -21,8 +21,8 @@
       "desc": "+1% Weapon Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
       "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
     { "id": "msMining", "branch": "mining", "name": "MINING MASTERY", "short": "MASTERY", "maxLevel": 15,
-      "desc": "+2% Pickup Radius per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-      "effects": [ { "stat": "magnet", "op": "pct", "value": 0.02 } ] }
+      "desc": "+0.5px instant pickup radius per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+      "effects": [ { "stat": "scoopRadius", "op": "add", "value": 0.5 } ] }
   ],
   "branches": [
     { "id": "survival", "name": "SURVIVAL", "color": "#ff5a5a" },
@@ -92,8 +92,8 @@
       "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ]
     },
     {
-      "id": "magnetCoil", "branch": "mining", "name": "MAGNET COIL MK2", "short": "MAGNET MK2", "maxLevel": 5,
-      "desc": "+10% Pickup Radius", "cost": { "iron": 20 },
+      "id": "magnetCoil", "branch": "mining", "name": "TRACTOR ARRAY", "short": "TRACTOR", "maxLevel": 5,
+      "desc": "+10% Ore and XP Magnet range", "cost": { "iron": 20 },
       "effects": [ { "stat": "magnet", "op": "pct", "value": 0.10 } ]
     },
     {

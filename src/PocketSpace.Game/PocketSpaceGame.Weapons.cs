@@ -247,7 +247,7 @@ public sealed partial class PocketSpaceGame
                 continue;
             }
             var goal = orbit;
-            if (firing && HuntTarget(w.Drones[i], s.Length) is { } prey)
+            if (firing && HuntTarget(w.Drones[i], s.Length * Stats[Stat.DroneRange]) is { } prey)
                 goal = prey.Position;
             var delta = WrappedDelta(w.Drones[i], goal);
             var length = delta.Length();

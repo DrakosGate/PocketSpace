@@ -41,7 +41,7 @@ Each defeated Boss awards at most one Module. Its two Modules are exclusive to t
 
 **Distress Beacon** occupies two Ship Slots. It increases the spawn weight of non-Iron rocks by 40% of the base weight. At 3:30 in each stage, a violet armed Elite arrives when a hunter slot is free. Defeat it before cracking that stage's Boss to reroll an empty drop once. The reroll excludes Diadem. A missed Boss gives no roll.
 
-The two Legendaries have different routes. Diadem grants one extra Weapon Slot. Star Forge adds 20 percentage points to the extra Ore chance for the fleet. It costs 10,000 in barter value and appears on roughly one trip in 2,500.
+The two Legendaries have different routes. Diadem grants one extra Weapon slot. If the Ship already has enough slots for every Weapon in its pool, Diadem grants a Support slot instead. Star Forge adds 20 percentage points to the extra Ore chance for the fleet. At 120%, each normal drop pays one guaranteed extra unit and has a 20% chance to pay a second. Star Forge costs 10,000 in barter value and appears on roughly one trip in 2,500.
 
 ## Playtest baseline
 

@@ -93,8 +93,8 @@
         "desc": "+1% XP gain per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.01 } ] },
       { "id": "ibmSalvage", "branch": "salvage", "name": "SALVAGE MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+2% Pickup Radius per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-        "effects": [ { "stat": "magnet", "op": "pct", "value": 0.02 } ] }
+        "desc": "+0.5px instant pickup radius per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "scoopRadius", "op": "add", "value": 0.5 } ] }
     ],
     "branches": [
       { "id": "burn",    "name": "AFTERBURN", "color": "#e07a3a" },
@@ -118,9 +118,9 @@
       { "id": "ibCyclers", "branch": "guns", "name": "FAST CYCLERS", "short": "CYCLERS", "maxLevel": 5,
         "desc": "+5% Fire Rate", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 } ] },
-      { "id": "ibHardpoint", "branch": "guns", "name": "HARDPOINT", "maxLevel": 1,
-        "desc": "+1 Weapon slot", "cost": { "gold": 45, "crystal": 25 }, "prereq": "ibCalibration", "prereqLevel": 3,
-        "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
+      { "id": "ibHardpoint", "branch": "guns", "name": "MOD RACK", "maxLevel": 1,
+        "desc": "+1 Mod slot", "cost": { "gold": 45, "crystal": 25 }, "prereq": "ibCalibration", "prereqLevel": 3,
+        "effects": [ { "stat": "modSlots", "op": "add", "value": 1 } ] },
       { "id": "ibDropTank", "branch": "guns", "name": "DROP TANK", "maxLevel": 3,
         "desc": "Start with a random Weapon. Rank 2 starts it at level 2. Rank 3 offers a choice",
         "cost": { "silver": 35, "crystal": 30 }, "prereq": "ibCyclers", "prereqLevel": 2,
@@ -139,7 +139,7 @@
         "prereq": "ibFlightSim", "prereqLevel": 2,
         "effects": [ { "stat": "rerolls", "op": "add", "value": 1 } ] },
       { "id": "ibScoop", "branch": "salvage", "name": "SCOOP", "maxLevel": 5,
-        "desc": "+15% Pickup Radius", "cost": { "iron": 20 },
+        "desc": "+15% Ore and XP Magnet range", "cost": { "iron": 20 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.15 } ] },
       { "id": "ibBlackBox", "branch": "salvage", "name": "WARP RELAY", "maxLevel": 3,
         "desc": "-0.5s Warp Time", "cost": { "gold": 30, "copper": 50 },

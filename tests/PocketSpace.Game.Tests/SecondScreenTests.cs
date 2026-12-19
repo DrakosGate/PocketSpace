@@ -170,18 +170,19 @@ public class SecondScreenTests : IDisposable
         foreach (var (w, h) in new[] { (UiW, UiH), (270, 310), (480, 270) })
         foreach (var boss in new[] { false, true })
         {
-            var l = SecondScreenLayout.For(w, h, resources: 6, weapons: 6, passives: 4, hasMods: true, boss);
+            var l = SecondScreenLayout.For(w, h, resources: 6, weapons: 6, passives: 6, hasMods: true, boss);
             Assert.True(l.XpBarY > l.HeaderY && l.StatusY > l.XpBarY && l.CargoTitleY > l.StatusY);
             for (var i = 0; i < 6; i++)
                 AssertInside(l.Cargo(i), w, l.LoadoutTitleY);
             for (var i = 0; i < 6; i++)
                 AssertInside(l.Item(0, i), w / 2 + 3, l.ModsY);
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < 6; i++)
             {
                 var r = l.Item(1, i);
                 Assert.True(r.X >= w / 2 - 3 && r.X + r.W <= w && r.Y + r.H <= l.ModsY, $"passive {i} at {size} {w}x{h}");
-                AssertInside(l.Mod(i, 4), w, h);
             }
+            for (var i = 0; i < 5; i++)
+                AssertInside(l.Mod(i, 5), w, h);
             if (size <= TextSize.Normal)
             {
                 Assert.True(l.ItemNames, $"names fit at {size} {w}x{h}");

@@ -517,12 +517,7 @@ public sealed partial class PocketSpaceGame
             : Phase == GamePhase.Home
             ? Config.Difficulty.Hub.OrePerBreak // hub practice rocks: a little ore, banked on pickup
             : Config.Asteroids.Sizes.Get(asteroid.Size).Ore * type.OreBase;
-        for (var i = 0; i < ore; i++)
-        {
-            AddPickup(PickupKind.Ore, type.ResourceIndex, 1, asteroid.Position, sparks && i == 0 && Phase == GamePhase.Playing);
-            if (Phase == GamePhase.Playing && Stats.OreYield > 0f && _rng.NextDouble() < Stats.OreYield)
-                AddPickup(PickupKind.Ore, type.ResourceIndex, 1, asteroid.Position);
-        }
+        DropOre(type.ResourceIndex, ore, asteroid.Position, sparks);
         // Volatile: queue a blast (resolved after this tick's hits, so chains can't recurse)
         if (type.Explosion is { } blast && Phase == GamePhase.Playing)
             _pendingBlasts.Add((asteroid.Position, blast.Radius * blast.SizeScale[Math.Min(blast.SizeScale.Length - 1, AsteroidTypeDef.SizeIndex(asteroid.Size))], blast.Damage, type.ColorValue));
@@ -692,6 +687,23 @@ public sealed partial class PocketSpaceGame
 
     // ---------------------------------------------------------------- pickups, XP, cargo
 
+    private void DropOre(int resource, int amount, Vector2 position, bool sparks = false)
+    {
+        var yieldBonus = Phase == GamePhase.Playing ? Stats.OreYield : 0f;
+        for (var i = 0; i < amount; i++)
+        {
+            AddPickup(PickupKind.Ore, resource, 1, position, sparks && i == 0 && Phase == GamePhase.Playing);
+            if (yieldBonus <= 0f)
+                continue;
+            // 120% gives one extra unit and a 20% chance of a second. Keep one roll and one bonus pickup.
+            var extra = (int)yieldBonus;
+            if (_rng.NextDouble() < yieldBonus - extra)
+                extra++;
+            if (extra > 0)
+                AddPickup(PickupKind.Ore, resource, extra, position);
+        }
+    }
+
     private void AddPickup(PickupKind kind, int resource, int value, Vector2 position, bool spark = false)
     {
         var drops = Config.Asteroids.Drops;
@@ -720,8 +732,9 @@ public sealed partial class PocketSpaceGame
         var cfg = Config.Ship;
         var damping = MathF.Exp(-Config.Asteroids.Drops.Damping * dt);
         var collecting = (Phase == GamePhase.Playing || (Phase == GamePhase.Home && !Departing)) && Ship.Alive;
-        var collectRadius = cfg.Radius + cfg.PickupRadius;
-        var magnetised = ModOf(ModKind.Magnetised);
+        var oreScoop = Stats.OreScoopRadius(cfg);
+        var oreRange = Stats.OreRange(cfg);
+        var xpRange = Stats.XpRange(cfg);
         for (var i = Pickups.Count - 1; i >= 0; i--)
         {
             var p = Pickups[i];
@@ -736,25 +749,24 @@ public sealed partial class PocketSpaceGame
             {
                 var delta = WrappedDelta(p.Position, Ship.Position);
                 var distance = delta.Length();
-                if (distance <= collectRadius)
+                var ore = p.Kind == PickupKind.Ore;
+                if (distance <= (ore ? oreScoop : Stats.ScoopRadius))
                 {
                     Pickups.RemoveAt(i);
                     Collect(p);
                     continue;
                 }
-                var magnet = p.Kind == PickupKind.Xp
-                    ? cfg.XpMagnetRadius * Stats.Magnet
-                    : cfg.MagnetRadius * Stats.Magnet * Stats.OreMagnet;
-                if (distance < magnet)
-                    p.Velocity += delta / distance * (cfg.MagnetPull * dt);
-                else if (p.Kind == PickupKind.Ore && Phase == GamePhase.Playing && (magnetised != null || p.Pull > 0f)
-                    && p.Life < Config.Asteroids.Drops.OreLifetime - MagnetisedDelay)
+                // The local magnet helps an evolved weapon retrieve its own ore after the initial scatter.
+                var local = distance < (ore ? oreRange : xpRange) ? cfg.MagnetPull : 0f;
+                var remote = ore && Phase == GamePhase.Playing && p.Life < Config.Asteroids.Drops.OreLifetime - OrePullDelay
+                    ? p.Pull : 0f;
+                if (local + remote > 0f)
+                    p.Velocity += delta / distance * ((local + remote) * Stats.MagnetPull * dt);
+                if (remote > 0f)
                 {
-                    // Magnetised mod / Mining Beam ore: flies to the ship from anywhere after a brief scatter
-                    p.Velocity += delta / distance * (MathF.Max(magnetised?.Stats.Value ?? 0f, p.Pull) * dt);
                     var speed = p.Velocity.Length();
-                    if (speed > MagnetisedMaxSpeed)
-                        p.Velocity *= MagnetisedMaxSpeed / speed;
+                    if (speed > OrePullMaxSpeed)
+                        p.Velocity *= OrePullMaxSpeed / speed;
                 }
             }
             p.Position = Wrap(p.Position + p.Velocity * dt);
@@ -762,9 +774,9 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    /// <summary>Magnetised mod: seconds of normal scatter before ore heads for the ship, and its top speed.</summary>
-    public const float MagnetisedDelay = 0.3f;
-    public const float MagnetisedMaxSpeed = 240f;
+    /// <summary>Scatter time and top speed for weapons that retrieve their drops.</summary>
+    private const float OrePullDelay = 0.3f;
+    private const float OrePullMaxSpeed = 240f;
 
     public int HoldCapacity => Stats.HoldCapacity(Config.Ship);
 
@@ -973,7 +985,9 @@ public sealed partial class PocketSpaceGame
                 DamageAsteroid(asteroid, damage, ship.Velocity, asteroid.Position, "ram");
                 if (asteroid.Hp <= 0f)
                 {
-                    ship.Invulnerable = MathF.Max(ship.Invulnerable, 0.12f); // past the pieces it split into
+                    ship.Invulnerable = Stats[Stat.RamGrace]; // past the pieces it split into
+                    if (Stats[Stat.RamShards] > 0)
+                        SpawnShrapnel(asteroid, asteroid.Position, (int)Stats[Stat.RamShards], 2f * Stats.Damage, HullColor, "serrated");
                     AddShake(Config.Juice.Shake.LargeBreak * 0.5f);
                     break;
                 }
@@ -1006,13 +1020,14 @@ public sealed partial class PocketSpaceGame
     private bool Rams(Asteroid asteroid)
     {
         var cfg = Config.Ship;
-        if (cfg.RamArc <= 0f || cfg.RamDamage <= 0f)
+        var arc = Stats[Stat.RamArc];
+        if (arc <= 0f || cfg.RamDamage <= 0f)
             return false;
         var to = WrappedDelta(Ship.Position, asteroid.Position);
         if (to.LengthSquared() < 1e-4f)
             return true;
         var cos = Vector2.Dot(Vector2.Normalize(to), Ship.Forward);
-        return cos >= MathF.Cos(cfg.RamArc * MathF.PI / 180f);
+        return cos >= MathF.Cos(arc * MathF.PI / 180f);
     }
 
     /// <summary>A point of the ship's local space (nose toward -y) in the world.</summary>
@@ -1037,7 +1052,6 @@ public sealed partial class PocketSpaceGame
         {
             _primedCells--;
             ShieldHp = MathF.Max(0, ShieldHp - Config.Ship.ShieldHp);
-            ship.Invulnerable = Config.Ship.ShieldInvulnerability;
             AddEffect(EffectKind.Ring, ship.Position, ship.Position, 14f, 0.4f, ShieldColor);
             Event?.Invoke(GameEvent.ShieldHit, ship.Position);
             Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
@@ -1047,7 +1061,6 @@ public sealed partial class PocketSpaceGame
             // Armour: a plate breaks off instead of the hull
             ArmorPlates--;
             ArmorHp = MathF.Max(0, ArmorHp - Config.Ship.ArmorHp);
-            ship.Invulnerable = Config.Ship.ShieldInvulnerability;
             AddEffect(EffectKind.Ring, ship.Position, ship.Position, Config.Ship.Extent + 5f, 0.35f, HullColor);
             for (var i = 0; i < 8; i++)
                 AddParticle(
@@ -1069,7 +1082,6 @@ public sealed partial class PocketSpaceGame
         else if (HullHp > impact)
         {
             HullHp -= impact;
-            ship.Invulnerable = Config.Ship.ShieldInvulnerability;
             AddShake(Config.Juice.Shake.MediumBreak);
             Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
         }
@@ -1078,6 +1090,7 @@ public sealed partial class PocketSpaceGame
             KillShip();
             return;
         }
+        ship.Invulnerable = Stats[Stat.ImpactGrace];
         ShipBreaks(before.HullHp, before.ShieldHp, before.ArmorHp);
     }
 

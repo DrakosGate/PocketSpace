@@ -67,7 +67,7 @@ internal static class Experiments
                     foreach (var p in view.Passives.Passives.Where(p => p.UsesSlot))
                         for (int n = 1; n <= p.MaxLevel; n++)
                             yield return supported with { Support = $"{p.Id}:{n}" };
-                    foreach (var m in view.Weapons.Mods)
+                    foreach (var m in view.Weapons.Mods.Where(m => m.AppliesTo(w)))
                         for (int n = 1; n <= m.MaxLevel; n++)
                             yield return supported with { Support = $"{m.Id}:{n}" };
 

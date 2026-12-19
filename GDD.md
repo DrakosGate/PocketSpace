@@ -303,7 +303,7 @@ A level-up pauses the simulation and offers three cards. Tap a card or move the 
 
 Card pool rules:
 - Each card is one of: **New weapon**, **Weapon upgrade** (owned weapons below max level), **Branch choice** (a weapon reaching level 4, 8.1), **Passive** (ship upgrade, stackable up to its max level), **Weapon mod** (new or a level, 8.3).
-- Start with four Weapon slots including the starting Weapon, four Support slots and four weapon Mod slots. Filling a category still permits upgrades in that category. Workshop Upgrades and Diadem can add Weapon slots. Fitted Modules have a separate budget in section 10.5.
+- Start with four Weapon slots including the starting Weapon, four Support slots and four weapon Mod slots. Filling a category still permits upgrades in that category. Interceptor and Carrier already have room for every Weapon they can draw. Their Workshop upgrades expand Mod and Support capacity respectively. Fitted Modules have a separate budget in section 10.5.
 - **Branch choice:** the card that would take a weapon to level 4 is dealt as **two adjacent cards**, one per path ("LV 4 PATH A" / "PATH B", the branch name and its delta), joined by a bracket labelled with the weapon and an "OR" in the gap. Picking one keeps that path for the run; levels 5+ improve it. The pair counts as one upgrade for the guaranteed-upgrade rule (it can be that upgrade, taking two of the three slots); a random pair that doesn't fit the last slot is skipped.
 - Draw by weight without duplicates. Fallbacks include Repair for up to 35 missing Hull HP and Salvage for 6 Iron, 3 Copper and 1 Gold, subject to Stow.
 - **Guaranteed upgrade (implemented):** when anything owned can still improve (a weapon, passive or mod below max level, a branch choice, or an eligible evolution), **exactly one** card of each hand is drawn (by weight) from those upgrades and dealt at a random position; the other two are drawn from the rest of the pool by the normal weights (so they may be upgrades too). With nothing upgradable the hand is fully random / fallbacks as before. Rerolls follow the same rule; the Starting Cache L3 choice is exempt (still two new level-2 weapons).
@@ -341,7 +341,7 @@ Pocket has eight Evolution recipes. Orbit Drones retain their level-five paths o
 | Pulse Blaster + Turn Servos | **Gatling Pulse** | twin bolts in bursts of 3, 2 damage, 0.2 s |
 | Swarm + Overcharge | **Swarm Rack** | 6 missiles, 2 damage, 18 px blast, 1.2 s, turn 7 |
 | Torpedo + Heavy Rounds | **Siege Torpedo** | 14 damage, 68 px blast, 0.95 s. Overkill powers one 42 px aftershock after 0.25 s, capped at 4 damage per rock. Boss parts are immune to the aftershock. |
-| Beam Laser + Cargo Hooks | **Mining Beam** | forward beam 200 px x 7, 4 damage per 0.12 s, on 1.2 s / off 0.9 s; ore from rocks the beam breaks flies to the ship from anywhere (`collect` 420 px/s^2, like Magnetised) |
+| Beam Laser + Cargo Hooks | **Mining Beam** | Forward beam 200 px × 7, 4 damage per 0.12 s, 1.2 s on / 0.9 s off. Pulls its own Ore from anywhere at 420 px/s². |
 | Mine Layer + Magnet Coil | **Cluster Mines** | 5 mines a drop (max 15), 5 damage, 22 px, 1.8 s; armed mines drift at 60 px/s onto the nearest rock within 70 px (`hunt` / `length`) |
 | Chain Arc + Engine Tuning | **Storm Coil** | 4 jumps, each forking to 2 rocks, 4 damage +25% per jump, 150 px reach, 0.9 s |
 | Nova Pulse + Phase Shield | **Supernova** | 100 px, 5 damage, push 110 (double ring), 2.8 s; rocks hit burst 0.4 s later (30 px, 3 damage, 2 deep) |
@@ -368,14 +368,18 @@ Pocket has eight Evolution recipes. Orbit Drones retain their level-five paths o
 | Turn Servos | +8% rotation speed | Direct hits mark a target for missiles and Hunters for 1.25 s. Breaking a large rock on contact marks its largest child. |
 | Overcharge | +8% Fire Rate | Adds to other rate bonuses |
 | Heavy Rounds | +10% damage | Torpedo passes up to two intervening small rocks for 2 chip damage each. |
-| Magnet Coil | +20% pickup radius | With Torpedo or Siege, six spark ore pickups arm a gravity burst. |
+| Magnet Coil | +20% base Magnet range for Ore and XP | With Torpedo or Siege, six spark ore pickups arm a gravity burst. |
 | Prospector | +10% XP gain | Progress |
 | Ore Yield | +10% ore drop (random extra unit) | Economy |
 | Spare Plate | +1 Armour Plate | Two ranks, uses no Support slot |
-| Damper Field | +10% braking drag off thrust | A direct hit primes a 32 px burst after 0.25 s for 3 damage. One trigger per 0.6 s. |
+| Damper Field | +10% braking drag off thrust | A direct hit primes a 32 px burst after 0.25 s for 3 damage. One trigger per 0.6 s. Turret gets only the burst in a single rank. |
 | Phase Shield | −10% Shield recharge time | First rank adds one empty Shield Charge |
 | Life Steal | Heal 5% of eligible damage per rank | Three ranks. All Weapons share a cap of 0.5 HP/s per rank. |
-| Cargo Hooks | Double Ore Magnet range | One rank |
+| Cargo Hooks | Instantly collect Ore inside Magnet range | One rank. XP still travels to the Ship. |
+
+Pocket starts pulling Ore at 36 px and XP at 54 px. Normally each drop must reach 9 px to count. With Cargo Hooks, a flyby at 30 px gathers Ore immediately. A rank of Magnet Coil widens that sweep to 43.2 px and starts pulling XP at 64.8 px.
+
+Mining Beam, Ore Crusher and Carrier Wing retrieve only the Ore from rocks they break. After 0.3 s of scatter, their pull adds to the local Magnet pull, up to 240 px/s. Other Ore stays in the field until approached or expired.
 
 These effects last for the current round. The first compatible pair activates immediately in either pick order. Direct hits include unreflected bolts, pellets and forward beam ticks from any mount. Automatic fire works. Sweep and other autonomous hits cannot activate the aiming bonuses.
 
@@ -389,7 +393,9 @@ Support ranks come from `passives.json`. Apply `firstLevel` once and `effects` p
 
 ### 8.3 Weapon mods (implemented)
 
-A card category in `weapons.json` `"mods"`: each mod has 3 levels, applies to **every** weapon's hits and takes one of 4 mod slots (`levelup.json` `maxMods`). Mods show as "NEW MOD" / "MOD LV n" cards, in the HUD icon row after the passives (icons with corner dots) and as a "MODS" row (icon, name, level) on the round pause screen. Every weapon hit goes through one path (`WeaponHit`); shrapnel and Volatile blasts never trigger mods.
+Each Mod has three ranks and uses one Mod slot. Piercing and Ricochet enter the draw only while the pilot has a Weapon that fires bolts or pellets. Carrier never draws either. Shrapnel and Volatile blasts never trigger Mods.
+
+The HUD marks Mods with corner dots. The pause screen lists each Mod and rank, using icons and ranks when names would overflow.
 
 | Mod | Effect (L1 / L2 / L3) | Visual tell |
 |---|---|---|
@@ -398,7 +404,7 @@ A card category in `weapons.json` `"mods"`: each mod has 3 levels, applies to **
 | Fragmenting | 35 / 50 / 65% of hits throw 3 / 3 / 4 shrapnel shards (0.5 damage each) | Orange shards |
 | Cryo | Hit rocks move at 0.6 / 0.5 / 0.4x speed for 1.5 / 1.8 / 2.2 s (heading unchanged) | Outline frosts blue, white frost glints |
 | Incendiary | Hit rocks burn for 1 / 1.5 / 2 damage/s (x damage stat) over 2 / 2 / 2.5 s, ticking every 0.5 s | Outline flickers red, rising embers |
-| Magnetised | Ore from broken rocks flies to the ship from anywhere (260 / 420 / 640 px/s^2) | Magenta streaks on the ore |
+| Core Drill | Weapon hits deal 15 / 30 / 50% extra damage to Large rocks and Boss parts | Magenta drill icon |
 | Critical | 10 / 15 / 20% chance of x2 damage | White four-point star flash and a metallic ping (`Sfx.Crit`) |
 
 There is no edge-wrap mod: shots already wrap.
@@ -434,7 +440,7 @@ Banked Ore, unlocked designs, cleared Risks, Feat progress, Mastery, Fleet resea
 ### 9.2 Protection and recovery
 
 - **Launch Shield** grants temporary invulnerability as flight begins. It starts at 2 s on Pocket. It adds no rechargeable Shield HP.
-- **Shield** starts empty. Each Charge holds 24 HP and takes 30 s to prime before modifiers. Fully spent impact Charges prime again. Gun damage pauses recovery for a base 6 s, then depleted HP in primed Charges refills at 4 HP/s. Partial HP can absorb gunfire. A rock requires a full Charge.
+- **Shield** starts empty. Each Charge holds 24 HP and takes 30 s to prime before modifiers, or 24 s on Carrier. Fully spent impact Charges prime again. Gun damage pauses recovery for a base 6 s, then depleted HP in primed Charges refills at 4 HP/s. Partial HP can absorb gunfire. A rock requires a full Charge.
 - **Armour** starts full when equipped. A Plate has 20 HP, or 45 on Hauler. Armour does not regenerate.
 - **Repair Bots** restore 0.25 Hull HP/s per Fleet rank after 6 s without a hit, up to rank three.
 - **Life Steal** heals from damage actually dealt by Weapon hits. All projectiles, targets and Weapons draw on the same allowance. At most one second of unused healing accumulates.
@@ -481,8 +487,8 @@ Spend the active Ship’s banked Ore. A node requires its prerequisite at the in
 | | Fast Loader | 5 | +5% fire rate | 30 Iron, 8 Copper | - |
 | | Armoury Slot | 1 | Slots 4 -> 5 weapons | 40 Gold, 20 Crystal | Calibrated Optics 3 |
 | | Starting Cache | 3 | Begin each round with a random weapon: level 1 at node level 1, weapon level 2 at node level 2, a choice of two level-2 weapons at node level 3 | 30 Silver, 30 Crystal | Fast Loader 2 |
-| **Mining** | Magnet Coil Mk2 | 5 | +10% base pickup radius | 20 Iron | - |
-| | Ore Refinery | 5 | +5% chance of an extra ore per drop | 50 Iron, 15 Copper | Magnet 1 |
+| **Mining** | Tractor Array | 5 | +10% base Magnet range for Ore and XP | 20 Iron | - |
+| | Ore Refinery | 5 | +5% chance of an extra ore per drop | 50 Iron, 15 Copper | Tractor Array 1 |
 | | Prospector's Lens | 5 | +5% base XP gain | 35 Iron | - |
 | | Level-Up Reroll | 3 | +1 reroll per round (Interact on the cards, or the touch Interact button) | 30 Silver, 10 Gold | Prospector 2 |
 | | Cargo Scanner | 3 | Slightly raises rare asteroid weights (+8%) | 50 Gold, 30 Crystal | Ore Refinery 2 |
@@ -514,22 +520,31 @@ Each later Feat requires two different methods on separate safe returns. Interce
 | Ship | Feel | Starts with | Weapons | Themed evolutions | Workshop |
 |------|------|-------------|---------|-------------------|----------|
 | POCKET | the original, unchanged | Blaster | all 8 | the eight in 8.1 | `upgrades.json` |
-| HAULER (gold) | big boxy freighter, slow, heavy turning, big magnet | Breaker (slow hard slugs; RIVET / WRECKER) | Breaker, Spread, Beam, Mines, Nova | Breaker + Ore Yield = Ore Crusher (ore flies to you); Nova + Armour Plating = Quake; Beam + Hooks = Mining Beam. Spread + Damper Field gives Flak Cannon. | HULL / CARGO / DRIVE / TOOLS, `hl*` nodes |
+| HAULER (gold) | big boxy freighter, slow, heavy turning, big magnet | Breaker (slow hard slugs; RIVET / WRECKER) | Breaker, Spread, Beam, Mines, Nova | Breaker + Ore Yield = Ore Crusher (ore flies to you); Nova + Hull Plating = Quake; Beam + Hooks = Mining Beam. Spread + Damper Field gives Flak Cannon. | HULL / CARGO / DRIVE / TOOLS, `hl*` nodes |
 | INTERCEPTOR (pink) | tiny dart, very fast, twitchy, long drift | Needler (rapid short-range needles; STREAM / RAIL) | Needler, Spread, Chain, Seeker | Needler + Servos = Rail Driver; Spread + Targeting CPU = Flak Storm; Chain + Engine = Storm Coil | AFTERBURN / GUNS / PILOT / SALVAGE, `ib*` nodes |
 | CARRIER (blue) | slow hexagonal mothership, fights with drones | Escort Wing (drones that fly out to ram rocks; PICKET / STRIKE WING) | Escort Wing, Seeker, Mines, Nova | Escort Wing + Drone Bay = Carrier Wing (ore flies to you); Nova + Shield = Supernova | HANGAR / SHIELDS / LOGISTICS / ENGINES, `cv*` nodes |
 | DESTROYER (teal) | long gunship, very hard to fly: turn inertia (`turnAccel`), long drift, a long narrow hull (4 collision circles) | Twin Battery (blasters fire from the bow AND the stern; SALVO / HEAVY SHELL) | Twin Battery, Spread (also fires both ways), Seeker, Mines, Chain | Twin Battery + Heavy Rounds = Dreadnought Guns; Spread + Fire Control = Broadside | HELM / GUNNERY / HULL / SALVAGE, `dd*` nodes |
 | SWORDFISH (orange) | Always moving in The Belt at 110 px/s or faster. Rams Small and Medium rocks head-on. | Harpoon with Volley or Barbed | Harpoon, Spread, Chain, Seeker, Nova | Harpoon + Engine Tuning gives Trident. Chain + Engine Tuning gives Storm Coil. Spread + Damper Field gives Flak Cannon. | SPEED / BILL / SPEARS / SURVIVAL |
 | TURRET (lilac) | anchored in the middle in rounds (`anchored`): it can only turn, so the player keeps swinging it round; big magnet; it still flies (slowly) at The Hold | Autocannon (long-range rapid fire; QUAD / RAILGUN) | Autocannon, Orbit Drones, Beam, Chain, Nova, Seeker | Autocannon + Overcharge = Citadel Guns; Beam + Turn Servos = Lighthouse | GUNS / MOUNT / RADAR / SUPPLY, `tu*` nodes |
 
-The Support pool depends on the Ship. Hauler can earn Armour Plating. Carrier’s Drone Bay adds a Drone to each drone weapon. Targeting CPU and Fire Control belong to Interceptor and Destroyer respectively. Swordfish specialises in ramming and Turret in surviving without thrust.
+The Support pool depends on the Ship. Targeting CPU and Fire Control belong to Interceptor and Destroyer respectively. Swordfish specialises in ramming and Turret in surviving without thrust.
 
 **Ship tuning in playtest**
 
-- Interceptor’s Mod Rack adds a weapon Mod slot. Carrier’s Command Deck adds a Support slot and Flight Control extends Drone targeting range by 15% per rank.
-- Swordfish’s Honed Bill widens the ram arc by 3° per side per rank and adds 12% Ram Damage at rank one. Tempered Bill grants 0.06 s more protection per rank after a Ram kill. Serrated Bill releases two Shards per rank on a Ram kill.
-- Turret’s Bunker Plates add one Plate and 0.15 s of protection after impacts per rank. Shock Mounts extend protection against repeated gunfire by 0.1 s per rank.
-- Survival Mastery on Pocket adds 0.02 s of impact protection per rank. Carrier’s Shield branch Mastery shortens the delay before Shield recovery by 0.1 s per rank.
+- Hauler’s Hull Plating adds one Armour Plate and 20 Stow per Ore each rank. It still unlocks Quake with Nova.
+- Interceptor’s Mod Rack adds a weapon Mod slot. Carrier’s Command Deck adds a Support slot.
+- Carrier’s Flight Control extends Drone targeting range by 15% per rank. Drone Bay adds one Drone per rank. Picket level five improves pursuit speed and attack rate. Its six Drones leave room for both Drone Bay ranks under the limit of eight.
+- Carrier needs Shield Capacitor before buying Fast Emitters. Fast Emitters and Phase Shield shorten charge time to 2.4 s at full ranks. Shields Mastery cuts the separate delay after gunfire by 0.1 s per rank.
+- Swordfish’s Honed Bill widens the ram arc by 3° per side per rank and adds 12% Ram Damage at rank one. Bill Mastery adds another 1° per side per rank. Tempered Bill grants 0.06 s more protection per rank after a Ram kill. Serrated Bill releases two Shards per rank on a Ram kill.
+- Turret’s Bunker Plates add one Plate and 0.15 s of protection after impacts per rank. Each rank of Shock Mounts reduces incoming shot damage by 2 before it reaches Shield, Armour or Hull.
+- Pocket, Hauler, Destroyer, Swordfish and Turret can earn 0.02 s of extra protection per Mastery rank after surviving a rock impact or blast. The base protection lasts 0.75 s.
+- Ship tractor upgrades extend local Magnet range. Fleet Tractor Tugs increase pull strength by 10% per rank. Mining, Cargo and Salvage Mastery add 0.5 px per rank to the distance at which a Ship instantly collects Ore and XP.
+- Core Drill replaces Magnetised. Resumed runs retain the Mod rank. Even a fully equipped Hauler with five Magnet Coil ranks and Cargo Hooks has to fly within 130 px to scoop ordinary Ore.
 - Ore Yield above 100% carries through. At 120%, a normal unit earns one guaranteed extra unit and a 20% chance of another.
+
+**Upgrade checks.** The [balance runner](tools/Balance/README.md) ran 207 draft scenarios across seeds 6210–6229 on both `b4903f3` and the revised upgrades. The baseline dealt Carrier 717 incompatible Piercing or Ricochet cards and Turret 567 braking-only ranks. Both totals fell to zero. Of 60 fully upgraded runs per Ship, 30 Carriers finished with a fifth Support and 52 Interceptors with a fifth Mod.
+
+The automated pilots survived 408 of 4,140 runs before the changes and 398 after. The same scenarios averaged 84.3 Ore per minute immediately before the Magnet and Core Drill changes and 79.1 after. Check collection income with human pilots, particularly on Hauler and Destroyer. Swordfish survived zero of 580 runs in either build. The pilot skips evasive steering on ram Ships. Check Swordfish with a human pilot before drawing conclusions about its difficulty.
 
 **Handling keys** (ship overrides): `turnAccel` (rad/s^2; 0 = instant): the turn rate builds up and dies away at this rate, so Classic keeps swinging after the stick is let go; Directional brakes in time to stop on the asked heading. Turn upgrades scale it too. `hull`: collision circles `[x, y, r]` along a long hull (rocks and blasts test each). `guns`: mounts `[x, y, angle]`; blasters and spreads fire from every mount at once (the blaster's live-bullet cap is per mount). `minSpeed` (rounds only): the speed never drops below it, topped up along the heading. `ramArc` / `ramDamage`: a Small or Medium rock touching the hull within `ramArc` degrees of the nose takes `ramDamage` x damage x the new `ram` stat; if that breaks it the ship is unharmed (a base 0.12 s of grace past the pieces), otherwise it's an ordinary hit. `anchored` (rounds only): no thrust and no movement, only turning; the ship stays where it spawns, the middle. The demo pilot meets rocks head on with a ram ship, and steers its velocity (not just its heading) with a heavy-turning ship so it can still reach the wormholes.
 

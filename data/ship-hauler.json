@@ -71,8 +71,8 @@
   ],
   "passives": [
     {
-      "id": "plating", "name": "HULL PLATING", "desc": "+1 Armour Plate", "color": "#c8a05a", "maxLevel": 2,
-      "effects": [ { "stat": "armor", "op": "add", "value": 1 } ],
+      "id": "plating", "name": "HULL PLATING", "desc": "+1 Armour Plate and +20 Stow per Ore", "color": "#c8a05a", "maxLevel": 2,
+      "effects": [ { "stat": "armor", "op": "add", "value": 1 }, { "stat": "holdCapacity", "op": "add", "value": 10 } ],
       "icon": [[3,3,13,3],[13,3,13,13],[13,13,3,13],[3,13,3,3],[3,8,13,8],[8,3,8,13]]
     }
   ],
@@ -88,11 +88,11 @@
     "masteryGrowth": 1.32,
     "masteries": [
       { "id": "hlmHull", "branch": "hull", "name": "HULL MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] },
+        "desc": "+0.02s protection after impacts per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "impactGrace", "op": "add", "value": 0.02 } ] },
       { "id": "hlmCargo", "branch": "cargo", "name": "CARGO MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+2% Pickup Radius per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-        "effects": [ { "stat": "magnet", "op": "pct", "value": 0.02 } ] },
+        "desc": "+0.5px instant pickup radius per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "scoopRadius", "op": "add", "value": 0.5 } ] },
       { "id": "hlmDrive", "branch": "drive", "name": "DRIVE MASTERY", "short": "MASTERY", "maxLevel": 15,
         "desc": "+1% Thrust and Max Speed per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "thrust", "op": "pct", "value": 0.01 }, { "stat": "maxSpeed", "op": "pct", "value": 0.01 } ] },
@@ -120,7 +120,7 @@
         "desc": "-0.5s Warp Time", "cost": { "gold": 25, "copper": 40 },
         "effects": [ { "stat": "warpReduction", "op": "add", "value": 0.5 } ] },
       { "id": "hlTractor", "branch": "cargo", "name": "TRACTOR FIELD", "short": "TRACTOR", "maxLevel": 5,
-        "desc": "+12% Pickup Radius", "cost": { "iron": 25 },
+        "desc": "+12% Ore and XP Magnet range", "cost": { "iron": 25 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.12 } ] },
       { "id": "hlSmelter", "branch": "cargo", "name": "SMELTER", "maxLevel": 5,
         "desc": "+6% chance of extra Ore", "cost": { "iron": 45, "copper": 15 }, "prereq": "hlTractor",

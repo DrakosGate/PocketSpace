@@ -1071,7 +1071,7 @@ public sealed class GameConfig
             // Pools: shared ones by id, then its own
             var passives = new List<PassiveDef>();
             foreach (var id in ship.Shared.Passives)
-                passives.Add(FindPassive(id) ?? throw new InvalidDataException($"{file}: unknown shared passive '{id}'."));
+                passives.Add(FindPassive(id)?.ForShip(ship.Handling) ?? throw new InvalidDataException($"{file}: unknown shared passive '{id}'."));
             passives.AddRange(ship.Passives);
             PassiveDef? FindIn(string id) => passives.Find(p => p.Id == id);
             WeaponDef? FindAny(string id) => ship.Weapons.Find(w => w.Id == id) ?? FindWeapon(id);

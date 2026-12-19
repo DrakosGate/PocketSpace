@@ -54,7 +54,6 @@ public static class GameRenderer
                 DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor, game.ReduceFlashes, wrap: !(bossEntering && a.BossPart != BossPart.None));
         if (game.Boss is { } boss)
             BossRenderer.DrawCore(game, canvas, boss, fade);
-        var magnetColor = game.ModOf(ModKind.Magnetised)?.Def.ColorValue ?? 0u;
 
         var coil = game.CoilActive;
         if (game.Designated is { } marked)
@@ -95,12 +94,12 @@ public static class GameRenderer
             {
                 if (coil && p.Spark && game.CoilCharge < PocketSpaceGame.CoilCapacity)
                     canvas.PlotWrapped(x, y - 2, PocketSpaceGame.CoilColor);
-                // 2x2 ore chunk in the resource colour; Magnetised ore streaks toward the ship
+                // Evolved weapons trail their own ore in its resource colour.
                 var color = game.Config.Resources.Resources[p.Resource].ColorValue;
-                if ((magnetColor != 0u || p.Pull > 0f) && p.Velocity.LengthSquared() > 900f && game.Phase == GamePhase.Playing)
+                if (p.Pull > 0f && p.Velocity.LengthSquared() > 900f && game.Phase == GamePhase.Playing)
                 {
                     var tail = p.Position - p.Velocity * 0.035f;
-                    canvas.Line(tail.X, tail.Y, p.Position.X, p.Position.Y, Scale(magnetColor != 0u ? magnetColor : color, 0.75f), wrap: true);
+                    canvas.Line(tail.X, tail.Y, p.Position.X, p.Position.Y, Scale(color, 0.75f), wrap: true);
                 }
                 canvas.PlotWrapped(x, y, color);
                 canvas.PlotWrapped(x + 1, y, color);

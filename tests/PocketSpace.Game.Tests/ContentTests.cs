@@ -874,23 +874,21 @@ public class ContentTests
         Assert.Contains(game.Particles, p => p.Color == game.Config.FindMod("incendiary")!.ColorValue); // embers
     }
 
-    [Fact]
-    public void MagnetisedOreFliesToTheShipFromAnywhere()
+    [Theory]
+    [InlineData(AsteroidSize.Small, 3, 1f)]
+    [InlineData(AsteroidSize.Medium, 3, 1f)]
+    [InlineData(AsteroidSize.Large, 1, 1.15f)]
+    [InlineData(AsteroidSize.Large, 2, 1.30f)]
+    [InlineData(AsteroidSize.Large, 3, 1.50f)]
+    public void CoreDrillBoostsHitsOnlyOnLargeTargets(AsteroidSize size, int rank, float multiplier)
     {
-        int Collected(bool magnetised)
-        {
-            var game = Started();
-            game.Loadout.Weapons.Clear();
-            if (magnetised)
-                GiveMod(game, "magnetised");
-            var rock = Rock(game, game.Ship.Position + new Vector2(150, 90), AsteroidSize.Small, hp: 0.5f, radius: 4f);
-            Call(game, "DamageAsteroid", rock, 5f, Vector2.Zero, rock.Position, "test");
-            Assert.NotEmpty(game.Pickups);
-            Hold(game, 150, fire: false);
-            return game.Cargo.Sum();
-        }
-        Assert.Equal(0, Collected(false));
-        Assert.True(Collected(true) >= 2);
+        var game = Started();
+        Arm(game, "blaster", null, 1);
+        GiveMod(game, "coreDrill", rank);
+        var rock = Rock(game, game.Ship.Position + new Vector2(0, -30), size, radius: 4f);
+        Hold(game, 1);
+        Hold(game, 6, fire: false);
+        Assert.Equal(1000f - multiplier * game.Stats.Damage, rock.Hp, 3);
     }
 
     [Fact]

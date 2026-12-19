@@ -97,11 +97,11 @@
         "desc": "+1% Weapon Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
       { "id": "ddmHull", "branch": "hull", "name": "HULL MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] },
+        "desc": "+0.02s protection after impacts per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "impactGrace", "op": "add", "value": 0.02 } ] },
       { "id": "ddmSalvage", "branch": "salvage", "name": "SALVAGE MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+2% Pickup Radius per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-        "effects": [ { "stat": "magnet", "op": "pct", "value": 0.02 } ] }
+        "desc": "+0.5px instant pickup radius per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "scoopRadius", "op": "add", "value": 0.5 } ] }
     ],
     "branches": [
       { "id": "helm",    "name": "HELM",    "color": "#5fe0b0" },
@@ -142,7 +142,7 @@
         "desc": "+20 Hull HP", "cost": { "iron": 50, "copper": 15 },
         "effects": [ { "stat": "hull", "op": "add", "value": 20 } ] },
       { "id": "ddNets", "branch": "salvage", "name": "SALVAGE NETS", "short": "NETS", "maxLevel": 5,
-        "desc": "+12% Pickup Radius", "cost": { "iron": 20 },
+        "desc": "+12% Ore and XP Magnet range", "cost": { "iron": 20 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.12 } ] },
       { "id": "ddLogbook", "branch": "salvage", "name": "CAPTAINS LOG", "short": "LOGBOOK", "maxLevel": 5,
         "desc": "+6% XP gain", "cost": { "iron": 35 },

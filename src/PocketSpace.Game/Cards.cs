@@ -79,13 +79,13 @@ public static class CardRoller
 
         var weaponBoost = loadout.Weapons.Count < rules.NewWeaponBoostUntil ? rules.NewWeaponBoost : 1f;
         var before = loadout.BuildStats(ship);
-        var maxWeapons = rules.MaxWeapons + before.WeaponSlots;
+        var slots = before.DraftSlots(config);
         foreach (var def in config.Weapons.Weapons)
         {
             var owned = loadout.Weapon(def.Id);
             if (owned == null)
             {
-                if (loadout.OwnsWeapon(def) || def.EvolutionOnly || loadout.Weapons.Count >= maxWeapons || def.Weight <= 0f)
+                if (loadout.OwnsWeapon(def) || def.EvolutionOnly || loadout.Weapons.Count >= slots.Weapons || def.Weight <= 0f)
                     continue;
                 pool.Add((
                     new Card(CardKind.NewWeapon, def.Id, def.Name, 1, def.Desc, [], def.ColorValue, def.Icon),
@@ -152,7 +152,7 @@ public static class CardRoller
             var level = loadout.PassiveLevel(def.Id);
             if (level >= def.MaxLevel || def.Weight <= 0f)
                 continue;
-            if (level == 0 && def.UsesSlot && loadout.PassiveSlotsUsed >= rules.MaxPassives)
+            if (level == 0 && def.UsesSlot && loadout.PassiveSlotsUsed >= slots.Passives)
                 continue;
             var after = loadout.BuildStats(
                 ship,
@@ -160,9 +160,12 @@ public static class CardRoller
             );
             var delta = new List<string>();
             foreach (var stat in Enum.GetValues<Stat>())
-                if (MathF.Abs(before[stat] - after[stat]) > 0.0001f)
-                    delta.Add($"{StatLabel(stat)} {ShipStats.Format(stat, before[stat])}>{ShipStats.Format(stat, after[stat])}");
-            var effect = SupportEffect(def, level, loadout, delta);
+            {
+                if (MathF.Abs(before[stat] - after[stat]) <= 0.0001f)
+                    continue;
+                AddStatDelta(delta, stat, before, after, ship);
+            }
+            var effect = SupportEffect(def, level, loadout, delta, after);
             pool.Add((
                 new Card(
                     level == 0 ? CardKind.NewPassive : CardKind.PassiveUpgrade,
@@ -180,10 +183,12 @@ public static class CardRoller
 
         foreach (var def in config.Weapons.Mods)
         {
+            if (!loadout.Weapons.Any(w => def.AppliesTo(w.Def)))
+                continue;
             var level = loadout.ModLevel(def.Id);
             if (level >= def.MaxLevel || def.Weight <= 0f)
                 continue;
-            if (level == 0 && loadout.Mods.Count >= rules.MaxMods)
+            if (level == 0 && loadout.Mods.Count >= slots.Mods)
                 continue;
             var next = def.Stats[level];
             pool.Add((
@@ -204,8 +209,13 @@ public static class CardRoller
     }
 
     // A new support can grant a rule. Later ranks only advertise what improves.
-    private static string SupportEffect(PassiveDef def, int level, Loadout loadout, List<string> delta)
+    private static string SupportEffect(PassiveDef def, int level, Loadout loadout, List<string> delta, ShipStats after)
     {
+        if (def.Id == "yield" && after.OreYield >= 1f)
+        {
+            var chance = (int)MathF.Round((after.OreYield - 1f) * 100);
+            return chance > 0 ? $"1 extra Ore and {chance}% chance of a second" : "1 extra Ore guaranteed";
+        }
         if (level > 0 && def.Id == "shield")
             return "Faster Shield Recharge";
         if (def.Id == "magnet" && loadout.Weapons.Any(w => w.Warhead != Warhead.Standard))
@@ -223,7 +233,7 @@ public static class CardRoller
             "heavy" when loadout.Weapons.Any(w => w.Warhead != Warhead.Standard)
                 => $"{def.Desc}. Warheads Pierce {PocketSpaceGame.WarheadPasses} small rocks",
             "servos" => $"{def.Desc}. Aimed hits Mark for {WeaponStats.Format(PocketSpaceGame.MarkSeconds)}s",
-            "damper" => $"{def.Desc}. Aimed hits Echo after {WeaponStats.Format(PocketSpaceGame.DamperDelay)}s",
+            "damper" => (def.Desc.Length > 0 ? def.Desc + ". " : "") + $"Aimed hits Echo after {WeaponStats.Format(PocketSpaceGame.DamperDelay)}s",
             _ => def.Desc,
         };
     }
@@ -383,6 +393,18 @@ public static class CardRoller
         }
     }
 
+    internal static void AddStatDelta(List<string> lines, Stat stat, ShipStats before, ShipStats after, ShipConfig ship)
+    {
+        if (stat == Stat.Magnet)
+        {
+            // A single percentage changes two different distances, including the reach of Cargo Hooks.
+            lines.Add($"ORE {WeaponStats.Format(before.OreRange(ship))}>{WeaponStats.Format(after.OreRange(ship))}PX");
+            lines.Add($"XP {WeaponStats.Format(before.XpRange(ship))}>{WeaponStats.Format(after.XpRange(ship))}PX");
+            return;
+        }
+        lines.Add($"{StatLabel(stat)} {before.Display(stat, ship)}>{after.Display(stat, ship)}");
+    }
+
     public static string StatLabel(Stat stat) =>
         stat switch
         {
@@ -390,10 +412,15 @@ public static class CardRoller
             Stat.MaxSpeed => "MAX SPEED",
             Stat.TurnSpeed => "TURN",
             Stat.BrakeDrag => "BRAKING",
-            Stat.OreMagnet => "ORE MAGNET",
+            Stat.MagnetPull => "PULL",
+            Stat.OreScoop => "ORE SCOOP",
+            Stat.ScoopRadius => "SCOOP",
             Stat.XpGain => "XP",
             Stat.OreYield => "EXTRA ORE",
             Stat.ShieldRecharge => "RECHARGE",
+            Stat.ShieldDelay => "SHIELD DELAY",
+            Stat.ImpactGrace => "IMPACT GRACE",
+            Stat.ShotReduction => "SHOT REDUCTION",
             Stat.Hull => "HULL HP",
             Stat.HullRegen => "REPAIR HP/S",
             Stat.LifeSteal => "LIFE STEAL",
@@ -403,10 +430,16 @@ public static class CardRoller
             Stat.BaseCapacity => $"{PocketSpaceGame.HoldName} PER ORE",
             Stat.RefitDiscount => "REPLACEMENT DISCOUNT",
             Stat.WeaponSlots => "WEAPON SLOTS",
+            Stat.PassiveSlots => "SUPPORT SLOTS",
+            Stat.ModSlots => "MOD SLOTS",
             Stat.RareWeight => "RARE ROCKS",
             Stat.StartingCache => "CACHE",
             Stat.Armor => "ARMOUR",
             Stat.Ram => "RAM DAMAGE",
+            Stat.RamArc => "RAM ANGLE",
+            Stat.RamGrace => "RAM GRACE",
+            Stat.RamShards => "RAM SHARDS",
+            Stat.DroneRange => "DRONE RANGE",
             _ => stat.ToString().ToUpperInvariant(),
         };
 }

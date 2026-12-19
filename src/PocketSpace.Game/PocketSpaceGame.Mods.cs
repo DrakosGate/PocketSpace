@@ -4,8 +4,8 @@ using PocketSpace.Game.Audio;
 namespace PocketSpace.Game;
 
 // Weapon mods (weapons.json "mods"): every weapon hit goes through WeaponHit, which applies the owned mods' on-hit
-// effects (Critical, Cryo, Incendiary, Fragmenting). Piercing and Ricochet live on bolts / pellets
-// (CollideProjectiles); Magnetised pulls ore in UpdatePickups.
+// effects (Core Drill, Critical, Cryo, Incendiary, Fragmenting). Piercing and Ricochet live on bolts / pellets
+// (CollideProjectiles).
 public sealed partial class PocketSpaceGame
 {
     /// <summary>Seconds between Incendiary damage ticks.</summary>
@@ -30,6 +30,9 @@ public sealed partial class PocketSpaceGame
             return 0f;
         if (Loadout.Mods.Count > 0 && Phase == GamePhase.Playing)
         {
+            // The Motherlode's segments and core are Large rocks too.
+            if (asteroid.Size == AsteroidSize.Large && ModOf(ModKind.CoreDrill) is { } drill)
+                damage *= 1f + drill.Stats.Value;
             if (ModOf(ModKind.Critical) is { } crit && _rng.NextDouble() < crit.Stats.Chance)
             {
                 damage *= MathF.Max(1f, crit.Stats.Value);
@@ -88,13 +91,13 @@ public sealed partial class PocketSpaceGame
                 new Bullet
                 {
                     Kind = ProjectileKind.Shrapnel,
+                    LaunchKey = key,
                     Position = Wrap(at),
                     Velocity = reach > 0f ? carry + dir * (reach / ringLife) : dir * Rand(150f, 210f),
                     Life = reach > 0f ? ringLife : Rand(0.2f, 0.32f),
                     Damage = damage,
                     LastHit = from, // flies out of the rock it came from
                     Tint = color,
-                    LaunchKey = key,
                 }
             );
         }

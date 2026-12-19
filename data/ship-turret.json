@@ -74,8 +74,8 @@
   ],
   "passives": [
     {
-      "id": "bunker", "name": "BUNKER PLATES", "desc": "+1 Armour Plate", "color": "#b0a0ff", "maxLevel": 2,
-      "effects": [ { "stat": "armor", "op": "add", "value": 1 } ],
+      "id": "bunker", "name": "BUNKER PLATES", "desc": "+1 Plate and +0.15s protection after impacts", "color": "#b0a0ff", "maxLevel": 2,
+      "effects": [ { "stat": "armor", "op": "add", "value": 1 }, { "stat": "impactGrace", "op": "add", "value": 0.15 } ],
       "icon": [[2,4,14,4],[14,4,14,12],[14,12,2,12],[2,12,2,4],[2,8,14,8],[8,4,8,12]]
     }
   ],
@@ -100,8 +100,8 @@
         "desc": "+1% XP gain per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.01 } ] },
       { "id": "tumSupply", "branch": "supply", "name": "SUPPLY MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
-        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] }
+        "desc": "+0.02s protection after impacts per rank", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "effects": [ { "stat": "impactGrace", "op": "add", "value": 0.02 } ] }
     ],
     "branches": [
       { "id": "guns",   "name": "GUNS",   "color": "#ffd24a" },
@@ -125,11 +125,11 @@
       { "id": "tuBunker", "branch": "mount", "name": "CONCRETE", "maxLevel": 1,
         "desc": "+1 Armour Plate", "cost": { "gold": 50, "crystal": 30 }, "prereq": "tuTraverse", "prereqLevel": 2,
         "effects": [ { "stat": "armor", "op": "add", "value": 1 } ] },
-      { "id": "tuMedic", "branch": "mount", "name": "REPAIR CREW", "short": "REPAIRS", "maxLevel": 3,
-        "desc": "+0.4s Launch Shield", "cost": { "iron": 40, "copper": 20 },
-        "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.4 } ] },
+      { "id": "tuMedic", "branch": "mount", "name": "SHOCK MOUNTS", "short": "MOUNTS", "maxLevel": 3,
+        "desc": "Enemy shots deal 2 less Damage", "cost": { "iron": 40, "copper": 20 },
+        "effects": [ { "stat": "shotReduction", "op": "add", "value": 2 } ] },
       { "id": "tuDish", "branch": "radar", "name": "TRACTOR DISH", "short": "DISH", "maxLevel": 5,
-        "desc": "+10% Pickup Radius", "cost": { "iron": 20 },
+        "desc": "+10% Ore and XP Magnet range", "cost": { "iron": 20 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.1 } ] },
       { "id": "tuPlotter", "branch": "radar", "name": "PLOTTER", "maxLevel": 5,
         "desc": "+6% XP gain", "cost": { "iron": 35 },

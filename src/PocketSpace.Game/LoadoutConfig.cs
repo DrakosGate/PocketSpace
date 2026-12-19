@@ -318,7 +318,7 @@ public enum ModKind
     Fragmenting,
     Cryo,
     Incendiary,
-    Magnetised,
+    CoreDrill,
     Critical,
 }
 
@@ -382,13 +382,14 @@ public sealed record ModStats
                 (ModKind.Fragmenting, "POWER") => "SHARD DMG",
                 (ModKind.Cryo, "POWER") => "SLOW",
                 (ModKind.Incendiary, "POWER") => "BURN DPS",
-                (ModKind.Magnetised, "POWER") => "PULL",
+                (ModKind.CoreDrill, "POWER") => "BONUS",
                 (ModKind.Critical, "POWER") => "DAMAGE",
                 _ => label,
             };
             string F(float v) => stat switch
             {
                 "SLOW" => $"{WeaponStats.Format((1 - v) * 100)}%",
+                "BONUS" => $"{MathF.Round(v * 100f)}%",
                 "DAMAGE" => $"{WeaponStats.Format(v)}X",
                 _ => percent ? $"{MathF.Round(v * 100f).ToString(CultureInfo.InvariantCulture)}%" : WeaponStats.Format(v)
             };
@@ -398,7 +399,7 @@ public sealed record ModStats
     }
 }
 
-/// <summary>A weapon mod card (weapons.json "mods"): levelable, applies to all weapons, takes a mod slot.</summary>
+/// <summary>A weapon mod card (weapons.json "mods"): applies to all compatible weapons, takes a mod slot.</summary>
 public sealed class ModDef
 {
     public string Id { get; set; } = "";
@@ -412,6 +413,10 @@ public sealed class ModDef
 
     [JsonIgnore]
     public ModKind ParsedEffect { get; internal set; }
+
+    public bool AppliesTo(WeaponDef weapon) =>
+        ParsedEffect is not (ModKind.Piercing or ModKind.Ricochet) ||
+        weapon.ParsedKind is WeaponKind.Blaster or WeaponKind.Spread;
 
     [JsonIgnore]
     public ModStats[] Stats { get; internal set; } = [];
@@ -440,15 +445,15 @@ public enum Stat
     FireRate,
     Damage,
     Magnet,
-    OreMagnet,
+    MagnetPull,
+    ScoopRadius,
+    OreScoop,
     XpGain,
     OreYield,
     Shield,
     ShieldRecharge,
     HullRegen,
     LifeSteal,
-
-    /// <summary>Instant: granted when the card is picked, not part of the pipeline.</summary>
 
     // Permanent (Workshop) stats, GDD 10.2. Applied at round start through the same pipeline.
 
@@ -483,6 +488,15 @@ public enum Stat
 
     /// <summary>Ram damage multiplier (ships that slice rocks head on, ship.json ramDamage).</summary>
     Ram,
+    RamArc,
+    RamGrace,
+    RamShards,
+    DroneRange,
+    ShieldDelay,
+    ImpactGrace,
+    ShotReduction,
+    PassiveSlots,
+    ModSlots,
 }
 
 /// <summary>Something that feeds {stat, op, value} effects into the stat pipeline (passives and Workshop upgrades).</summary>
@@ -520,6 +534,18 @@ public sealed class EffectDef
 
 public sealed class PassiveDef : IEffectSource
 {
+    // An anchored ship gets the aimed-hit Echo once. Keep the shared id for existing runs.
+    internal PassiveDef ForShip(ShipConfig ship)
+    {
+        if (!ship.Anchored || Id != "damper")
+            return this;
+        var echo = (PassiveDef)MemberwiseClone();
+        echo.MaxLevel = 1;
+        echo.Effects = [];
+        echo.Desc = "";
+        return echo;
+    }
+
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Desc { get; set; } = "";

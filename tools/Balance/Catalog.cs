@@ -41,7 +41,7 @@ internal static class Catalog
             }
             foreach (var p in view.Passives.Passives)
                 Add($"passive/{p.Id}", "Support", p.Name);
-            foreach (var m in view.Weapons.Mods)
+            foreach (var m in view.Weapons.Mods.Where(m => view.Weapons.Weapons.Any(m.AppliesTo)))
                 Add($"mod/{m.Id}", "Mod", m.Name);
             foreach (var u in view.Upgrades.Upgrades)
                 Add($"workshop/{u.Id}", u.Effects.Any(e => e.ParsedStat == Stat.FireRate) ? "Loader" : "Workshop", u.Name);

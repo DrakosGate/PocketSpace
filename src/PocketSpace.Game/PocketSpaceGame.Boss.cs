@@ -404,12 +404,7 @@ public sealed partial class PocketSpaceGame
 
         // A large rock's ore and XP, then children of the segment's type flying outward
         var ore = Config.Asteroids.Sizes.Large.Ore * type.OreBase;
-        for (var i = 0; i < ore; i++)
-        {
-            AddPickup(PickupKind.Ore, type.ResourceIndex, 1, segment.Position);
-            if (Stats.OreYield > 0f && _rng.NextDouble() < Stats.OreYield)
-                AddPickup(PickupKind.Ore, type.ResourceIndex, 1, segment.Position);
-        }
+        DropOre(type.ResourceIndex, ore, segment.Position);
         var xp = type.Xp[AsteroidTypeDef.SizeIndex(AsteroidSize.Large)];
         if (xp > 0)
             AddPickup(PickupKind.Xp, -1, xp, segment.Position);

@@ -460,31 +460,18 @@ public static class MetaRenderer
         {
             if (MathF.Abs(before[stat] - after[stat]) < 0.0001f)
                 continue;
-            string a, b;
-            switch (stat)
-            {
-                case Stat.HoldCapacity:
-                    (a, b) = ($"{before.HoldCapacity(config.Ship)}", $"{after.HoldCapacity(config.Ship)}");
-                    break;
-                case Stat.WeaponSlots:
-                    (a, b) = ($"{config.LevelUp.MaxWeapons + before.WeaponSlots}", $"{config.LevelUp.MaxWeapons + after.WeaponSlots}");
-                    break;
-                case Stat.RefitDiscount:
-                    (a, b) = ($"{before.RefitDiscount:P0}", $"{after.RefitDiscount:P0}");
-                    break;
-                case Stat.WarpReduction:
-                case Stat.Invulnerability:
-                case Stat.ShieldRecharge:
-                    (a, b) = ($"{ShipStats.Format(stat, before[stat])}S", $"{ShipStats.Format(stat, after[stat])}S");
-                    break;
-                case Stat.StartingCache:
-                    continue; // the description says it
-                default:
-                    (a, b) = (ShipStats.Format(stat, before[stat]), ShipStats.Format(stat, after[stat]));
-                    break;
-            }
-            lines.Add($"{CardRoller.StatLabel(stat)} {a}>{b}");
+            if (stat is Stat.StartingCache or Stat.WeaponSlots or Stat.PassiveSlots or Stat.ModSlots)
+                continue; // Cache explains its ranks in the description. Slots depend on the available weapons.
+            CardRoller.AddStatDelta(lines, stat, before, after, config.Ship);
         }
+        var current = before.DraftSlots(config);
+        var nextSlots = after.DraftSlots(config);
+        if (current.Weapons != nextSlots.Weapons)
+            lines.Add($"WEAPON SLOTS {current.Weapons}>{nextSlots.Weapons}");
+        if (current.Passives != nextSlots.Passives)
+            lines.Add($"SUPPORT SLOTS {current.Passives}>{nextSlots.Passives}");
+        if (current.Mods != nextSlots.Mods)
+            lines.Add($"MOD SLOTS {current.Mods}>{nextSlots.Mods}");
         return lines;
     }
 
