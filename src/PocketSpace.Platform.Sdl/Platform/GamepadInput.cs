@@ -14,7 +14,7 @@ public sealed unsafe class GamepadInput : IDisposable
     private GamepadAxes _axes = new();
     private Vector2 _rawStick;
 
-    private readonly List<(uint Id, SdlGamepad Pad, bool BuiltIn, bool Rumbles)> _open = new();
+    private readonly List<(uint Id, SdlGamepad Pad, bool BuiltIn, bool Rumbles, bool SwitchPro)> _open = new();
 
     /// <summary>The player's controller bindings (hub Settings).</summary>
     public PadBindings Bindings { get; set; } = new();
@@ -32,6 +32,9 @@ public sealed unsafe class GamepadInput : IDisposable
     /// <summary>SDL reports rumble for the pad driving the ship.</summary>
     public bool ActiveRumbles => _open.Count > 0 && _open[0].Rumbles;
 
+    /// <summary>Switch Pro controllers can turn even a 12 ms UI tick into a long buzz.</summary>
+    public bool ActiveSwitchPro => Connected && _open[0].SwitchPro;
+
     public void Open(uint id)
     {
         if (_open.Exists(e => e.Id == id))
@@ -42,7 +45,10 @@ public sealed unsafe class GamepadInput : IDisposable
             var name = Sdl.Gamepad.GetGamepadName(pad) ?? "";
             var builtIn = IsBuiltIn?.Invoke(name) == true;
             var rumbles = Sdl.PInvoke.GetBooleanProperty(Sdl.Gamepad.GetGamepadProperties(pad), Sdl.Constants.PropJoystickCapRumbleBoolean, 0) != 0;
-            _open.Add((id, pad, builtIn, rumbles));
+            var switchPro = Sdl.Gamepad.GetRealGamepadType(pad) == SdlGamepadType.NintendoSwitchPro
+                || Sdl.Gamepad.GetGamepadType(pad) == SdlGamepadType.NintendoSwitchPro
+                || name.Contains("Switch Pro", StringComparison.OrdinalIgnoreCase);
+            _open.Add((id, pad, builtIn, rumbles, switchPro));
             HostLog.Write($"[Gamepad] Connected: {name}{(builtIn ? " (built-in)" : "")}{(rumbles ? ", rumble" : ", no rumble")}");
             var mapping = Sdl.PInvoke.GetGamepadMapping(pad);
             if (mapping != null)

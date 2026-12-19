@@ -1,5 +1,6 @@
 using System.Numerics;
 using PocketSpace.Game;
+using PocketSpace.Game.Audio;
 
 namespace PocketSpace.Game.Tests;
 
@@ -57,6 +58,52 @@ public class HubTests
         }
         Assert.Equal(GamePhase.Home, game.Phase);
         return game;
+    }
+
+    [Fact]
+    public void WorkshopRumbleCanStillBeStoppedAfterTheRequestedTapEnds()
+    {
+        var game = InHub();
+        game.ActiveDevice = InputDevice.Gamepad;
+        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
+        // Model a controller that keeps running until it gets a zero, regardless of the requested duration.
+        var commands = new List<(ushort Low, ushort High, uint Ms)>();
+        var pad = new GamepadRumble((low, high, ms) => commands.Add((low, high, ms)), () => game.Time);
+        var feedback = new HapticFeedback(pad, () => game.Haptics && !game.Paused, () => game.Time);
+        game.Audio = new HapticGameAudio(game.Audio, feedback);
+        game.Event += (e, _) => feedback.Event(e);
+
+        Interact(game);
+        Assert.True(game.WorkshopOpen);
+        Assert.InRange(Assert.Single(commands).Ms, 1u, 20u);
+        pad.Stop(); // the first frame after opening is already past the 12 ms tap
+        Run(game, 65);
+        pad.Stop();
+        Assert.Equal(2, commands.Count);
+        Assert.Equal(((ushort)0, (ushort)0, 0u), commands[^1]);
+    }
+
+    [Fact]
+    public void SwitchProStaysQuietOpeningAndNavigatingTheWorkshop()
+    {
+        var game = InHub();
+        game.ActiveDevice = InputDevice.Gamepad;
+        game.Ship.Position = game.BasePosition + new Vector2(0, 30);
+        var commands = new List<(ushort Low, ushort High, uint Ms)>();
+        var pad = new GamepadRumble((low, high, ms) => commands.Add((low, high, ms)), () => game.Time);
+        var feedback = new HapticFeedback(pad, () => game.Haptics && !game.Paused, () => game.Time) { UiEnabled = false };
+        game.Audio = new HapticGameAudio(game.Audio, feedback);
+        game.Event += (e, _) => feedback.Event(e);
+
+        Interact(game);
+        Assert.True(game.WorkshopOpen);
+        Run(game, 75, new InputState { Turn = 1 });
+        Interact(game);
+        Assert.False(game.WorkshopOpen);
+        Assert.Empty(commands);
+
+        game.Audio.Play(Sfx.Mine); // even a gameplay tick immediately after closing still plays
+        Assert.Equal(GamepadRumble.Pulse(HapticStrength.Tick), Assert.Single(commands));
     }
 
     // ---------------------------------------------------------------- resolution policy (GDD 14.4)

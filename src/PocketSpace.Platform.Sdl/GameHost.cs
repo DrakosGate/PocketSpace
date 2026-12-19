@@ -508,10 +508,9 @@ public static class GameHost
                 second.Update(game, input, now);
                 second.ProcessTouches(input);
             }
-            // HAPTICS is listed with the device's haptics or a gamepad's rumble; a pulse stops on pausing or leaving the pad
+            // Follow the actual driving pad across hotplug, independently of the player's button labels.
             game.HapticsAvailable = options.Haptics != null || input.Gamepad.Connected;
-            if (!RumbleOn())
-                rumble.Stop();
+            rumbleFeedback.UiEnabled = !input.Gamepad.ActiveSwitchPro;
             if (!DeviceOn())
                 options.Haptics?.Stop(); // a pulse playing stops when play moves to another motor
             var state = input.Read();
@@ -534,6 +533,9 @@ public static class GameHost
             }
             if (steps > maxStepsPerFrame)
                 accumulator = 0; // fell too far behind; drop the backlog
+
+            // The Workshop opens without pausing. Stop any flight rumble on the frame a silent panel opens.
+            rumble.Update(RumbleOn() && (rumbleFeedback.UiEnabled || game.Panel == HubPanel.None));
 
             // Keep the screen on while a round runs; let it sleep in menus, the hub and the pause menu
             var keepOn = game.Phase is GamePhase.Countdown or GamePhase.Playing && !game.Paused;
@@ -599,6 +601,7 @@ public static class GameHost
             }
         }
 
+        rumble.Stop();
         // Out of a round this saves hub Iron and settings; quitting mid-round banks nothing (cargo only banks at round end)
         game.SaveOnExit();
         ReportSaveWarnings();

@@ -189,6 +189,30 @@ public class HapticsTests
     }
 
     [Fact]
+    public void FrameUpdatesStopOnlyTheCurrentPulseOnce()
+    {
+        var played = new List<(ushort Low, ushort High, uint Ms)>();
+        var now = 0.0;
+        var pad = new GamepadRumble((low, high, ms) => played.Add((low, high, ms)), () => now);
+        pad.PlayUi(HapticStrength.Tick);
+        now = 0.008;
+        pad.Update(enabled: true);
+        Assert.Single(played);
+        now = 0.017;
+        pad.Update(enabled: true);
+        pad.Update(enabled: true);
+        Assert.Equal(2, played.Count);
+        Assert.Equal(((ushort)0, (ushort)0, 0u), played[^1]);
+
+        pad.Play(HapticStrength.Strong);
+        now += 0.02;
+        pad.Update(enabled: false); // a silent panel opened with flight rumble still playing
+        pad.Stop();
+        Assert.Equal(4, played.Count);
+        Assert.Equal(((ushort)0, (ushort)0, 0u), played[^1]);
+    }
+
+    [Fact]
     public void StoppingRumbleSilencesOnlyAPulseInProgress()
     {
         var played = new List<(ushort Low, ushort High, uint Ms)>();

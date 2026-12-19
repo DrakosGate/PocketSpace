@@ -73,6 +73,9 @@ public sealed class HapticFeedback(IHaptics device, Func<bool> enabled, Func<dou
     private double _lastAt = double.NegativeInfinity;
     private HapticStrength _last;
 
+    /// <summary>Whether this motor can play short menu taps reliably.</summary>
+    public bool UiEnabled { get; set; } = true;
+
     /// <summary>The strength a sound effect is felt at, or null for none (blaster shots, pickups and the like are too frequent).</summary>
     public static HapticStrength? For(Sfx sfx) => UiStrength(sfx) ?? GameplayStrength(sfx);
 
@@ -123,7 +126,7 @@ public sealed class HapticFeedback(IHaptics device, Func<bool> enabled, Func<dou
 
     public void Play(HapticStrength strength, bool ui = false)
     {
-        if (!enabled())
+        if (!enabled() || (ui && !UiEnabled))
             return;
         var now = clock();
         if (now - _lastAt < Spacing && strength <= _last)
@@ -181,14 +184,16 @@ public sealed class GamepadRumble(Action<ushort, ushort, uint> rumble, Func<doub
         _playing = ui ? HapticStrength.Tick : strength;
     }
 
-    /// <summary>Stops the pulse playing, if any (pausing, backgrounding, switching away from the gamepad).</summary>
-    public void Stop()
+    /// <summary>Send an explicit stop once when a pulse expires or rumble is disabled. A pad may outlast the requested duration.</summary>
+    public void Update(bool enabled)
     {
-        if (clock() >= _until)
+        if (_until == double.NegativeInfinity || (enabled && clock() < _until))
             return;
         rumble(0, 0, 0);
         _until = double.NegativeInfinity;
     }
+
+    public void Stop() => Update(enabled: false);
 }
 
 /// <summary>A predefined vibration (Android's <c>VibrationEffect.EFFECT_*</c>, API 29+), tuned by the device's maker.</summary>
