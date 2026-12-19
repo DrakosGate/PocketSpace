@@ -1,0 +1,145 @@
+# Release: bumps the version, builds and signs every platform, and publishes a GitHub release (Obtainium installs the APK).
+# Start it from the Actions tab ("Release" > "Run workflow") or: gh workflow run release.yml -f bump=minor
+# Only people with write access can run it. It runs tools/release.sh on a GitHub-hosted Mac.
+#
+# Secrets (put them in the "release" environment; add yourself as a required reviewer there so every run waits for
+# your approval before it can read them):
+#   ANDROID_KEYSTORE_BASE64    base64 of ~/.pocketspace/release.keystore   (base64 -i ~/.pocketspace/release.keystore | pbcopy)
+#   ANDROID_KEYSTORE_PASSWORD  the contents of ~/.pocketspace/keystore.txt
+#   NUGET_USER                 GitHub username that can read the RocketWerkz packages feed
+#   NUGET_TOKEN                a classic personal access token of that user with read:packages (SSO-authorised for RocketWerkz)
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version part to increase: major (1.0.0), minor (0.1.0) or patch (0.0.1)"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      title:
+        description: "Release title, after the version (optional), e.g. iOS Support and Logo"
+        type: string
+        required: false
+      notes:
+        description: "Release notes (optional; empty = generated from the commits since the last release)"
+        type: string
+        required: false
+      prerelease:
+        description: "Prerelease (Obtainium installs it only with 'include prereleases')"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dry run: build and upload the files to this run only; no commit, tag or release"
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    environment: release
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - name: Check out master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install the Android workload, the Vulkan loader and MoltenVK
+        run: |
+          dotnet workload install android
+          brew install vulkan-loader molten-vk
+
+      - name: NuGet credentials for the RocketWerkz feed
+        env:
+          NUGET_USER: ${{ secrets.NUGET_USER }}
+          NUGET_TOKEN: ${{ secrets.NUGET_TOKEN }}
+        run: |
+          mkdir -p ~/.nuget/NuGet
+          cat > ~/.nuget/NuGet/NuGet.Config <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSourceCredentials>
+              <github-rocketwerkz-nuget>
+                <add key="Username" value="$NUGET_USER" />
+                <add key="ClearTextPassword" value="$NUGET_TOKEN" />
+              </github-rocketwerkz-nuget>
+            </packageSourceCredentials>
+          </configuration>
+          EOF
+
+      - name: Release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          dir="$RUNNER_TEMP/keystore"
+          mkdir -p "$dir"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$dir/release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_PASSWORD" > "$dir/keystore.txt"
+          echo "POCKETSPACE_KEYSTORE_DIR=$dir" >> "$GITHUB_ENV"
+
+      - name: Install Android SDK dependencies
+        run: |
+          dotnet build src/PocketSpace.Android -t:InstallAndroidDependencies -f net10.0-android \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AcceptAndroidSDKLicenses=true
+
+      - name: Test
+        run: dotnet test tests/PocketSpace.Game.Tests
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          TITLE: ${{ inputs.title }}
+          NOTES: ${{ inputs.notes }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          export JAVA_SDK="$JAVA_HOME" ANDROID_SDK="$ANDROID_HOME"
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          args=(--bump "$BUMP" --out "$RUNNER_TEMP/out")
+          [ -n "$TITLE" ] && args+=(--title "$TITLE")
+          [ -n "$NOTES" ] && args+=(--notes "$NOTES")
+          [ "$PRERELEASE" = true ] && args+=(--prerelease)
+          [ "$DRY_RUN" = true ] && args+=(--dry-run)
+          tools/release.sh "${args[@]}"
+
+      - name: Upload the dry-run build
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketspace-dry-run
+          path: |
+            ${{ runner.temp }}/out/Android/*.apk
+            ${{ runner.temp }}/out/*.zip
+            ${{ runner.temp }}/out/Linux/*.tar.gz
+          retention-days: 7
+
+      - name: Remove credentials
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keystore" ~/.nuget/NuGet/NuGet.Config

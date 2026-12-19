@@ -1,55 +1,95 @@
 #!/usr/bin/env bash
-# Cuts a Pocket Space release on GitHub (origin) for Obtainium and direct downloads.
-#   1. sets the Android versionName (ApplicationDisplayVersion) to <version> and the versionCode (ApplicationVersion)
-#      to major*10000 + minor*100 + patch, reading the minor as a decimal (two digits: 0.7 = 0.70 -> 7000,
-#      0.71 -> 7100, 0.8 -> 8000, 1.2.3 -> 12003); it must rise every release
-#   2. commits "Release v<version>" and tags v<version> (Obtainium compares the tag with the installed versionName)
-#   3. builds everything with tools/package.sh (APK signed with the release keystore)
-#   4. pushes master + the tag and creates the GitHub release with the APK and desktop archives attached
+# Cuts a Pocket Space release on GitHub (origin) for Obtainium and direct downloads. Runs on macOS: locally, or in the
+# Release workflow (.github/workflows/release.yml), which is the usual way to release.
+#   1. works out the version: --bump major|minor|patch from the current one (ApplicationDisplayVersion in the Android
+#      csproj; 0.9 counts as 0.9.0), or an explicit X.Y.Z
+#   2. sets the versionName to it and the versionCode to major*1000000 + minor*1000 + patch (0.10.0 -> 10000,
+#      1.0.0 -> 1000000); Android only installs an update with a higher versionCode
+#   3. commits "Release v<version>" and tags v<version> (Obtainium compares the tag with the installed versionName)
+#   4. builds everything with tools/package.sh (APK signed with the release keystore)
+#   5. pushes master + the tag and creates the GitHub release with the APK and desktop archives attached
+# If the build fails, the release commit and tag are undone and nothing is pushed.
 #
-# usage: tools/release.sh <version> [--notes "text"] [--prerelease] [--dry-run]
-#   --dry-run    bumps nothing, commits nothing, pushes nothing: builds and lists what would be uploaded
+# usage: tools/release.sh (--bump major|minor|patch | X.Y.Z) [--notes "text"] [--title "text"] [--prerelease]
+#                         [--dry-run] [--out dir]
+#   --notes      release notes; without them GitHub generates notes from the commits since the last release
+#   --title      appended to the release name: "Pocket Space v0.10.0: <title>"
 #   --prerelease marks the GitHub release as a prerelease (Obtainium only installs it with "include prereleases")
-# needs: a clean tree on master, `gh` logged in with write access to origin, the keystore in ~/.pocketspace.
+#   --dry-run    commits nothing, pushes nothing: builds and lists what would be uploaded
+#   --out        keeps the built assets in this folder (default: a temp folder, deleted afterwards)
+# needs: a clean master that matches origin, `gh` with write access to origin, the keystore
+#        (POCKETSPACE_KEYSTORE_DIR, default ~/.pocketspace), and what tools/package.sh needs.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CSPROJ="$ROOT/src/PocketSpace.Android/PocketSpace.Android.csproj"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-OUT="$WORK/PocketSpace"
-VERSION="" NOTES="" PRERELEASE=0 DRY=0
+VERSION="" BUMP="" NOTES="" TITLE="" PRERELEASE=0 DRY=0 KEEP=""
+usage() { echo "usage: tools/release.sh (--bump major|minor|patch | X.Y.Z) [--notes text] [--title text] [--prerelease] [--dry-run] [--out dir]" >&2; exit 1; }
 while [ $# -gt 0 ]; do
   case "$1" in
+    --bump) BUMP="$2"; shift ;;
     --notes) NOTES="$2"; shift ;;
+    --title) TITLE="$2"; shift ;;
+    --out) KEEP="$2"; shift ;;
     --prerelease) PRERELEASE=1 ;;
     --dry-run) DRY=1 ;;
-    -*) echo "unknown option $1" >&2; exit 1 ;;
+    -*) usage ;;
     *) VERSION="$1" ;;
   esac
   shift
 done
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]{1,2}(\.[0-9]+)?$ ]] || { echo "usage: tools/release.sh <major.minor[.patch]> [--notes text] [--prerelease] [--dry-run]" >&2; exit 1; }
-TAG="v$VERSION"
-IFS=. read -r MAJ MIN PAT <<< "$VERSION"
-[ ${#MIN} = 1 ] && MIN="${MIN}0" # 0.8 is 0.80, after 0.71
-CODE=$(( MAJ * 10000 + 10#$MIN * 100 + ${PAT:-0} ))
 
 cd "$ROOT"
+CUR="$(sed -n 's:.*<ApplicationDisplayVersion>\(.*\)</ApplicationDisplayVersion>.*:\1:p' "$CSPROJ")"
 CUR_CODE="$(sed -n 's:.*<ApplicationVersion>\(.*\)</ApplicationVersion>.*:\1:p' "$CSPROJ")"
+IFS=. read -r CMAJ CMIN CPAT <<< "$CUR"
+CMAJ=${CMAJ:-0} CMIN=${CMIN:-0} CPAT=${CPAT:-0}
+case "$BUMP" in
+  major) VERSION="$((CMAJ + 1)).0.0" ;;
+  minor) VERSION="$CMAJ.$((CMIN + 1)).0" ;;
+  patch) VERSION="$CMAJ.$CMIN.$((CPAT + 1))" ;;
+  "") ;;
+  *) usage ;;
+esac
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || usage
+TAG="v$VERSION"
+IFS=. read -r MAJ MIN PAT <<< "$VERSION"
+CODE=$(( 10#$MAJ * 1000000 + 10#$MIN * 1000 + 10#$PAT ))
+echo "== Pocket Space $CUR (versionCode $CUR_CODE) -> $VERSION (versionCode $CODE)"
+
+WORK="$(mktemp -d)"
+OUT="${KEEP:-$WORK/PocketSpace}"
+COMMITTED=0
+cleanup() {
+  local status=$?
+  if [ "$COMMITTED" = 1 ]; then # failed between the release commit and the push: undo both
+    echo "== Release failed; removing the local release commit and tag $TAG" >&2
+    git tag -d "$TAG" >/dev/null 2>&1 || true
+    git reset -q --keep HEAD~1 || true
+  fi
+  rm -rf "$WORK"
+  exit $status
+}
+trap cleanup EXIT
+
 if [ "$DRY" = 0 ]; then
   [ "$(git branch --show-current)" = master ] || { echo "error: not on master" >&2; exit 1; }
   [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "error: working tree has uncommitted changes" >&2; exit 1; }
+  git fetch -q origin master --tags
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || { echo "error: master doesn't match origin/master; pull or push first" >&2; exit 1; }
   git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && { echo "error: tag $TAG already exists" >&2; exit 1; }
   [ "$CODE" -gt "$CUR_CODE" ] || { echo "error: versionCode $CODE must be greater than the current $CUR_CODE" >&2; exit 1; }
-  PERM="$(gh repo view --json viewerPermission -q .viewerPermission)"
-  case "$PERM" in ADMIN|MAINTAIN|WRITE) ;; *) echo "error: gh account has $PERM access to origin; needs WRITE" >&2; exit 1 ;; esac
+  if [ -z "${GITHUB_ACTIONS:-}" ]; then # the workflow's token can't report a permission; it is granted contents: write
+    PERM="$(gh repo view --json viewerPermission -q .viewerPermission)"
+    case "$PERM" in ADMIN|MAINTAIN|WRITE) ;; *) echo "error: gh account has $PERM access to origin; needs WRITE" >&2; exit 1 ;; esac
+  fi
 
   sed -i '' "s:<ApplicationDisplayVersion>.*</ApplicationDisplayVersion>:<ApplicationDisplayVersion>$VERSION</ApplicationDisplayVersion>:; \
              s:<ApplicationVersion>.*</ApplicationVersion>:<ApplicationVersion>$CODE</ApplicationVersion>:" "$CSPROJ"
   git commit -qm "Release $TAG" -- "$CSPROJ"
   git tag "$TAG"
-  echo "== Committed and tagged $TAG (versionCode $CODE)"
+  COMMITTED=1
+  echo "== Committed and tagged $TAG"
 fi
 
 "$ROOT/tools/package.sh" "$OUT"
@@ -63,11 +103,16 @@ ASSETS+=("$OUT/Linux/PocketSpace-$V-linux-x64.tar.gz")
 for a in "${ASSETS[@]}"; do [ -s "$a" ] || { echo "error: missing asset $a" >&2; exit 1; }; done
 
 if [ "$DRY" = 1 ]; then
-  echo "== Dry run: would release $TAG (versionCode $CODE); assets built as $V since a dry run bumps nothing:"; ls -lh "${ASSETS[@]}"; exit 0
+  echo "== Dry run: would release $TAG (versionCode $CODE); assets built as $V since a dry run bumps nothing:"
+  ls -lh "${ASSETS[@]}"
+  exit 0
 fi
 
 git push origin master "$TAG"
-FLAGS=(--title "Pocket Space $TAG" --notes "${NOTES:-Pocket Space $TAG}" --verify-tag)
+COMMITTED=0 # pushed: never undo from here
+NAME="Pocket Space $TAG${TITLE:+: $TITLE}"
+FLAGS=(--title "$NAME" --verify-tag)
+if [ -n "$NOTES" ]; then FLAGS+=(--notes "$NOTES"); else FLAGS+=(--generate-notes); fi
 [ "$PRERELEASE" = 1 ] && FLAGS+=(--prerelease)
 gh release create "$TAG" "${ASSETS[@]}" "${FLAGS[@]}"
 echo "== Released $TAG"
