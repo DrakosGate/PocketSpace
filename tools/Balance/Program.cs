@@ -63,7 +63,7 @@ static BalanceLog Run(GameConfig config, Trial trial, int seed)
     var random = new Random(seed);
     if (trial.Workshop == "max")
     {
-        foreach (var tree in new[] { view.Upgrades, view.Upgrades.Mastery, view.Fleet })
+        foreach (var tree in new[] { view.Upgrades, view.Upgrades.Mastery, view.Fleet, view.Hold })
             if (tree != null)
                 foreach (var upgrade in tree.Upgrades)
                     game.Upgrades[upgrade.Id] = upgrade.MaxLevel;

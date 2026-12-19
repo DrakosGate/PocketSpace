@@ -43,7 +43,8 @@ internal static partial class DockRenderer
             {
                 int y = empty.Y + empty.H / 2;
                 Label(c, new(empty.X, y - 30, empty.W, 21), "No modules yet", TextColor, 2);
-                Label(c, new(empty.X, y, empty.W, 15), "Trade with visitors or bring", DimColor, 2);
+                Label(c, new(empty.X, y, empty.W, 15), g.Upgrades[Facilities.Exchange] > 0 ?
+                    "Trade with visitors or bring" : "Build the Exchange or bring", DimColor, 2);
                 Label(c, new(empty.X, y + 15, empty.W, 15), "Boss salvage back to The Hold.", DimColor, 2);
             }
         }
@@ -74,7 +75,7 @@ internal static partial class DockRenderer
         var inv = g.Bank.Modules;
         var target = g.ModuleTarget(hold);
         var name = hold ? "The Hold" : PocketSpaceGame.DisplayName(g.CurrentShip.Name);
-        int slots = hold ? Modules.HoldSlots : l.ShipSlots;
+        int slots = hold ? l.HoldSlots : l.ShipSlots;
         var tint = hold ? HighlightColor : Blue;
         var selected = g.SelectedModule;
         bool ready = !g.IsFitted && selected != null && inv.CanFit(target, selected.Definition);
@@ -94,7 +95,7 @@ internal static partial class DockRenderer
         }
         if (hold)
         {
-            int width = Math.Max(12, space - 5);
+            int width = Math.Max(12, (int)((space - 5) * g.HoldScale));
             ScreenRenderer.DrawMothership(g, c, new(new(cx + 3, cy), [], new(width, Math.Clamp(width / 3, 6, 15))));
         }
         else
@@ -148,12 +149,27 @@ internal static partial class DockRenderer
             note += "  /  Elite kill rerolls empty Boss loot";
         if (item.Id == "diadem")
             note += "  /  Support if all Weapons fit";
+        if (item.Id == "focus")
+            note += $"  /  -{item.FocusPenalty} points per extra Weapon, min 0";
+        if (item.Id == "drones")
+            note += $"  /  {item.IronDrones} drones collect loose Iron";
+        if (item.Id == "trade")
+            note += "  /  Can turn an empty visit into Rivet";
+        if (item.Id == "supply")
+            note += "  /  Applies on next arrival";
+        if (item.Id is "trade" or "supply" && g.Upgrades[Facilities.Exchange] == 0)
+            note = $"Range {def.Number(min)} - {def.Number(max)}  /  Build Exchange on the Hold tab";
+        if (item.Id == "plating")
+            note += "  /  Boss contact stays lethal";
+        if (item.Id == "escape")
+            note += "  /  Vulnerable during charge";
         Label(c, r with { Y = r.Y + 3 * line + 1, H = r.H - 3 * line - 1 }, note, DimColor);
 
         bool enabled = g.IsFitted || inv.CanFit(target, def);
         string action = g.IsFitted ? $"Remove from {name}" :
             enabled ? $"Fit to {name}" : def.Unique && inv.Installed(target, def.Id) > 0 ?
-                "Already fitted" : $"Needs {def.Slots} free {(def.Slots == 1 ? "slot" : "slots")}";
+                "Already fitted" : def.ForHold && def.Slots > inv.HoldSlots ? $"Expand The Hold to {def.Slots} slots" :
+                $"Needs {def.Slots} free {(def.Slots == 1 ? "slot" : "slots")}";
         var color = !enabled ? DimColor : g.IsFitted ? HighlightColor : Green;
         Tile(c, l.Action, enabled, color);
         Label(c, l.Action, action, color, 2);
@@ -182,6 +198,16 @@ internal static partial class DockRenderer
             Modules.Beacon => [0x22,0x49,0x55,0x49,0x2A,0x08,0x1C],
             "shell" => [0x3E,0x7F,0x7F,0x7F,0x3E,0x1C,0x08],
             "jaw" => [0x22,0x77,0x77,0x22,0x22,0x77,0x77],
+            "focus" => [0x08,0x3E,0x22,0x6B,0x22,0x3E,0x08],
+            "rapid" => [0x08,0x1C,0x3E,0x08,0x1C,0x3E,0x08],
+            "bore" => [0x1C,0x3E,0x77,0x63,0x77,0x3E,0x1C],
+            "evasion" => [0x01,0x12,0x34,0x68,0x34,0x12,0x01],
+            "plating" => [0x41,0x63,0x36,0x1C,0x7F,0x00,0x7F],
+            "drones" => [0x08,0x1C,0x08,0x00,0x22,0x77,0x22],
+            "trade" => [0x22,0x49,0x49,0x22,0x08,0x1C,0x3E],
+            "supply" => [0x1C,0x14,0x1C,0x00,0x77,0x55,0x77],
+            "escape" => [0x1C,0x22,0x49,0x5D,0x49,0x08,0x08],
+            "prospector" => [0x49,0x2A,0x08,0x3E,0x63,0x36,0x1C],
             "diadem" => [0x08,0x49,0x5D,0x77,0x3E,0x00,0x3E],
             "locker" => [0x7F,0x63,0x55,0x49,0x55,0x63,0x7F],
             "freight" => [0x1C,0x14,0x7F,0x55,0x7F,0x55,0x7F],
@@ -191,15 +217,19 @@ internal static partial class DockRenderer
             "court" => [0x3C,0x42,0x01,0x07,0x41,0x22,0x1C],
             _ => []
         };
-        int scale = Math.Clamp((r.H - 10) / 7, 1, 3);
-        int x0 = r.X + (r.W - 7 * scale) / 2, y0 = r.Y + (r.H - 6 - 7 * scale) / 2;
+        var value = item.Amount > 0 ? item.Definition.Number(item.Amount) : "+1";
+        int labelWidth = PixelFont.MeasurePixels(value, 1);
+        bool showValue = r.H >= 19 && labelWidth <= r.W - 3;
+        int scale = Math.Clamp((r.H - (showValue ? 10 : 4)) / 7, 1, 3);
+        int x0 = r.X + (r.W - 7 * scale) / 2, y0 = r.Y + (r.H - (showValue ? 6 : 0) - 7 * scale) / 2;
         for (int y = 0; y < icon.Length; y++)
         for (int x = 0; x < 7; x++)
             if ((icon[y] & (64 >> x)) != 0)
                 c.FillRect(x0 + x * scale, y0 + y * scale, scale, scale, y < 2 ? Lerp(color, FlashColor, 0.5f) : color);
-        for (int i = 0; i < item.Definition.Slots; i++)
-            c.FillRect(r.X + 2, r.Y + 3 + 3 * i, 2, 2, color);
-        var value = item.Amount > 0 ? item.Definition.Number(item.Amount) : "+1";
-        c.TextFixed(value, r.X + (r.W - PixelFont.MeasurePixels(value, 1)) / 2, r.Y + r.H - 8, TextColor);
+        if (x0 >= r.X + 5)
+            for (int i = 0; i < item.Definition.Slots; i++)
+                c.FillRect(r.X + 2, r.Y + 3 + 3 * i, 2, 2, color);
+        if (showValue)
+            c.TextFixed(value, r.X + (r.W - labelWidth) / 2, r.Y + r.H - 8, TextColor);
     }
 }

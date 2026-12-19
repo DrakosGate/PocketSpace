@@ -122,7 +122,7 @@ public sealed class BalanceLog
             ModuleOffer = visit.Offer;
             ModuleBought = visit.Sold;
             OrePaid = [.. visit.Paid];
-            var start = TraderVisit.Roll(visit.VisitSeed)!.Stock;
+            var start = visit.InitialStock;
             OreTradedIn = start.Select((n, i) => n - visit.Stock[i]).ToArray();
         }
         Width = game.Width;

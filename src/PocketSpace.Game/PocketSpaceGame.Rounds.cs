@@ -52,7 +52,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>Seconds of holding left until the flee warp triggers.</summary>
     public float FleeRemaining => MathF.Max(0f, WarpSeconds - _fleeTimer);
 
-    public float WarpSeconds => Math.Max(1f, Config.Difficulty.FleeHoldSeconds - Stats[Stat.WarpReduction]);
+    public bool EmergencyWarp { get; private set; }
+    public float WarpSeconds => Math.Max(1f, Config.Difficulty.FleeHoldSeconds - Stats[Stat.WarpReduction])
+        * (EmergencyWarp ? 1 - Stats[Stat.EmergencyWarp] : 1);
     public bool FleeCharging => _fleeTimer > 0f;
 
     /// <summary>0..1 fade of the field during the warp-out (0 otherwise).</summary>
@@ -159,7 +161,8 @@ public sealed partial class PocketSpaceGame
         CancelLaunchHold();
         Paused = true;
         Panel = HubPanel.None;
-        _fleeTimer = 0f;
+        if (!EmergencyWarp)
+            _fleeTimer = 0f;
         _fleeLatched = true;
         PauseMenu.Open();
         if (Phase == GamePhase.Home)
@@ -233,6 +236,7 @@ public sealed partial class PocketSpaceGame
         ControlsHintOpen = false;
         _departTimer = -1f;
         _fleeTimer = 0f;
+        EmergencyWarp = false;
         _fleeLatched = true;
         _roundClock = RoundStartTime; // 0 except in --boss-test
         Level = 1;
@@ -324,7 +328,8 @@ public sealed partial class PocketSpaceGame
         if (!input.Interact)
         {
             _fleeLatched = false;
-            _fleeTimer = 0f; // releasing cancels the flee charge
+            if (!EmergencyWarp)
+                _fleeTimer = 0f; // releasing cancels a manual charge
         }
         switch (Phase)
         {
@@ -431,7 +436,9 @@ public sealed partial class PocketSpaceGame
         }
 
         // Hold Interact to flee: the ship flies and fights normally while the charge builds; dying cancels it
-        if (input.Interact && !_fleeLatched && Ship.Alive)
+        if (Stats[Stat.EmergencyWarp] > 0 && HullHp <= Stats.Hull * 0.25f)
+            EmergencyWarp = true;
+        if (Ship.Alive && (EmergencyWarp || input.Interact && !_fleeLatched))
         {
             _fleeTimer += dt;
             if (_fleeTimer >= WarpSeconds - 1e-4f)
@@ -533,7 +540,9 @@ public sealed partial class PocketSpaceGame
             foreach (var item in _salvage)
                 Bank.Modules.Collect(item);
         _salvage.Clear();
-        Bank.Visitor = TraderVisit.Roll(SalvageSeed ^ 0x17be5a91);
+        Bank.Visitor = Upgrades[Facilities.Exchange] > 0
+            ? TraderVisit.Roll(SalvageSeed ^ 0x17be5a91, (int)Stats[Stat.TraderChance], (int)Stats[Stat.TraderStock])
+            : null;
         Bank.Add(LastResult);
         if (outcome == RoundOutcome.Died)
             LoseHull();
@@ -546,6 +555,7 @@ public sealed partial class PocketSpaceGame
         PhaseTime = 0f;
         Paused = false;
         _fleeTimer = 0f;
+        EmergencyWarp = false;
         var hitStop = _hitStop; // a fatal hit still lands with its beat
         ResetTransitions();
         _hitStop = hitStop;

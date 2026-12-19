@@ -236,7 +236,7 @@ public sealed partial class PocketSpaceGame
                 var b = Bullets[j];
                 if (b.Kind is not (ProjectileKind.Bullet or ProjectileKind.Pellet))
                     continue;
-                var reach = 3 + b.Size;
+                var reach = 3 + b.Size + b.ExtraRadius(Stats);
                 if (Vector2.DistanceSquared(b.Position, shot.Position) > reach * reach)
                     continue;
                 Bullets.RemoveAt(j);
@@ -280,10 +280,14 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    private void IncomingDamage(string cause, float damage)
+    private void IncomingDamage(string cause, float damage, bool contact = false)
     {
         if (!Ship.Alive || Ship.Invulnerable > 0 || _gunGrace > 0)
             return;
+        if (!contact && Dodge())
+            return;
+        if (contact)
+            damage *= 1 - Stats[Stat.CollisionReduction];
         _gunGrace = 0.45f; // a bolt can never grant immunity to an asteroid
         DrainHealth(cause, damage);
     }

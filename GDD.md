@@ -313,7 +313,7 @@ Card pool rules:
 
 Order preference: first 2 levels bias towards weapons so the player builds a loadout quickly (weights x2 for new weapons until 2 owned).
 
-**Evolution gate.** The run must reach 1:00, the Weapon must reach level 5 and its matching Support must reach its own maximum rank. Respect the chosen Weapon path. The Evolution then enters the weighted card pool and replaces that Weapon in its current slot when selected. Ordinary Support cards describe their mechanics without advertising recipes.
+**Evolution gate.** Build the Weapons Lab in The Hold. Its panel lists the active Ship's recipes, including required paths. The run must reach 1:00, the Weapon must reach level 5 and its matching Support must reach its own maximum rank. Respect the chosen Weapon path. The Evolution then enters the weighted card pool and replaces that Weapon in its current slot when selected. Ordinary Support cards describe their mechanics without advertising recipes.
 
 **Terminology.** Use short, mixed-case effects. Capitalise stable names such as Pierce, Chain, Fork, Mark, Armour and Shield. Keep weapon Mods from the draft distinct from Modules fitted at The Hold.
 
@@ -420,7 +420,10 @@ One Ship flies the entire run. When Hull reaches zero, the Ship shatters and the
 | Glancing rock hit | Drains Shield HP, then Armour HP, then Hull. Damage ranges from 5 to 45 for Small rocks, 5 to 65 for Medium and 5 to 85 for Large. |
 | Direct Small rock hit | Spend one full Shield Charge, otherwise one Armour Plate, otherwise take 110 Hull damage. Pocket starts at 100 HP. Hauler survives at 25 of 135 HP. |
 | Direct Medium rock hit or Volatile blast | Same protection order, otherwise 220 Hull damage. |
-| Direct Large rock hit or any Boss part contact | Destroys any vulnerable Ship. Armour, Shield and ramming cannot stop it. |
+| Direct Large rock hit | Lethal unless dodged or mitigated by Impact Plating. |
+| Boss part contact | Destroys any vulnerable Ship, even with Evasion or Impact Plating. |
+
+Evasion rolls once per incoming rock or hostile shot after invulnerability and successful rams. A dodged rock deflects and grants impact grace. A dodged shot disappears. Impact Plating reduces grazes, direct rock hits and Elite contact. A plated direct hit uses 110 / 220 / 440 damage by rock size, capped at one charged Shield or one Armour Plate when available, then reduced by the rolled percentage. It does not mitigate blasts or gunfire.
 
 **Glancing blows.** At contact, measure how close the rock's path passes to the centre of each touching hull circle, accounting for relative motion and screen wrap. A pass within half the combined radii is a direct hit. Outside that, damage falls quadratically toward the edge. A full Shield Charge or one Armour Plate can stop the graze. Large rocks deflect and stay in play. Small and Medium rocks still break.
 
@@ -460,13 +463,13 @@ Each broken layer shatters into six fragments over 0.32 s. Stagger simultaneous 
 
 ### 10.1 Flying around The Hold
 
-Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays.
+Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays. The Hold starts at half its mature length. Each facility adds 10% of the mature length, a visible structure and a module slot. The mature footprint is reserved from the start.
 
 - **Mothership**: a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. Static apart from the lights, the engine flicker and a slow 1 px bob; the hull stays around the bloom threshold, only the small lights glow. The **hangar bay is the Interact zone** (8 px + `interactRange`): "[R] UPGRADES" (drawn over the hull) opens the **Workshop** (10.2). Entering the hub from the title, the ship launches out of the hangar toward the middle (0.8 s coast; any input takes over at once).
 - **Three wormholes** lead to The Asteroid Belt. Low Risk is blue, Mid Risk yellow and High Risk red. A locked wormhole names the previous Risk and the selected Ship. Hold Launch for the warp. The banner shows The Asteroid Belt and the chosen Risk before the countdown.
 - **Layout (implemented, `HubLayout`):** the mothership and the three wormholes sit at random positions from a seed that is re-rolled on first arrival at The Hold and after every round, and kept while at The Hold (pausing, the Workshop, resizing re-lays out from the same seed). Every structure and its label stays fully on screen below the inventory bar and above the stats line at every canvas size (360x360, 480x270, 600x270, 270x480, ...), keeps a minimum gap to the others (wormholes and their labels keep `Gap` to the hull's drawn rectangle), stays clear of the touch Interact button, and is out of Interact range of the ship's spawn point (the centre), which is never over the hull. The hull takes under a quarter of the canvas, leaving flying room at 360x360, 480x270, 600x270 and portrait.
 - The nearest hangar, wormhole or visiting Trader in range shows its own prompt. The Trader docks in open space away from the other structures. Approach the ship marked **TRADER** and choose **Barter**.
-- **Practice rocks:** 4-6 slow Iron asteroids (`hub.rockType`, `speedMul` 0.3) drift around. They are harmless (no ship collision, no death, no lives). Shooting splits them as normal; each break drops `hub.orePerBreak` (1) Iron that is **banked straight into the inventory** on pickup. No XP orbs, no level-ups. They respawn one at a time every `hub.respawnSeconds` (5 s) to keep ~4-6 present.
+- **Practice rocks** drift around The Hold in groups of 4–6. They normally carry Iron. A fitted Prospector Array gives each new rock a chance to carry richer Ore. Each break drops one unit, banked immediately on pickup. These rocks are harmless and give no XP. One new rock arrives every 5 seconds while the field is below its target.
 - The ship flies with the base loadout (starting weapon only); round loadouts never carry over.
 - **HUD:** the banked inventory across the top (all six resources), "+N ORE BANKED" after a round, lifetime stats (rounds, survived, best level) at the bottom. No lives or XP display.
 - **Pause** (Esc/P, Start, touch pause button): Resume / Stats / Settings / Quit to Title. Stats and Settings are panels over the pause menu (Phase 5); closing one returns to it.
@@ -558,17 +561,28 @@ The automated pilots survived 408 of 4,140 runs before the changes and 398 after
 
 **Reserves.** All Ships share one balance and one storage limit per Ore at The Hold. The limit starts at 999 and stays the same when a Ship unlocks, changes or is lost. Each of three Ore Storage ranks adds 999 per Ore. Each fitted Ore Locker adds 150 per Ore. If a save migration or Locker removal leaves a balance above the limit, the excess remains spendable. New deposits only fill available space.
 
+**Hold facilities** are permanent, independent purchases under Workshop → Hold. The first slot is free. All five buildings together provide six slots.
+
+| Facility | Ore cost | Unlock |
+|---|---|---|
+| Exchange | 80 Iron, 10 Copper | Trader visits after runs |
+| Hangar | 160 Iron, 25 Copper, 5 Silver | Fleet upgrades |
+| Weapons Lab | 180 Iron, 20 Silver, 5 Gold | Evolution cards for every Ship |
+| Academy | 300 Iron, 30 Gold, 10 Crystal | Mastery after maxing a Ship tree |
+| Livery Bay | 60 Iron, 8 Copper | Paint for hull, flames and trail |
+
 **Workshop pages**
 
 - **Upgrades** apply to the current hull. Losing it clears those ranks.
-- **Mastery** opens after maxing the Ship tree. Each branch has 15 ranks. Costs grow by 32% per rank. Earned bonuses remain active on replacement hulls. Max the tree again to buy further ranks.
+- **Mastery** opens with the Academy after maxing the Ship tree. Each branch has 15 ranks. Costs grow by 32% per rank. Earned bonuses remain active on replacement hulls. Max the tree again to buy further ranks.
 - **Fleet** research benefits all Ships. Two Cargo Bays ranks add 50 Stow each before the Ship multiplier. Ore Storage, Salvage Crew and Repair Bots are also Fleet purchases.
 - **Paint** changes Hull, Flames and Trails. Buying Paint equips it. Tap an owned choice to remove or reapply it. Ship loss destroys its Paint collection.
-- **Modules** manages spares, the selected Ship and the four Slots in The Hold. Fitting and removal are free.
+- **Hold** shows the station, its available slots and the cost of each facility.
+- **Modules** manages spares, the selected Ship and the current Slots in The Hold. Fitting and removal are free.
 
 ### 10.4 Visiting Traders and Barter
 
-Roll one visit at the end of each run, including early warp and destruction. Each Trader brings the listed Ore and **one** Module. The percentages in the last column are conditional on that Trader arriving.
+With an Exchange, roll one visit at the end of each run, including early warp and destruction. Each Trader brings the listed Ore and **one** Module. The percentages in the last column are conditional on that Trader arriving. Trade Beacon can move the outcome up one step from empty to Rivet to Kite to Vesper. Supply Contracts multiplies the resulting stock and rounds up per Ore.
 
 | Visitor | Chance | Iron | Copper | Silver | Gold | Crystal | Plasma | Module stock |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -611,16 +625,26 @@ Each offer or drop rolls rarity and then a value within that tier. For each type
 | Royal Charter | Epic | The Hold | 2 | Unique | +1 Reroll per run and XP +2–4 / 5–7 / 8–10 / 11–13% | The Crown |
 | Star Forge | Legendary | The Hold | 3 | Unique | Extra Ore chance +16–24 percentage points | Vesper · 10,000 |
 | Diadem | Legendary | Ship | 2 | Unique | Damage +8–15% and +1 Weapon slot, or +1 Support slot if all eligible Weapons fit | The Crown |
+| Focused Fire | Rare | Ship | 2 | Unique | Damage +60–89 / 90–119 / 120–149 / 150–179% with one weapon. Subtract 60 / 55 / 50 / 45 points per extra weapon, minimum zero | Motherlode |
+| Rapid Cycle | Epic | Ship | 2 | Unique | Double fire rate and half range. Hull +10–19 / 20–29 / 30–39 / 40–49 | Splitjaw |
+| Wide Bore | Rare | Ship | 1 | Unique | Projectile size +50–99 / 100–149 / 150–199 / 200–249%. Blast radii unchanged | Splitjaw |
+| Evasion | Epic | Ship | 1 | Unique | Dodge rocks or hostile shots 8–15 / 16–23 / 24–31 / 32–39% | The Crown |
+| Impact Plating | Rare | Ship | 1 | Unique | Collision damage reduced by 20–34 / 35–49 / 50–64 / 65–79% | Motherlode |
+| Emergency Warp | Rare | Ship | 1 | Unique | At 25% Hull, start automatic extraction with 20–34 / 35–49 / 50–64 / 65–79% less charge time. Lethal hits still kill | Splitjaw |
+| Iron Drones | Rare | The Hold | 1 | Unique | 2 / 3 / 4 / 5 drones fetch loose Iron within 72–101 / 102–131 / 132–161 / 162–191 px in flight and at home | Motherlode |
+| Trade Beacon | Epic | The Hold | 1 | Unique | Chance of a better visit 20–39 / 40–59 / 60–79 / 80–99% | The Crown |
+| Supply Contracts | Rare | The Hold | 1 | Unique | Trader Ore stock +40–79 / 80–119 / 120–159 / 160–199% | Splitjaw |
+| Prospector Array | Rare | The Hold | 1 | Unique | Chance each new practice rock carries richer Ore 10–24 / 25–39 / 40–54 / 55–69%. No comets, blasts or XP | The Crown |
 
 ### 10.6 Boss salvage and Distress Beacon
 
-Each cracked core makes one roll. The two outcomes on each row are exclusive to that Boss. A Module goes straight into unbanked Cargo without consuming Ore capacity. The summary names each Module recovered or lost.
+Each cracked core makes one roll from that Boss's exclusive pool. A Module goes straight into unbanked Cargo without consuming Ore capacity. The summary names each Module recovered or lost.
 
 | Boss | Ship Module | The Hold Module | Empty |
 |---|---|---|---:|
-| Motherlode | Mantle 25% | Vein Scanner 15% | 60% |
-| Splitjaw | Twin Feed 18% | Split Relay 15% | 67% |
-| The Crown | Diadem 0.5% | Royal Charter 30% | 69.5% |
+| Motherlode | Mantle 25%, Focused Fire 10%, Impact Plating 10% | Vein Scanner 15%, Iron Drones 10% | 30% |
+| Splitjaw | Twin Feed 18%, Rapid Cycle 10%, Wide Bore 10%, Emergency Warp 10% | Split Relay 15%, Supply Contracts 10% | 27% |
+| The Crown | Diadem 0.5%, Evasion 15% | Royal Charter 30%, Trade Beacon 15%, Prospector Array 10% | 29.5% |
 
 **Distress Beacon** raises non-Iron rock weight by its rolled percentage of the base weight. At 3:30 of each stage an extra armed Elite with a violet outline hunts the pilot. Defeating it gives the ordinary Elite upgrade. Kill it before cracking that stage’s Boss to reroll an empty drop once. The reroll cannot grant a Legendary, replace a successful drop or carry into a later stage.
 
@@ -747,6 +771,7 @@ data/
   ships.json         ship roster in unlock order (10.3)
   ship-<id>.json     one per unlockable ship: handling, pools, evolutions, tree
   fleet.json         research, storage, recovery and replacement discounts
+  hold.json          facility costs and unlocks
   paint.json         cosmetics, bought per ship (10.3)
 ```
 
@@ -760,7 +785,9 @@ The `modules` object records ID, rarity and amount for each spare and each fitte
 
 Write atomically and keep a backup. Save at settlement before the transition, after purchases, trades and fitting changes, and on the normal menu and lifecycle save points. Preserve balances above a reduced cap. Preserve unknown keys and migrate v0 saves. A corrupt main save falls back to its backup.
 
-**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 11 stores the ID, rarity and amount of each unbanked Module alongside Flak shell settings, the Beacon hunter’s stage and whether it was defeated. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–11, including both version 7 layouts. Transient particles and camera effects need no replay.
+**Save migration.** A prior visit or existing Fleet, Mastery or Paint purchases unlock the corresponding facilities. Extra facilities open as needed to retain the position of each previously fitted Hold Module. Trader bonuses are saved per visit.
+
+**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 12 preserves Iron Drones and an active Emergency Warp alongside the rolled salvage added in version 11. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–12, including both version 7 layouts. Transient particles and camera effects need no replay.
 
 At launch, offer **Resume Run** with elapsed time or **Abandon Run**. Resume restores the saved simulation paused. Abandon discards the run without depositing anything. Consume the offer once. A damaged or unsupported snapshot is discarded with a warning. Playtest checkpoints described in 14.5 are separate from the playable snapshot.
 

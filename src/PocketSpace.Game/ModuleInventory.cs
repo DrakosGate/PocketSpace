@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace PocketSpace.Game;
 
-// A fitting occupies one or more of the rack's four possible sockets. Keep the occupied
+// A fitting occupies one or more of the rack's sockets. Keep the occupied
 // sockets together so selecting any of them removes precisely that copy.
 public sealed record ModuleFitting(ModuleRoll Item, int Mask)
 {
@@ -16,6 +16,7 @@ public sealed class ModuleInventory
     private readonly Dictionary<string, List<ModuleFitting>> _racks = new();
 
     public IReadOnlyList<ModuleRoll> Spares => _spares;
+    public int HoldSlots { get; internal set; } = 1;
     public IReadOnlyList<ModuleFitting> Fitted(string target) =>
         _racks.TryGetValue(target, out var rack) ? rack : [];
     public int Spare(string id) => _spares.Count(m => m.Id == id);
@@ -52,7 +53,7 @@ public sealed class ModuleInventory
         (!def.Unique || Installed(target, def.Id) == 0) &&
         Used(target) + def.Slots <= Capacity(target);
 
-    private static int Capacity(string target) => target == Modules.Hold ? Modules.HoldSlots : Modules.ShipSlots(target);
+    private int Capacity(string target) => target == Modules.Hold ? HoldSlots : Modules.ShipSlots(target);
 
     internal ModuleFitting? Fit(string target, int index, int slot)
     {
@@ -102,7 +103,7 @@ public sealed class ModuleInventory
     {
         var spares = new JsonArray();
         foreach (var item in _spares)
-            spares.Add(WriteItem(item));
+            spares.Add((JsonNode)WriteItem(item));
         var racks = new JsonObject();
         foreach (var (target, fitted) in _racks)
         {
@@ -111,7 +112,7 @@ public sealed class ModuleInventory
             {
                 var node = WriteItem(part.Item);
                 node["mask"] = part.Mask;
-                row.Add(node);
+                row.Add((JsonNode)node);
             }
             racks[target] = row;
         }
@@ -135,7 +136,8 @@ public sealed class ModuleInventory
 
     internal static ModuleInventory Read(JsonObject? source, GameConfig config)
     {
-        var inventory = new ModuleInventory();
+        // Read the previous rack before reconciling its occupied slots with built facilities.
+        var inventory = new ModuleInventory { HoldSlots = Modules.HoldSlots };
         if (source?["spares"] is JsonArray copies)
         {
             foreach (var node in copies.OfType<JsonObject>())

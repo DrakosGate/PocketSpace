@@ -135,6 +135,7 @@ public sealed class ShipTests
     {
         var config = Config().FindShip(ship).View;
         var loadout = new Loadout();
+        loadout.Permanent.Add((config.Hold.Find("holdLab")!, 1));
         loadout.Reset(config);
         var def = config.FindWeapon(weapon)!;
         loadout.Weapons.RemoveAll(w => w.Def.Id == weapon);
@@ -582,7 +583,7 @@ public sealed class ShipTests
     }
 
     [Fact]
-    public void EveryShipHasTheFivePages()
+    public void EveryShipHasTheSixPages()
     {
         var config = Config();
         foreach (var ship in config.Ships.Ships)
@@ -593,7 +594,7 @@ public sealed class ShipTests
             Assert.All(ship.PaintTree.Upgrades, p => Assert.StartsWith(ship.Id + ".", p.Id));
         }
         var game = InWorkshop();
-        Assert.Equal([WorkshopPage.Upgrades, WorkshopPage.Mastery, WorkshopPage.Fleet, WorkshopPage.Paint, WorkshopPage.Modules], game.WorkshopPages);
+        Assert.Equal([WorkshopPage.Upgrades, WorkshopPage.Mastery, WorkshopPage.Fleet, WorkshopPage.Paint, WorkshopPage.Hold, WorkshopPage.Modules], game.WorkshopPages);
     }
 
     [Fact]
@@ -616,6 +617,9 @@ public sealed class ShipTests
         Assert.Equal(WorkshopPage.Paint, game.WorkshopPageShown);
         game.Step(new InputState { Fire = true }, Dt);
         game.Step(default, Dt);
+        Assert.Equal(WorkshopPage.Hold, game.WorkshopPageShown);
+        game.Step(new InputState { Fire = true }, Dt);
+        game.Step(default, Dt);
         Assert.Equal(HubPanel.Modules, game.Panel);
         Press(game, new InputState { Back = true });
         Assert.True(game.WorkshopOpen);
@@ -635,6 +639,8 @@ public sealed class ShipTests
         Assert.Equal(PurchaseStatus.Locked, game.WorkshopStatus(mastery));
         foreach (var u in game.Config.Upgrades.Upgrades)
             game.Upgrades[u.Id] = u.MaxLevel;
+        Assert.Equal(PurchaseStatus.Locked, game.Buy(mastery));
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(game.Config.Hold.Find("holdAcademy")!));
         Assert.Equal(PurchaseStatus.Ok, game.WorkshopStatus(mastery));
         var iron = game.Bank.Amounts[0];
         Assert.Equal(PurchaseStatus.Ok, game.Buy(mastery));
@@ -658,6 +664,8 @@ public sealed class ShipTests
         var game = InWorkshop(unlocked: 2);
         Rich(game);
         var range = game.Config.Fleet.Find("flTestRange")!;
+        Assert.Equal(PurchaseStatus.Locked, game.Buy(range));
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(game.Config.Hold.Find("holdHangar")!));
         var pocketDamage = game.Stats.Damage;
         Assert.Equal(PurchaseStatus.Ok, game.Buy(range));
         Assert.Equal(pocketDamage * 1.02f, game.Stats.Damage, 3);
@@ -682,6 +690,8 @@ public sealed class ShipTests
         game.ShowWorkshopPage(WorkshopPage.Paint);
         game.SelectWorkshopNode(0, 0);
         var crimson = game.WorkshopSelected!;
+        Assert.Equal(PurchaseStatus.Locked, game.Buy(crimson));
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(game.Config.Hold.Find("holdLivery")!));
         Assert.Equal("pocket.pnCrimson", crimson.Id);
         for (var i = 0; i < 60; i++)
             game.Step(new InputState { Fire = true }, Dt);
@@ -715,6 +725,7 @@ public sealed class ShipTests
         var game = InWorkshop();
         Rich(game);
         var trail = game.CurrentShip.PaintTree.Find("pocket.trAurora")!;
+        Assert.Equal(PurchaseStatus.Ok, game.Buy(game.Config.Hold.Find("holdLivery")!));
         Assert.Equal(PurchaseStatus.Ok, game.Buy(trail));
         Assert.Equal(Canvas.ParseHex("#4fe3e0"), game.TrailColor);
         game.StartRound(countdown: false, sector: "calm");

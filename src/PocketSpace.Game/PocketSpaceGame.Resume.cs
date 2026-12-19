@@ -350,6 +350,7 @@ public sealed partial class PocketSpaceGame
         _previousPause = s.Bool(_previousPause);
         _previousInteract = s.Bool(_previousInteract);
         _fleeTimer = s.Float(_fleeTimer);
+        EmergencyWarp = version >= 12 && s.Bool(EmergencyWarp);
         _fleeLatched = s.Bool(_fleeLatched);
 
         // The juice that times the sim (hit-stop, the level-up ease)
@@ -694,6 +695,11 @@ public sealed partial class PocketSpaceGame
             p.Life = s.Float(p.Life);
             p.Pull = s.Float(p.Pull);
             p.Spark = version >= 5 && s.Bool(p.Spark);
+            if (version >= 12 && s.Bool(p.Drone.HasValue))
+            {
+                p.Drone = s.Vector(p.Drone.GetValueOrDefault());
+                p.Carried = s.Bool(p.Carried);
+            }
         });
         Sync(s, Effects, (ref Effect e) =>
         {

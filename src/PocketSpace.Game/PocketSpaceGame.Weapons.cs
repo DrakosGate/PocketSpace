@@ -20,7 +20,7 @@ public sealed partial class PocketSpaceGame
         UpdateEchoFuses(dt);
         foreach (var w in Loadout.Weapons)
         {
-            var s = w.Stats;
+            var s = w.EffectiveStats(Stats);
             w.Cooldown = MathF.Max(0f, w.Cooldown - dt);
             switch (w.Def.ParsedKind)
             {
@@ -312,7 +312,7 @@ public sealed partial class PocketSpaceGame
     {
         var dir = BeamDirection(w);
         var start = Ship.Position + dir * 7f;
-        return (start, start + dir * w.Stats.Length);
+        return (start, start + dir * w.EffectiveStats(Stats).Length);
     }
 
     // Beam: on for `duration`, then on cooldown. Releasing fire cuts it. Sweep turns it around the ship.
@@ -595,7 +595,7 @@ public sealed partial class PocketSpaceGame
                     b.Arm = MathF.Max(0f, b.Arm - dt);
                     b.Velocity *= MathF.Exp(-3f * dt);
                     // Cluster Mines: once armed, drift onto the nearest rock within `length`
-                    if (b.Arm <= 0f && b.Source?.Stats is { Hunt: > 0f } ms
+                    if (b.Arm <= 0f && b.Source?.EffectiveStats(Stats) is { Hunt: > 0f } ms
                         && Nearest(b.Position, ms.Length, (List<Asteroid>?)null) is { } prey)
                     {
                         var to = WrappedDelta(b.Position, prey.Position);
@@ -618,7 +618,7 @@ public sealed partial class PocketSpaceGame
             var b = Bullets[bi];
             if (b.Kind == ProjectileKind.Mine && b.Arm > 0f)
                 continue;
-            var hitRadius = b.Size + b.Kind switch
+            var hitRadius = b.Size + b.ExtraRadius(Stats) + b.Kind switch
             {
                 ProjectileKind.Mine => 4f,
                 ProjectileKind.Missile => 2f,

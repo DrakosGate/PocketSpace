@@ -9,6 +9,7 @@ public enum WorkshopPage
     Mastery,
     Fleet,
     Paint,
+    Hold,
     Modules,
 }
 
@@ -201,6 +202,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Feeds the owned Workshop upgrades into the loadout's stat pipeline.</summary>
     private void ApplyPermanent()
     {
+        Bank.Modules.HoldSlots = Facilities.Slots(Upgrades);
         Loadout.Permanent.Clear();
         Loadout.Permanent.AddRange(OwnedPermanent());
     }
@@ -214,6 +216,8 @@ public sealed partial class PocketSpaceGame
             foreach (var owned in Upgrades.Owned(mastery))
                 yield return owned;
         foreach (var owned in Upgrades.Owned(Config.Fleet))
+            yield return owned;
+        foreach (var owned in Upgrades.Owned(Config.Hold))
             yield return owned;
         foreach (var item in Bank.Modules.Active(CurrentShip.Id))
             yield return (item.Upgrade(), 1);
@@ -887,6 +891,7 @@ public sealed partial class PocketSpaceGame
                 pages.Add(WorkshopPage.Fleet);
             if (CurrentShip.PaintTree.Upgrades.Count > 0)
                 pages.Add(WorkshopPage.Paint);
+            pages.Add(WorkshopPage.Hold);
             pages.Add(WorkshopPage.Modules);
             return pages;
         }
@@ -897,6 +902,7 @@ public sealed partial class PocketSpaceGame
         {
             WorkshopPage.Mastery => Config.Upgrades.Mastery ?? Config.Upgrades,
             WorkshopPage.Fleet => Config.Fleet,
+            WorkshopPage.Hold => Config.Hold,
             WorkshopPage.Paint => CurrentShip.PaintTree,
             _ => Config.Upgrades,
         };
@@ -918,6 +924,7 @@ public sealed partial class PocketSpaceGame
         {
             WorkshopPage.Mastery => "MASTERY",
             WorkshopPage.Fleet => "FLEET",
+            WorkshopPage.Hold => "HOLD",
             WorkshopPage.Paint => "PAINT",
             WorkshopPage.Modules => "MODULES",
             _ => "UPGRADES",
@@ -999,7 +1006,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>Wears an owned paint in its slot, or takes it off if it's worn. False if it isn't owned.</summary>
     public bool Wear(UpgradeDef def)
     {
-        if (!IsPaint(def) || Upgrades[def.Id] <= 0)
+        if (!IsPaint(def) || Upgrades[Facilities.Livery] == 0 || Upgrades[def.Id] <= 0)
             return false;
         if (!Bank.Wearing.TryGetValue(CurrentShip.Id, out var worn))
             Bank.Wearing[CurrentShip.Id] = worn = new Dictionary<string, string>();
@@ -1295,7 +1302,7 @@ public sealed partial class PocketSpaceGame
         }
         // Choose one of two new weapons: shown like a level-up hand (exempt from the level-up owned-upgrade rule)
         _cards = picks
-            .Select(d => new Card(CardKind.NewWeapon, d.Id, d.Name, Math.Min(weaponLevel, d.MaxLevel), d.Desc, [], d.ColorValue, d.Icon))
+            .Select(d => new Card(CardKind.NewWeapon, d.Id, d.Name, Math.Min(weaponLevel, d.MaxLevel), d.Desc, Loadout.NewWeaponDelta(), d.ColorValue, d.Icon))
             .ToList();
         CacheHand = true;
         PendingLevelUps++;

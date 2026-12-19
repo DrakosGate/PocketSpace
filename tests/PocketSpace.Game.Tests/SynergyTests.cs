@@ -20,6 +20,7 @@ public class SynergyTests
                 continue;
             eligible++;
             var l = new Loadout();
+            l.Permanent.Add((view.Hold.Find("holdLab")!, 1));
             l.Weapons.Add(new WeaponInstance(def, 5, def.FindBranch(path)));
             l.Passives.Add(new PassiveInstance(view.FindPassive(other)!));
             Assert.DoesNotContain(CardRoller.Pool(l, view), p => p.Card.Kind == CardKind.Evolution);

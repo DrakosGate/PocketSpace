@@ -32,6 +32,7 @@ public sealed record ModuleDef(string Id, string Name, ModuleRarity Rarity, int 
     internal string Number(int value) => Stat switch
     {
         Stat.WarpReduction => $"0.{value:00}s",
+        Stat.IronRange => $"{value}px",
         Stat.Hull or Stat.BaseCapacity or Stat.HoldCapacity => value.ToString(),
         _ => $"{value}%"
     };
@@ -48,6 +49,16 @@ public sealed record ModuleDef(string Id, string Name, ModuleRarity Rarity, int 
             Modules.Beacon => $"+1 armed Elite  +{amount} Rare Rocks",
             "shell" => "+1 Armour Plate" + Bonus("Hull"),
             "jaw" => $"+{amount} Fire Rate",
+            "focus" => $"+{amount} Damage with 1 Weapon",
+            "rapid" => "2x Fire Rate  Half Range" + Bonus("Hull"),
+            "bore" => $"+{amount} Projectile Size",
+            "evasion" => $"{amount} Dodge vs Rocks and Shots",
+            "plating" => $"-{amount} Collision Damage",
+            "drones" => $"Iron Drones  {amount} Range",
+            "trade" => $"{amount} chance of a better Trader",
+            "supply" => $"+{amount} Trader Ore stock",
+            "prospector" => $"{amount} Rare Rocks around The Hold",
+            "escape" => $"Auto Warp at 25% Hull  -{amount} Time",
             "diadem" => "+1 Weapon or Support" + Bonus("Damage"),
             "locker" => $"+{amount} storage per Ore",
             "freight" => $"+{amount} Stow per Ore",
@@ -99,16 +110,25 @@ public sealed record ModuleRoll(string Id, ModuleRarity Rarity, int Amount)
     [JsonIgnore]
     public string Benefit => Definition.Describe(Amount == 0 ? "" : Definition.Number(Amount));
 
+    internal int FocusPenalty => Id == "focus" ? 60 - 5 * (int)Rarity : 0;
+    internal int IronDrones => Id == "drones" ? 2 + (int)Rarity : 0;
+
     internal UpgradeDef Upgrade()
     {
         var def = Definition;
         var result = new UpgradeDef { Id = "module/" + Id, Name = def.Name, Desc = Benefit };
         if (def.FixedStat is { } fixedStat)
             result.Effects.Add(new EffectDef { ParsedStat = fixedStat, ParsedOp = StatOp.Add, Value = 1 });
-        var percent = def.Stat is Stat.TurnSpeed or Stat.RareWeight or Stat.FireRate or Stat.Damage or Stat.XpGain;
-        var scale = percent || def.Stat is Stat.OreYield or Stat.WarpReduction;
+        if (Id == "rapid")
+            result.Effects.Add(new EffectDef { ParsedStat = Stat.RapidCycle, ParsedOp = StatOp.Mul, Value = 2 });
+        if (IronDrones > 0)
+            result.Effects.Add(new EffectDef { ParsedStat = Stat.IronDrones, ParsedOp = StatOp.Add, Value = IronDrones });
+        var percent = def.Stat is Stat.TurnSpeed or Stat.RareWeight or Stat.FireRate or Stat.Damage or Stat.XpGain
+            or Stat.ProjectileSize;
+        var scale = percent || def.Stat is Stat.OreYield or Stat.WarpReduction or Stat.Dodge or Stat.CollisionReduction
+            or Stat.HubRareChance or Stat.EmergencyWarp;
         result.Effects.Add(new EffectDef { ParsedStat = def.Stat, ParsedOp = percent ? StatOp.Pct : StatOp.Add,
-            Value = scale ? Amount / 100f : Amount });
+            Value = scale ? Amount / 100f : Amount, LossPerExtraWeapon = FocusPenalty });
         return result;
     }
 }
@@ -117,7 +137,7 @@ public sealed record ModuleRoll(string Id, ModuleRarity Rarity, int Amount)
 public static class Modules
 {
     public const string Hold = "hold";
-    public const int HoldSlots = 4;
+    public static int HoldSlots => 1 + Facilities.All.Length;
     public const string Beacon = "distress";
     public static readonly IReadOnlyList<ModuleDef> All = Array.AsReadOnly<ModuleDef>(
     [
@@ -126,11 +146,21 @@ public static class Modules
         new(Beacon, "Distress Beacon", ModuleRarity.Rare, 2, false, true, "Vesper", Stat.RareWeight, 15, 10, 40),
         new("shell", "Mantle", ModuleRarity.Rare, 1, false, false, "Motherlode", Stat.Hull, 1, 3, 0, Stat.Armor),
         new("jaw", "Twin Feed", ModuleRarity.Epic, 2, false, true, "Splitjaw", Stat.FireRate, 6, 4, 18),
+        new("focus", "Focused Fire", ModuleRarity.Rare, 2, false, true, "Motherlode", Stat.Damage, 60, 30, 135),
+        new("rapid", "Rapid Cycle", ModuleRarity.Epic, 2, false, true, "Splitjaw", Stat.Hull, 10, 10, 45),
+        new("bore", "Wide Bore", ModuleRarity.Rare, 1, false, true, "Splitjaw", Stat.ProjectileSize, 50, 50, 175),
+        new("evasion", "Evasion", ModuleRarity.Epic, 1, false, true, "The Crown", Stat.Dodge, 8, 8, 36),
+        new("plating", "Impact Plating", ModuleRarity.Rare, 1, false, true, "Motherlode", Stat.CollisionReduction, 20, 15, 60),
+        new("escape", "Emergency Warp", ModuleRarity.Rare, 1, false, true, "Splitjaw", Stat.EmergencyWarp, 20, 15, 60),
         new("diadem", "Diadem", ModuleRarity.Legendary, 2, false, true, "The Crown", Stat.Damage, 8, 8, 0, Stat.WeaponSlots),
         new("locker", "Ore Locker", ModuleRarity.Common, 1, true, false, "Rivet", Stat.BaseCapacity, 120, 61, 150),
         new("freight", "Freight Rig", ModuleRarity.Uncommon, 1, true, false, "Kite", Stat.HoldCapacity, 8, 5, 15),
         new("foundry", "Star Forge", ModuleRarity.Legendary, 3, true, true, "Vesper", Stat.OreYield, 16, 9, 20),
         new("vein", "Vein Scanner", ModuleRarity.Rare, 1, true, false, "Motherlode", Stat.OreYield, 1, 2, 5),
+        new("drones", "Iron Drones", ModuleRarity.Rare, 1, true, true, "Motherlode", Stat.IronRange, 72, 30, 150),
+        new("trade", "Trade Beacon", ModuleRarity.Epic, 1, true, true, "The Crown", Stat.TraderChance, 20, 20, 90),
+        new("supply", "Supply Contracts", ModuleRarity.Rare, 1, true, true, "Splitjaw", Stat.TraderStock, 40, 40, 140),
+        new("prospector", "Prospector Array", ModuleRarity.Rare, 1, true, true, "The Crown", Stat.HubRareChance, 10, 15, 50),
         new("relay", "Split Relay", ModuleRarity.Epic, 2, true, true, "Splitjaw", Stat.WarpReduction, 15, 10, 50),
         new("court", "Royal Charter", ModuleRarity.Epic, 2, true, true, "The Crown", Stat.XpGain, 2, 3, 0, Stat.Rerolls)
     ]);
@@ -161,10 +191,20 @@ public static class Modules
         {
             0 when roll < 250 => Find("shell"),
             0 when roll < 400 => Find("vein"),
+            0 when roll < 500 => Find("focus"),
+            0 when roll < 600 => Find("plating"),
+            0 when roll < 700 => Find("drones"),
             1 when roll < 180 => Find("jaw"),
             1 when roll < 330 => Find("relay"),
+            1 when roll < 430 => Find("rapid"),
+            1 when roll < 530 => Find("bore"),
+            1 when roll < 630 => Find("supply"),
+            1 when roll < 730 => Find("escape"),
             2 when roll < 5 => Find("diadem"),
             2 when roll < 305 => Find("court"),
+            2 when roll < 455 => Find("evasion"),
+            2 when roll < 605 => Find("trade"),
+            2 when roll < 705 => Find("prospector"),
             _ => null
         };
     }
@@ -184,10 +224,14 @@ public sealed class TraderVisit
     private readonly ModuleRoll _item;
     public ModuleRoll? ForSale => Sold ? null : _item;
     public int VisitSeed { get; }
+    private readonly int _chance, _stockBonus;
+    internal IReadOnlyList<int> InitialStock { get; }
 
-    private TraderVisit(int seed, int type, int roll)
+    private TraderVisit(int seed, int type, int roll, int chance, int stockBonus)
     {
         VisitSeed = seed;
+        _chance = chance;
+        _stockBonus = stockBonus;
         (Name, Color, Stock, Offer) = type switch
         {
             0 => ("Rivet", Canvas.ParseHex("#f9a55f"), new[] { 96, 25, 12, 6, 3, 1 }, roll < 650 ? "bulkhead" : "locker"),
@@ -195,13 +239,19 @@ public sealed class TraderVisit
             _ => ("Vesper", Canvas.ParseHex("#cc9bff"), new[] { 36, 22, 14, 12, 10, 8 }, roll < 2 ? "foundry" : "distress")
         };
         _item = Modules.Find(Offer)!.Roll(new Random(seed ^ 0x639fa273));
+        for (int i = 0; i < Stock.Length; i++)
+            Stock[i] += (Stock[i] * stockBonus + 99) / 100;
+        InitialStock = (int[])Stock.Clone();
     }
 
-    public static TraderVisit? Roll(int seed)
+    public static TraderVisit? Roll(int seed, int chance = 0, int stockBonus = 0)
     {
         var rng = new Random(seed);
         var type = rng.Next(5);
-        return type < 3 ? new TraderVisit(seed, type, rng.Next(1000)) : null;
+        // Preserve the original offer roll, including Vesper's chance of carrying Star Forge.
+        if (chance > 0 && new Random(seed ^ 0x41f3297d).Next(100) < chance)
+            type = type >= 3 ? 0 : Math.Min(type + 1, 2);
+        return type < 3 ? new TraderVisit(seed, type, rng.Next(1000), chance, stockBonus) : null;
     }
 
     public static long Value(IReadOnlyList<int> amounts)
@@ -244,15 +294,20 @@ public sealed class TraderVisit
     {
         var stock = new JsonArray();
         var paid = new JsonArray();
-        foreach (int n in Stock) stock.Add(JsonValue.Create(n));
-        foreach (int n in Paid) paid.Add(JsonValue.Create(n));
+        foreach (int n in Stock) stock.Add((JsonNode)JsonValue.Create(n)!);
+        foreach (int n in Paid) paid.Add((JsonNode)JsonValue.Create(n)!);
         return new JsonObject { ["seed"] = VisitSeed, ["stock"] = stock, ["paid"] = paid,
+            ["chance"] = _chance, ["stockBonus"] = _stockBonus,
             ["opened"] = Opened, ["sold"] = Sold };
     }
 
     internal static TraderVisit? Read(JsonObject? obj)
     {
-        if (obj?["seed"] is not JsonValue s || !s.TryGetValue<int>(out var seed) || Roll(seed) is not { } visit
+        int chance = 0, stockBonus = 0;
+        if (obj?["seed"] is not JsonValue s || !s.TryGetValue<int>(out var seed)
+            || obj["chance"] is JsonValue c && (!c.TryGetValue(out chance) || chance is < 0 or > 100)
+            || obj["stockBonus"] is JsonValue b && (!b.TryGetValue(out stockBonus) || stockBonus is < 0 or > 200)
+            || Roll(seed, chance, stockBonus) is not { } visit
             || obj["stock"] is not JsonArray { Count: 6 } stock || obj["paid"] is not JsonArray { Count: 6 } paid
             || obj["sold"] is not JsonValue sold || !sold.TryGetValue<bool>(out var bought))
             return null;

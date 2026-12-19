@@ -637,6 +637,7 @@ public sealed class GameConfig
 
     /// <summary>fleet.json: the Mothership tree (GDD 10.3). Its upgrades help every ship.</summary>
     public UpgradesConfig Fleet { get; set; } = new();
+    public UpgradesConfig Hold { get; set; } = new();
 
     /// <summary>paint.json: cosmetics (branches hull, flame, trail); each ship buys its own (<see cref="ShipDef.PaintTree"/>).</summary>
     public UpgradesConfig Paint { get; set; } = new();
@@ -680,6 +681,7 @@ public sealed class GameConfig
             Music = Read("music.json", json.MusicData),
             Upgrades = Read("upgrades.json", json.UpgradesConfig),
             Fleet = Read("fleet.json", json.UpgradesConfig),
+            Hold = Read("hold.json", json.UpgradesConfig),
             Paint = Read("paint.json", json.UpgradesConfig),
             Starfield = Read("starfield.json", json.StarfieldConfig),
             Juice = Read("juice.json", json.JuiceConfig),
@@ -778,6 +780,8 @@ public sealed class GameConfig
         ResolveUpgrades(Upgrades, "upgrades.json");
         ResolveMastery(Upgrades, "upgrades.json");
         ResolveUpgrades(Fleet, "fleet.json");
+        ResolveUpgrades(Hold, "hold.json");
+        Fleet.Facility = Hold.Find(Facilities.Hangar);
         ResolvePaint();
         Boss.Resolve(this);
         ResolveShips();
@@ -816,6 +820,7 @@ public sealed class GameConfig
             Branches = tree.Branches.Select(b => new BranchDef { Id = b.Id, Name = b.Name, Color = b.Color }).ToList(),
             Upgrades = tree.Masteries,
             RequiresMaxed = tree,
+            Facility = Hold.Find(Facilities.Academy),
         };
         ResolveUpgrades(mastery, file);
         tree.Mastery = mastery;
@@ -845,6 +850,7 @@ public sealed class GameConfig
             CostGrowth = Paint.CostGrowth,
             CostScale = Paint.CostScale,
             HoldSeconds = Paint.HoldSeconds,
+            Facility = Hold.Find(Facilities.Livery),
         };
         foreach (var b in Paint.Branches)
         {
@@ -1023,6 +1029,7 @@ public sealed class GameConfig
         AddNodes("upgrades.json", Upgrades);
         AddNodes("upgrades.json", Upgrades.Mastery);
         AddNodes("fleet.json", Fleet);
+        AddNodes("hold.json", Hold);
         var baseShip = JsonSerializer.SerializeToNode(Ship, ConfigJsonContext.Default.ShipConfig) as JsonObject ?? new JsonObject();
         for (var i = 0; i < Ships.Ships.Count; i++)
         {

@@ -4,7 +4,7 @@ using PocketSpace.Game.Audio;
 namespace PocketSpace.Game;
 
 // The same rectangles drive touch, keyboard focus and rendering on either display.
-public readonly record struct ModuleLayout(int X, int Y, int Width, int Height, int ShipSlots)
+public readonly record struct ModuleLayout(int X, int Y, int Width, int Height, int ShipSlots, int HoldSlots)
 {
     public UiRect Close => new(X + Width - 24, Y, 24, 22);
     public UiRect Rack(bool hold) => new(X + (hold ? (Width + 4) / 2 : 0), Y + 24,
@@ -13,12 +13,12 @@ public readonly record struct ModuleLayout(int X, int Y, int Width, int Height, 
     public UiRect Slot(bool hold, int i)
     {
         var r = Rack(hold);
-        int size = SlotSize;
+        int slots = hold ? HoldSlots : ShipSlots;
+        int size = slots > 4 ? Math.Min(SlotSize, (r.H - 24) / 3) : SlotSize;
         int x = i % 2 == 0 ? r.X + 5 : r.X + r.W - size - 5;
-        bool single = !hold && (ShipSlots == 2 || ShipSlots == 3 && i == 1);
+        int rows = (slots + 1 - i % 2) / 2;
         int y = r.Y + 17 + (r.H - 17 - size) / 2;
-        if (!single)
-            y += (i < 2 ? -1 : 1) * ((size + 3) / 2);
+        y += (2 * (i / 2) - (rows - 1)) * (size + 3) / 2;
         return new(x, y, size, size);
     }
 
@@ -50,7 +50,8 @@ public sealed partial class PocketSpaceGame
         {
             int width = UiWidth - UiSafe.Left - UiSafe.Right, height = UiHeight - UiSafe.Top - UiSafe.Bottom;
             int w = Math.Min(504, width - 12), h = Math.Min(516, height - 8);
-            return new(UiSafe.Left + (width - w) / 2, UiSafe.Top + (height - h) / 2, w, h, Modules.ShipSlots(CurrentShip.Id));
+            return new(UiSafe.Left + (width - w) / 2, UiSafe.Top + (height - h) / 2, w, h,
+                Modules.ShipSlots(CurrentShip.Id), Bank.Modules.HoldSlots);
         }
     }
 
@@ -198,7 +199,7 @@ public sealed partial class PocketSpaceGame
         for (int side = 0; side < 2; side++)
         {
             bool hold = side == 1;
-            for (int i = 0; i < (hold ? Modules.HoldSlots : layout.ShipSlots); i++)
+            for (int i = 0; i < (hold ? layout.HoldSlots : layout.ShipSlots); i++)
             {
                 if (!layout.Slot(hold, i).Contains(point))
                     continue;

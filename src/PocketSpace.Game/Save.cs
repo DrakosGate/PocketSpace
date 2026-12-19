@@ -402,6 +402,22 @@ public sealed class SaveSystem(ISaveStorage storage)
         if (root["upgrades"] is JsonObject levels)
             foreach (var (id, value) in levels)
                 upgrades[id] = (int)Math.Clamp(Number(value) ?? 0, 0, 1000);
+        // Keep already used features and exact socket positions on pre-expansion saves.
+        if (root["holdFacilities"] == null)
+        {
+            if (bank.Visitor != null)
+                upgrades[Facilities.Exchange] = 1;
+            if (upgrades.Owned(config.Fleet).Any())
+                upgrades[Facilities.Hangar] = 1;
+            if (config.Ships.Ships.Any(ship => upgrades.Owned(ship.PaintTree).Any()))
+                upgrades[Facilities.Livery] = 1;
+            if (config.Ships.Ships.Any(ship => ship.View.Upgrades.Masteries.Any(m => upgrades[m.Id] > 0)))
+                upgrades[Facilities.Academy] = 1;
+            foreach (var id in Facilities.All)
+                if (bank.Modules.Fitted(Modules.Hold).Any(f => f.Mask >= 1 << Facilities.Slots(upgrades)))
+                    upgrades[id] = 1;
+        }
+        bank.Modules.HoldSlots = Facilities.Slots(upgrades);
         if (root["stats"] is JsonObject stats)
         {
             int Int(string key) => (int)Math.Clamp(Number(stats[key]) ?? 0, 0, int.MaxValue);
@@ -526,6 +542,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         foreach (var (id, level) in upgrades.All.OrderBy(p => p.Key, StringComparer.Ordinal))
             levels[id] = level;
         root["modules"] = bank.Modules.Write();
+        root["holdFacilities"] = true;
         root["visitor"] = bank.Visitor?.Write();
         root["upgrades"] = levels;
 

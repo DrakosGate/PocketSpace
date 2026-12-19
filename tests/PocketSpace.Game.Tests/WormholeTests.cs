@@ -160,6 +160,8 @@ public class WormholeTests : IDisposable
     public void PositionsAreStableInTheHubAndReRollAfterEachRound(int w, int h)
     {
         var game = new PocketSpaceGame(Config(), 21);
+        foreach (var facility in game.Config.Hold.Upgrades)
+            game.Upgrades[facility.Id] = 1;
         game.SetPlayfieldSize(w, h);
         ToHub(game);
         var seeds = new HashSet<int>();

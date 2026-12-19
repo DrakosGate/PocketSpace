@@ -257,6 +257,7 @@ public class LevelUpTests
     {
         var config = Config();
         var loadout = new Loadout();
+        loadout.Permanent.Add((config.Hold.Find("holdLab")!, 1));
         loadout.Reset(config);
         loadout.Weapons[0] = new WeaponInstance(config.FindWeapon("blaster")!, 5);
         Assert.DoesNotContain(CardRoller.Pool(loadout, config), p => p.Card.Kind == CardKind.Evolution);
@@ -277,6 +278,7 @@ public class LevelUpTests
     {
         var config = Config();
         var loadout = new Loadout();
+        loadout.Permanent.Add((config.Hold.Find("holdLab")!, 1));
         loadout.Reset(config);
         loadout.Weapons.Add(new WeaponInstance(config.FindWeapon("seeker")!, config.FindWeapon("seeker")!.MaxLevel));
         var support = config.FindPassive("overcharge")!;

@@ -26,6 +26,14 @@ internal static class MatchedRound
             !config.Ships.Ships.Any(s => s.Id == profile.Ship) || !config.Difficulty.Wormholes.Any(w => w.Id == profile.Sector))
             throw new InvalidDataException("Player round does not match this game's ships, sectors or round length.");
         var view = config.FindShip(profile.Ship).View;
+        // Older logs recorded the contents of a four-slot Hold without the facilities.
+        int slots = profile.FittedModules is { Length: > 0 } rolls
+            ? rolls.Sum(m => Modules.Find(m.Id) is { ForHold: true } def ? def.Slots : 0)
+            : profile.Permanent.Where(p => p.Key.StartsWith("module/", StringComparison.Ordinal))
+                .Sum(p => Modules.Find(p.Key["module/".Length..]) is { ForHold: true } def ? def.Slots * p.Value : 0);
+        if (slots is > 1 and <= 4 && !view.Hold.Upgrades.Any(u => profile.Permanent.ContainsKey(u.Id)))
+            foreach (var facility in view.Hold.Upgrades.Take(slots - 1))
+                profile.Permanent[facility.Id] = 1;
         string[] policies = profile.Ship == "pocket" ? ["rack", "beam", "salvo", "siege", "echo"] : ["weapons"];
         foreach (var seed in Enumerable.Range(first, count))
             foreach (var policy in policies)
@@ -35,12 +43,13 @@ internal static class MatchedRound
                 game.Settings.Controls = Enum.Parse<ControlScheme>(profile.Controls);
                 game.Settings.AutoFire = profile.AutoFire;
                 foreach (var (id, rank) in profile.Permanent)
+                    if (!id.StartsWith("module/", StringComparison.Ordinal))
+                        game.Upgrades[id] = rank;
+                game.ApplyConfig(view);
+                foreach (var (id, rank) in profile.Permanent)
                 {
                     if (!id.StartsWith("module/", StringComparison.Ordinal))
-                    {
-                        game.Upgrades[id] = rank;
                         continue;
-                    }
                     var m = Modules.Find(id["module/".Length..]) ?? throw new InvalidDataException($"Unknown {id}");
                     if (profile.FittedModules is { Length: > 0 })
                         continue;

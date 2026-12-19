@@ -92,6 +92,12 @@ public struct Bullet
     public float Arm; // mines: seconds until live
     public Asteroid? LastHit; // pierce: don't hit the same rock twice in a row
     public float Size; // px: drawn bigger and hits from further (heavy slugs, charged bolts, torpedoes)
+    // Ordinary shots have point collisions. Give even those a one-pixel basis for Wide Bore.
+    internal readonly float ExtraRadius(ShipStats stats)
+    {
+        float radius = Kind switch { ProjectileKind.Mine => 4, ProjectileKind.Missile => 2, _ => 1 };
+        return (radius + Size) * (stats[Stat.ProjectileSize] - 1);
+    }
     public float Push; // mines: shockwave push in px/s
     public int SmallPierce; // Piercing mod: small rocks it can still pass through
     public int Bounces; // Ricochet mod: bounces left
@@ -169,6 +175,8 @@ public struct Pickup
     public Vector2 Velocity;
     public float Life;
     public float Pull; // Mining Beam ore: flies to the ship from anywhere at this px/s^2 (0 = normal magnet only)
+    internal Vector2? Drone;
+    internal bool Carried;
 }
 
 /// <summary>Explosion dust (Length 0) or spinning ship-wreck line segments.</summary>

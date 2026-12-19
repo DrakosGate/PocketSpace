@@ -73,6 +73,15 @@ public static class GameRenderer
         var blink = game.Config.Asteroids.Drops.BlinkTime;
         foreach (var p in game.Pickups)
         {
+            if (p.Drone is { } drone)
+            {
+                int dx = (int)drone.X, dy = (int)drone.Y;
+                uint light = p.Carried ? HighlightColor : PocketSpaceGame.ShieldColor;
+                canvas.Line(dx - 2, dy - 1, dx + 2, dy - 1, light, wrap: true);
+                canvas.PlotWrapped(dx - 2, dy, ShipColor);
+                canvas.PlotWrapped(dx + 2, dy, ShipColor);
+                canvas.PlotWrapped(dx, dy - 2, (int)(game.Time * 12) % 2 == 0 ? light : FlashColor);
+            }
             // Blink during the last seconds before expiry
             if (p.Life < blink && (int)(p.Life * 8f) % 2 == 0)
                 continue;
@@ -261,6 +270,8 @@ public static class GameRenderer
             prev = p;
         }
         var text = game.FleeRemaining.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        if (game.EmergencyWarp)
+            text = "AUTO WARP " + text;
         var y = centre.Y - radius - 10f;
         if (y < 18f)
             y = centre.Y + radius + 4f; // keep it on screen near the top edge
@@ -591,13 +602,23 @@ public static class GameRenderer
             var color = b.Tint != 0u ? b.Tint : b.Bounced ? ricochetColor : b.Source?.Def.ColorValue ?? BulletColor;
             int x = (int)b.Position.X,
                 y = (int)b.Position.Y;
+            float extra = b.ExtraRadius(game.Stats);
+            if (extra > 0 && b.Kind != ProjectileKind.Mine)
+            {
+                int radius = Math.Max(1, (int)MathF.Round(b.Size + extra));
+                for (int row = -radius; row <= radius; row++)
+                {
+                    int half = (int)MathF.Sqrt(radius * radius - row * row);
+                    canvas.Line(x - half, y + row, x + half, y + row, Scale(color, 0.8f), wrap: true);
+                }
+            }
             switch (b.Kind)
             {
                 case ProjectileKind.Missile:
                 {
                     // Torpedoes (size > 0) are longer and fatter
                     var dir = Vector2.Normalize(b.Velocity + new Vector2(0.001f, 0f));
-                    var tail = b.Position - dir * (4f + b.Size * 2f);
+                    var tail = b.Position - dir * (4f + (b.Size + extra) * 2f);
                     canvas.Line(tail.X, tail.Y, b.Position.X, b.Position.Y, color, wrap: true);
                     if (b.Size > 0f)
                     {
@@ -616,10 +637,13 @@ public static class GameRenderer
                     // Dim until armed, then a blinking core
                     var armed = b.Arm <= 0f;
                     var c = armed ? color : DimColor;
-                    canvas.PlotWrapped(x, y - 2, c);
-                    canvas.PlotWrapped(x - 2, y, c);
-                    canvas.PlotWrapped(x + 2, y, c);
-                    canvas.PlotWrapped(x, y + 2, c);
+                    int rim = 2 + (int)MathF.Round(extra);
+                    canvas.PlotWrapped(x, y - rim, c);
+                    canvas.PlotWrapped(x - rim, y, c);
+                    canvas.PlotWrapped(x + rim, y, c);
+                    canvas.PlotWrapped(x, y + rim, c);
+                    if (extra > 0)
+                        WrappedCircle(canvas, b.Position, rim + 2, Scale(c, 0.6f), 12);
                     if (b.Push > 0f)
                     {
                         // Charge mine: a bigger diamond

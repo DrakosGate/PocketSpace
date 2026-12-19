@@ -359,6 +359,9 @@ public class EncounterTests
         g.Loadout.Weapons.Add(new WeaponInstance(w, w.MaxLevel, w.FindBranch("torpedo")));
         g.Loadout.Passives.Add(new PassiveInstance(p, p.MaxLevel));
         g.Config.LevelUp.HandSize = 40;
+        Assert.DoesNotContain(CardRoller.Pool(g.Loadout, g.Config), p => p.Card.Kind == CardKind.Evolution);
+        g.Upgrades["holdLab"] = 1;
+        g.ApplyConfig(g.Config);
         var before = CardRoller.Roll(g.Loadout, g.Config, new Random(1), false, 59.99f);
         Assert.DoesNotContain(before, c => c.Kind == CardKind.Evolution);
         var after = CardRoller.Roll(g.Loadout, g.Config, new Random(1), false, 60);

@@ -347,6 +347,7 @@ public class ContentTests
     {
         var config = Config();
         var loadout = new Loadout();
+        loadout.Permanent.Add((config.Hold.Find("holdLab")!, 1));
         foreach (var branch in new[] { "twin", "charged" })
         {
             loadout.Reset(config);
@@ -383,6 +384,7 @@ public class ContentTests
         Assert.DoesNotContain(config.Weapons.Weapons, w => w != evolved && w.ColorValue == evolved.ColorValue); // its own colour
 
         var loadout = new Loadout();
+        loadout.Permanent.Add((config.Hold.Find("holdLab")!, 1));
         foreach (var branch in def.Branches)
         {
             loadout.Reset(config);
@@ -572,6 +574,8 @@ public class ContentTests
     public void PelletsInFlightWhenSpreadEvolvesNeverAirburst()
     {
         var game = Started();
+        game.Upgrades["holdLab"] = 1;
+        game.ApplyConfig(game.Config);
         var counter = new BurstCounter();
         game.Audio = counter;
         Arm(game, "spread", "wide", 5);

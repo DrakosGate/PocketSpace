@@ -200,15 +200,40 @@ public static class ScreenRenderer
         if ((int)(t * 1.25f) % 2 == 0)
             canvas.Plot(mast, (int)(by + up * 5), LightRed);
 
-        // Dorsal ridge with two small turrets
+        // Each new facility adds a distinct structure to the silhouette.
+        if (game.Upgrades[Facilities.Exchange] > 0)
+        {
+            var berth = P(0.38f, 1);
+            canvas.Line(berth.X - 5, berth.Y, berth.X - 5, berth.Y + d * 4, HullLine);
+            canvas.Line(berth.X + 5, berth.Y, berth.X + 5, berth.Y + d * 4, HullLine);
+            canvas.Line(berth.X - 4, berth.Y + d, berth.X + 4, berth.Y + d, HighlightColor);
+        }
+        if (game.Upgrades[Facilities.Academy] > 0)
+        {
+            var tower = P(-0.15f, -1);
+            canvas.Line(tower.X - 5, tower.Y, tower.X, tower.Y + up * 5, HullLine);
+            canvas.Line(tower.X + 5, tower.Y, tower.X, tower.Y + up * 5, HullLine);
+            canvas.Line(tower.X - 2, tower.Y + up, tower.X + 2, tower.Y + up, Canvas.Rgb(192, 128, 255));
+        }
+        if (game.Upgrades[Facilities.Livery] > 0)
+            for (int i = 0; i < 3; i++)
+            {
+                var stripe = P(0.55f + i * 0.07f, 0);
+                canvas.Line(stripe.X, stripe.Y - d * 3, stripe.X - f * 3, stripe.Y + d * 3, Canvas.Rgb(255, 122, 217));
+            }
+
+        // Dorsal ridge and the Weapons Lab's two test turrets
         var ridge0 = P(-0.3f, -0.78f);
         var ridge1 = P(0.38f, -0.78f);
         canvas.Line(ridge0.X, ridge0.Y, ridge1.X, ridge1.Y, HullDetail);
-        foreach (var u in s_turrets)
+        if (game.Upgrades[Facilities.Lab] > 0)
         {
-            var tp = P(u, -1f);
-            canvas.Rect((int)tp.X - 2, (int)(tp.Y + (up < 0 ? -2 : 0)), 4, 3, HullLine);
-            canvas.Line(tp.X, tp.Y + up * 2, tp.X + f * 4, tp.Y + up * 3, HullDetail); // barrel
+            foreach (var u in s_turrets)
+            {
+                var tp = P(u, -1f);
+                canvas.Rect((int)tp.X - 2, (int)(tp.Y + (up < 0 ? -2 : 0)), 4, 3, HullLine);
+                canvas.Line(tp.X, tp.Y + up * 2, tp.X + f * 4, tp.Y + up * 3, HullDetail); // barrel
+            }
         }
 
         // Engines: three nozzles in housings at the stern with a flickering cyan glow
@@ -246,7 +271,7 @@ public static class ScreenRenderer
 
         // Hangar bay: a lit opening on the bay side with door lips and chasing guide lights
         var mouth = layout.Hangar + new Vector2(0f, c.Y - layout.Base.Y - d); // on the hull edge (with the bob)
-        const int halfMouth = 9;
+        int halfMouth = game.Upgrades[Facilities.Hangar] > 0 ? 10 : 5;
         int mx = (int)mouth.X,
             my = (int)mouth.Y;
         for (var depth = 0; depth < 6; depth++)
@@ -262,7 +287,7 @@ public static class ScreenRenderer
         var chase = (int)(t * 6f) % 4;
         for (var k = 0; k < 4; k++)
         {
-            var lx = mx - 6 + k * 4;
+            var lx = mx + (2 * k - 3) * (halfMouth / 4);
             canvas.Plot(lx, my, k == chase ? HighlightColor : Scale(HighlightColor, 0.3f));
         }
         canvas.Plot(mx, (int)(my - d * 4), Scale(HighlightColor, 0.55f));
@@ -864,6 +889,11 @@ public static class ScreenRenderer
             Hint($"AIMED HITS ECHO AFTER {WeaponStats.Format(PocketSpaceGame.DamperDelay)}S   COOLDOWN {WeaponStats.Format(PocketSpaceGame.DamperCooldown)}S", TextColor);
         if (l.PassiveLevel("servos") > 0)
             Hint($"AIMED HITS MARK FOR {WeaponStats.Format(PocketSpaceGame.MarkSeconds)}S   HOMING FAVOURS MARKED TARGETS", PocketSpaceGame.MarkColor);
+        if (!l.EvolutionsUnlocked)
+        {
+            Hint("BUILD THE WEAPONS LAB IN THE HOLD TO EVOLVE WEAPONS", DimColor);
+            return;
+        }
         var header = false;
         foreach (var weapon in l.Weapons)
             if (weapon.Def.EvolutionFor(weapon.EffectiveBranch) is { } e)

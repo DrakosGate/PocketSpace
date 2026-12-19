@@ -289,7 +289,7 @@ public sealed class UpgradeValueTests
     [Fact]
     public void HaulerPlatingAddsUsableStowAndExcessYieldPaysWithoutExtraSparks()
     {
-        var g = Game("hauler", ("hlSmelter", 5), ("flSmelter", 5));
+        var g = Game("hauler", ("hlSmelter", 5), ("flSmelter", 5), ("holdHangar", 1), ("holdExchange", 1), ("holdLab", 1));
         Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, "foundry"));
         Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, "vein"));
         var card = Take(g, "plating");

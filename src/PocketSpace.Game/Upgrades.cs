@@ -2,6 +2,14 @@ using System.Text.Json.Serialization;
 
 namespace PocketSpace.Game;
 
+internal static class Facilities
+{
+    internal const string Exchange = "holdExchange", Hangar = "holdHangar", Lab = "holdLab", Academy = "holdAcademy";
+    internal const string Livery = "holdLivery";
+    internal static readonly string[] All = [Exchange, Hangar, Lab, Academy, Livery];
+    internal static int Slots(UpgradeLevels levels) => 1 + All.Count(id => levels[id] > 0);
+}
+
 /// <summary>A permanent Workshop node (GDD 10.2, upgrades.json).</summary>
 public sealed class UpgradeDef : IEffectSource
 {
@@ -94,6 +102,9 @@ public sealed class UpgradesConfig
     [JsonIgnore]
     public UpgradesConfig? RequiresMaxed { get; internal set; }
 
+    [JsonIgnore]
+    public UpgradeDef? Facility { get; internal set; }
+
     public UpgradeDef? Find(string id) => Upgrades.Find(u => u.Id == id);
 
     public bool Contains(UpgradeDef def) => Upgrades.Contains(def);
@@ -160,6 +171,7 @@ public static class UpgradeRules
 
     public static bool PrereqMet(UpgradesConfig config, UpgradeDef def, UpgradeLevels levels) =>
         (string.IsNullOrEmpty(def.Prereq) || levels[def.Prereq] >= def.PrereqLevel)
+        && (config.Facility == null || levels[config.Facility.Id] > 0)
         && (config.RequiresMaxed == null || config.RequiresMaxed.Complete(levels));
 
     public static PurchaseStatus Status(UpgradesConfig config, UpgradeDef def, UpgradeLevels levels, int[] bank)

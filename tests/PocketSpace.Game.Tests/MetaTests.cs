@@ -639,6 +639,7 @@ public class MetaTests : IDisposable
     public void DuoTouchHoldsBuyOneFleetRankPerPress()
     {
         var g = AtWorkshop(286, 407);
+        g.Upgrades["holdHangar"] = 1;
         Array.Fill(g.Bank.Amounts, 999);
         g.ShowWorkshopPage(WorkshopPage.Fleet);
         var node = g.Config.Fleet.Find("flSalvage")!;

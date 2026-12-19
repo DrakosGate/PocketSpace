@@ -13,8 +13,8 @@ public static class RunSnapshot
 {
     public const string FileName = "run.snapshot";
 
-    /// <summary>v11 keeps each unbanked Module's rarity and rolled amount alongside its ID.</summary>
-    public const int Version = 11;
+    /// <summary>v12 keeps Iron Drones with their pickups and active emergency warps. v11 added rolled salvage.</summary>
+    public const int Version = 12;
 
     private const string Magic = "POCKETSPACE-RUN";
 

@@ -1,0 +1,27 @@
+{
+  "holdSeconds": 0.8,
+  "branches": [
+    { "id": "trade", "name": "TRADE", "color": "#ffd24a" },
+    { "id": "fleet", "name": "FLEET", "color": "#4fe3e0" },
+    { "id": "research", "name": "RESEARCH", "color": "#ff9666" },
+    { "id": "mastery", "name": "MASTERY", "color": "#c080ff" },
+    { "id": "paint", "name": "PAINT", "color": "#ff7ad9" }
+  ],
+  "upgrades": [
+    { "id": "holdExchange", "branch": "trade", "name": "EXCHANGE",
+      "desc": "Traders can visit after a run. Adds one Hold module slot.",
+      "cost": { "iron": 80, "copper": 10 } },
+    { "id": "holdHangar", "branch": "fleet", "name": "HANGAR",
+      "desc": "Opens Fleet upgrades for all ships. Adds one Hold module slot.",
+      "cost": { "iron": 160, "copper": 25, "silver": 5 } },
+    { "id": "holdLab", "branch": "research", "name": "WEAPONS LAB", "short": "LAB",
+      "desc": "Unlocks weapon evolutions for all ships. Adds one Hold module slot.",
+      "cost": { "iron": 180, "silver": 20, "gold": 5 } },
+    { "id": "holdAcademy", "branch": "mastery", "name": "ACADEMY",
+      "desc": "Opens Mastery on fully upgraded ships. Adds one Hold module slot.",
+      "cost": { "iron": 300, "gold": 30, "crystal": 10 } },
+    { "id": "holdLivery", "branch": "paint", "name": "LIVERY BAY", "short": "LIVERY",
+      "desc": "Customize each ship's hull, flame and trail. Adds one Hold module slot.",
+      "cost": { "iron": 60, "copper": 8 } }
+  ]
+}

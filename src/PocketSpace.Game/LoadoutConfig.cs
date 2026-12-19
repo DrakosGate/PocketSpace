@@ -111,6 +111,14 @@ public sealed record WeaponStats
     public float ShardDamage { get; init; }
     public string Desc { get; init; } = "";
 
+    // A complete beam and its ticks fit into half the time, with the same sweep arc.
+    internal WeaponStats Rapid() => this with
+    {
+        Life = Life / 2, Radius = Radius / 2, Length = Length / 2, Echo = Echo / 2,
+        BurstGap = BurstGap / 2, Duration = Duration / 2, Tick = Tick / 2, Sweep = Sweep * 2,
+        Arm = Arm / 2,
+    };
+
     internal static WeaponStats Apply(WeaponStats p, WeaponLevelDef l) =>
         new()
         {
@@ -497,6 +505,16 @@ public enum Stat
     ShotReduction,
     PassiveSlots,
     ModSlots,
+    RapidCycle,
+    ProjectileSize,
+    Dodge,
+    CollisionReduction,
+    IronRange,
+    IronDrones,
+    TraderChance,
+    TraderStock,
+    HubRareChance,
+    EmergencyWarp,
 }
 
 /// <summary>Something that feeds {stat, op, value} effects into the stat pipeline (passives and Workshop upgrades).</summary>
@@ -530,6 +548,10 @@ public sealed class EffectDef
 
     [JsonIgnore]
     public StatOp ParsedOp { get; internal set; }
+
+    internal int LossPerExtraWeapon { get; init; }
+    internal float ValueFor(int weapons) => LossPerExtraWeapon == 0 ? Value :
+        Math.Max(0, MathF.Round(Value * 100) - Math.Max(0, weapons - 1) * LossPerExtraWeapon) / 100;
 }
 
 public sealed class PassiveDef : IEffectSource

@@ -17,7 +17,8 @@ public enum HubTarget
 }
 
 // The Hold (GDD 10.1): the ship flies a single wrapping screen with the mothership and three
-// wormholes (one per difficulty profile) at seeded random positions, re-rolled after each round. A few slow Iron rocks drift about; they are harmless, split when shot and drop a little Iron that
+// wormholes (one per difficulty profile) at seeded random positions, re-rolled after each round.
+// Slow practice rocks are harmless, split when shot and drop a little ore that
 // is banked straight into the inventory. No lives, XP or level-ups here.
 public sealed partial class PocketSpaceGame
 {
@@ -48,7 +49,9 @@ public sealed partial class PocketSpaceGame
     private bool _previousInteract;
     private bool _hubLayoutStale = true; // re-roll on the first hub entry and after every round
     private int _departWormhole = -1;
-    private (int Seed, int Width, int Height, SafeInsets Safe, DifficultyConfig Config, HubLayout.Result Result)? _layoutCache;
+    private (int Seed, int Width, int Height, SafeInsets Safe, DifficultyConfig Config, int Slots, HubLayout.Result Result)? _layoutCache;
+
+    internal float HoldScale => 0.5f + 0.5f * (Bank.Modules.HoldSlots - 1) / (Modules.HoldSlots - 1);
 
     /// <summary>Seed of the current hub layout: kept while in the hub, re-rolled after each round.</summary>
     public int HubSeed { get; private set; }
@@ -60,12 +63,14 @@ public sealed partial class PocketSpaceGame
         {
             var difficulty = Config.Difficulty;
             if (_layoutCache is { } c && c.Seed == HubSeed && c.Width == Width && c.Height == Height && c.Safe == Safe
-                && ReferenceEquals(c.Config, difficulty) && c.Result.Wormholes.Length == difficulty.Wormholes.Count)
+                && c.Slots == Bank.Modules.HoldSlots && ReferenceEquals(c.Config, difficulty) && c.Result.Wormholes.Length == difficulty.Wormholes.Count)
                 return c.Result;
             var result = HubLayout.Generate(
                 HubSeed, Width, Height, Safe, difficulty.Wormholes.Select(w => w.Size).ToArray(), difficulty.Hub.InteractRange);
             _berth = TraderBerth(result);
-            _layoutCache = (HubSeed, Width, Height, Safe, difficulty, result);
+            // Reserve the mature footprint so construction never moves the gates or the trader.
+            result = result with { Hull = new(MathF.Round(result.Hull.X * HoldScale), Math.Max(7, MathF.Round(result.Hull.Y * HoldScale))) };
+            _layoutCache = (HubSeed, Width, Height, Safe, difficulty, Bank.Modules.HoldSlots, result);
             return result;
         }
     }
@@ -358,6 +363,22 @@ public sealed partial class PocketSpaceGame
     private void SpawnHubRock(bool anywhere)
     {
         var type = Config.Asteroids.Types.Find(t => t.Id == Config.Difficulty.Hub.RockType) ?? Config.Asteroids.Types[0];
+        if (Stats[Stat.HubRareChance] > 0 && _rng.NextDouble() < Stats[Stat.HubRareChance])
+        {
+            // Keep the natural ore weights, without combat timers, comets or explosions.
+            var iron = IronIndex;
+            float total = 0;
+            foreach (var t in Config.Asteroids.Types)
+                if (!t.Comet && t.ResourceIndex != iron)
+                    total += t.Weight;
+            float pick = Rand(0, total);
+            foreach (var t in Config.Asteroids.Types)
+                if (!t.Comet && t.ResourceIndex != iron && (pick -= t.Weight) < 0)
+                {
+                    type = t;
+                    break;
+                }
+        }
         var size = _rng.NextDouble() < 0.4 ? AsteroidSize.Large : AsteroidSize.Medium;
         if (!anywhere)
         {

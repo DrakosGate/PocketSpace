@@ -1,6 +1,6 @@
 # Traders and Modules
 
-After a run, The Hold has one visiting Trader or none. Fly to the Trader and choose **Barter**. Stock belongs to that visit. Changing Ships, closing the panel or reloading preserves the quantities left.
+Open **Workshop → Hold** and build the **Exchange** for 80 Iron and 10 Copper. After each run, The Hold can host one visiting Trader. Fly to the Trader and choose **Barter**. Stock belongs to that visit. Changing Ships, closing the panel or reloading preserves the quantities left.
 
 | Visitor | Chance | Iron | Copper | Silver | Gold | Crystal | Plasma | One Module |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -8,6 +8,8 @@ After a run, The Hold has one visiting Trader or none. Fly to the Trader and cho
 | Kite | 20% | 64 | 42 | 24 | 10 | 5 | 2 | Vector Vanes 50%, Freight Rig 50% |
 | Vesper | 20% | 36 | 22 | 14 | 12 | 10 | 8 | Distress Beacon 99.8%, Star Forge 0.2% |
 | None | 40% | | | | | | | |
+
+**Trade Beacon** rolls once per trip. On success it upgrades no visitor to Rivet, Rivet to Kite, or Kite to Vesper. Vesper stays. A 90% Beacon raises the chance of a visit from 60% to 96% and Vesper's chance from 20% to 38%. **Supply Contracts** increases the visitor’s Ore quantities, rounding up. Both effects use the loadout at settlement. Swapping equipment leaves an existing visit unchanged.
 
 ## Barter
 
@@ -29,7 +31,10 @@ On a controller, move through the grid with the stick. Move up from the first ro
 | ---: | --- |
 | 2 | Pocket, Interceptor |
 | 3 | Destroyer, Swordfish, Turret |
-| 4 | Hauler, Carrier, The Hold |
+| 4 | Hauler, Carrier |
+| 1–6 | The Hold gains a slot with every facility |
+
+Build facilities in any order. The Hangar opens fleet upgrades, the Academy opens Mastery for fully upgraded ships and the Livery Bay opens Paint. Select the Weapons Lab to see evolution recipes for the current ship. Once the Lab is built, max both the listed weapon and support during a run. Follow the indicated weapon path where specified. Evolution cards can appear from 1:00 onward.
 
 A destroyed Ship loses every fitted Module and all salvage in transit. Safe extraction, including an early return, puts salvage into spares. Spares, The Hold and the other Ships keep their Modules.
 
@@ -41,26 +46,26 @@ The source selects a type first. That type determines the odds of each rarity. P
 | --- | ---: | ---: | ---: | ---: |
 | Hull Brace, Ore Locker | 70% | 22% | 7% | 1% |
 | Vector Vanes, Freight Rig | 15% | 60% | 20% | 5% |
-| Distress Beacon, Mantle, Vein Scanner | 5% | 15% | 60% | 20% |
-| Twin Feed, Split Relay, Royal Charter | 1% | 4% | 25% | 70% |
+| Distress Beacon, Mantle, Vein Scanner, Focused Fire, Impact Plating, Iron Drones, Wide Bore, Supply Contracts, Prospector Array, Emergency Warp | 5% | 15% | 60% | 20% |
+| Twin Feed, Split Relay, Royal Charter, Rapid Cycle, Evasion, Trade Beacon | 1% | 4% | 25% | 70% |
 
 Every value in the selected range has the same chance. A Common Hull Brace rolls 16–22 Hull, an Uncommon one 23–29, a Rare one 30–36 and an Epic one 37–43. See the [full ranges](../GDD.md#105-modules). Star Forge and Diadem always roll Legendary. Reloading a visit or interrupted flight keeps the same roll. Existing saves keep their original bonuses.
 
 ## Boss salvage
 
-Each defeated Boss awards at most one Module. Its two Modules are exclusive to that Boss.
+Each defeated Boss awards at most one Module from its own exclusive pool.
 
 | Boss | Ship | The Hold | Empty |
 | --- | --- | --- | ---: |
-| Motherlode | Mantle 25% | Vein Scanner 15% | 60% |
-| Splitjaw | Twin Feed 18% | Split Relay 15% | 67% |
-| The Crown | Diadem 0.5% | Royal Charter 30% | 69.5% |
+| Motherlode | Mantle 25%, Focused Fire 10%, Impact Plating 10% | Vein Scanner 15%, Iron Drones 10% | 30% |
+| Splitjaw | Twin Feed 18%, Rapid Cycle 10%, Wide Bore 10%, Emergency Warp 10% | Split Relay 15%, Supply Contracts 10% | 27% |
+| The Crown | Diadem 0.5%, Evasion 15% | Royal Charter 30%, Trade Beacon 15%, Prospector Array 10% | 29.5% |
 
 **Distress Beacon** occupies two Ship Slots. It increases the spawn weight of non-Iron rocks by 15–54% of the base weight. At 3:30 in each stage, a violet armed Elite arrives when a hunter slot is free. Defeat it before cracking that stage's Boss to reroll an empty drop once. The reroll excludes Diadem. A missed Boss gives no roll.
 
 Diadem grants 8–15% Damage and one extra Weapon slot. If the Ship already has enough slots for every Weapon in its pool, Diadem grants a Support slot instead. Star Forge adds 16–24 percentage points to the extra Ore chance for the fleet. At 120%, each normal drop pays one guaranteed extra unit and has a 20% chance to pay a second. Star Forge costs 10,000 in barter value and appears on roughly one trip in 2,500.
 
-## Playtest baseline
+## Playtest baseline before Hold expansions
 
 Pocket flew five draft strategies on Seeds 3621–3632. Low Risk used a fresh Ship. Mid and High used the same upgraded Ship. Counts are totals across 60 attempts per condition. Each Seed appears five times, so these are initial comparisons.
 

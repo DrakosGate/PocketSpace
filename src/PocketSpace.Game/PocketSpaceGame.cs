@@ -735,6 +735,8 @@ public sealed partial class PocketSpaceGame
         var oreScoop = Stats.OreScoopRadius(cfg);
         var oreRange = Stats.OreRange(cfg);
         var xpRange = Stats.XpRange(cfg);
+        if (collecting && Stats[Stat.IronDrones] > 0)
+            DispatchIronDrones(oreScoop);
         for (var i = Pickups.Count - 1; i >= 0; i--)
         {
             var p = Pickups[i];
@@ -756,6 +758,20 @@ public sealed partial class PocketSpaceGame
                     Collect(p);
                     continue;
                 }
+                if (p.Drone is { } drone)
+                {
+                    var toOre = WrappedDelta(drone, p.Position);
+                    var step = 320 * dt;
+                    if (p.Carried || toOre.LengthSquared() <= step * step)
+                    {
+                        p.Carried = true;
+                        p.Velocity = Vector2.Zero;
+                        p.Drone = p.Position = Wrap(p.Position + delta * Math.Min(1, step / distance));
+                        Pickups[i] = p;
+                        continue;
+                    }
+                    p.Drone = Wrap(drone + Vector2.Normalize(toOre) * step);
+                }
                 // The local magnet helps an evolved weapon retrieve its own ore after the initial scatter.
                 var local = distance < (ore ? oreRange : xpRange) ? cfg.MagnetPull : 0f;
                 var remote = ore && Phase == GamePhase.Playing && p.Life < Config.Asteroids.Drops.OreLifetime - OrePullDelay
@@ -771,6 +787,41 @@ public sealed partial class PocketSpaceGame
             }
             p.Position = Wrap(p.Position + p.Velocity * dt);
             Pickups[i] = p;
+        }
+    }
+
+    // Attach each drone to a real pickup. Expiry, a full hold and an earlier scoop cannot duplicate it.
+    private void DispatchIronDrones(float scoop)
+    {
+        int iron = IronIndex;
+        if ((uint)iron >= (uint)Cargo.Length ||
+            (Phase == GamePhase.Home ? Bank.Amounts[iron] >= Stats.BaseCapacity : Cargo[iron] >= HoldCapacity))
+            return;
+        int available = (int)Stats[Stat.IronDrones];
+        foreach (var pickup in Pickups)
+            if (pickup.Drone != null)
+                available--;
+        float range = Stats[Stat.IronRange];
+        while (available-- > 0)
+        {
+            int nearest = -1;
+            float best = range * range;
+            for (int i = 0; i < Pickups.Count; i++)
+            {
+                var p = Pickups[i];
+                if (p.Kind != PickupKind.Ore || p.Resource != iron || p.Drone != null)
+                    continue;
+                float sq = WrappedDistanceSq(Ship.Position, p.Position);
+                if (sq <= scoop * scoop || sq > best)
+                    continue;
+                best = sq;
+                nearest = i;
+            }
+            if (nearest < 0)
+                break;
+            var ore = Pickups[nearest];
+            ore.Drone = Ship.Position;
+            Pickups[nearest] = ore;
         }
     }
 
@@ -966,16 +1017,16 @@ public sealed partial class PocketSpaceGame
                 continue;
             if (asteroid.Elite != null)
             {
-                IncomingDamage("elite-contact", Config.Difficulty.Combat.EliteDamage);
+                IncomingDamage("elite-contact", Config.Difficulty.Combat.EliteDamage, contact: true);
                 asteroid.Velocity = Vector2.Normalize(asteroid.Position == ship.Position ? ship.Forward :
                     WrappedDelta(ship.Position, asteroid.Position)) * 140;
                 break;
             }
             var offset = RockOffset(asteroid);
             bool large = asteroid.Size == AsteroidSize.Large;
-            if (asteroid.BossPart != BossPart.None || large && offset <= 0.5f)
+            if (asteroid.BossPart != BossPart.None)
             {
-                _balance?.Hit(this, asteroid.BossPart == BossPart.None ? asteroid.Type.Id : "boss", "life", asteroid.Size);
+                _balance?.Hit(this, "boss", "life", asteroid.Size);
                 KillShip();
                 break;
             }
@@ -993,10 +1044,29 @@ public sealed partial class PocketSpaceGame
                     break;
                 }
             }
+            if (Dodge())
+            {
+                SeparateRock(asteroid);
+                ship.Invulnerable = Stats[Stat.ImpactGrace];
+                break;
+            }
             if (!large)
                 DestroyAsteroid(ai, ship.Velocity);
             if (offset > 0.5f)
                 Graze(asteroid, offset);
+            else if (large && Stats[Stat.CollisionReduction] == 0)
+            {
+                _balance?.Hit(this, asteroid.Type.Id, "life", asteroid.Size);
+                KillShip();
+            }
+            else if (Stats[Stat.CollisionReduction] > 0)
+            {
+                // Plating converts even a normally lethal large hit into finite damage.
+                float impact = asteroid.Size switch { AsteroidSize.Small => 110, AsteroidSize.Medium => 220, _ => 440 };
+                if (large)
+                    SeparateRock(asteroid);
+                RockDamage(asteroid, impact);
+            }
             else
                 AbsorbImpact(asteroid.Type.Id, asteroid.Size);
             break;
@@ -1033,27 +1103,44 @@ public sealed partial class PocketSpaceGame
         }
     }
 
+    private bool Dodge()
+    {
+        float chance = Stats[Stat.Dodge];
+        if (chance <= 0 || _rng.NextDouble() >= chance)
+            return false;
+        AddEffect(EffectKind.Ring, Ship.Position, Ship.Position, Config.Ship.Extent + 10, 0.25f, Canvas.Rgb(88, 227, 209));
+        return true;
+    }
+
+    private void SeparateRock(Asteroid rock)
+    {
+        var delta = WrappedDelta(Ship.Position, rock.Position);
+        var normal = delta.LengthSquared() > 0.0001f ? Vector2.Normalize(delta) : Ship.Forward;
+        float separating = Vector2.Dot(rock.Velocity - Ship.Velocity, normal);
+        var kick = Math.Clamp(20 - separating, 0, 40) * normal;
+        rock.BaseVelocity += kick;
+        rock.Velocity += kick;
+    }
+
     private void Graze(Asteroid rock, float offset)
     {
         // A scrape chips protection without costing more than a direct hit on the same layer.
         float depth = 2 * (1 - offset);
         float max = rock.Size switch { AsteroidSize.Small => 45, AsteroidSize.Medium => 65, _ => 85 };
         float damage = MathF.Ceiling(5 + (max - 5) * depth * depth);
+        if (rock.Size == AsteroidSize.Large)
+            SeparateRock(rock);
+        RockDamage(rock, damage);
+    }
+
+    private void RockDamage(Asteroid rock, float damage)
+    {
         if (ShieldCharges > 0)
             damage = Math.Min(damage, Config.Ship.ShieldHp);
         else if (ArmorPlates > 0)
             damage = Math.Min(damage, ShieldHp + Math.Min(ArmorHp, Config.Ship.ArmorHp));
 
-        // A large rock stays in play. Give slow scrapes room to clear before grace expires.
-        if (rock.Size == AsteroidSize.Large)
-        {
-            var normal = Vector2.Normalize(WrappedDelta(Ship.Position, rock.Position));
-            float separating = Vector2.Dot(rock.Velocity - Ship.Velocity, normal);
-            var kick = Math.Clamp(20 - separating, 0, 40) * normal;
-            rock.BaseVelocity += kick;
-            rock.Velocity += kick;
-        }
-        DrainHealth(rock.Type.Id, damage, rock.Size);
+        DrainHealth(rock.Type.Id, damage * (1 - Stats[Stat.CollisionReduction]), rock.Size);
         if (Ship.Alive)
             Ship.Invulnerable = Stats[Stat.ImpactGrace];
     }

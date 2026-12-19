@@ -18,6 +18,7 @@ public sealed class ShipStats
     public float TurnSpeed => this[Stat.TurnSpeed];
     public float BrakeDrag => this[Stat.BrakeDrag];
     public float Cooldown => 1f / this[Stat.FireRate];
+    internal bool RapidCycle => this[Stat.RapidCycle] > 1;
     public float Damage => this[Stat.Damage];
     public float Magnet => this[Stat.Magnet];
     public float MagnetPull => this[Stat.MagnetPull];
@@ -74,7 +75,9 @@ public sealed class ShipStats
             Stat.BaseCapacity => 999,
             Stat.HoldCapacity => 99,
             Stat.OreYield or Stat.HullRegen or Stat.LifeSteal or Stat.RefitDiscount or Stat.WarpReduction or Stat.Rerolls
-                or Stat.WeaponSlots or Stat.StartingCache => 0f,
+                or Stat.WeaponSlots or Stat.StartingCache or Stat.Dodge or Stat.CollisionReduction
+                or Stat.IronRange or Stat.IronDrones or Stat.TraderChance or Stat.TraderStock
+                or Stat.HubRareChance or Stat.EmergencyWarp => 0f,
             _ => 1f, // multipliers
         };
 
@@ -82,7 +85,7 @@ public sealed class ShipStats
         Build(ship, passives.Select(p => ((IEffectSource)p.Def, p.Level)));
 
     /// <summary>Order doesn't matter: (base + sum(add)) * (1 + sum(pct)) * product(mul) over every source.</summary>
-    public static ShipStats Build(ShipConfig ship, IEnumerable<(IEffectSource Def, int Level)> sources)
+    public static ShipStats Build(ShipConfig ship, IEnumerable<(IEffectSource Def, int Level)> sources, int weaponCount = 1)
     {
         var add = new float[StatCount];
         var pct = new float[StatCount];
@@ -97,7 +100,7 @@ public sealed class ShipStats
                     add[i] += e.Value;
                     break;
                 case StatOp.Pct:
-                    pct[i] += e.Value;
+                    pct[i] += e.ValueFor(weaponCount);
                     break;
                 default:
                     mul[i] *= e.Value;
@@ -117,6 +120,7 @@ public sealed class ShipStats
         var stats = new ShipStats();
         for (var i = 0; i < StatCount; i++)
             stats._values[i] = (Base(ship, (Stat)i) + add[i]) * MathF.Max(0f, 1f + pct[i]) * mul[i];
+        stats._values[(int)Stat.FireRate] *= stats[Stat.RapidCycle];
         return stats;
     }
 
@@ -157,6 +161,20 @@ public sealed class WeaponInstance(WeaponDef def, int level = 1, int branch = -1
     public WeaponBranchDef? BranchDef => EffectiveBranch >= 0 ? Def.Branches[EffectiveBranch] : null;
 
     public WeaponStats Stats => Def.StatsAt(Branch, Level);
+
+    private WeaponStats? _base, _rapid;
+    internal WeaponStats EffectiveStats(ShipStats ship)
+    {
+        var stats = Stats;
+        if (!ship.RapidCycle)
+            return stats;
+        if (!ReferenceEquals(stats, _base))
+        {
+            _base = stats;
+            _rapid = stats.Rapid();
+        }
+        return _rapid!;
+    }
 
     public Warhead Warhead => Def.WarheadFor(EffectiveBranch);
 
@@ -216,6 +234,7 @@ public sealed class PassiveInstance(PassiveDef def, int level = 1)
 public sealed class Loadout
 {
     public List<WeaponInstance> Weapons { get; } = new();
+    public bool EvolutionsUnlocked => Permanent.Exists(u => u.Def.Id == Facilities.Lab && u.Level > 0);
     public List<PassiveInstance> Passives { get; } = new();
 
     /// <summary>Weapon mods (all weapons).</summary>
@@ -256,8 +275,18 @@ public sealed class Loadout
     public ShipStats BuildStats(ShipConfig ship, IEnumerable<(PassiveDef Def, int Level)> passives) =>
         ShipStats.Build(
             ship,
-            Permanent.Select(u => ((IEffectSource)u.Def, u.Level)).Concat(passives.Select(p => ((IEffectSource)p.Def, p.Level)))
+            Permanent.Select(u => ((IEffectSource)u.Def, u.Level)).Concat(passives.Select(p => ((IEffectSource)p.Def, p.Level))),
+            Weapons.Count
         );
+
+    internal IReadOnlyList<string> NewWeaponDelta()
+    {
+        foreach (var (def, _) in Permanent)
+        foreach (var effect in def.Effects)
+            if (effect.LossPerExtraWeapon > 0 && effect.ValueFor(Weapons.Count) > 0)
+                return [$"FOCUSED FIRE +{effect.ValueFor(Weapons.Count) * 100:0}%>+{effect.ValueFor(Weapons.Count + 1) * 100:0}%"];
+        return [];
+    }
 
     public void Reset(GameConfig config)
     {

@@ -88,7 +88,7 @@ public static class CardRoller
                 if (loadout.OwnsWeapon(def) || def.EvolutionOnly || loadout.Weapons.Count >= slots.Weapons || def.Weight <= 0f)
                     continue;
                 pool.Add((
-                    new Card(CardKind.NewWeapon, def.Id, def.Name, 1, def.Desc, [], def.ColorValue, def.Icon),
+                    new Card(CardKind.NewWeapon, def.Id, def.Name, 1, def.Desc, loadout.NewWeaponDelta(), def.ColorValue, def.Icon),
                     def.Weight * weaponBoost
                 ));
             }
@@ -106,7 +106,7 @@ public static class CardRoller
                             branch.Name,
                             owned.Level + 1,
                             branch.Desc,
-                            WeaponStats.Delta(owned.Stats, next, def.ParsedKind),
+                            WeaponStats.Delta(owned.EffectiveStats(before), before.RapidCycle ? next.Rapid() : next, def.ParsedKind),
                             def.ColorValue,
                             branch.Icon.Length > 0 ? branch.Icon : def.Icon,
                             b
@@ -125,7 +125,7 @@ public static class CardRoller
                         def.Name,
                         owned.Level + 1,
                         next.Desc,
-                        WeaponStats.Delta(owned.Stats, next, def.ParsedKind),
+                        WeaponStats.Delta(owned.EffectiveStats(before), before.RapidCycle ? next.Rapid() : next, def.ParsedKind),
                         def.ColorValue,
                         owned.BranchDef is { Icon.Length: > 0 } bd ? bd.Icon : def.Icon,
                         owned.EffectiveBranch
@@ -134,7 +134,7 @@ public static class CardRoller
                 ));
             }
             else if (
-                def.EvolutionFor(owned.EffectiveBranch) is { } evo
+                loadout.EvolutionsUnlocked && def.EvolutionFor(owned.EffectiveBranch) is { } evo
                 && config.FindPassive(evo.RequiresPassive) is { } support
                 && loadout.PassiveLevel(evo.RequiresPassive) >= support.MaxLevel
                 && config.FindWeapon(evo.Result) is { } result
@@ -330,7 +330,7 @@ public static class CardRoller
     }
 
     internal static bool CanEvolve(Card card, Loadout loadout, GameConfig config) =>
-        loadout.Weapon(card.Id) is { } w && w.Level == w.Def.MaxLevel && card.Branch == w.EffectiveBranch &&
+        loadout.EvolutionsUnlocked && loadout.Weapon(card.Id) is { } w && w.Level == w.Def.MaxLevel && card.Branch == w.EffectiveBranch &&
         w.Def.EvolutionFor(card.Branch) is { } evo && config.FindPassive(evo.RequiresPassive) is { } support &&
         loadout.PassiveLevel(support.Id) >= support.MaxLevel;
 
