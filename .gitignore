@@ -5,6 +5,7 @@ __pycache__/
 .idea/
 *.user
 .DS_Store
+/CLAUDE.local.md
 audio-dump/
 src/PocketSpace.iOS/natives/
 outputs/pocketspace-support-20261219/

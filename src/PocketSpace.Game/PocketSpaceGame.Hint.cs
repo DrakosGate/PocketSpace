@@ -3,8 +3,8 @@ using PocketSpace.Game.Audio;
 namespace PocketSpace.Game;
 
 // First-zone controls hint: entering a zone from the hub shows the controls (with the current bindings) over the
-// frozen countdown until it's dismissed. Confirm (gamepad A, Enter, Space, a tap) dismisses it for this zone;
-// Interact (the Leave button: gamepad Y by default, R, the touch action button) hides it for good (saved).
+// frozen countdown until it's dismissed. Confirm (gamepad south, Enter, Space, a tap) dismisses it for this zone;
+// Interact (the Leave button, R, the touch action button) hides it for good (saved).
 public sealed partial class PocketSpaceGame
 {
     private const float HintGuard = 0.3f;
@@ -78,12 +78,12 @@ public sealed partial class PocketSpaceGame
                 else
                 {
                     lines.Add(("STICK LEFT-RIGHT", "STEER"));
-                    lines.Add((pad.Thrust == PadButton.None ? "STICK UP" : $"STICK UP OR {PadBindings.Label(pad.Thrust)}", "THRUST"));
+                    lines.Add((pad.Thrust == PadButton.None ? "STICK UP" : $"STICK UP OR {PadLabels[pad.Thrust]}", "THRUST"));
                 }
                 if (pad.ActionOn(PadButton.LT) == null && !Config.Ship.Anchored)
-                    lines.Add(("HOLD LT", "TURN WITHOUT THRUST"));
-                lines.Add((PadBindings.Label(pad.Shoot), "SHOOT"));
-                lines.Add(($"HOLD {PadBindings.Label(pad.Leave)}", "Return to The Hold"));
+                    lines.Add(($"HOLD {PadLabels[PadButton.LT]}", "TURN WITHOUT THRUST"));
+                lines.Add((PadLabels[pad.Shoot], "SHOOT"));
+                lines.Add(($"HOLD {PadLabels[pad.Leave]}", "Return to The Hold"));
                 break;
             case InputDevice.Touch:
                 lines.Add(directional ? ("LEFT STICK", "STEER AND THRUST") : ("STICK LEFT-RIGHT", "STEER"));
@@ -112,10 +112,13 @@ public sealed partial class PocketSpaceGame
     }
 
     /// <summary>The dismiss line under the list (controller / keyboard; touch shows buttons instead).</summary>
-    public string ControlsHintFooter =>
-        ActiveDevice == InputDevice.Gamepad
-            ? $"A  OK      {PadBindings.Label(Settings.Pad.Leave)}  NEVER SHOW AGAIN"
-            : "ENTER  OK      R  NEVER SHOW AGAIN";
+    public string ControlsHintFooter => ActiveDevice switch
+    {
+        // Confirm takes priority when Leave is bound to the same button.
+        InputDevice.Gamepad when PadBindings.Leave == PadButton.A => $"{PadLabels.Confirm}  OK",
+        InputDevice.Gamepad => $"{PadLabels.Confirm}  OK      {PadLabels[PadBindings.Leave]}  NEVER SHOW AGAIN",
+        _ => "ENTER  OK      R  NEVER SHOW AGAIN",
+    };
 
     private void StepControlsHint(in InputState input, float dt)
     {

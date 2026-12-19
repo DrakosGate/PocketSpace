@@ -425,6 +425,66 @@ public class TouchMenuTests
     }
 
     [Fact]
+    public void SwitchingAfterScrollingKeepsTheVisibleSettingsAndAcceptsTheFirstDirection()
+    {
+        var game = ToHub();
+        game.Pause();
+        Run(game, 30);
+        Tap(game, game.PauseMenu.ItemRect(2));
+        game.Step(new InputState { DragY = -120 }, Dt);
+        var first = game.SettingsLayout.First;
+        Assert.True(first > 0);
+        game.ActiveDevice = InputDevice.Gamepad;
+        game.Step(new InputState { Vertical = 1 }, Dt);
+        Assert.Equal(first, game.SettingsLayout.First);
+        Assert.Equal(game.SettingsRows[first + 1], game.SettingsSelection);
+        game.ActiveDevice = InputDevice.Touch;
+        Tap(game, game.SettingsLayout.Close);
+        Assert.Equal(HubPanel.None, game.Panel);
+        Assert.True(game.Paused);
+        Assert.Equal(2, game.PauseMenu.Selection);
+    }
+
+    [Fact]
+    public void AControllerMoveBreaksTheTwoTapCardGesture()
+    {
+        var game = ToHub();
+        game.StartRound(seed: 1, countdown: false);
+        game.AddXp(game.XpToNext);
+        Run(game, 180);
+        var canvas = new Canvas(Width, 270);
+        GameRenderer.Draw(game, canvas);
+        Tap(game, game.CardRects[0]);
+        Assert.True(game.CardHighlighted(0));
+        game.ActiveDevice = InputDevice.Gamepad;
+        game.Step(new InputState { Turn = 1 }, Dt);
+        Assert.True(game.CardHighlighted(1));
+        game.ActiveDevice = InputDevice.Touch;
+        Tap(game, game.CardRects[1]);
+        Assert.True(game.LevelUpOpen);
+        Assert.True(game.CardHighlighted(1));
+        game.ActiveDevice = InputDevice.Gamepad;
+        game.Step(new InputState { Confirm = true }, Dt);
+        Assert.False(game.LevelUpOpen);
+    }
+
+    [Fact]
+    public void ChangingDevicesRestartsManualWarpFromZeroWithoutANeutralTick()
+    {
+        var game = ToHub();
+        game.StartRound(seed: 1, countdown: false);
+        game.Step(default, Dt);
+        var held = new InputState { Interact = true };
+        for (int i = 0; i < 20; i++)
+            game.Step(held, Dt);
+        Assert.True(game.FleeCharging);
+        game.ActiveDevice = InputDevice.Gamepad;
+        Assert.False(game.FleeCharging);
+        game.Step(held, Dt);
+        Assert.Equal(Dt / game.WarpSeconds, game.FleeProgress, 5);
+    }
+
+    [Fact]
     public void LevelUpCardsAreTappedAndRerolledByTouch()
     {
         var game = ToHub();

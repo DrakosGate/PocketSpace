@@ -54,6 +54,8 @@ public static class GameRenderer
                 DrawAsteroid(canvas, a, game.Time, fade, chillColor, burnColor, game.ReduceFlashes, wrap: !(bossEntering && a.BossPart != BossPart.None));
         if (game.Boss is { } boss)
             BossRenderer.DrawCore(game, canvas, boss, fade);
+        if (game.Phase == GamePhase.Playing)
+            DrawExpedition(game, canvas);
 
         var coil = game.CoilActive;
         if (game.Designated is { } marked)
@@ -252,6 +254,33 @@ public static class GameRenderer
     }
 
     // Hold-Interact flee: a countdown arc fills clockwise around the ship, with the seconds left above it
+    private static void DrawExpedition(PocketSpaceGame g, Canvas c)
+    {
+        if (g.Stats[Stat.Gravity] > 0)
+            foreach (var rock in g.Asteroids)
+                if (rock.Orbit != 0)
+                    WrappedCircle(c, rock.Position, rock.Radius + 2, PocketSpaceGame.ShieldColor, 14);
+        if (g.StandBonus > 0)
+            WrappedCircle(c, g.Ship.Position, g.Config.Ship.Extent + 4, WarningColor, 16);
+        if (!g.WreckVisible)
+            return;
+        var p = g.WreckPosition;
+        var near = g.NearWreck;
+        var tint = near ? HighlightColor : DimColor;
+        DrawShipIcon(c, g.Config.FindShip(g.Bank.Hold.WreckHull).Handling, p, tint, 8);
+        WrappedCircle(c, p, 14, HighlightColor, 16);
+        if (near)
+            WrappedCircle(c, p, 38, Scale(tint, 0.45f), 32);
+        var text = near ? "HOLD WARP TO RECOVER" : "WRECK";
+        int width = PixelFont.MeasurePixels(text, 1);
+        int x = Math.Clamp((int)p.X - width / 2, 2, Math.Max(2, c.Width - width - 2));
+        int y = (int)p.Y + (p.Y > c.Height / 2 ? -33 : 22);
+        c.FillRect(x - 2, y - 2, width + 4, 10, Background);
+        c.TextFixed(text, x, y, HighlightColor);
+        if (near)
+            c.FillRect(x, y + 6, (int)(width * g.RecoveryProgress), 2, HighlightColor);
+    }
+
     private static void DrawFleeCharge(PocketSpaceGame game, Canvas canvas)
     {
         var centre = game.Ship.Position;
@@ -374,26 +403,28 @@ public static class GameRenderer
             var oy = (canvas.Height - PocketSpaceGame.BaseHeight) / 2;
             canvas.TextCentered("POCKET SPACE", oy + 90, TextColor, 5);
             if (game.RunOffered)
-                ScreenRenderer.DrawMenu(canvas, game.ResumeMenu); // a run the OS closed the app on
+                ScreenRenderer.DrawMenu(canvas, game.ResumeMenu, game.TouchUi); // a run the OS closed the app on
             else if ((int)(game.Time * 2f) % 2 == 0)
-                canvas.TextCentered(game.TouchUi ? "TAP TO START" : "PRESS FIRE TO START", oy + 150, TextColor, 2);
+                canvas.TextCentered(ScreenRenderer.ConfirmPrompt(game, "START"), oy + 150, TextColor, 2);
             // Controls for the input in use (last input wins: keyboard, gamepad or touch)
-            var bottom = canvas.Height - game.Safe.Bottom;
+            var bottom = canvas.Height - game.Safe.Bottom - Math.Max(14, PixelFont.Height() + 4);
             var pad = game.PadBindings;
+            var labels = game.PadLabels;
             var (first, second, third) = game.ActiveDevice switch
             {
                 InputDevice.Gamepad => (
-                    $"STICK-DPAD TURN-THRUST  {PadBindings.Label(pad.Shoot)} FIRE  {PadBindings.Label(pad.Leave)} INTERACT",
-                    "START PAUSE   B BACK", "BACK QUITS"),
+                    $"STICK-DPAD TURN-THRUST  {labels.Fire(pad)} FIRE  {labels[pad.Leave]} INTERACT",
+                    $"{labels.Start} PAUSE   {labels.Back} BACK", $"{labels.Select} QUITS"),
                 // iOS has no Back button, and apps there aren't quit from inside
                 InputDevice.Touch => ("LEFT SIDE: STICK   RIGHT SIDE: HOLD TO FIRE", "ACTION BUTTON INTERACTS   II PAUSES",
                     OperatingSystem.IsIOS() ? "" : "BACK QUITS"),
-                _ => ("ARROWS-WASD TURN-THRUST  SPACE FIRE  R INTERACT", "GAMEPAD: STICK  A-RT FIRE  Y INTERACT  START PAUSE", "ESC-P PAUSE   ESC QUITS"),
+                _ => ("ARROWS-WASD TURN-THRUST  SPACE FIRE  R INTERACT",
+                    $"GAMEPAD: STICK  {labels.Fire(pad)} FIRE  {labels[pad.Leave]} INTERACT  {labels.Start} PAUSE", "ESC-P PAUSE   ESC QUITS"),
             };
             var line = PixelFont.LineHeight() + 2;
-            canvas.TextCentered(first, bottom - 14 - 2 * line, DimColor);
-            canvas.TextCentered(second, bottom - 14 - line, DimColor);
-            canvas.TextCentered(third, bottom - 14, PanelColor);
+            canvas.TextCentered(first, bottom - 2 * line, DimColor);
+            canvas.TextCentered(second, bottom - line, DimColor);
+            canvas.TextCentered(third, bottom, PanelColor);
             return;
         }
         if (game.Phase == GamePhase.Home)
@@ -435,6 +466,8 @@ public static class GameRenderer
         canvas.FillRect(barX, barY, barW, barH, PanelColor);
         var fill = (int)(barW * Math.Clamp(game.Xp / (float)game.XpToNext, 0f, 1f));
         canvas.FillRect(barX, barY, fill, barH, game.Config.Xp.OrbColorValue);
+        if (game.ActiveContract != Contract.None)
+            canvas.TextFixed(game.ContractStatus, barX, barY + 5, HighlightColor);
 
         // Top-centre: round timer counting down; warns in the last 30 s
         var remaining = game.RoundRemaining;
@@ -698,15 +731,18 @@ public static class GameRenderer
                     }
                 else if (w.Def.ParsedKind == WeaponKind.Beam && w.Active > 0f)
                 {
-                    var (start, end) = game.BeamSegment(w);
-                    var forward = game.BeamDirection(w);
-                    var side = new Vector2(-forward.Y, forward.X);
                     var half = Math.Max(0, (int)(w.Stats.Width / 2f));
-                    for (var i = -half; i <= half; i++)
+                    for (int lane = 0; lane < (game.Stats[Stat.Broadside] > 0 ? 3 : 1); lane++)
                     {
-                        var o = side * i;
-                        var c = i == 0 ? FlashColor : color;
-                        canvas.Line(start.X + o.X, start.Y + o.Y, end.X + o.X, end.Y + o.Y, c, wrap: true);
+                        var (start, end) = game.BeamSegment(w, lane);
+                        var forward = PocketSpaceGame.Barrel(game.BeamDirection(w), lane);
+                        var side = new Vector2(-forward.Y, forward.X);
+                        for (var i = -half; i <= half; i++)
+                        {
+                            var o = side * i;
+                            var c = i == 0 ? FlashColor : color;
+                            canvas.Line(start.X + o.X, start.Y + o.Y, end.X + o.X, end.Y + o.Y, c, wrap: true);
+                        }
                     }
                 }
             }
@@ -745,6 +781,18 @@ public static class GameRenderer
                 case EffectKind.Shatter:
                     EncounterRenderer.Shatter(canvas, e);
                     break;
+                case EffectKind.CargoHook:
+                {
+                    // Reel the ore-coloured spark into the moving ship, even if it crosses a screen edge.
+                    var ship = e.B + game.WrappedDelta(e.B, game.Ship.Position);
+                    var spark = Vector2.Lerp(e.A, ship, t);
+                    var fade = 1f - t * t;
+                    var tint = Scale(e.Color, fade);
+                    canvas.Line(spark.X - 1, spark.Y, spark.X + 1, spark.Y, tint, wrap: true);
+                    canvas.Line(spark.X, spark.Y - 1, spark.X, spark.Y + 1, tint, wrap: true);
+                    canvas.Line(spark.X, spark.Y, ship.X, ship.Y, Scale(HitFlash(e.Color, game.ReduceFlashes), fade), wrap: true);
+                    break;
+                }
                 case EffectKind.Crit:
                 {
                     // Critical: a white four-point star with a tinted cross that grows and fades
@@ -1062,7 +1110,7 @@ public static class GameRenderer
         if (game.TouchUi)
             canvas.TextCentered("TAP A CARD, TAP AGAIN TO PICK", hint2Y, DimColor);
         else
-            canvas.TextCentered("LEFT-RIGHT CHOOSE   FIRE PICK", hint2Y, DimColor);
+            canvas.TextCentered(game.ActiveDevice == InputDevice.Gamepad ? $"LEFT-RIGHT CHOOSE   {game.PadLabels.Confirm} PICK" : "LEFT-RIGHT CHOOSE   ENTER PICK", hint2Y, DimColor);
     }
 
     /// <summary>Centred in [x, x + width), shrinking (never below 1x) if it doesn't fit.</summary>

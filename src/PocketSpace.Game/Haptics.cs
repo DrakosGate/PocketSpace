@@ -17,6 +17,9 @@ public interface IHaptics
 {
     void Play(HapticStrength strength);
 
+    /// <summary>Menu and card feedback. Gamepads use a softer tap than they do for weapons.</summary>
+    void PlayUi(HapticStrength strength) => Play(strength);
+
     /// <summary>Stops a pulse still playing (backgrounding, switching to another motor); nothing for one-shot taps.</summary>
     void Stop() { }
 }
@@ -71,16 +74,25 @@ public sealed class HapticFeedback(IHaptics device, Func<bool> enabled, Func<dou
     private HapticStrength _last;
 
     /// <summary>The strength a sound effect is felt at, or null for none (blaster shots, pickups and the like are too frequent).</summary>
-    public static HapticStrength? For(Sfx sfx) =>
+    public static HapticStrength? For(Sfx sfx) => UiStrength(sfx) ?? GameplayStrength(sfx);
+
+    private static HapticStrength? UiStrength(Sfx sfx) =>
+        sfx switch
+        {
+            Sfx.MenuMove or Sfx.MenuConfirm or Sfx.CardMove => HapticStrength.Tick,
+            Sfx.CardSelect or Sfx.Purchase => HapticStrength.Light,
+            _ => null,
+        };
+
+    private static HapticStrength? GameplayStrength(Sfx sfx) =>
         sfx switch
         {
             Sfx.ShipExplode or Sfx.BossDefeated => HapticStrength.Strong,
             Sfx.ShieldHit or Sfx.LevelUpFanfare => HapticStrength.Medium,
             Sfx.Nova => HapticStrength.Medium,
-            Sfx.ExplodeLarge or Sfx.CardSelect or Sfx.Purchase or Sfx.SwarmSiren or Sfx.BossSiren => HapticStrength.Light,
+            Sfx.ExplodeLarge or Sfx.SwarmSiren or Sfx.BossSiren => HapticStrength.Light,
             Sfx.Spread or Sfx.Seeker or Sfx.Chain or Sfx.Beam => HapticStrength.Light,
             Sfx.LastLife => HapticStrength.Light,
-            Sfx.MenuMove or Sfx.MenuConfirm or Sfx.CardMove => HapticStrength.Tick,
             Sfx.Mine or Sfx.DroneHit or Sfx.Airburst => HapticStrength.Tick,
             _ => null,
         };
@@ -97,17 +109,19 @@ public sealed class HapticFeedback(IHaptics device, Func<bool> enabled, Func<dou
 
     public void Sound(Sfx sfx)
     {
-        if (For(sfx) is { } strength)
+        if (UiStrength(sfx) is { } ui)
+            Play(ui, ui: true);
+        else if (GameplayStrength(sfx) is { } strength)
             Play(strength);
     }
 
     public void Event(GameEvent e)
     {
         if (For(e) is { } strength)
-            Play(strength);
+            Play(strength, ui: e == GameEvent.Paused);
     }
 
-    public void Play(HapticStrength strength)
+    public void Play(HapticStrength strength, bool ui = false)
     {
         if (!enabled())
             return;
@@ -116,7 +130,10 @@ public sealed class HapticFeedback(IHaptics device, Func<bool> enabled, Func<dou
             return;
         _lastAt = now;
         _last = strength;
-        device.Play(strength);
+        if (ui)
+            device.PlayUi(strength);
+        else
+            device.Play(strength);
     }
 }
 
@@ -141,15 +158,27 @@ public sealed class GamepadRumble(Action<ushort, ushort, uint> rumble, Func<doub
             _ => (0xC000, 0xFFFF, 350),
         };
 
-    public void Play(HapticStrength strength)
+    // Both UI taps use only the light motor, below even a weapon tick.
+    private static (ushort Low, ushort High, uint Ms) UiPulse(HapticStrength strength) =>
+        strength switch
+        {
+            HapticStrength.Tick => (0, 0x1000, 12),
+            _ => (0, 0x1800, 18),
+        };
+
+    public void PlayUi(HapticStrength strength) => Play(strength, ui: true);
+
+    public void Play(HapticStrength strength) => Play(strength, ui: false);
+
+    private void Play(HapticStrength strength, bool ui)
     {
         var now = clock();
-        if (now < _until && strength < _playing)
+        if (now < _until && (ui || strength < _playing))
             return;
-        var (low, high, ms) = Pulse(strength);
+        var (low, high, ms) = ui ? UiPulse(strength) : Pulse(strength);
         rumble(low, high, ms);
         _until = now + ms / 1000.0;
-        _playing = strength;
+        _playing = ui ? HapticStrength.Tick : strength;
     }
 
     /// <summary>Stops the pulse playing, if any (pausing, backgrounding, switching away from the gamepad).</summary>

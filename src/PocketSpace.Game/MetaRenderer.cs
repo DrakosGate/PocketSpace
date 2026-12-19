@@ -23,12 +23,7 @@ public static class MetaRenderer
         DrawShipPicker(game, canvas, l);
         DrawTabs(game, canvas, l);
         if (game.TouchUi)
-        {
-            var c = l.Close;
-            canvas.Rect(c.X + 1, c.Y + 1, c.W - 2, c.H - 2, PanelColor);
-            canvas.Line(c.X + 6, c.Y + 4, c.X + c.W - 7, c.Y + c.H - 5, TextColor);
-            canvas.Line(c.X + c.W - 7, c.Y + 4, c.X + 6, c.Y + c.H - 5, TextColor);
-        }
+            DrawClose(canvas, l.Close);
 
         var selected = game.WorkshopSelected;
         for (var b = 0; b < tree.Branches.Count; b++)
@@ -51,16 +46,21 @@ public static class MetaRenderer
         else if (game.WorkshopTabsRow)
             PixelFont.WithSizeFitting(() => PageDetailsFit(game, l), () => DrawPageDetails(game, canvas, l));
 
+        var labels = game.PadLabels;
+        // Leave also closes the Workshop unless it doubles as Confirm or Back.
+        var close = game.PadBindings.Leave is PadButton.A or PadButton.B
+            ? labels.Back : $"{labels[game.PadBindings.Leave]}/{labels.Back}";
         var hint = game.ActiveDevice switch
         {
             InputDevice.Touch => "TAP TO INSPECT   HOLD TO BUY",
-            InputDevice.Gamepad => $"STICK MOVE   HOLD A TO BUY   {PadBindings.Label(game.PadBindings.Leave)}-B CLOSE",
+            InputDevice.Gamepad => $"STICK MOVE   HOLD {labels.Confirm} TO BUY   {close} CLOSE",
             _ => "ARROWS MOVE   HOLD SPACE TO BUY   R-ESC CLOSE",
         };
         if (game.TouchUi && game.ActiveDevice != InputDevice.Touch)
             hint = "HOLD TO BUY  " + hint;
         if (PixelFont.Measure(hint) > canvas.Width - 4)
-            hint = game.ActiveDevice == InputDevice.Touch ? "HOLD TO BUY   X CLOSES" : "MOVE  HOLD FIRE BUY  R-ESC CLOSE";
+            hint = game.TouchUi ? "HOLD TO BUY   X CLOSES" : game.ActiveDevice == InputDevice.Gamepad
+                ? $"HOLD {labels.Confirm} TO BUY   {labels.Back} CLOSES" : "HOLD SPACE TO BUY   ESC CLOSES";
         if (l.HintY + PixelFont.Height() >= canvas.Height - game.UiSafe.Bottom)
             canvas.TextFixed(hint, (canvas.Width - PixelFont.MeasurePixels(hint, 1)) / 2, l.HintY, DimColor);
         else
@@ -69,20 +69,18 @@ public static class MetaRenderer
 
     private static void DrawHold(PocketSpaceGame game, Canvas canvas, WorkshopLayout l, UpgradeDef? selected)
     {
-        int y = l.GridY + WorkshopLayout.CellHeight + 4;
+        int y = l.GridY + l.RowHeight + WorkshopLayout.CellHeight + 3;
         int height = l.DetailY - y - 3;
         int cx = l.Left + l.Width / 2;
         void Line(string text, int top, uint color) =>
             canvas.TextFixed(text, cx - PixelFont.MeasurePixels(text, 1) / 2, top, color);
         if (selected?.Id == Facilities.Lab)
         {
-            var gate = (int)MathF.Ceiling(game.Config.LevelUp.EvolutionTime);
-            Line($"MAX WEAPON + SUPPORT   /   CARDS FROM {gate / 60}:{gate % 60:00}", y, HighlightColor);
             var recipes = EvolutionRecipes(game.Config).ToList();
-            int pitch = Math.Clamp((height - 9) / Math.Max(1, recipes.Count), 6, 11);
+            int pitch = Math.Clamp(height / Math.Max(1, recipes.Count), 6, 11);
             int i = 0;
             foreach (var (text, color) in recipes)
-                Line(text, y + 9 + i++ * pitch, color);
+                Line(text, y + i++ * pitch, color);
             return;
         }
         int slots = game.Bank.Modules.HoldSlots;
@@ -163,7 +161,7 @@ public static class MetaRenderer
         switch (page)
         {
             case WorkshopPage.Hold:
-                return "Build in any order. Each facility grows The Hold and adds one module slot.";
+                return "Top row expands the hull and adds slots. Open a built service on the bottom row.";
             case WorkshopPage.Mastery:
             {
                 var tree = game.Config.Upgrades;
@@ -211,7 +209,7 @@ public static class MetaRenderer
         var label = game.ActiveDevice switch
         {
             InputDevice.Touch => "NEXT PAGE",
-            InputDevice.Gamepad => "LEFT-RIGHT OR A: PAGE",
+            InputDevice.Gamepad => $"LEFT-RIGHT OR {game.PadLabels.Confirm}: PAGE",
             _ => "LEFT-RIGHT: CHANGE PAGE",
         };
         if (PixelFont.Measure(label) > buy.W - 4)
@@ -290,7 +288,7 @@ public static class MetaRenderer
             : game.ActiveDevice switch
             {
                 InputDevice.Touch => "NEXT SHIP",
-                InputDevice.Gamepad => "LEFT-RIGHT OR A: CHANGE SHIP",
+                InputDevice.Gamepad => $"LEFT-RIGHT OR {game.PadLabels.Confirm}: CHANGE SHIP",
                 _ => "LEFT-RIGHT: CHANGE SHIP",
             };
         if (PixelFont.Measure(label) > buy.W - 4)
@@ -428,7 +426,13 @@ public static class MetaRenderer
 
         var lineH = PixelFont.LineHeight();
         var maxChars = Math.Max(10, PixelFont.CharsFitting(w - 12));
-        foreach (var line in WrapText(def.Desc, maxChars).Take(2))
+        string description = def.Desc;
+        if (def.Id == Facilities.Lab)
+        {
+            int gate = (int)MathF.Ceiling(game.Config.LevelUp.EvolutionTime);
+            description = $"Max weapon + support. Evolution cards from {gate / 60}:{gate % 60:00}. Adds one Hold slot.";
+        }
+        foreach (var line in WrapText(description, maxChars).Take(2))
         {
             canvas.Text(line, x + 6, y, TextColor);
             y += lineH;
@@ -464,7 +468,8 @@ public static class MetaRenderer
         }
         else
         {
-            canvas.Text(paint ? (game.IsWorn(def) ? "PRESS TO TAKE IT OFF" : "PRESS TO WEAR IT") : "FULLY UPGRADED", x + 6, y, HighlightColor);
+            canvas.Text(Facilities.Interactive(def.Id) ? ScreenRenderer.ConfirmPrompt(game, "OPEN") :
+                paint ? (game.IsWorn(def) ? "PRESS TO TAKE IT OFF" : "PRESS TO WEAR IT") : "FULLY UPGRADED", x + 6, y, HighlightColor);
             y += lineH + 2;
         }
         if (tree.Facility is { } facility && game.Upgrades[facility.Id] == 0)
@@ -491,11 +496,12 @@ public static class MetaRenderer
             {
                 PurchaseStatus.Ok => game.ActiveDevice switch
                 {
-                    InputDevice.Gamepad => "HOLD A TO BUY",
+                    InputDevice.Gamepad => $"HOLD {game.PadLabels.Confirm} TO BUY",
                     _ => "HOLD SPACE TO BUY",
                 },
                 PurchaseStatus.TooExpensive => "NEED MORE ORE",
                 PurchaseStatus.Locked => "LOCKED",
+                _ when Facilities.Interactive(def.Id) => "OPEN",
                 _ when paint => game.IsWorn(def) ? "TAKE IT OFF" : "WEAR IT",
                 _ => "MAXED",
             };
@@ -507,6 +513,8 @@ public static class MetaRenderer
     public static List<string> Preview(PocketSpaceGame game, UpgradeDef def)
     {
         var config = game.Config;
+        if (Facilities.Interactive(def.Id))
+            return ["PERMANENT HOLD SERVICE"];
         if (config.Hold.Contains(def))
             return [$"HOLD SLOTS {game.Bank.Modules.HoldSlots}>{game.Bank.Modules.HoldSlots + 1}"];
         var owned = game.OwnedPermanent().ToList();
@@ -594,13 +602,20 @@ public static class MetaRenderer
             Row(resources[i].Name, bank.LifetimeOre[i].ToString(), resources[i].ColorValue);
         y += 4;
         if ((int)(game.Time * 2f) % 2 == 0)
-            canvas.TextCentered(game.TouchUi ? "TAP TO CLOSE" : "PRESS FIRE TO CLOSE", y, TextColor);
+            canvas.TextCentered(ScreenRenderer.ConfirmPrompt(game, "CLOSE"), y, TextColor);
     }
 
     // ---------------------------------------------------------------- Settings panel
 
+    private static void DrawClose(Canvas canvas, UiRect c)
+    {
+        canvas.Rect(c.X + 1, c.Y + 1, c.W - 2, c.H - 2, PanelColor);
+        canvas.Line(c.X + 6, c.Y + 4, c.X + c.W - 7, c.Y + c.H - 5, TextColor);
+        canvas.Line(c.X + c.W - 7, c.Y + 4, c.X + 6, c.Y + c.H - 5, TextColor);
+    }
+
     // The panel box, title and scroll arrows around a row list; returns where the hint line goes
-    private static int DrawListFrame(Canvas canvas, RowListLayout l, string title)
+    private static int DrawListFrame(Canvas canvas, RowListLayout l, string title, bool touch)
     {
         var boxX = l.X - 8;
         var boxW = l.W + 16;
@@ -608,7 +623,10 @@ public static class MetaRenderer
         var boxH = l.HeaderH + (l.Bottom - l.Top) + l.FooterH;
         canvas.FillRect(boxX, boxY, boxW, boxH, Panel);
         canvas.Rect(boxX, boxY, boxW, boxH, HighlightColor);
-        CenterText(canvas, title, boxX, boxW, boxY + 7, HighlightColor, 2);
+        var inset = touch ? l.Close.W + 6 : 0;
+        CenterText(canvas, title, boxX + inset, boxW - 2 * inset, boxY + 7, HighlightColor, 2);
+        if (touch)
+            DrawClose(canvas, l.Close);
         // More rows above / below: small arrows at the box's right edge
         var ax = boxX + boxW - 10;
         if (l.ScrolledUp)
@@ -631,7 +649,7 @@ public static class MetaRenderer
         var audio = game.EffectiveAudio;
         var l = game.SettingsLayout;
         var rows = game.SettingsRows;
-        var hintY = DrawListFrame(canvas, l, "SETTINGS");
+        var hintY = DrawListFrame(canvas, l, "SETTINGS", game.TouchUi);
         for (var i = 0; i < l.Count && i < rows.Count; i++)
         {
             if (!l.IsVisible(i))
@@ -658,7 +676,8 @@ public static class MetaRenderer
                 SettingsRow.Haptics => ("HAPTICS", null),
                 SettingsRow.Controls => ("CONTROLS", null),
                 SettingsRow.AutoFire => ("BELT AUTO FIRE", null),
-                SettingsRow.Buttons => ("CONTROLLER BUTTONS", null),
+                SettingsRow.ControllerType => (Fit("CONTROLLER TYPE", "CONTROLLER", r.W - 20 - PixelFont.Measure("NINTENDO")), null),
+                SettingsRow.Buttons => (Fit("CONTROLLER BUTTONS", "BUTTONS", r.W - 20 - PixelFont.Measure("CUSTOM >")), null),
                 SettingsRow.TextSize => ("TEXT SIZE", null),
                 SettingsRow.StickSize => ("STICK SIZE", null),
                 SettingsRow.PlayArea => ("PLAY AREA", null),
@@ -716,6 +735,11 @@ public static class MetaRenderer
                 var text = game.StickSize.ToString().ToUpperInvariant();
                 canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
             }
+            else if (row == SettingsRow.ControllerType)
+            {
+                var text = game.ControllerType.ToString().ToUpperInvariant();
+                canvas.Text(text, right - PixelFont.Measure(text), ty, HighlightColor);
+            }
             else if (row == SettingsRow.Buttons)
             {
                 var text = game.PadBindings.IsDefault ? ">" : "CUSTOM >";
@@ -739,8 +763,9 @@ public static class MetaRenderer
                 canvas.Text(text, right - PixelFont.Measure(text), ty, on ? GoColor : WarningColor);
             }
         }
-        var hint = game.TouchUi ? TouchListHint(l) : "UP-DOWN CHOOSE   LEFT-RIGHT CHANGE   ESC BACK";
-        canvas.TextCentered(hint, hintY, DimColor);
+        var hint = game.TouchUi ? TouchListHint(l) : game.ActiveDevice == InputDevice.Gamepad
+            ? $"UP-DOWN CHOOSE   LEFT-RIGHT CHANGE   {game.PadLabels.Back} BACK" : "UP-DOWN CHOOSE   LEFT-RIGHT CHANGE   ESC BACK";
+        CenterText(canvas, hint, l.X, l.W, hintY, DimColor);
     }
 
     public static string FrameRateName(int fps) => fps == FrameRates.Max ? "MAX" : $"{fps} FPS";
@@ -759,7 +784,7 @@ public static class MetaRenderer
     public static void DrawButtons(PocketSpaceGame game, Canvas canvas)
     {
         var l = game.ButtonsLayout;
-        var hintY = DrawListFrame(canvas, l, "CONTROLLER BUTTONS");
+        var hintY = DrawListFrame(canvas, l, "CONTROLLER BUTTONS", game.TouchUi);
         var pad = game.PadBindings;
         var blink = (int)(game.Time * 3f) % 2 == 0;
         for (var i = 0; i < l.Count; i++)
@@ -797,7 +822,7 @@ public static class MetaRenderer
             else
             {
                 var b = pad[a];
-                value = b == PadButton.None ? "STICK UP" : a == PadAction.Thrust ? $"STICK UP + {PadBindings.Label(b)}" : PadBindings.Label(b);
+                value = b == PadButton.None ? "STICK UP" : a == PadAction.Thrust ? $"STICK UP + {game.PadLabels[b]}" : game.PadLabels[b];
                 if (selected)
                     value = $"< {value} >";
             }
@@ -813,14 +838,14 @@ public static class MetaRenderer
         if (game.RebindDenied > 0f)
             hint = "SHOOT AND LEAVE NEED A BUTTON";
         else if (game.ListeningFor != null)
-            hint = $"PRESS THE NEW BUTTON   START CANCELS   {(int)MathF.Ceiling(game.ListenRemaining)}";
+            hint = $"PRESS THE NEW BUTTON   {game.PadLabels.Start} CANCELS   {(int)MathF.Ceiling(game.ListenRemaining)}";
         else if (game.TouchUi)
             hint = TouchListHint(l);
         else if (game.ActiveDevice == InputDevice.Gamepad)
-            hint = "A REBIND   LEFT-RIGHT CHANGE   B BACK";
+            hint = $"{game.PadLabels.Confirm} REBIND   LEFT-RIGHT CHANGE   {game.PadLabels.Back} BACK";
         else
             hint = "LEFT-RIGHT CHANGE   ESC BACK";
-        canvas.TextCentered(hint, hintY, game.RebindDenied > 0f ? WarningColor : DimColor);
+        CenterText(canvas, hint, l.X, l.W, hintY, game.RebindDenied > 0f ? WarningColor : DimColor);
     }
 
     // ---------------------------------------------------------------- helpers

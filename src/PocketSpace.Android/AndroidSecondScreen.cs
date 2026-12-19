@@ -227,7 +227,7 @@ public sealed class AndroidSecondScreen : Java.Lang.Object, DisplayManager.IDisp
                 break;
             case MotionEventActions.Cancel:
                 for (var i = 0; i < ev.PointerCount; i++)
-                    _touches.Enqueue(new SecondScreenTouch(SecondScreenTouchKind.Up, (ulong)ev.GetPointerId(i), default));
+                    _touches.Enqueue(new SecondScreenTouch(SecondScreenTouchKind.Cancel, (ulong)ev.GetPointerId(i), default));
                 break;
         }
     }

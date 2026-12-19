@@ -51,7 +51,7 @@ public sealed partial class PocketSpaceGame
             int width = UiWidth - UiSafe.Left - UiSafe.Right, height = UiHeight - UiSafe.Top - UiSafe.Bottom;
             int w = Math.Min(504, width - 12), h = Math.Min(516, height - 8);
             return new(UiSafe.Left + (width - w) / 2, UiSafe.Top + (height - h) / 2, w, h,
-                Modules.ShipSlots(CurrentShip.Id), Bank.Modules.HoldSlots);
+                Modules.ShipSlots(CurrentShip.Id) + 1, Bank.Modules.HoldSlots);
         }
     }
 
@@ -113,12 +113,16 @@ public sealed partial class PocketSpaceGame
                 .Concat(Bank.Modules.Fitted(Modules.Hold).OrderBy(f => f.FirstSlot));
     }
 
-    private void MoveModule(int slot = -1)
+    internal bool OnCarrier(ModuleRoll item) => item.Id == "drones" && CurrentShip.Id == "carrier" &&
+        (_selectedFitting != null ? Bank.Modules.Fitted("carrier").Contains(_selectedFitting) :
+            Bank.Modules.CanFit("carrier", item.Definition));
+
+    private void MoveModule(int slot = -1, bool? hold = null)
     {
         if (SelectedModule is not { } item)
             return;
         var inv = Bank.Modules;
-        string target = ModuleTarget(item.Definition.ForHold);
+        string target = ModuleTarget(hold ?? (item.Definition.ForHold && !OnCarrier(item)));
         if (_selectedFitting is { } fitted)
         {
             int index = inv.Remove(target, fitted);
@@ -208,8 +212,9 @@ public sealed partial class PocketSpaceGame
                     if (input.Tap)
                         _selectedFitting = fitted;
                 }
-                else if (!IsFitted && SelectedModule?.Definition.ForHold == hold)
-                    MoveModule(i);
+                else if (!IsFitted && SelectedModule is { } spare &&
+                    Bank.Modules.CanFit(ModuleTarget(hold), spare.Definition, i))
+                    MoveModule(i, hold);
                 else
                     Audio.Play(Sfx.Denied);
                 return;

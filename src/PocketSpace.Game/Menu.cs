@@ -69,6 +69,14 @@ public sealed class Menu
         _navDirection = 0;
     }
 
+    // A new device starts from neutral. Preserve the selection and the time guard on a newly opened menu.
+    internal void ReleaseInput()
+    {
+        _previousPress = false;
+        _armed = _guard <= 0f;
+        _navDirection = 0;
+    }
+
     /// <summary>Returns the activated item index (0 for a prompt), or -1.</summary>
     public int Update(in InputState input, float dt)
     {

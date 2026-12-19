@@ -9,6 +9,7 @@ public sealed partial class PocketSpaceGame
 {
     /// <summary>Touch pause button (top-right), canvas pixels.</summary>
     public UiRect PauseButton => new(Width - 20 - Safe.Right, 2 + Safe.Top, 18, 16);
+    public bool PauseButtonAvailable => FlightControls || (LevelUpOpen && !Paused);
 
     /// <summary>Safe-area insets in canvas pixels (set by the platform); HUD and touch buttons stay inside them.</summary>
     public SafeInsets Safe { get; set; }
@@ -69,11 +70,61 @@ public sealed partial class PocketSpaceGame
     /// <summary>The most recent round's outcome and banked ore (null before the first round).</summary>
     public RoundResult? LastResult { get; private set; }
 
-    /// <summary>Set by the platform once touch is used: draws the pause / interact buttons and touch hints.</summary>
+    /// <summary>Draw the touch controls and hints. The desktop capture option can force these on.</summary>
     public bool TouchUi { get; set; }
 
-    /// <summary>The device used most recently (set by the platform); picks the Interact prompt glyph.</summary>
-    public InputDevice ActiveDevice { get; set; }
+    /// <summary>Change prompts and input as one operation, before processing the new device's first action.</summary>
+    public InputDevice ActiveDevice
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            if (field == InputDevice.Touch)
+                FocusVisibleRow();
+            if (field == InputDevice.Touch || value == InputDevice.Touch)
+                ReleaseInput();
+            field = value;
+            TouchUi = value == InputDevice.Touch;
+        }
+    }
+
+    // A handoff acts like releasing the old controls without adding an empty simulation tick. Leave open
+    // panels, selections and time guards intact, but never transfer a charge, a drag or a second tap.
+    private void ReleaseInput()
+    {
+        _previousPause = _previousInteract = _previousBack = _previousPanelPress = false;
+        _previousPadButtons = 0;
+        _panelArmed = true;
+        _navX.Reset();
+        _navY.Reset();
+        _listDrag = 0;
+        _titleMenu.ReleaseInput();
+        _resumeMenu.ReleaseInput();
+        _summaryMenu.ReleaseInput();
+        PauseMenu.ReleaseInput();
+        _resetMenu.ReleaseInput();
+
+        _tappedHand = null;
+        _navDirection = 0;
+        _cardArmed = CardsReady && _cardGuard <= 0f;
+        _hintArmed = _hintGuard <= 0f;
+        _fireLatched = _fleeLatched = false;
+        if (!EmergencyWarp)
+            _fleeTimer = 0;
+        _recoveryTime = 0;
+        CancelLaunchHold();
+
+        _pointerDown = _holdingButton = _buyLatched = false;
+        _heldNode = null;
+        _buyHold = 0;
+        DragPosition = null;
+        _dockContact = -1;
+        _tradeLatched = _facilityPress = false;
+        _tradeTime = _facilityHold = _repeatTime = _axisTime = 0;
+        _axisDirection = 0;
+    }
 
     /// <summary>The thrust (0..1) the ship applied on the last step (engine sound).</summary>
     public float ShipThrust { get; private set; }
@@ -222,6 +273,7 @@ public sealed partial class PocketSpaceGame
         SeedSelected = seed.HasValue;
         var startSeed = seed ?? _roundSeeds.Next();
         RoundSeed = startSeed;
+        BeginExpedition(startSeed);
         _salvage.Clear();
         _dropTime = -10;
         _rng = new RoundRandom(startSeed);
@@ -410,6 +462,7 @@ public sealed partial class PocketSpaceGame
         UpdateBullets(dt);
         UpdateEffects(dt);
         UpdateAsteroids(dt);
+        UpdateOrbits();
         UpdateBoss(dt);
         UpdateEncounters(dt);
         if (Phase != GamePhase.Playing)
@@ -438,7 +491,8 @@ public sealed partial class PocketSpaceGame
         // Hold Interact to flee: the ship flies and fights normally while the charge builds; dying cancels it
         if (Stats[Stat.EmergencyWarp] > 0 && HullHp <= Stats.Hull * 0.25f)
             EmergencyWarp = true;
-        if (Ship.Alive && (EmergencyWarp || input.Interact && !_fleeLatched))
+        bool recovering = RecoverWreck(input.Interact, dt);
+        if (!recovering && Ship.Alive && (EmergencyWarp || input.Interact && !_fleeLatched))
         {
             _fleeTimer += dt;
             if (_fleeTimer >= WarpSeconds - 1e-4f)
@@ -495,6 +549,9 @@ public sealed partial class PocketSpaceGame
         var diff = Config.Difficulty;
         var collected = (int[])Cargo.Clone();
         var banked = CargoRules.Bank(collected, outcome, diff, Sector);
+        if (ActiveExperiment != Experiment.Off && outcome != RoundOutcome.Died)
+            for (int i = 0; i < banked.Length; i++)
+                banked[i] += collected[i];
         var chest = -1;
         var chestAmount = 0;
         if (outcome == RoundOutcome.Survived && diff.SurvivorChest > 0)
@@ -544,9 +601,10 @@ public sealed partial class PocketSpaceGame
             ? TraderVisit.Roll(SalvageSeed ^ 0x17be5a91, (int)Stats[Stat.TraderChance], (int)Stats[Stat.TraderStock])
             : null;
         Bank.Add(LastResult);
+        LastResult.UnlockedShip = UnlockAfter(LastResult);
+        FinishExpedition(LastResult);
         if (outcome == RoundOutcome.Died)
             LoseHull();
-        LastResult.UnlockedShip = UnlockAfter(LastResult);
         _hubLayoutStale = true; // the hub's structures move after every round
         Save(); // autosave the banked cargo before the warp-out (round end, never mid-round)
         DiscardRun(); // no run snapshot outlives its round

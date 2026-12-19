@@ -6,6 +6,7 @@ using Brutal.SdlApi;
 using Brutal.VulkanApi;
 using PocketSpace.Game;
 using PocketSpace.Platform;
+using UIKit;
 
 namespace PocketSpace.IOSApp;
 
@@ -62,6 +63,8 @@ public static unsafe class Program
                     DefaultFrameRate = 60,
                     PowerSaving = PowerSaving,
                     SetSurfaceScale = SetSurfaceScale,
+                    SyncWindowLayout = UIKit.UIDevice.CurrentDevice.UserInterfaceIdiom == UIKit.UIUserInterfaceIdiom.Pad
+                        ? SyncPadLayout : null,
                     DisplayCornerRadius = DisplayCornerRadius,
                     WaitInBackground = WaitInBackground,
                     Haptics = new TapticHaptics(),
@@ -82,6 +85,38 @@ public static unsafe class Program
             HostLog.Write($"[Fatal] {e}");
             return 1;
         }
+    }
+
+    // SDL 3.4's UIKit_ComputeViewFrame can flip an already oriented window using the
+    // application-wide status bar orientation. The scene owns this window's geometry.
+    // Correct the view itself so SDL's touch coordinates and Metal share the same bounds.
+    private static bool SyncPadLayout(SdlWindow window)
+    {
+        var props = Sdl.Video.GetWindowProperties(window);
+        var handle = (nint)Sdl.PInvoke.GetPointerProperty(props, Sdl.Constants.PropWindowUikitWindowPointer, null);
+        if (handle == 0 || ObjCRuntime.Runtime.GetNSObject<UIKit.UIWindow>(handle) is not { } uiWindow ||
+            uiWindow.RootViewController is not { ViewIfLoaded: { } view } controller ||
+            uiWindow.WindowScene is not { } scene)
+            return false;
+
+        var frame = scene.CoordinateSpace.Bounds;
+        bool flippedWindow = Transposed(uiWindow.Bounds, frame);
+        if (!flippedWindow && !Transposed(view.Bounds, uiWindow.Bounds))
+            return false;
+        if (controller.GetTransitionCoordinator() != null || !view.Transform.IsIdentity)
+            return false;
+
+        if (flippedWindow)
+            uiWindow.Frame = frame;
+        view.Frame = uiWindow.Bounds;
+        view.SetNeedsLayout();
+        view.LayoutIfNeeded();
+        HostLog.Write($"[Display] matched iPad view to {view.Bounds.Width}x{view.Bounds.Height} pt");
+        return true;
+
+        static bool Transposed(CoreGraphics.CGRect actual, CoreGraphics.CGRect target) =>
+            target.Width > 0 && target.Height > 0 && target.Width != target.Height &&
+            actual.Width == target.Height && actual.Height == target.Width;
     }
 
     /// <summary>

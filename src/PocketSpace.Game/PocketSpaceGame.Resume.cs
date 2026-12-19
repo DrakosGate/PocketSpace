@@ -309,6 +309,20 @@ public sealed partial class PocketSpaceGame
         AsteroidsBroken = s.Int(AsteroidsBroken);
         CriticalHits = s.Int(CriticalHits);
         MotherlodesCrackedThisRound = s.Int(MotherlodesCrackedThisRound);
+        if (version >= 13)
+        {
+            ActiveContract = s.Enum(ActiveContract);
+            ActiveExperiment = s.Enum(ActiveExperiment);
+            CopperBroken = s.Count(CopperBroken);
+            HullDamaged = s.Bool(HullDamaged);
+            _bossMask = s.Count(_bossMask, 7);
+            _wreckLocated = s.Bool(_wreckLocated);
+            _wreckPoint = s.Vector(_wreckPoint);
+            _recoveryTime = s.Float(_recoveryTime);
+            WreckRecovered = s.Bool(WreckRecovered);
+        }
+        else if (s.Reading)
+            BeginExpedition(RoundSeed ?? 0);
         if (s.Reading)
         {
             _salvage.Clear();
@@ -316,7 +330,7 @@ public sealed partial class PocketSpaceGame
         }
         if (version >= 9)
         {
-            var drops = s.Count(_salvage.Count, 3);
+            var drops = s.Count(_salvage.Count, version >= 13 ? 8 : 3);
             for (int i = 0; i < drops; i++)
             {
                 var item = s.Reading ? null : _salvage[i];
@@ -325,9 +339,10 @@ public sealed partial class PocketSpaceGame
                 {
                     var tier = (ModuleRarity)s.Int((int)(item?.Rarity ?? ModuleRarity.Common));
                     var amount = s.Int(item?.Amount ?? 0);
+                    bool corrupted = version >= 13 && s.Bool(item?.Corrupted ?? false);
                     if (s.Reading)
                     {
-                        var roll = new ModuleRoll(id, tier, amount);
+                        var roll = new ModuleRoll(id, tier, amount, corrupted);
                         if (!roll.Valid())
                             throw new InvalidDataException($"Invalid Module roll for {id}");
                         _salvage.Add(roll);
@@ -372,6 +387,9 @@ public sealed partial class PocketSpaceGame
 
         SyncLoadout(s);
         var rocks = SyncRocks(s);
+        if (version >= 13)
+            foreach (var rock in Asteroids)
+                rock.Orbit = s.Count(rock.Orbit, 3);
         SyncWeaponState(s, rocks);
         SyncProjectiles(s, rocks, version, legacyFlak || version >= 10);
         if (version >= 5)
@@ -409,13 +427,15 @@ public sealed partial class PocketSpaceGame
 
         if (s.Reading)
         {
-            _stealCredit = _repairDelay = 0;
+            _stealCredit = _repairDelay = _plateDelay = 0;
             _approaches.Clear();
             _swarmSizes.Clear();
         }
         if (version >= 7)
         {
             _repairDelay = s.Float(_repairDelay);
+            if (version >= 13)
+                _plateDelay = s.Float(_plateDelay);
             _stealCredit = s.Float(_stealCredit);
             var count = s.Count(_approaches.Count, MaxAsteroids);
             for (int i = 0; i < count; i++)

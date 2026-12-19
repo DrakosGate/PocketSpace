@@ -27,6 +27,7 @@ public enum HubPanel
     ResetProgress,
     Trader,
     Modules,
+    Facility,
 }
 
 /// <summary>Rows of the Settings panel.</summary>
@@ -38,6 +39,7 @@ public enum SettingsRow
     MusicMuted,
     Controls,
     AutoFire,
+    ControllerType,
     Buttons,
     TextSize,
     StickSize,
@@ -75,6 +77,7 @@ public enum ButtonsRow
 public readonly record struct RowListLayout(int X, int W, int RowH, int Gap, int Top, int First, int Visible, int Count, int HeaderH, int FooterH)
 {
     public bool IsVisible(int index) => index >= First && index < First + Visible;
+    public UiRect Close => new(X + W - 17, Top - HeaderH + 3, 20, 18);
 
     public UiRect Row(int index) =>
         IsVisible(index) ? new UiRect(X, Top + (index - First) * (RowH + Gap), W, RowH) : default;
@@ -274,6 +277,9 @@ public sealed partial class PocketSpaceGame
     /// <summary>Controller bindings for Thrust / Shoot / Leave (hub Settings, saved). The platform reads these.</summary>
     public PadBindings PadBindings => Settings.Pad;
 
+    public ControllerType ControllerType => Settings.ControllerType ?? ControllerType.Nintendo;
+    public PadLabels PadLabels => new(ControllerType);
+
     /// <summary>Makes the pixel font follow the text-size setting (layout and drawing read it).</summary>
     public void ApplyTextSize() => PixelFont.Size = TextSize;
 
@@ -345,6 +351,12 @@ public sealed partial class PocketSpaceGame
             case SettingsRow.Controls:
                 Settings.Controls = Controls == ControlScheme.Classic ? ControlScheme.Directional : ControlScheme.Classic;
                 break;
+            case SettingsRow.ControllerType:
+            {
+                var types = Enum.GetValues<ControllerType>();
+                Settings.ControllerType = types[((int)ControllerType + direction + types.Length) % types.Length];
+                break;
+            }
             case SettingsRow.FrameRate:
             {
                 var index = Array.IndexOf(FrameRates.Choices, FrameRate);
@@ -431,6 +443,21 @@ public sealed partial class PocketSpaceGame
 
     /// <summary>The controller buttons panel's rows.</summary>
     public RowListLayout ButtonsLayout => ListLayout(Enum.GetValues<ButtonsRow>().Length, (int)ButtonsSelection, ref _buttonsFirst);
+
+    // After a touch scroll the selection may be off screen. Start navigation on the nearest visible
+    // row instead of jumping back to the old selection or changing an unseen setting.
+    private void FocusVisibleRow()
+    {
+        static int Visible(RowListLayout view, int index) => Math.Clamp(index, view.First, view.First + view.Visible - 1);
+        if (Panel == HubPanel.Settings)
+        {
+            var view = SettingsLayout;
+            var rows = SettingsRows;
+            SettingsSelection = rows[Visible(view, SettingsIndex(rows))];
+        }
+        else if (Panel == HubPanel.Buttons)
+            ButtonsSelection = (ButtonsRow)Visible(ButtonsLayout, (int)ButtonsSelection);
+    }
 
     /// <summary>A Settings row's rectangle, or an empty rect if it's hidden or scrolled out (touch: tap the left half of a slider to lower it, the right to raise it).</summary>
     public UiRect SettingsRowRect(SettingsRow row)
@@ -556,6 +583,12 @@ public sealed partial class PocketSpaceGame
             _panelArmed = true;
         if (Panel == HubPanel.Buttons && StepListening(input, dt, pausePressed))
             return; // waiting for a button to bind: every button press is a candidate, not navigation
+        if (TouchUi && input.Tap && Panel is HubPanel.Settings or HubPanel.Buttons
+            && (Panel == HubPanel.Settings ? SettingsLayout : ButtonsLayout).Close.Contains(input.TapPosition))
+        {
+            ClosePanel();
+            return;
+        }
         // Interact (the Leave button) also closes, unless it's on the confirm button too (then that press confirms)
         if (Panel == HubPanel.RoundSeed && (backPressed || pausePressed || (interactPressed && !press)))
         {
@@ -639,7 +672,8 @@ public sealed partial class PocketSpaceGame
             else if (SettingsSelection == SettingsRow.ResetProgress)
                 OpenPanel(HubPanel.ResetProgress);
             else if (SettingsSelection is SettingsRow.MusicMuted or SettingsRow.Crt or SettingsRow.SecondScreen or SettingsRow.ShowFps or SettingsRow.Parallax
-                or SettingsRow.ScreenShake or SettingsRow.ReduceFlashes or SettingsRow.Haptics or SettingsRow.Controls or SettingsRow.AutoFire)
+                or SettingsRow.ScreenShake or SettingsRow.ReduceFlashes or SettingsRow.Haptics or SettingsRow.Controls or SettingsRow.AutoFire
+                or SettingsRow.ControllerType)
                 AdjustSetting(SettingsSelection, 1);
             else if (SettingsSelection == SettingsRow.TextSize)
                 AdjustSetting(SettingsSelection, TextSize == TextSize.ExtraLarge ? -3 : 1); // fire cycles round
@@ -699,7 +733,7 @@ public sealed partial class PocketSpaceGame
 
     public ButtonsRow ButtonsSelection { get; private set; }
 
-    /// <summary>The action waiting for a button press (gamepad A on a row), else null.</summary>
+    /// <summary>The action waiting for a button press after confirming a row, else null.</summary>
     public PadAction? ListeningFor => _listening;
 
     /// <summary>Seconds left to press a button while listening.</summary>
@@ -1161,6 +1195,12 @@ public sealed partial class PocketSpaceGame
                         }
                         if (pressed)
                             _heldNode = WorkshopSelected;
+                        else if (!_buyLatched && WorkshopSelected is { } node &&
+                            Facilities.Interactive(node.Id) && Upgrades[node.Id] > 0)
+                        {
+                            EnterFacility(node.Id);
+                            return;
+                        }
                     }
         }
 
@@ -1248,6 +1288,13 @@ public sealed partial class PocketSpaceGame
             return;
         }
         if (_buyLatched || WorkshopSelected is not { } def)
+            return;
+        if (!input.Pointer && Facilities.Interactive(def.Id) && Upgrades[def.Id] > 0)
+        {
+            EnterFacility(def.Id);
+            return;
+        }
+        if (input.Pointer && Facilities.Interactive(def.Id) && Upgrades[def.Id] > 0)
             return;
         // Preserve immediate button feedback for owned paint and denied purchases.
         // On a tile any short touch is inspection only.

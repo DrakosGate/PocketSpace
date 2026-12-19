@@ -433,6 +433,7 @@ public sealed partial class PocketSpaceGame
         var at = boss.Core.Position;
         Boss = null;
         MotherlodesCrackedThisRound++;
+        _bossMask |= 1 << Stage;
         if (Modules.Drop(SalvageSeed, Stage, _beaconCleared) is { } drop)
         {
             _salvage.Add(drop);

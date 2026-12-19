@@ -31,7 +31,7 @@ public struct InputState
     public bool Confirm;
 
     /// <summary>
-    /// Held Interact button (keyboard R, gamepad Y, touch interact button). Hub: press near the base or wormhole.
+    /// Held Interact button (keyboard R, gamepad Leave binding, touch interact button). Hub: press near the base or wormhole.
     /// Round: hold for fleeHoldSeconds to warp home.
     /// </summary>
     public bool Interact;
@@ -42,7 +42,7 @@ public struct InputState
     /// <summary>Held pause button (Esc/P, gamepad Start); the game reacts to the press edge.</summary>
     public bool Pause;
 
-    /// <summary>Held back / cancel button (gamepad B, Backspace): closes the Workshop and hub panels.</summary>
+    /// <summary>Held back / cancel button (gamepad east, Backspace): closes the Workshop and hub panels.</summary>
     public bool Back;
 
     /// <summary>

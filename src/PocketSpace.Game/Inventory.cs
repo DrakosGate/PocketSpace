@@ -40,6 +40,9 @@ public sealed class RoundResult
     public int Overflow { get; init; }
     public float CompletionBonus { get; init; }
     public ModuleRoll[] Salvage { get; init; } = [];
+    public int BlackBoxSaved { get; internal set; }
+    public int WreckCount { get; internal set; }
+    public string ContractReward { get; internal set; } = "";
 
     /// <summary>Motherlode bosses cracked this round.</summary>
     public int MotherlodesCracked { get; init; }
@@ -95,6 +98,7 @@ public sealed class Inventory(int resourceCount)
     /// <summary>All ore ever banked, by resource (rounds and hub pickups; spending doesn't lower it).</summary>
     public long[] LifetimeOre { get; private set; } = new long[resourceCount];
     public ModuleInventory Modules { get; internal set; } = new();
+    public HoldProgress Hold { get; private set; } = new();
     public TraderVisit? Visitor { get; internal set; }
 
     public int RoundsPlayed { get; set; }
@@ -173,6 +177,7 @@ public sealed class Inventory(int resourceCount)
     public void Clear()
     {
         Modules = new();
+        Hold = new();
         Visitor = null;
         LostHulls.Clear();
         Array.Clear(Amounts);

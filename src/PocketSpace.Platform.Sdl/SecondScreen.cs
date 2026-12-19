@@ -12,6 +12,7 @@ public enum SecondScreenTouchKind
     Down,
     Move,
     Up,
+    Cancel,
 }
 
 /// <summary>

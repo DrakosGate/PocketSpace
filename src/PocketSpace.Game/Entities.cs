@@ -41,6 +41,7 @@ public sealed class Asteroid
     public float Radius;
     public float Hp;
     public float Flash;
+    public int Orbit; // 1..3 while held by a Graviton Core
     public float BehaviourPhase;
     public float BehaviourTimer;
 
@@ -127,6 +128,9 @@ public enum EffectKind
 
     /// <summary>A broken layer. A and B are the ends of the bar, Radius its signed bend.</summary>
     Shatter,
+
+    /// <summary>Ore caught by Cargo Hooks. A is the ore and B is the ship at pickup, on the same side of the wrap.</summary>
+    CargoHook,
 }
 
 public enum EchoKind { Nova, Damper, Siege }
@@ -147,7 +151,7 @@ public struct EchoFuse
     public int MaxDepth;
 }
 
-/// <summary>Short-lived weapon visuals (beam, lightning arcs, blast and nova rings).</summary>
+/// <summary>Short-lived visuals for weapons, damage and pickups.</summary>
 public struct Effect
 {
     public EffectKind Kind;

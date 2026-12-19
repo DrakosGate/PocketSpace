@@ -38,13 +38,27 @@ public sealed partial class PocketSpaceGame
                     break;
                 default:
                     if (firing && w.Cooldown <= 0f && Fire(w, s))
-                        w.Cooldown = s.Cooldown * Stats.Cooldown;
+                        w.Cooldown = s.Cooldown * ShotInterval;
                     break;
             }
         }
     }
 
-    private float WeaponDamage(WeaponStats s) => s.Damage * Stats.Damage;
+    public float StandBonus => Phase == GamePhase.Playing && Ship.Alive && HullHp < Stats.Hull * 0.25f
+        ? Stats[Stat.LastStand] : 0;
+    private float ShotInterval => Stats.Cooldown / (1 + StandBonus);
+    private float FlightSpeed => Stats.MaxSpeed * (1 + StandBonus);
+    private float WeaponPower
+    {
+        get
+        {
+            float kinetic = Stats[Stat.Kinetic];
+            float factor = kinetic == 0 ? 1 : 0.65f + (0.35f + kinetic) *
+                Math.Clamp(Ship.Velocity.Length() / Math.Max(1, FlightSpeed), 0, 1);
+            return Stats.Damage * factor * (1 + StandBonus);
+        }
+    }
+    private float WeaponDamage(WeaponStats s) => s.Damage * WeaponPower;
 
     // Scratch lists reused by the weapons (no per-shot allocation)
     private readonly List<Asteroid> _targets = new();
@@ -191,15 +205,17 @@ public sealed partial class PocketSpaceGame
             return;
         }
         var mounts = Config.Ship.GunMounts?.Length ?? 1;
-        var n = Math.Max(1, (int)s.Count) * mounts; // every gun mount fires (the live-bullet cap counts them all)
-        var cap = s.MaxActive * mounts;
+        var perGun = Math.Max(1, (int)s.Count);
+        int guns = mounts * (Stats[Stat.Broadside] > 0 ? 3 : 1);
+        var n = perGun * guns;
+        var cap = s.MaxActive * guns;
         if (w.Active <= 0f && w.Cooldown <= 0f)
         {
             if (s.MaxActive > 0f && ActiveProjectiles(w) + n > cap)
                 return; // stays ready, like the classic bullet cap
             w.Active = MathF.Max(1f, s.Burst);
             w.Timer = 0f;
-            w.Cooldown = s.Cooldown * Stats.Cooldown;
+            w.Cooldown = s.Cooldown * ShotInterval;
         }
         if (w.Active <= 0f)
             return;
@@ -211,7 +227,6 @@ public sealed partial class PocketSpaceGame
         if (s.MaxActive > 0f && ActiveProjectiles(w) + n > cap)
             return;
         var ship = Ship;
-        var perGun = n / mounts;
         for (var g = 0; g < mounts; g++)
         {
             var (origin, forward) = Gun(g);
@@ -277,7 +292,7 @@ public sealed partial class PocketSpaceGame
         }
         _orePull = 0f;
         Audio.Play(Sfx.DroneHit, Pan(Ship.Position), 0.1f);
-        w.Cooldown = s.Cooldown * Stats.Cooldown;
+        w.Cooldown = s.Cooldown * ShotInterval;
     }
 
     // Hunters: the rock nearest the drone among those within `range` of the ship
@@ -308,9 +323,9 @@ public sealed partial class PocketSpaceGame
     public Vector2 BeamDirection(WeaponInstance w) => w.Stats.Sweep > 0f ? Rotate(Ship.Forward, w.Phase) : Ship.Forward;
 
     /// <summary>Beam segment from the ship's nose (valid while <see cref="WeaponInstance.Active"/> &gt; 0).</summary>
-    public (Vector2 Start, Vector2 End) BeamSegment(WeaponInstance w)
+    public (Vector2 Start, Vector2 End) BeamSegment(WeaponInstance w, int lane = 0)
     {
-        var dir = BeamDirection(w);
+        var dir = Barrel(BeamDirection(w), lane);
         var start = Ship.Position + dir * 7f;
         return (start, start + dir * w.EffectiveStats(Stats).Length);
     }
@@ -333,20 +348,34 @@ public sealed partial class PocketSpaceGame
             w.Phase = 0f;
             w.BeamNextHit.Clear();
             w.Anchor = BeamDirection(w);
-            w.Cooldown = s.Duration + s.Cooldown * Stats.Cooldown;
+            w.Cooldown = s.Duration / (1 + StandBonus) + s.Cooldown * ShotInterval;
             Event?.Invoke(GameEvent.Shot, Ship.Position);
             Audio.Play(Sfx.Beam, Pan(Ship.Position));
         }
         if (w.Active <= 0f)
             return;
+        dt *= 1 + StandBonus;
         w.Active -= dt;
         w.Phase += s.Sweep * dt;
         var clock = w.Timer;
         w.Timer += dt;
         var from = w.Anchor; // where the beam pointed last frame
-        var (start, _) = BeamSegment(w);
         var to = BeamDirection(w);
         w.Anchor = to;
+        TraceBeam(w, s, from, to, clock, 1);
+        if (Stats[Stat.Broadside] > 0)
+            for (int lane = 1; lane <= 2; lane++)
+                TraceBeam(w, s, Barrel(from, lane), Barrel(to, lane), clock, Stats[Stat.Broadside]);
+    }
+
+    internal static Vector2 Barrel(Vector2 forward, int lane) => lane switch
+    {
+        1 => new(-forward.Y, forward.X), 2 => new(forward.Y, -forward.X), _ => forward
+    };
+
+    private void TraceBeam(WeaponInstance w, WeaponStats s, Vector2 from, Vector2 to, float clock, float power)
+    {
+        var start = Ship.Position + to * 7f;
         _targets.Clear();
         foreach (var a in Asteroids)
         {
@@ -359,7 +388,7 @@ public sealed partial class PocketSpaceGame
             w.BeamNextHit[a] = seen && clock - next < s.Tick ? next + s.Tick : clock + s.Tick;
             _targets.Add(a);
         }
-        var damage = WeaponDamage(s);
+        var damage = WeaponDamage(s) * power;
         _orePull = s.Collect; // Mining Beam: rocks these hits break send their ore to the ship
         for (var i = 0; i < _targets.Count; i++)
         {
@@ -415,7 +444,7 @@ public sealed partial class PocketSpaceGame
         if (!firing || w.Cooldown > 0f)
             return;
         NovaBlast(Ship.Position, s, w.Def.ColorValue, s.Push, w);
-        w.Cooldown = s.Cooldown * Stats.Cooldown;
+        w.Cooldown = s.Cooldown * ShotInterval;
         Event?.Invoke(GameEvent.Shot, Ship.Position);
     }
 
@@ -447,7 +476,7 @@ public sealed partial class PocketSpaceGame
         {
             LaunchKey = w.LaunchKey,
             Radius = s.Echo,
-            Damage = s.EchoDamage * Stats.Damage,
+            Damage = s.EchoDamage * WeaponPower,
             Delay = s.Delay,
             Color = color,
             Depth = 1,
@@ -532,6 +561,24 @@ public sealed partial class PocketSpaceGame
 
     private void AddProjectile(ProjectileKind kind, WeaponInstance w, Vector2 position, Vector2 velocity, WeaponStats s)
     {
+        if (kind == ProjectileKind.Mine)
+        {
+            LaunchProjectile(kind, w, position, velocity, s, 1);
+            return;
+        }
+        var carry = Ship.Velocity * (kind == ProjectileKind.Missile ? 0.5f : 1);
+        var relative = (velocity - carry) * Stats[Stat.ShotSpeed];
+        var offset = WrappedDelta(Ship.Position, position);
+        float power = 1 + Stats[Stat.Horizon];
+        LaunchProjectile(kind, w, position, carry + relative, s, power);
+        if (Stats[Stat.Broadside] > 0)
+            for (int lane = 1; lane <= 2; lane++)
+                LaunchProjectile(kind, w, Ship.Position + Barrel(offset, lane), carry + Barrel(relative, lane),
+                    s, power * Stats[Stat.Broadside]);
+    }
+
+    private void LaunchProjectile(ProjectileKind kind, WeaponInstance w, Vector2 position, Vector2 velocity, WeaponStats s, float power)
+    {
         var key = w.LaunchKey;
         if (_balance != null)
             _balance.Source(key).Projectiles++;
@@ -544,7 +591,7 @@ public sealed partial class PocketSpaceGame
                 Position = Wrap(position),
                 Velocity = velocity,
                 Life = s.Life,
-                Damage = WeaponDamage(s),
+                Damage = WeaponDamage(s) * power,
                 Pierce = (int)s.Pierce,
                 Blast = kind is ProjectileKind.Missile or ProjectileKind.Mine ? s.Radius : 0f,
                 TurnRate = s.TurnRate,
@@ -556,7 +603,7 @@ public sealed partial class PocketSpaceGame
                     : kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Piercing)?.Stats.Count ?? 0f) : 0,
                 Bounces = kind is ProjectileKind.Bullet or ProjectileKind.Pellet ? (int)(ModOf(ModKind.Ricochet)?.Stats.Count ?? 0f) : 0,
                 Shards = kind == ProjectileKind.Pellet ? Math.Max(0, (int)s.Shards) : 0,
-                ShardDamage = kind == ProjectileKind.Pellet ? s.ShardDamage * Stats.Damage : 0f,
+                ShardDamage = kind == ProjectileKind.Pellet ? s.ShardDamage * WeaponPower * power : 0f,
                 ShardReach = kind == ProjectileKind.Pellet && s.Shards >= 1f ? MathF.Max(8f, s.Radius) : 0f,
                 BurstColor = kind == ProjectileKind.Pellet && s.Shards >= 1f ? w.Def.ColorValue : 0u,
             }
@@ -603,6 +650,12 @@ public sealed partial class PocketSpaceGame
                             b.Velocity = Vector2.Normalize(to) * ms.Hunt;
                     }
                     break;
+            }
+            if (Stats[Stat.Horizon] > 0 && b.Kind != ProjectileKind.Mine)
+            {
+                b.Velocity *= MathF.Exp(-1.5f * dt);
+                b.Damage *= MathF.Exp(-3f * dt);
+                b.ShardDamage *= MathF.Exp(-3f * dt);
             }
             b.Position = Wrap(b.Position + b.Velocity * dt);
             Bullets[i] = b;

@@ -13,12 +13,15 @@ public static class ScreenRenderer
 
     // ---------------------------------------------------------------- shared
 
-    public static void DrawMenu(Canvas canvas, Menu menu)
+    internal static string ConfirmPrompt(PocketSpaceGame game, string action) =>
+        game.TouchUi ? $"TAP TO {action}" : game.ActiveDevice == InputDevice.Gamepad ? $"PRESS {game.PadLabels.Confirm} TO {action}" : $"PRESS ENTER TO {action}";
+
+    public static void DrawMenu(Canvas canvas, Menu menu, bool touch = false)
     {
         for (var i = 0; i < menu.Items.Length; i++)
         {
             var r = menu.ItemRect(i);
-            var selected = i == menu.Selection;
+            var selected = !touch && i == menu.Selection;
             canvas.FillRect(r.X, r.Y, r.W, r.H, selected ? Panel : Background);
             canvas.Rect(r.X, r.Y, r.W, r.H, selected ? HighlightColor : PanelColor);
             var ty = r.Y + (r.H - PixelFont.Height(2)) / 2;
@@ -28,7 +31,7 @@ public static class ScreenRenderer
                 canvas.Rect(r.X + 1, r.Y + 1, r.W - 2, r.H - 2, HighlightColor);
                 canvas.Text(">", r.X + 6, ty, HighlightColor, 2);
             }
-            var color = !menu.Enabled[i] ? PanelColor : selected ? TextColor : DimColor;
+            var color = !menu.Enabled[i] ? PanelColor : touch || selected ? TextColor : DimColor;
             CenterText(canvas, menu.Items[i], r.X + marker, r.W - 2 * marker, ty, color, 2);
         }
     }
@@ -36,7 +39,7 @@ public static class ScreenRenderer
     private static void Prompt(PocketSpaceGame game, Canvas canvas, Menu menu, int y, string text = "CONTINUE")
     {
         if (menu.Armed && (int)(game.Time * 2f) % 2 == 0)
-            canvas.TextCentered(game.TouchUi ? $"TAP TO {text}" : $"PRESS FIRE TO {text}", y, TextColor, 2);
+            canvas.TextCentered(ConfirmPrompt(game, text), y, TextColor, 2);
     }
 
     // The round summary's sky (the hub and the rounds use the layered Starfield component instead)
@@ -165,6 +168,22 @@ public static class ScreenRenderer
                 var w2 = P(u + step * 0.5f, 0.55f);
                 canvas.Plot((int)w2.X, (int)w2.Y, HullWindow);
             }
+        }
+
+        // The second row of services lights up compartments inside the existing hull.
+        foreach (var service in game.Config.Hold.Upgrades)
+        {
+            if (service.Row != 1 || game.Upgrades[service.Id] == 0)
+                continue;
+            var port = P(-0.72f + 0.28f * service.BranchIndex, -0.13f);
+            int x = (int)port.X, y = (int)port.Y;
+            var ink = game.Config.Hold.Branches[service.BranchIndex].ColorValue;
+            if (half.X >= 32)
+            {
+                canvas.Rect(x - 3, y - 2, 7, 5, HullDetail);
+                canvas.FillRect(x - 1, y - 1, 3, 3, Scale(ink, 0.6f));
+            }
+            canvas.Plot(x, y, ink);
         }
 
         // Outline
@@ -332,19 +351,19 @@ public static class ScreenRenderer
         }
     }
 
-    /// <summary>The button glyph for Interact on the active device: [R] keycap, (Y) gamepad button, touch button.</summary>
+    /// <summary>The button glyph for Interact on the active device: [R] keycap, bound gamepad button, touch button.</summary>
     public static int DrawInteractGlyph(PocketSpaceGame game, Canvas canvas, int x, int y)
     {
         switch (game.ActiveDevice)
         {
             case InputDevice.Gamepad:
             {
-                // The Leave / Interact binding (Y by default) in a ring; two-letter buttons (LB, RT) in a wider pill
-                var label = PadBindings.Label(game.PadBindings.Leave);
+                // The Leave / Interact binding in a ring, or a wider pill for two-letter buttons.
+                var label = game.PadLabels[game.PadBindings.Leave];
                 if (label.Length <= 1)
                 {
                     canvas.Circle(x + 4, y + 2, 5, HighlightColor);
-                    canvas.TextFixed(label, x + 3, y, HighlightColor);
+                    canvas.TextFixed(label, x + 4 - PixelFont.MeasurePixels(label, 1) / 2, y, HighlightColor);
                     return 11;
                 }
                 canvas.Rect(x - 1, y - 2, 13, 9, HighlightColor);
@@ -416,7 +435,7 @@ public static class ScreenRenderer
         var hint = game.ActiveDevice switch
         {
             InputDevice.Touch => "TAP TO SET SEED",
-            InputDevice.Gamepad => "B TO SET SEED",
+            InputDevice.Gamepad => $"{game.PadLabels.Back} TO SET SEED",
             _ => "BACKSPACE TO SET SEED",
         };
         canvas.FillRect(seed.X, seed.Y, seed.W, seed.H, Panel);
@@ -444,7 +463,7 @@ public static class ScreenRenderer
             canvas.TextCentered("FLY TO A WORMHOLE TO LAUNCH", canvas.Height - 2 * PixelFont.Height() - 10 - safe.Bottom, DimColor);
         if (game.WorkshopOpen)
             MetaRenderer.DrawWorkshop(game, canvas);
-        else if (game.Panel is HubPanel.Trader or HubPanel.Modules)
+        else if (game.Panel is HubPanel.Trader or HubPanel.Modules or HubPanel.Facility)
             DockRenderer.Draw(game, canvas);
     }
 
@@ -455,7 +474,8 @@ public static class ScreenRenderer
     public static int HubStripHeight(PocketSpaceGame game)
     {
         var text = PixelFont.Height() + 10; // 15 at normal text size
-        return game.TouchUi && !game.SplitScreen ? Math.Max(text, game.PauseButton.H + 4) : text;
+        // Keep workshop tiles under the first fingertip when the close button replaces controller hints.
+        return game.WorkshopOpen || (game.TouchUi && !game.SplitScreen) ? Math.Max(text, game.PauseButton.H + 4) : text;
     }
 
     /// <summary>The hub's top strip: banked ore per type (UI canvas). Returns its height below the safe-area top.</summary>
@@ -464,7 +484,7 @@ public static class ScreenRenderer
         var resources = game.Config.Resources.Resources;
         var amounts = game.Bank.Amounts;
         var safe = game.UiSafe;
-        var right = (game.TouchUi && !game.SplitScreen ? 22 : 0) + safe.Right;
+        var right = (game.TouchUi && (!game.SplitScreen || game.WorkshopOpen) ? 22 : 0) + safe.Right;
         var slot = (canvas.Width - right - safe.Left) / Math.Max(1, resources.Count);
         var strip = HubStripHeight(game);
         var textY = (strip - PixelFont.Height()) / 2 + safe.Top;
@@ -543,8 +563,17 @@ public static class ScreenRenderer
         if (r.Salvage.Length > 0)
         {
             var prefix = r.Outcome == RoundOutcome.Died ? "Lost: " : "Recovered: ";
-            hints = [prefix + string.Join(", ", r.Salvage.Select(item => item.Definition.Name)), .. hints];
+            string names = string.Join(", ", r.Salvage.Select(item => item.Definition.Name));
+            if (PixelFont.MeasurePixels(prefix + names, 1) > canvas.Width - 12)
+                names = $"{r.Salvage.Length} modules";
+            hints = [prefix + names, .. hints];
         }
+        if (r.BlackBoxSaved + r.WreckCount > 0)
+            hints = [$"Saved {r.BlackBoxSaved} fittings / Wreck {r.WreckCount}", .. hints];
+        if (r.ContractReward != "")
+            hints = [r.ContractReward, .. hints];
+        if (game.ActiveExperiment != Experiment.Off && r.Outcome != RoundOutcome.Died)
+            hints = ["Reactor bonus +100% cargo", .. hints];
         var rows = r.Banked.Where((banked, i) => banked != 0 || r.Collected[i] != 0).Count();
         // Keep the Total and Continue prompt clear of even a six-ore cargo on a short screen.
         int SummaryHeight()
@@ -683,8 +712,7 @@ public static class ScreenRenderer
         if (game.ShowDebug)
             DrawDebug(game, canvas);
 
-        if (game.TouchUi && game.Phase is GamePhase.Countdown or GamePhase.Playing or GamePhase.Home && !game.Paused
-            && game.Panel == HubPanel.None && !game.Departing)
+        if (game.TouchUi && game.PauseButtonAvailable)
         {
             var b = game.PauseButton;
             canvas.Rect(b.X, b.Y, b.W, b.H, PanelColor);
@@ -694,7 +722,7 @@ public static class ScreenRenderer
         if (game.InteractButtonVisible)
         {
             var b = game.InteractButton;
-            var lit = game.FleeCharging || game.NearbyTarget != HubTarget.None;
+            var lit = game.FleeCharging || game.NearWreck || game.NearbyTarget != HubTarget.None;
             DrawTouchInteractIcon(canvas, b.X + b.W / 2, b.Y + b.H / 2, b.W / 2 - 1, lit ? HighlightColor : DimColor);
             DrawAutoFireButton(canvas, game.AutoFireButton, game.AutoFire);
             if (game.BrakeButtonVisible)
@@ -778,7 +806,7 @@ public static class ScreenRenderer
         for (var i = 0; i < PocketSpaceGame.SeedKeys.Length; i++)
         {
             var rect = game.SeedKeyRect(i);
-            var selected = i == game.SeedKey;
+            var selected = !game.TouchUi && i == game.SeedKey;
             var enabled = game.SeedKeyEnabled(i);
             var key = PocketSpaceGame.SeedKeys[i];
             var color = !enabled ? DimColor : key == "SET" ? HighlightColor : TextColor;
@@ -804,7 +832,7 @@ public static class ScreenRenderer
         canvas.TextIn(game.ResetFailed ? "SAVE FAILED. PROGRESS KEPT." : "ERASE ORE, UPGRADES AND STATS.", x, width, top, TextColor, margin: 5);
         canvas.TextIn("RELOCK SHIPS AND ERASE PAINT.", x, width, top + line, TextColor, margin: 5);
         canvas.TextIn("KEEP SETTINGS. CANNOT UNDO.", x, width, top + line * 2, HighlightColor, margin: 5);
-        DrawMenu(canvas, menu);
+        DrawMenu(canvas, menu, game.TouchUi);
     }
 
     internal static void DrawPause(PocketSpaceGame game, Canvas canvas)
@@ -840,7 +868,7 @@ public static class ScreenRenderer
         if (game.Phase == GamePhase.Home)
         {
             canvas.TextCentered(PocketSpaceGame.HoldName, subY, DimColor);
-            note = menu.Selection == menu.Items.Length - 1 ? "BANKED ORE AND UPGRADES ARE SAVED" : "";
+            note = !game.TouchUi && menu.Selection == menu.Items.Length - 1 ? "BANKED ORE AND UPGRADES ARE SAVED" : "";
         }
         else
         {
@@ -848,20 +876,22 @@ public static class ScreenRenderer
             canvas.TextCentered($"{PocketSpaceGame.BeltShortName}   {remaining / 60}:{remaining % 60:00} LEFT   STOW {game.Cargo.Sum()}   {game.HoldCapacity} PER ORE", subY, DimColor);
             var hold = game.ActiveDevice switch
             {
-                InputDevice.Gamepad => PadBindings.Label(game.PadBindings.Leave),
+                InputDevice.Gamepad => game.PadLabels[game.PadBindings.Leave],
                 InputDevice.Touch => "DIAMOND",
                 _ => "R",
             };
             note = $"Hold {hold} for {game.WarpSeconds:0.#}s to return to {PocketSpaceGame.HoldName}";
         }
-        DrawMenu(canvas, menu);
+        DrawMenu(canvas, menu, game.TouchUi);
         canvas.TextCentered(note, bottom + 8, HighlightColor);
         var hintY = Math.Min(canvas.Height - PixelFont.Height() - 5, bottom + 8 + PixelFont.LineHeight() + 6);
         canvas.TextCentered(
             game.TouchUi ? "TAP TO CHOOSE"
             : game.ActiveDevice == InputDevice.Gamepad
-                ? game.Phase == GamePhase.Home ? "UP-DOWN CHOOSE   A SELECT   START-B RESUME" : "A-START RESUME"
-            : game.Phase == GamePhase.Home ? "UP-DOWN CHOOSE   FIRE-ENTER SELECT   ESC-P-START RESUME" : "FIRE-ENTER-ESC-P-START RESUME",
+                ? game.Phase == GamePhase.Home
+                    ? $"UP-DOWN CHOOSE   {game.PadLabels.Confirm} SELECT   {game.PadLabels.Start}/{game.PadLabels.Back} RESUME"
+                    : $"{game.PadLabels.Confirm}/{game.PadLabels.Start} RESUME"
+            : game.Phase == GamePhase.Home ? "UP-DOWN CHOOSE   ENTER SELECT   ESC RESUME" : "ENTER OR ESC TO RESUME",
             hintY,
             DimColor
         );
@@ -880,6 +910,14 @@ public static class ScreenRenderer
             canvas.TextCentered(hint, row, color);
             row += PixelFont.LineHeight() + 1;
         }
+        if (game.ActiveContract != Contract.None)
+            Hint("BOUNTY / " + game.ContractStatus, HighlightColor);
+        if (game.ActiveExperiment != Experiment.Off)
+            Hint($"{game.ActiveExperiment} / DOUBLE CARGO ON SAFE RETURN", WarningColor);
+        if (game.WreckRecovered)
+            Hint("WRECK RECOVERED / RETURN SAFELY", HighlightColor);
+        if (game.StandBonus > 0)
+            Hint("LAST STAND ACTIVE", WarningColor);
         var l = game.Loadout;
         if (game.CoilActive)
             Hint($"ORE SPARKS {game.CoilCharge}/{PocketSpaceGame.CoilCapacity}   AT FULL CHARGE WARHEADS PULL ROCKS IN", PocketSpaceGame.CoilColor);

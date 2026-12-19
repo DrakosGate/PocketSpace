@@ -1,8 +1,50 @@
 namespace PocketSpace.Game;
 
+/// <summary>Which labels to show for the same physical buttons.</summary>
+public enum ControllerType
+{
+    Nintendo,
+    Psx,
+    Xbox,
+}
+
+/// <summary>Translate SDL button positions to the markings on the player's controller.</summary>
+public readonly record struct PadLabels(ControllerType Type)
+{
+    private string Label(string nintendo, string psx, string xbox) => Type switch
+    {
+        ControllerType.Psx => psx,
+        ControllerType.Xbox => xbox,
+        _ => nintendo,
+    };
+
+    public string this[PadButton button] => button switch
+    {
+        PadButton.A => Label("B", "×", "A"), // south
+        PadButton.B => Label("A", "○", "B"), // east
+        PadButton.X => Label("Y", "□", "X"), // west
+        PadButton.Y => Label("X", "△", "Y"), // north
+        PadButton.LB => Label("L", "L1", "LB"),
+        PadButton.RB => Label("R", "R1", "RB"),
+        PadButton.LT => Label("ZL", "L2", "LT"),
+        PadButton.RT => Label("ZR", "R2", "RT"),
+        _ => "",
+    };
+
+    public string Confirm => this[PadButton.A];
+    public string Back => this[PadButton.B];
+    public string Start => Label("+", "START", "MENU");
+    public string Select => Label("-", "SELECT", "VIEW");
+
+    /// <summary>The right trigger also fires while no action is assigned to it.</summary>
+    public string Fire(PadBindings pad) => pad.ActionOn(PadButton.RT) == null
+        ? $"{this[pad.Shoot]}/{this[PadButton.RT]}"
+        : this[pad.Shoot];
+}
+
 /// <summary>
-/// Gamepad buttons an action can be bound to (hub Settings, CONTROLLER BUTTONS): face buttons (Xbox layout names),
-/// bumpers and triggers (pressed past a threshold). The D-pad, sticks, Start and Back stay fixed for steering and menus.
+/// Gamepad button positions. Keep the Xbox names stable for saved bindings and use <see cref="PadLabels"/> for display.
+/// The D-pad, sticks, Start and Back stay fixed for steering and menus.
 /// </summary>
 public enum PadButton
 {
@@ -27,7 +69,7 @@ public enum PadAction
 
 /// <summary>
 /// Controller bindings for Thrust, Shoot and Leave (hold to warp home; the hub's Interact). Menus always use the
-/// D-pad / stick, A to confirm, B to go back and Start to pause, so a bad binding can't lock the player out.
+/// D-pad / stick, south to confirm, east to go back and Start to pause, so a bad binding can't lock the player out.
 /// Thrust may be unbound (the stick / D-pad up always thrusts); Shoot and Leave always keep a button.
 /// </summary>
 public sealed class PadBindings
@@ -139,9 +181,6 @@ public sealed class PadBindings
         this[action] = next;
         return next;
     }
-
-    /// <summary>Short on-screen label: "A", "LB", "RT".</summary>
-    public static string Label(PadButton button) => button == PadButton.None ? "" : button.ToString();
 
     /// <summary>Bit for <see cref="InputState.PadButtons"/>.</summary>
     public static uint Bit(PadButton button) => button == PadButton.None ? 0u : 1u << (int)button;

@@ -22,6 +22,21 @@
       "cost": { "iron": 300, "gold": 30, "crystal": 10 } },
     { "id": "holdLivery", "branch": "paint", "name": "LIVERY BAY", "short": "LIVERY",
       "desc": "Customize each ship's hull, flame and trail. Adds one Hold module slot.",
-      "cost": { "iron": 60, "copper": 8 } }
+      "cost": { "iron": 60, "copper": 8 } },
+    { "id": "holdOffice", "branch": "trade", "name": "BOUNTY OFFICE", "short": "BOUNTIES",
+      "desc": "Accept a contract for the next run. Earn Iron or a rare reward.",
+      "cost": { "iron": 110, "copper": 24, "silver": 6 } },
+    { "id": "holdRecovery", "branch": "fleet", "name": "RECOVERY DOCK", "short": "RECOVERY",
+      "desc": "Track the last wreck. Hold Warp nearby to retrieve its modules.",
+      "cost": { "iron": 160, "copper": 30, "gold": 4 } },
+    { "id": "holdReactor", "branch": "research", "name": "EXPERIMENTAL REACTOR", "short": "REACTOR",
+      "desc": "Risk a harder run for twice the cargo payout on a safe return.",
+      "cost": { "iron": 220, "silver": 25, "crystal": 5 } },
+    { "id": "holdYard", "branch": "mastery", "name": "SALVAGE YARD", "short": "SALVAGE",
+      "desc": "Dismantle spare modules for Ore or fuse three into a higher tier.",
+      "cost": { "iron": 90, "copper": 15 } },
+    { "id": "holdMuseum", "branch": "paint", "name": "MUSEUM",
+      "desc": "Exhibit discovered modules, defeated bosses and retired ships.",
+      "cost": { "iron": 80, "silver": 5 } }
   ]
 }

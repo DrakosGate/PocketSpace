@@ -1,3 +1,4 @@
+using System.Numerics;
 using PocketSpace.Game;
 
 namespace PocketSpace.Platform;
@@ -5,14 +6,13 @@ namespace PocketSpace.Platform;
 /// <summary>
 /// SDL gamepads with hotplug: the first connected pad drives the ship. Polled once a frame after
 /// the event queue is drained. Thrust, Shoot and Leave (Interact) follow <see cref="Bindings"/>; menus always use the
-/// stick / D-pad, A (confirm), B (back) and Start (pause).
+/// stick / D-pad, south (confirm), east (back) and Start (pause).
 /// </summary>
 public sealed unsafe class GamepadInput : IDisposable
 {
-    private const float StickDeadZone = 0.25f;
-
-    /// <summary>A trigger counts as pressed past this (0..1).</summary>
-    public const float TriggerThreshold = 0.35f;
+    private readonly ButtonLatch<SdlGamepadButton> _buttons = new();
+    private GamepadAxes _axes = new();
+    private Vector2 _rawStick;
 
     private readonly List<(uint Id, SdlGamepad Pad, bool BuiltIn, bool Rumbles)> _open = new();
 
@@ -23,6 +23,8 @@ public sealed unsafe class GamepadInput : IDisposable
     public Func<string, bool>? IsBuiltIn { get; set; }
 
     public bool Connected => _open.Count > 0;
+
+    public bool IsDriving(uint id) => Connected && _open[0].Id == id;
 
     /// <summary>The pad driving the ship is the device's built-in controls.</summary>
     public bool ActiveBuiltIn => _open.Count > 0 && _open[0].BuiltIn;
@@ -64,6 +66,12 @@ public sealed unsafe class GamepadInput : IDisposable
         _open[index].Pad.Dispose();
         _open.RemoveAt(index);
         HostLog.Write("[Gamepad] Disconnected");
+        if (index == 0)
+        {
+            _buttons.ReleaseAll();
+            _axes = new();
+            _rawStick = default;
+        }
         return index == 0;
     }
 
@@ -85,31 +93,53 @@ public sealed unsafe class GamepadInput : IDisposable
         }
     }
 
+    public void Press(SdlGamepadButton button) => _buttons.Press(button);
+
+    /// <summary>Only the left stick and triggers are bound. Ignore unrelated axis motion.</summary>
+    public bool AxisMotion(SdlGamepadAxis axis, short value)
+    {
+        var v = Math.Max(value / 32767f, -1f);
+        switch (axis)
+        {
+            case SdlGamepadAxis.Leftx:
+                _rawStick.X = v;
+                return _axes.MoveStick(_rawStick);
+            case SdlGamepadAxis.Lefty:
+                _rawStick.Y = v;
+                return _axes.MoveStick(_rawStick);
+            case SdlGamepadAxis.LeftTrigger:
+                return _axes.MoveTrigger(PadButton.LT, v);
+            case SdlGamepadAxis.RightTrigger:
+                return _axes.MoveTrigger(PadButton.RT, v);
+            default:
+                return false;
+        }
+    }
+
+    public void ConsumeOneShots()
+    {
+        _buttons.Consume();
+        _axes.Consume();
+    }
+
+    public void ReleaseAll()
+    {
+        _buttons.ReleaseAll();
+        _axes.ReleaseAll();
+    }
+
     public PocketSpace.Game.InputState Read()
     {
         if (_open.Count == 0)
             return default;
         var pad = _open[0].Pad;
-        float Axis(SdlGamepadAxis a) => Math.Max(Sdl.Gamepad.GetGamepadAxis(pad, a) / 32767f, -1f);
-        bool Button(SdlGamepadButton b) => Sdl.Gamepad.GetGamepadButton(pad, b);
+        bool Button(SdlGamepadButton b) => _buttons.Down(b, Sdl.Gamepad.GetGamepadButton(pad, b));
 
-        var x = Axis(SdlGamepadAxis.Leftx);
-        var y = Axis(SdlGamepadAxis.Lefty);
-        var length = MathF.Sqrt(x * x + y * y);
-        if (length <= StickDeadZone)
-            x = y = 0f;
-        else
-        {
-            var scaled = MathF.Min((length - StickDeadZone) / (1f - StickDeadZone), 1f) / length;
-            x *= scaled;
-            y *= scaled;
-        }
-
-        uint held = 0;
+        var x = _axes.Stick.X;
+        var y = _axes.Stick.Y;
+        uint held = _axes.Triggers;
         foreach (var b in PadBindings.Assignable)
-            if (b is PadButton.LT or PadButton.RT
-                    ? Axis(b == PadButton.LT ? SdlGamepadAxis.LeftTrigger : SdlGamepadAxis.RightTrigger) > TriggerThreshold
-                    : Button(ToSdl(b)))
+            if (b is not (PadButton.LT or PadButton.RT) && Button(ToSdl(b)))
                 held |= PadBindings.Bit(b);
         bool Held(PadButton b) => (held & PadBindings.Bit(b)) != 0;
 
@@ -134,54 +164,18 @@ public sealed unsafe class GamepadInput : IDisposable
             Turn = Math.Clamp(turn, -1f, 1f),
             Thrust = thrust,
             Brake = Held(PadButton.LT) && Bindings.ActionOn(PadButton.LT) == null,
-            // The Shoot binding fires (A by default); the right trigger is an alternate fire while nothing else uses it
+            // The right trigger is an alternate fire while nothing else uses it
             Fire = Held(Bindings.Shoot) || (Held(PadButton.RT) && Bindings.ActionOn(PadButton.RT) == null),
-            Confirm = Button(SdlGamepadButton.South), // menus: A always confirms, whatever Shoot is on
+            Confirm = Button(SdlGamepadButton.South), // menus always confirm with south, whatever Shoot is on
             Vertical = Math.Clamp(vertical, -1f, 1f),
             // Directional steering: the stick (already dead-zoned) plus the D-pad's 8 directions
             Move = PocketSpace.Game.InputState.ClampLength(new System.Numerics.Vector2(Math.Clamp(turn, -1f, 1f), Math.Clamp(vertical, -1f, 1f))),
-            Interact = Held(Bindings.Leave), // Y by default
+            Interact = Held(Bindings.Leave),
             // Start, or Back / Select (Android's Back key on built-in controls arrives as this button)
             Pause = Button(SdlGamepadButton.Start) || Button(SdlGamepadButton.Back),
-            Back = Button(SdlGamepadButton.East), // B
+            Back = Button(SdlGamepadButton.East),
             PadButtons = held,
         };
-    }
-
-    /// <summary>What a button press means, for presses shorter than a frame (see <see cref="PocketSpace.Game.PressLatch"/>).</summary>
-    public PocketSpace.Game.InputState Pressed(SdlGamepadButton button)
-    {
-        var state = button switch
-        {
-            SdlGamepadButton.South => new PocketSpace.Game.InputState { Confirm = true },
-            SdlGamepadButton.Start or SdlGamepadButton.Back => new() { Pause = true },
-            SdlGamepadButton.East => new() { Back = true },
-            _ => default,
-        };
-        return Bound(state, FromSdl(button));
-    }
-
-    /// <summary>A trigger pulled past the threshold, as a press (see <see cref="Pressed(SdlGamepadButton)"/>).</summary>
-    public PocketSpace.Game.InputState TriggerPressed(bool left) =>
-        Bound(left ? default : new PocketSpace.Game.InputState { Fire = Bindings.ActionOn(PadButton.RT) == null }, left ? PadButton.LT : PadButton.RT);
-
-    // Adds the bound action (and the raw button bit) of a press
-    private PocketSpace.Game.InputState Bound(PocketSpace.Game.InputState state, PadButton button)
-    {
-        if (button == PadButton.None)
-            return state;
-        state.PadButtons |= PadBindings.Bit(button);
-        switch (Bindings.ActionOn(button))
-        {
-            case PadAction.Shoot:
-                state.Fire = true;
-                break;
-            case PadAction.Leave:
-                state.Interact = true;
-                break;
-            // Thrust is held, not pressed: the poll sees it
-        }
-        return state;
     }
 
     private static SdlGamepadButton ToSdl(PadButton button) =>
@@ -193,18 +187,6 @@ public sealed unsafe class GamepadInput : IDisposable
             PadButton.Y => SdlGamepadButton.North,
             PadButton.LB => SdlGamepadButton.LeftShoulder,
             _ => SdlGamepadButton.RightShoulder,
-        };
-
-    private static PadButton FromSdl(SdlGamepadButton button) =>
-        button switch
-        {
-            SdlGamepadButton.South => PadButton.A,
-            SdlGamepadButton.East => PadButton.B,
-            SdlGamepadButton.West => PadButton.X,
-            SdlGamepadButton.North => PadButton.Y,
-            SdlGamepadButton.LeftShoulder => PadButton.LB,
-            SdlGamepadButton.RightShoulder => PadButton.RB,
-            _ => PadButton.None,
         };
 
     public void Dispose()

@@ -133,6 +133,44 @@ public class HapticsTests
         Assert.All(pulses, p => Assert.InRange(p.Ms, 1u, 500u)); // pulses, never a long buzz
     }
 
+    [Theory]
+    [InlineData(Sfx.MenuMove, HapticStrength.Tick)]
+    [InlineData(Sfx.MenuConfirm, HapticStrength.Tick)]
+    [InlineData(Sfx.CardMove, HapticStrength.Tick)]
+    [InlineData(Sfx.CardSelect, HapticStrength.Light)]
+    [InlineData(Sfx.Purchase, HapticStrength.Light)]
+    public void UiIsASoftTapOnThePadAndKeepsItsDeviceFeedback(Sfx sfx, HapticStrength deviceStrength)
+    {
+        var device = new Recorder();
+        var played = new List<(ushort Low, ushort High, uint Ms)>();
+        var pad = new GamepadRumble((low, high, ms) => played.Add((low, high, ms)), () => 0);
+        new HapticFeedback(device, () => true, () => 0).Sound(sfx);
+        new HapticFeedback(pad, () => true, () => 0).Sound(sfx);
+
+        Assert.Equal([deviceStrength], device.Played);
+        var pulse = Assert.Single(played);
+        Assert.Equal(0, pulse.Low);
+        Assert.InRange(pulse.High, 1, 0x1800);
+        Assert.InRange(pulse.Ms, 1u, 20u);
+    }
+
+    [Fact]
+    public void UiTapsDoNotReplaceWeaponRumble()
+    {
+        var played = new List<(ushort Low, ushort High, uint Ms)>();
+        var now = 0.0;
+        var pad = new GamepadRumble((low, high, ms) => played.Add((low, high, ms)), () => now);
+        var feedback = new HapticFeedback(pad, () => true, () => now);
+        feedback.Sound(Sfx.Mine);
+        now += 0.01;
+        feedback.Sound(Sfx.CardSelect); // a light impact on a phone, softer than the mine on a pad
+        now += 0.1;
+        feedback.Sound(Sfx.Spread);
+        now += 0.065; // past the spacing guard but the weapon pulse is still playing
+        feedback.Sound(Sfx.CardSelect);
+        Assert.Equal([GamepadRumble.Pulse(HapticStrength.Tick), GamepadRumble.Pulse(HapticStrength.Light)], played);
+    }
+
     [Fact]
     public void RumbleDoesNotCutAStrongerPulseShort()
     {

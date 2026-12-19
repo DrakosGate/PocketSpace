@@ -250,14 +250,14 @@ public sealed partial class PocketSpaceGame
         ship.Thrusting = thrust > 0.05f;
         if (ship.Thrusting)
         {
-            ship.Velocity += ship.Forward * (stats.Thrust * thrust * dt);
+            ship.Velocity += ship.Forward * (stats.Thrust * (1 + StandBonus) * thrust * dt);
             EmitTrail(dt);
         }
         var drag = ship.Thrusting ? cfg.Drag : cfg.Drag * stats.BrakeDrag;
         ship.Velocity *= MathF.Exp(-drag * dt);
         var speed = ship.Velocity.Length();
-        if (speed > stats.MaxSpeed)
-            ship.Velocity *= stats.MaxSpeed / speed;
+        if (speed > FlightSpeed)
+            ship.Velocity *= FlightSpeed / speed;
         else if (inRound && speed < cfg.MinSpeed)
             ship.Velocity += ship.Forward * (cfg.MinSpeed - speed); // never stops: tops up along the heading
         ship.Position = Wrap(ship.Position + ship.Velocity * dt);
@@ -320,6 +320,20 @@ public sealed partial class PocketSpaceGame
                 _primedCells++;
         }
         _repairDelay = Math.Max(0, _repairDelay - dt);
+        _plateDelay = Math.Max(0, _plateDelay - dt);
+        if (_repairDelay == 0 && _plateDelay == 0 && Stats[Stat.SalvageArmour] > 0 && ArmorPlates < Stats.Armor)
+        {
+            int iron = IronIndex;
+            int cost = Modules.PlateCost(Stats[Stat.SalvageArmour]);
+            if (iron >= 0 && Cargo[iron] >= cost)
+            {
+                Cargo[iron] -= cost;
+                ArmorHp = Math.Min(MaxArmorHp, ArmorHp + cfg.ArmorHp);
+                ArmorPlates++;
+                _plateDelay = 2;
+                AddEffect(EffectKind.Ring, Ship.Position, Ship.Position, cfg.Extent + 6, 0.35f, HullColor);
+            }
+        }
         if (_repairDelay == 0 && Stats[Stat.HullRegen] > 0)
             Repair(Stats[Stat.HullRegen] * dt, stolen: false);
         // At most one second of credit, shared across projectiles, targets and weapons.
@@ -327,7 +341,7 @@ public sealed partial class PocketSpaceGame
         _stealCredit = Math.Min(cap, _stealCredit + cap * dt);
     }
 
-    private float _repairDelay, _stealCredit;
+    private float _repairDelay, _plateDelay, _stealCredit;
 
     private void Repair(float hp, bool stolen)
     {
@@ -350,6 +364,8 @@ public sealed partial class PocketSpaceGame
         foreach (var a in Asteroids)
         {
             a.Flash = MathF.Max(0f, a.Flash - dt);
+            if (a.Orbit != 0)
+                continue;
             if (a.Elite != null || a.BossPart != BossPart.None)
             {
                 a.Chill = MathF.Max(0f, a.Chill - dt); // encounter movement handles these separately
@@ -394,6 +410,8 @@ public sealed partial class PocketSpaceGame
                     a.Velocity = a.BaseVelocity;
                     break;
             }
+            if (Phase == GamePhase.Playing && ActiveExperiment == Experiment.Velocity)
+                a.Velocity *= 1.6f;
             // Cryo mod: slowed while chilled (the heading never changes)
             var move = a.Velocity * dt;
             if (a.Chill > 0f)
@@ -456,6 +474,8 @@ public sealed partial class PocketSpaceGame
         }
         if (Phase == GamePhase.Playing)
             AsteroidsBroken++;
+        if (Phase == GamePhase.Playing && asteroid.Type.Id == "copper" && asteroid.BossPart == BossPart.None)
+            CopperBroken++;
         Event?.Invoke(GameEvent.AsteroidDestroyed, asteroid.Position);
         if (asteroid.BossPart != BossPart.None)
         {
@@ -551,7 +571,7 @@ public sealed partial class PocketSpaceGame
             Config.Difficulty.BudgetBase
             + Config.Difficulty.BudgetPerMinute * MathF.Min(RoundTime, RoundDuration) / (60f * Sector.Stages)
             + (Phase == GamePhase.Playing ? Config.Difficulty.BudgetPerLevel * (Math.Min(Level, Config.Difficulty.BudgetLevelCap) - 1) : 0f)
-        ) * AreaScale * ActiveProfile.BudgetMul;
+        ) * AreaScale * ActiveProfile.BudgetMul * (Phase == GamePhase.Playing && ActiveExperiment == Experiment.Overrun ? 1.8f : 1);
 
     public float ThreatCurrent
     {
@@ -754,6 +774,10 @@ public sealed partial class PocketSpaceGame
                 var ore = p.Kind == PickupKind.Ore;
                 if (distance <= (ore ? oreScoop : Stats.ScoopRadius))
                 {
+                    // Only Cargo Hooks can collect beyond the normal scoop. The streak follows the pickup.
+                    if (ore && distance > Stats.ScoopRadius)
+                        AddEffect(EffectKind.CargoHook, Ship.Position - delta, Ship.Position, 0f, 0.15f,
+                            Config.Resources.Resources[p.Resource].ColorValue);
                     Pickups.RemoveAt(i);
                     Collect(p);
                     continue;
@@ -947,7 +971,7 @@ public sealed partial class PocketSpaceGame
         _navDirection = direction;
         if (_cardGuard <= 0f && TapCard(input))
             return;
-        // Fire picks, and so does the menu confirm button (gamepad A / Enter) when Shoot is rebound
+        // Fire picks, and so does the menu confirm button (gamepad south / Enter) when Shoot is rebound
         if (!input.Fire && !input.Confirm)
         {
             if (_cardGuard <= 0f)
@@ -1227,6 +1251,7 @@ public sealed partial class PocketSpaceGame
         }
         else if (HullHp > impact)
         {
+            HullDamaged = true;
             HullHp -= impact;
             AddShake(Config.Juice.Shake.MediumBreak);
             Audio.Play(Sfx.ShieldHit, Pan(ship.Position));

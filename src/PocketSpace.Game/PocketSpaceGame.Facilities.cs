@@ -1,0 +1,236 @@
+using PocketSpace.Game.Audio;
+
+namespace PocketSpace.Game;
+
+public readonly record struct FacilityLayout(int X, int Y, int W, int H)
+{
+    public UiRect Close => new(X + W - 24, Y, 24, 22);
+    public UiRect Tab(int index, int count) => new(X + index * W / count, Y + 26, W / count - 2, 21);
+    public UiRect Action => new(X, Y + H - 26, W, 26);
+    public UiRect Details => new(X, Action.Y - 54, W, 51);
+    public int Rows => Math.Max(1, (H - 158) / 25);
+    public UiRect Row(int index) => new(X, Y + 51 + 25 * index, W, 23);
+    public UiRect Page(int direction) => new(direction < 0 ? X : X + W - 37, Details.Y - 27, 37, 24);
+}
+
+public sealed partial class PocketSpaceGame
+{
+    public FacilityLayout FacilityLayout => new(ModuleLayout.X, ModuleLayout.Y, ModuleLayout.Width, ModuleLayout.Height);
+    public string FacilityId { get; private set; } = "";
+    public int FacilityTab { get; private set; }
+    public int FacilityRow { get; private set; }
+    public string FacilityNotice { get; private set; } = "";
+    public readonly record struct FacilityEntry(string Label, string Info, string Detail, string Action = "",
+        ModuleRoll? Module = null, ShipDef? Ship = null, bool Active = false);
+    private readonly List<FacilityEntry> _entries = [];
+    public IReadOnlyList<FacilityEntry> FacilityEntries => _entries;
+    internal string[] FacilityTabs { get; private set; } = [];
+    private bool _facilityPress;
+    private float _facilityHold;
+    internal float FacilityProgress => Math.Min(1, _facilityHold / 0.65f);
+    internal int FacilityPage => FacilityRow / FacilityLayout.Rows;
+    internal int FacilityPages => Math.Max(1, (_entries.Count + FacilityLayout.Rows - 1) / FacilityLayout.Rows);
+
+    private void EnterFacility(string id)
+    {
+        if (!WorkshopOpen || !Facilities.Interactive(id) || Upgrades[id] == 0)
+            return;
+        FacilityId = id;
+        FacilityTabs = id switch
+        {
+            Facilities.Yard => ["Dismantle", "Fuse"],
+            Facilities.Museum => ["Modules", "Bosses", "Ships"],
+            Facilities.Reactor => ["Choose one experiment for your next run"],
+            Facilities.Office => [$"Next run  /  {Bank.Hold.ContractsWon} contracts completed"],
+            _ => ["Last wreck  /  Fitted equipment"]
+        };
+        FacilityTab = FacilityRow = 0;
+        FacilityNotice = "";
+        _facilityHold = 0;
+        _facilityPress = false;
+        OpenDock(HubPanel.Facility);
+        RefreshFacility();
+    }
+
+    private void RefreshFacility()
+    {
+        _entries.Clear();
+        var hold = Bank.Hold;
+        var inv = Bank.Modules;
+        switch (FacilityId)
+        {
+            case Facilities.Yard:
+                var groups = FacilityTab == 1 ? inv.FusionGroups() : null;
+                for (int i = 0; i < inv.Spares.Count; i++)
+                {
+                    var item = inv.Spares[i];
+                    if (FacilityTab == 0)
+                    {
+                        var (iron, ore, amount) = ScrapYield(item);
+                        bool room = Bank.Amounts[IronIndex] <= Stats.BaseCapacity - iron &&
+                            Bank.Amounts[ore] <= Stats.BaseCapacity - amount;
+                        string payout = $"+{iron} Iron   +{amount} {Config.Resources.Resources[ore].Name}";
+                        _entries.Add(new(ItemName(item), item.Benefit, room ? payout : "Storage full / " + payout,
+                            room ? "Dismantle" : "", item));
+                    }
+                    else
+                    {
+                        var inputs = inv.FusionInputs(i, groups!);
+                        string line = inputs.Length switch
+                        {
+                            0 => "Highest rarity",
+                            3 => $"Use {string.Join(" + ", inputs.Select(j => item.Definition.Number(inv.Spares[j].Power)))} for {item.Rarity + 1}",
+                            _ => $"{inputs.Length}/3 copies of same tier and corruption"
+                        };
+                        _entries.Add(new(ItemName(item), item.Benefit, line, inputs.Length == 3 ? "Fuse three copies" : "", item));
+                    }
+                }
+                break;
+            case Facilities.Office:
+                AddContract(Contract.Copper, "Copper rush", "Break 100 Copper rocks and return safely.");
+                AddContract(Contract.Untouched, "Untouched", "Finish the entire run without losing Hull.");
+                AddContract(Contract.Hunter, "Big game", "Break a Boss core and return safely.");
+                break;
+            case Facilities.Reactor:
+                AddExperiment(Experiment.Overrun, "Overrun", "+80% asteroid threat budget");
+                AddExperiment(Experiment.Velocity, "Velocity", "+60% rock speed");
+                break;
+            case Facilities.Recovery:
+                foreach (var part in hold.Wreck)
+                    _entries.Add(new(ItemName(part), $"Track {Config.FindShip(hold.WreckHull).Name} next run",
+                        "Hold Warp nearby for 1.5s, then return safely.", Module: part));
+                break;
+            case Facilities.Museum:
+                if (FacilityTab == 0)
+                    foreach (var def in Modules.All.Where(d => inv.Discovered.Contains(d.Id)))
+                        _entries.Add(new(def.Name, def.BenefitRange, $"{def.Source}  /  {(def.ForHold ? HoldName : "Ship")}", Module: def.Legacy));
+                if (FacilityTab == 1)
+                    foreach (string name in hold.Bosses.Order(StringComparer.Ordinal))
+                        _entries.Add(new(name, "Boss core destroyed", "Victory recorded in the fleet archive"));
+                if (FacilityTab == 2)
+                    foreach (var ship in Ships)
+                        if (hold.Retired.TryGetValue(ship.Id, out int count))
+                            _entries.Add(new(ship.Name, $"Retired after destruction / {count} hulls", ship.Desc, Ship: ship));
+                break;
+        }
+        FacilityRow = Math.Clamp(FacilityRow, 0, Math.Max(0, _entries.Count - 1));
+
+        void AddContract(Contract contract, string title, string description)
+        {
+            bool selected = hold.Contract == contract;
+            _entries.Add(new(title, description, "120 Iron or a rare fitting, design or visitor",
+                selected ? "Cancel contract" : "Accept contract", Active: selected));
+        }
+        void AddExperiment(Experiment experiment, string title, string description)
+        {
+            bool selected = hold.Experiment == experiment;
+            _entries.Add(new(title, description, "+100% cargo payout on safe return",
+                selected ? "Disable experiment" : "Enable experiment", Active: selected));
+        }
+        static string ItemName(ModuleRoll item) =>
+            $"{(item.Corrupted ? "! " : "")}{item.Definition.Name}  /  {item.Rarity}  {item.Definition.Number(item.Power)}";
+    }
+
+    private static (int Iron, int Ore, int Amount) ScrapYield(ModuleRoll item)
+    {
+        int tier = (int)item.Rarity + 1;
+        return (tier * 12, tier, tier * 3);
+    }
+
+    private void UseFacility()
+    {
+        if (_entries.Count == 0 || _entries[FacilityRow].Action.Length == 0)
+            return;
+        var entry = _entries[FacilityRow];
+        switch (FacilityId)
+        {
+            case Facilities.Office:
+                Bank.Hold.Contract = entry.Active ? Contract.None : (Contract)(FacilityRow + 1);
+                FacilityNotice = entry.Active ? "Contract cancelled" : "Contract accepted";
+                break;
+            case Facilities.Reactor:
+                Bank.Hold.Experiment = entry.Active ? Experiment.Off : (Experiment)(FacilityRow + 1);
+                FacilityNotice = entry.Active ? "Reactor offline" : "Experiment armed";
+                break;
+            case Facilities.Yard:
+                if (!ReferenceEquals(Bank.Modules.Spares.ElementAtOrDefault(FacilityRow), entry.Module))
+                    return;
+                if (FacilityTab == 1)
+                {
+                    if (Bank.Modules.Fuse(FacilityRow) is not { } fused)
+                        return;
+                    FacilityNotice = $"Fused {fused.Rarity} {fused.Definition.Name}";
+                    FacilityRow = Bank.Modules.Spares.ToList().IndexOf(fused);
+                }
+                else
+                {
+                    var (iron, ore, amount) = ScrapYield(entry.Module!);
+                    if (Bank.Amounts[IronIndex] + iron > Stats.BaseCapacity || Bank.Amounts[ore] + amount > Stats.BaseCapacity)
+                        return;
+                    Bank.Modules.Scrap(FacilityRow);
+                    Bank.Amounts[IronIndex] += iron;
+                    Bank.Amounts[ore] += amount;
+                    FacilityNotice = entry.Detail;
+                }
+                break;
+            default:
+                return;
+        }
+        RefreshFacility();
+        Audio.Play(Sfx.Purchase);
+        Save();
+    }
+
+    private void StepFacility(in InputState input, int dx, int dy, bool press, float dt)
+    {
+        var l = FacilityLayout;
+        if (input.Tap)
+        {
+            for (int i = 0; i < FacilityTabs.Length; i++)
+                if (l.Tab(i, FacilityTabs.Length).Contains(input.TapPosition))
+                    dx = i - FacilityTab;
+            for (int i = 0; i < l.Rows; i++)
+                if (l.Row(i).Contains(input.TapPosition) && FacilityPage * l.Rows + i < _entries.Count)
+                    dy = FacilityPage * l.Rows + i - FacilityRow;
+            if (FacilityPages > 1)
+                foreach (int step in new[] { -1, 1 })
+                    if (l.Page(step).Contains(input.TapPosition))
+                        dy = (FacilityPage + step + FacilityPages) % FacilityPages * l.Rows - FacilityRow;
+        }
+        if (dx != 0 || dy != 0)
+        {
+            _facilityHold = 0;
+            _tradeLatched = true;
+            FacilityNotice = "";
+            if (dx != 0)
+            {
+                FacilityTab = (FacilityTab + dx + FacilityTabs.Length) % FacilityTabs.Length;
+                FacilityRow = 0;
+                RefreshFacility();
+            }
+            else if (_entries.Count != 0)
+                FacilityRow = (FacilityRow + dy + _entries.Count) % _entries.Count;
+            Audio.Play(Sfx.MenuMove);
+        }
+        if (!input.Pointer)
+            _facilityPress = false;
+        else if (_dockContact == -1)
+        {
+            _dockContact = 1;
+            _facilityPress = l.Action.Contains(input.PointerPosition);
+        }
+        else if (!l.Action.Contains(input.PointerPosition))
+            _facilityPress = false;
+        if (_tradeLatched || (!press && !_facilityPress) || _entries.Count == 0 || _entries[FacilityRow].Action.Length == 0)
+        {
+            _facilityHold = 0;
+            return;
+        }
+        if ((_facilityHold += dt) >= 0.65f)
+        {
+            _tradeLatched = true;
+            _facilityHold = 0;
+            UseFacility();
+        }
+    }
+}

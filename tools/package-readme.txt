@@ -7,7 +7,9 @@ Everything you need is in the folder for your platform; no .NET install is requi
 Fly with the arrows or WASD. Hold B to turn without thrust. Space fires. Esc pauses.
 Press R at the hangar for the Workshop. Hold R at a wormhole to launch.
 In The Belt, hold R for 5 seconds to return to The Hold with your Cargo.
-On a gamepad, A fires, Y interacts and Start pauses. F2 toggles the CRT effect.
+Gamepad prompts default to Nintendo. B fires and confirms, X interacts, A goes back and + pauses.
+In The Hold, pause and open Settings > Controller Type to choose Nintendo, PSX or Xbox labels.
+F2 toggles the CRT effect.
 Progress is saved per user (Windows: %APPDATA%\PocketSpace, macOS: ~/Library/Application Support/PocketSpace,
 Linux: ~/.local/share/PocketSpace, Android: the app's private storage).
 

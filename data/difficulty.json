@@ -44,7 +44,7 @@
     { "time": 180, "countMin": 8, "countMax": 12, "mediumChance": 0.35 },
     { "time": 270, "countMin": 8, "countMax": 12, "mediumChance": 0.35, "rare": ["crystal", "gold"] }
   ],
-  // Hold Interact (R / gamepad Y / touch button) this long in a round to return to The Hold with 100% cargo.
+  // Hold Interact (R / gamepad Leave binding / touch button) this long in a round to return to The Hold with 100% cargo.
   "fleeHoldSeconds": 5,
   // Hub wormholes (GDD 7.5): each starts a round with its own difficulty profile, scaling the normal 5-minute
   // ramp. size = swirl radius px. speedMul scales asteroid speed, budgetMul the threat budget, rareWeightMul the

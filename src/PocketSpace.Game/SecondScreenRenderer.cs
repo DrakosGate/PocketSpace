@@ -50,18 +50,19 @@ public static class SecondScreenRenderer
         y += PixelFont.Height(3) + 6;
         canvas.TextCentered("SECOND SCREEN", y, DimColor);
         if (game.RunOffered)
-            ScreenRenderer.DrawMenu(canvas, game.ResumeMenu);
+            ScreenRenderer.DrawMenu(canvas, game.ResumeMenu, game.TouchUi);
         else if ((int)(game.Time * 2f) % 2 == 0)
-            canvas.TextCentered(game.TouchUi ? "TAP TO START" : "PRESS FIRE TO START", canvas.Height / 2 - PixelFont.Height(2) / 2, TextColor, 2);
+            canvas.TextCentered(ScreenRenderer.ConfirmPrompt(game, "START"), canvas.Height / 2 - PixelFont.Height(2) / 2, TextColor, 2);
 
         // Controls for the input in use, one per line (the narrow screen can't take the main title's long lines)
         var pad = game.PadBindings;
+        var labels = game.PadLabels;
         string[] lines = game.ActiveDevice switch
         {
             InputDevice.Gamepad =>
             [
-                "STICK-DPAD  TURN-THRUST", $"{PadBindings.Label(pad.Shoot)}  FIRE", $"{PadBindings.Label(pad.Leave)}  INTERACT",
-                "START  PAUSE   B  BACK",
+                "STICK-DPAD  TURN-THRUST", $"{labels.Fire(pad)}  FIRE", $"{labels[pad.Leave]}  INTERACT",
+                $"{labels.Start}  PAUSE   {labels.Back}  BACK",
             ],
             InputDevice.Touch => ["MAIN SCREEN LEFT: STICK", "MAIN SCREEN RIGHT: HOLD TO FIRE", "ACTION BUTTON  INTERACT", "II  PAUSE"],
             _ => ["ARROWS-WASD  TURN-THRUST", "SPACE  FIRE", "R  INTERACT", "ESC-P  PAUSE   ESC  QUITS"],
@@ -124,7 +125,7 @@ public static class SecondScreenRenderer
 
         if (game.WorkshopOpen)
             MetaRenderer.DrawWorkshop(game, canvas);
-        else if (game.Panel is HubPanel.Trader or HubPanel.Modules)
+        else if (game.Panel is HubPanel.Trader or HubPanel.Modules or HubPanel.Facility)
             DockRenderer.Draw(game, canvas);
     }
 
@@ -158,6 +159,15 @@ public static class SecondScreenRenderer
             : TextColor;
         var clock = $"{seconds / 60}:{seconds % 60:00}";
         canvas.Text(clock, canvas.Width - pad - PixelFont.Measure(clock, 3), l.HeaderY, clockColor, 3);
+        if (game.ActiveContract != Contract.None)
+        {
+            string status = game.ContractStatus;
+            int left = pad + PixelFont.Measure("LV ") + PixelFont.Measure(NumberText(game.Level), 2) + 6;
+            int right = canvas.Width - pad - PixelFont.Measure(clock, 3) - 4;
+            int width = PixelFont.MeasurePixels(status, 1);
+            if (width <= right - left)
+                canvas.TextFixed(status, (left + right - width) / 2, l.HeaderY + 4, HighlightColor);
+        }
 
         // XP bar across the screen
         var barW = canvas.Width - 2 * pad;

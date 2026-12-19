@@ -98,6 +98,9 @@ public sealed class GameSettings
     /// <summary>Steering scheme (hub Settings); Classic unless set.</summary>
     public ControlScheme? Controls { get; set; }
 
+    /// <summary>Controller button labels (hub Settings). Defaults to Nintendo.</summary>
+    public ControllerType? ControllerType { get; set; }
+
     /// <summary>UI text size (hub Settings); Normal unless set.</summary>
     public TextSize? TextSize { get; set; }
 
@@ -135,6 +138,7 @@ public sealed class GameSettings
         Master = Music = Sfx = null;
         MusicMuted = Crt = ShowFps = Parallax = ScreenShake = ReduceFlashes = SecondScreen = Haptics = AutoFire = null;
         Controls = null;
+        ControllerType = null;
         TextSize = null;
         StickSize = null;
         PlayArea = null;
@@ -477,6 +481,7 @@ public sealed class SaveSystem(ISaveStorage storage)
                         bank.Wearing[ship] = worn;
                     }
         }
+        bank.Hold.Load(root["holdProgress"] as JsonObject, bank, config);
         if (root["settings"] is JsonObject s)
         {
             float? Volume(string key) => Number(s[key]) is { } v ? Math.Clamp((float)v, 0f, 1f) : null;
@@ -496,6 +501,10 @@ public sealed class SaveSystem(ISaveStorage storage)
             settings.Controls = s["controls"] is JsonValue c && c.TryGetValue<string>(out var scheme)
                 && Enum.TryParse<ControlScheme>(scheme, ignoreCase: true, out var parsed)
                     ? parsed
+                    : null;
+            settings.ControllerType = s["controllerType"] is JsonValue ct && ct.TryGetValue<string>(out var type)
+                && Enum.TryParse<ControllerType>(type, ignoreCase: true, out var parsedType) && Enum.IsDefined(parsedType)
+                    ? parsedType
                     : null;
             settings.TextSize = s["textSize"] is JsonValue t && t.TryGetValue<string>(out var size)
                 && Enum.TryParse<TextSize>(size, ignoreCase: true, out var parsedSize) && Enum.IsDefined(parsedSize)
@@ -543,6 +552,7 @@ public sealed class SaveSystem(ISaveStorage storage)
             levels[id] = level;
         root["modules"] = bank.Modules.Write();
         root["holdFacilities"] = true;
+        root["holdProgress"] = bank.Hold.Write(bank.Modules);
         root["visitor"] = bank.Visitor?.Write();
         root["upgrades"] = levels;
 
@@ -617,6 +627,7 @@ public sealed class SaveSystem(ISaveStorage storage)
         Set("haptics", settings.Haptics is { } haptics ? haptics : null);
         Set("secondScreen", settings.SecondScreen is { } second ? second : null);
         Set("controls", settings.Controls is { } controls ? controls.ToString().ToLowerInvariant() : null);
+        Set("controllerType", settings.ControllerType?.ToString().ToLowerInvariant());
         Set("textSize", settings.TextSize is { } size ? size.ToString().ToLowerInvariant() : null);
         Set("stickSize", settings.StickSize is { } stick ? stick.ToString().ToLowerInvariant() : null);
         Set("playArea", settings.PlayArea is { } playArea ? playArea.ToString().ToLowerInvariant() : null);

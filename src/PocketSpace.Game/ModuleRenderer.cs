@@ -8,8 +8,7 @@ internal static partial class DockRenderer
     private static void DrawModules(PocketSpaceGame g, Canvas c, ModuleLayout l)
     {
         Label(c, new(l.X, l.Y, l.Width, 22), "MODULES", HighlightColor, 2);
-        Tile(c, l.Close, false, DimColor);
-        Label(c, l.Close, "X", TextColor, 2);
+        DrawClose(g, c, l.Close);
         DrawRack(g, c, l, false);
         DrawRack(g, c, l, true);
 
@@ -78,10 +77,10 @@ internal static partial class DockRenderer
         int slots = hold ? l.HoldSlots : l.ShipSlots;
         var tint = hold ? HighlightColor : Blue;
         var selected = g.SelectedModule;
-        bool ready = !g.IsFitted && selected != null && inv.CanFit(target, selected.Definition);
         c.FillRect(r.X, r.Y, r.W, r.H, Scale(tint, 0.065f));
         c.FillRect(r.X, r.Y, r.W, 17, Scale(tint, 0.15f));
-        Label(c, r with { H = 17 }, $"{name}  {inv.Used(target)}/{slots}", tint, 2);
+        var caption = hold ? name : $"{name} / {Modules.Specialty(target)}";
+        Label(c, r with { H = 17 }, $"{caption}  {inv.Used(target)}/{slots}", tint, 2);
 
         int cx = r.X + r.W / 2, cy = r.Y + (r.H + 17) / 2;
         int space = r.W / 2 - l.SlotSize - 8;
@@ -114,14 +113,21 @@ internal static partial class DockRenderer
         for (int i = 0; i < slots; i++)
         {
             var slot = l.Slot(hold, i);
+            bool special = !hold && i == slots - 1;
             if (inv.At(target, i) is { } fitted)
                 DrawChip(c, slot, fitted.Item, g.Selected(fitted), i != fitted.FirstSlot);
             else
             {
+                bool ready = !g.IsFitted && selected != null && inv.CanFit(target, selected.Definition, i);
                 var ink = ready ? Green : PanelColor;
                 Tile(c, slot, false, ink);
                 c.Rect(slot.X, slot.Y, slot.W, slot.H, ink);
                 Label(c, slot, "+", ready ? Green : DimColor, 2);
+            }
+            if (special)
+            {
+                c.Rect(slot.X - 1, slot.Y - 1, slot.W + 2, slot.H + 2, HighlightColor);
+                c.FillRect(slot.X + slot.W - 5, slot.Y, 5, 3, HighlightColor);
             }
         }
     }
@@ -133,13 +139,15 @@ internal static partial class DockRenderer
             return;
         var def = item.Definition;
         var inv = g.Bank.Modules;
-        string target = g.ModuleTarget(def.ForHold);
-        string name = def.ForHold ? "The Hold" : PocketSpaceGame.DisplayName(g.CurrentShip.Name);
+        bool hold = def.ForHold && !g.OnCarrier(item);
+        string target = g.ModuleTarget(hold);
+        string name = hold ? "The Hold" : PocketSpaceGame.DisplayName(g.CurrentShip.Name);
         var tint = Tint(item.Rarity);
         c.FillRect(r.X, r.Y, r.W, r.H, Scale(tint, 0.09f));
         c.FillRect(r.X, r.Y, 2, r.H, tint);
         int line = r.H / 4;
-        Label(c, r with { H = line + 1 }, $"{def.Name}  /  {item.Rarity}", tint, 2);
+        string title = $"{def.Name}  /  {item.Rarity}";
+        Label(c, r with { H = line + 1 }, item.Corrupted ? "CORRUPTED  " + title : title, item.Corrupted ? WarningColor : tint, 2);
         Label(c, r with { Y = r.Y + line + 1, H = line + 1 }, item.Benefit, TextColor, 2);
         Label(c, r with { Y = r.Y + 2 * line + 2, H = line },
             $"{name} / {Slots(def)} / {(def.Unique ? "Unique" : "Stacks")} / {def.Source}", Common);
@@ -163,15 +171,30 @@ internal static partial class DockRenderer
             note += "  /  Boss contact stays lethal";
         if (item.Id == "escape")
             note += "  /  Vulnerable during charge";
+        note = item.Id switch
+        {
+            "box" => "Saves highest rarities first / Box consumed",
+            "stand" => "Active below 25% Hull",
+            "salvage" => $"+1 Plate / {Modules.PlateCost(item.Amount / 100f)} Iron per repair after 6s safe",
+            "horizon" => "Shots lose speed and damage in flight",
+            "gravity" => "Captures up to 3 rocks for orbital strikes",
+            "broadside" => "Copies forward weapons to both sides",
+            _ => note
+        };
+        if (item.Corrupted)
+            note = "Drawback active while fitted";
         Label(c, r with { Y = r.Y + 3 * line + 1, H = r.H - 3 * line - 1 }, note, DimColor);
 
         bool enabled = g.IsFitted || inv.CanFit(target, def);
         string action = g.IsFitted ? $"Remove from {name}" :
+            item.Id == "drones" && inv.Installed("carrier", "drones") > 0 ? "Fitted to Carrier" :
             enabled ? $"Fit to {name}" : def.Unique && inv.Installed(target, def.Id) > 0 ?
                 "Already fitted" : def.ForHold && def.Slots > inv.HoldSlots ? $"Expand The Hold to {def.Slots} slots" :
                 $"Needs {def.Slots} free {(def.Slots == 1 ? "slot" : "slots")}";
         var color = !enabled ? DimColor : g.IsFitted ? HighlightColor : Green;
         Tile(c, l.Action, enabled, color);
+        if (enabled && !g.TouchUi)
+            action = (g.ActiveDevice == InputDevice.Gamepad ? $"{g.PadLabels.Confirm}  " : "ENTER  ") + action;
         Label(c, l.Action, action, color, 2);
     }
 
@@ -207,6 +230,14 @@ internal static partial class DockRenderer
             "trade" => [0x22,0x49,0x49,0x22,0x08,0x1C,0x3E],
             "supply" => [0x1C,0x14,0x1C,0x00,0x77,0x55,0x77],
             "escape" => [0x1C,0x22,0x49,0x5D,0x49,0x08,0x08],
+            "box" => [0x3E,0x41,0x5D,0x55,0x5D,0x41,0x3E],
+            "glass" => [0x1C,0x22,0x4A,0x14,0x29,0x12,0x0C],
+            "broadside" => [0x08,0x1C,0x2A,0x7F,0x2A,0x08,0x1C],
+            "kinetic" => [0x12,0x09,0x3F,0x7E,0x3F,0x09,0x12],
+            "gravity" => [0x0C,0x32,0x41,0x5D,0x41,0x26,0x18],
+            "stand" => [0x36,0x49,0x41,0x7F,0x22,0x14,0x08],
+            "salvage" => [0x3E,0x49,0x49,0x7F,0x2A,0x1C,0x08],
+            "horizon" => [0x1C,0x22,0x4D,0x7F,0x59,0x22,0x1C],
             "prospector" => [0x49,0x2A,0x08,0x3E,0x63,0x36,0x1C],
             "diadem" => [0x08,0x49,0x5D,0x77,0x3E,0x00,0x3E],
             "locker" => [0x7F,0x63,0x55,0x49,0x55,0x63,0x7F],
@@ -217,7 +248,9 @@ internal static partial class DockRenderer
             "court" => [0x3C,0x42,0x01,0x07,0x41,0x22,0x1C],
             _ => []
         };
-        var value = item.Amount > 0 ? item.Definition.Number(item.Amount) : "+1";
+        if (item.Corrupted)
+            c.Line(r.X + r.W - 7, r.Y + 1, r.X + r.W - 2, r.Y + 6, WarningColor);
+        var value = item.Amount > 0 ? item.Definition.Number(item.Power) : "+1";
         int labelWidth = PixelFont.MeasurePixels(value, 1);
         bool showValue = r.H >= 19 && labelWidth <= r.W - 3;
         int scale = Math.Clamp((r.H - (showValue ? 10 : 4)) / 7, 1, 3);

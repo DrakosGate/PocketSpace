@@ -56,20 +56,28 @@ Movement semantic (all platforms) depends on the **Controls** setting (pause at 
   backwards. Inertia, drag and max speed are the same as Classic; releasing coasts. A 0.15 dead zone applies; with no
   input there is no turn and no thrust. `ShipSteering` in `PocketSpace.Game` does both, for every input device.
 
-**Input mode (Phase 6a):** the last input type used wins. Any key or gamepad input -> controller mode (touch overlay
-hidden, controller prompts); any touch -> touch mode (stick circle, pause and Interact buttons, touch prompts). The
-switch is instant: the touch that switches can steer but never fires, taps or presses Interact, switching to controller
-mode lets go of every finger, and button presses shorter than a frame are latched so none are lost. A mouse, pen or
-trackpad never counts as touch.
+**Input mode.** The last deliberate input controls the game and its prompts. A fresh key or gamepad press,
+left-stick tilt or trigger pull hides the touch controls and acts immediately. A finger on either touchscreen
+brings them back. The first touch can steer, shoot, tap a visible item or drag a list. Landing on a hidden
+flight button reveals it without activating it. A mouse, pen or trackpad never counts as touch.
+
+Changing modes releases the previous controls and cancels unfinished holds and drags. Short presses count
+for one simulation step. Held buttons, key repeats and stick drift cannot take control back. A gamepad
+connected at startup gets gamepad prompts. Losing the active pad pauses flight and, if no pad remains,
+restores touch on mobile or keyboard on desktop.
 
 | Platform | Rotate | Thrust | Shoot | Interact / flee | Menus / cards |
 |---|---|---|---|---|---|
 | Keyboard | A / D (arrows) | W (up) | Space | R | A/D move selection, W/S for lists, Space/Enter confirm |
-| Gamepad (incl. handheld built-in controls) | Left stick X, D-pad | Left stick up, D-pad up | A (South); right trigger is an alternate fire | Y (North) | Stick to select, A confirm; B back; Start or Back/Select pause |
+| Gamepad (Nintendo labels) | Left stick X, D-pad | Left stick up, D-pad up | B (south) or unassigned ZR | X (north) | Stick to select, B to confirm, A to go back, + or - to pause |
 | Touch | Virtual stick X | Virtual stick up | Tap/hold the right half | Diamond above Brake in The Belt | Tap a card / button |
 
 (Rotate / Thrust columns are the Classic scheme; in Directional the same inputs give the heading.) On Android the
 system Back button / gesture opens and closes the pause menu and quits from the title.
+
+**Controller labels.** In The Hold, open Settings > Controller Type to choose Nintendo (default), PSX or Xbox.
+This changes prompts on both screens and keeps every action on the same physical button. Settings > Controller Buttons
+lets you reassign Thrust, Shoot and Leave. The game saves bindings and controller type separately.
 
 **Brake.** Hold B on the keyboard, the left trigger when unassigned on a gamepad, or the large square at bottom right on touch. Brake cuts thrust while the stick continues to turn the Ship. Existing velocity, drag and Ship-specific movement limits still apply. Release to restore thrust from the current stick position.
 
@@ -435,7 +443,7 @@ Shots and Elite contact drain Shield HP, then Armour HP, then Hull. A base 0.45 
 |---|---|---|---|
 | Finish the timer | Stow plus the Risk bonus and Survivor Chest, limited by storage | Salvage enters inventory | Keep the hull and fittings |
 | Warp early | Stow up to available storage | Salvage enters inventory | Keep the hull and fittings |
-| Ship destroyed | Lose all Ore aboard | Lose salvage and Modules fitted to that Ship | Lose hull, Ship Upgrades and all Paint bought for that hull |
+| Ship destroyed | Lose all Ore aboard | Lose unbanked salvage. Black Box saves fittings first, then the rest go to the latest wreck | Lose hull, Ship Upgrades and all Paint bought for that hull |
 
 Banked Ore, unlocked designs, cleared Risks, Feat progress, Mastery, Fleet research, spare Modules, fittings in The Hold and other Ships survive. Pocket is always free to replace. Section 10.3 lists the other hull prices.
 
@@ -447,7 +455,7 @@ Banked Ore, unlocked designs, cleared Risks, Feat progress, Mastery, Fleet resea
 
 - **Launch Shield** grants temporary invulnerability as flight begins. It starts at 2 s on Pocket. It adds no rechargeable Shield HP.
 - **Shield** starts empty. Each Charge holds 24 HP and takes 30 s to prime before modifiers, or 24 s on Carrier. Fully spent impact Charges prime again. Gun damage and grazes pause recovery for a base 6 s, then depleted HP in primed Charges refills at 4 HP/s. Partial HP can absorb gunfire and grazes. A direct Small or Medium rock hit requires a full Charge.
-- **Armour** starts full when equipped. A Plate has 20 HP, or 45 on Hauler. Armour does not regenerate.
+- **Armour** starts full when equipped. A Plate has 20 HP, or 45 on Hauler. Salvage Armour can replace lost Plates using Iron from the current run.
 - **Repair Bots** restore 0.25 Hull HP/s per Fleet rank after 6 s without a hit, up to rank three.
 - **Life Steal** heals from damage actually dealt by Weapon hits. All projectiles, targets and Weapons draw on the same allowance. At most one second of unused healing accumulates.
 
@@ -463,7 +471,7 @@ Each broken layer shatters into six fragments over 0.32 s. Stagger simultaneous 
 
 ### 10.1 Flying around The Hold
 
-Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays. The Hold starts at half its mature length. Each facility adds 10% of the mature length, a visible structure and a module slot. The mature footprint is reserved from the start.
+Fly around **The Hold** after the title and after each summary. The screen wraps and the calm music layer plays. The Hold starts at half its mature length. Each first-row facility adds 10% of the mature length, a visible structure and a module slot. The mature footprint is reserved from the start. Second-row services light up compartments along the hull.
 
 - **Mothership**: a long capital ship in pixel line art, sized from the canvas (hull length 0.42 x min(width, 1.9 x height), clamped to 110-210 px; 0.1 x length tall), with a dark filled hull (so stars don't show through), panel seams, window rows, a bridge tower with a red beacon, two small turrets, three engines with a flickering cyan glow, blinking running lights (white bow strobe, red / green) and a lit hangar bay with chasing guide lights. It faces left or right by seed, and its hangar bay is on the side facing the middle of the screen. Static apart from the lights, the engine flicker and a slow 1 px bob; the hull stays around the bloom threshold, only the small lights glow. The **hangar bay is the Interact zone** (8 px + `interactRange`): "[R] UPGRADES" (drawn over the hull) opens the **Workshop** (10.2). Entering the hub from the title, the ship launches out of the hangar toward the middle (0.8 s coast; any input takes over at once).
 - **Three wormholes** lead to The Asteroid Belt. Low Risk is blue, Mid Risk yellow and High Risk red. A locked wormhole names the previous Risk and the selected Ship. Hold Launch for the warp. The banner shows The Asteroid Belt and the chosen Risk before the countdown.
@@ -561,7 +569,7 @@ The automated pilots survived 408 of 4,140 runs before the changes and 398 after
 
 **Reserves.** All Ships share one balance and one storage limit per Ore at The Hold. The limit starts at 999 and stays the same when a Ship unlocks, changes or is lost. Each of three Ore Storage ranks adds 999 per Ore. Each fitted Ore Locker adds 150 per Ore. If a save migration or Locker removal leaves a balance above the limit, the excess remains spendable. New deposits only fill available space.
 
-**Hold facilities** are permanent, independent purchases under Workshop → Hold. The first slot is free. All five buildings together provide six slots.
+**Hold facilities** are permanent, independent purchases under Workshop → Hold. The first slot is free. The first row expands the Hold to six slots. Tap a purchased second-row service or select it and press Fire to open it.
 
 | Facility | Ore cost | Unlock |
 |---|---|---|
@@ -570,6 +578,15 @@ The automated pilots survived 408 of 4,140 runs before the changes and 398 after
 | Weapons Lab | 180 Iron, 20 Silver, 5 Gold | Evolution cards for every Ship |
 | Academy | 300 Iron, 30 Gold, 10 Crystal | Mastery after maxing a Ship tree |
 | Livery Bay | 60 Iron, 8 Copper | Paint for hull, flames and trail |
+| Bounty Office | 110 Iron, 24 Copper, 6 Silver | Choose one contract for the next run |
+| Recovery Dock | 160 Iron, 30 Copper, 4 Gold | Track and retrieve fittings from the latest wreck |
+| Experimental Reactor | 220 Iron, 25 Silver, 5 Crystal | Choose a harder run for a larger payout |
+| Salvage Yard | 90 Iron, 15 Copper | Dismantle or fuse spare Modules |
+| Museum | 80 Iron, 5 Silver | Browse discoveries, defeated Bosses and ships lost |
+
+**Contracts.** Copper Rush requires breaking 100 Copper rocks. Big Game requires cracking one Boss. Either permits an early warp. Untouched requires a full run without Hull damage. Shield and Armour hits are safe. Death fails all contracts. On success, roll once for the next locked design (4%), Nomad at the Exchange (8%), a Rare copy of an ordinary Module (13%) or 120 Iron subject to storage (75%). If the design is unavailable or already awarded this run, try Nomad. If the Exchange is missing, substitute a Rare Module. Nomad brings 28 Iron, 20 Copper, 32 Silver, 28 Gold, 18 Crystal and 16 Plasma before stock bonuses, plus an equal chance of Vector Vanes or Distress Beacon.
+
+**Experiments.** Overrun raises the asteroid threat budget by 80%. Velocity increases asteroid speed by 60%. Either adds a second copy of the Ore in Stow on a safe return, before storage limits. The Risk bonus and Survivor Chest still apply once. One contract and one experiment may run together. Both clear at settlement.
 
 **Workshop pages**
 
@@ -609,6 +626,12 @@ For example, 2 Copper and 2 Silver have a combined value of 10. They buy 8 Iron.
 
 **Stacks** means each fitted copy takes its full Slot cost and adds its effect. **Unique** allows one fitted copy per target. A spare copy can stay in inventory. Ship Modules benefit only the Ship carrying them. Modules in The Hold benefit every Ship and survive Ship loss.
 
+Each hull has one additional gold specialty Slot. Automatic fitting prefers it for compatible Modules. A two-slot Module can occupy it together with a universal Slot. See [hull compatibility and recovery](docs/traders-and-modules.md#specialty-slots) for the full list. Iron Drones can occupy either the Carrier specialty Slot or a Hold Slot. Only one set can be installed.
+
+**Fusion** uses three spare copies of one type, tier and corruption state. The next tier inherits their average position within the old range. Ordinary types can reach Legendary through fusion. This fifth range follows the same step as earlier tiers, with Glass Reactor capped at +250% and Black Box and Trade Beacon capped at 100%. Star Forge and Diadem always start at Legendary.
+
+**Corruption** affects one in six eligible Boss drops. Wide Bore gains 100 extra percentage points of projectile size and cuts shot speed by 40%. Twin Feed, Focused Fire and Kinetic Battery double their rolled bonus and cut maximum Hull by 30%. Removing a corrupted Module removes both effects.
+
 Each offer or drop rolls rarity and then a value within that tier. For each type below, the four ranges run from Common through Uncommon and Rare to Epic. The two Legendary types have one range each. Within a type, every higher tier beats every lower tier. Trader prices stay fixed per type. See [Trader and Module playtest](docs/traders-and-modules.md) for the odds.
 
 | Module | Usual tier | Target | Slots | Copies | Effect and ranges | Source and price in Barter value |
@@ -631,6 +654,14 @@ Each offer or drop rolls rarity and then a value within that tier. For each type
 | Evasion | Epic | Ship | 1 | Unique | Dodge rocks or hostile shots 8–15 / 16–23 / 24–31 / 32–39% | The Crown |
 | Impact Plating | Rare | Ship | 1 | Unique | Collision damage reduced by 20–34 / 35–49 / 50–64 / 65–79% | Motherlode |
 | Emergency Warp | Rare | Ship | 1 | Unique | At 25% Hull, start automatic extraction with 20–34 / 35–49 / 50–64 / 65–79% less charge time. Lethal hits still kill | Splitjaw |
+| Black Box | Rare | Ship | 1 | Unique | Save one other fitting on death, with a 20–39 / 40–59 / 60–79 / 80–99% chance to save two. Highest rarity first. The box burns up | Motherlode |
+| Glass Reactor | Epic | Ship | 2 | Unique | Damage +100–136 / 137–173 / 174–210 / 211–247%. Halve maximum Hull | The Crown |
+| Broadside | Rare | Ship | 1 | Unique | Copy forward bullets, spread, seekers and beams to both sides at 40–54 / 55–69 / 70–84 / 85–99% damage per side. Reduce fire rate by 30% | Splitjaw |
+| Kinetic Battery | Rare | Ship | 1 | Unique | Weapon damage scales from −35% at rest to +60–94 / 95–129 / 130–164 / 165–199% at full speed | Motherlode |
+| Graviton Core | Epic | Ship | 1 | Unique | Orbit up to three Small rocks. On contact each strikes another rock for 5 base damage with +60–119 / 120–179 / 180–239 / 240–299% impact damage | The Crown |
+| Last Stand | Rare | Ship | 1 | Unique | Below 25% Hull, gain +40–64 / 65–89 / 90–114 / 115–139% weapon damage, fire rate, thrust and top speed | Splitjaw |
+| Salvage Armour | Rare | Ship | 1 | Unique | +1 Plate. After 6 s without damage, rebuild a lost Plate every 2 s for 20 carried Iron discounted by 10–25 / 26–41 / 42–57 / 58–73%, rounded to whole Iron | Motherlode |
+| Event Horizon | Rare | Ship | 1 | Unique | +75–114 / 115–154 / 155–194 / 195–234% initial projectile damage. Each second in flight multiplies speed by 0.223 and damage by 0.050. Mines are exempt | Splitjaw |
 | Iron Drones | Rare | The Hold | 1 | Unique | 2 / 3 / 4 / 5 drones fetch loose Iron within 72–101 / 102–131 / 132–161 / 162–191 px in flight and at home | Motherlode |
 | Trade Beacon | Epic | The Hold | 1 | Unique | Chance of a better visit 20–39 / 40–59 / 60–79 / 80–99% | The Crown |
 | Supply Contracts | Rare | The Hold | 1 | Unique | Trader Ore stock +40–79 / 80–119 / 120–159 / 160–199% | Splitjaw |
@@ -642,9 +673,9 @@ Each cracked core makes one roll from that Boss's exclusive pool. A Module goes 
 
 | Boss | Ship Module | The Hold Module | Empty |
 |---|---|---|---:|
-| Motherlode | Mantle 25%, Focused Fire 10%, Impact Plating 10% | Vein Scanner 15%, Iron Drones 10% | 30% |
-| Splitjaw | Twin Feed 18%, Rapid Cycle 10%, Wide Bore 10%, Emergency Warp 10% | Split Relay 15%, Supply Contracts 10% | 27% |
-| The Crown | Diadem 0.5%, Evasion 15% | Royal Charter 30%, Trade Beacon 15%, Prospector Array 10% | 29.5% |
+| Motherlode | Mantle 25%, Focused Fire 10%, Impact Plating 10%, Black Box 7%, Kinetic Battery 7%, Salvage Armour 7% | Vein Scanner 15%, Iron Drones 10% | 9% |
+| Splitjaw | Twin Feed 18%, Rapid Cycle 10%, Wide Bore 10%, Emergency Warp 10%, Broadside 6%, Last Stand 6%, Event Horizon 6% | Split Relay 15%, Supply Contracts 10% | 9% |
+| The Crown | Diadem 0.5%, Evasion 15%, Glass Reactor 10%, Graviton Core 10% | Royal Charter 30%, Trade Beacon 15%, Prospector Array 10% | 9.5% |
 
 **Distress Beacon** raises non-Iron rock weight by its rolled percentage of the base weight. At 3:30 of each stage an extra armed Elite with a violet outline hunts the pilot. Defeating it gives the ordinary Elite upgrade. Kill it before cracking that stage’s Boss to reroll an empty drop once. The reroll cannot grant a Legendary, replace a successful drop or carry into a later stage.
 
@@ -781,13 +812,13 @@ data/
 
 **Persistent state.** `save.json` v1 stores shared Ore in `resources` alongside progression, upgrades, Paint, settings and statistics. Older saves keep Pocket’s Ore in `resources` and the other Ships’ Ore in `banks`. Load adds those balances once, including Ore from lost hulls. The next save writes the combined amounts to `resources`. Migration grants no lifetime or delivery credit.
 
-The `modules` object records ID, rarity and amount for each spare and each fitted copy. Racks store occupied Slots as a bit mask. Older counts and bare IDs retain their original bonuses. The `visitor` object preserves the seed that determines the offer and its roll, remaining stock, Ore paid, whether the panel opened and whether the Module sold.
+The `modules` object records ID, rarity, amount and corruption for each spare and each fitted copy. Racks store occupied Slots as a bit mask. Older counts and bare IDs retain their original bonuses. The `visitor` object preserves the seed that determines the offer and its roll, remaining stock, Ore paid, whether the panel opened and whether the Module sold. The `holdProgress` object stores the next run's choices, contracts won, wreck fittings and Museum history.
 
 Write atomically and keep a backup. Save at settlement before the transition, after purchases, trades and fitting changes, and on the normal menu and lifecycle save points. Preserve balances above a reduced cap. Preserve unknown keys and migrate v0 saves. A corrupt main save falls back to its backup.
 
 **Save migration.** A prior visit or existing Fleet, Mastery or Paint purchases unlock the corresponding facilities. Extra facilities open as needed to retain the position of each previously fitted Hold Module. Trader bonuses are saved per visit.
 
-**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 12 preserves Iron Drones and an active Emergency Warp alongside the rolled salvage added in version 11. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–12, including both version 7 layouts. Transient particles and camera effects need no replay.
+**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 13 adds contract progress, experiment choice, wreck recovery, orbiting rocks, plate repairs and corrupted rolls. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–13, including both version 7 layouts. Transient particles and camera effects need no replay.
 
 At launch, offer **Resume Run** with elapsed time or **Abandon Run**. Resume restores the saved simulation paused. Abandon discards the run without depositing anything. Consume the offer once. A damaged or unsupported snapshot is discarded with a warning. Playtest checkpoints described in 14.5 are separate from the playable snapshot.
 

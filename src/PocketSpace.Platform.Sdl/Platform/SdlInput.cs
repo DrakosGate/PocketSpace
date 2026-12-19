@@ -9,19 +9,25 @@ namespace PocketSpace.Platform;
 /// </summary>
 public sealed unsafe class SdlInput : IDisposable
 {
-    private const short AxisSwitchThreshold = 16000; // a resting stick's drift never switches modes
-
     private readonly byte* _keys;
     private readonly int _keyCount;
-    private readonly PressLatch _latch = new();
+    private readonly ButtonLatch<SdlScancode> _keyboard = new();
+    private readonly PressLatch _system = new();
+    private readonly bool _mobile;
 
-    /// <param name="initial">The mode before any input: controller on desktop, or on Android with a gamepad attached.</param>
-    public SdlInput(InputDevice initial)
+    public SdlInput(InputDevice initial, bool mobile = false)
     {
+        _mobile = mobile;
         var count = 0;
         _keys = Sdl.PInvoke.GetKeyboardState(&count);
         _keyCount = count;
         Modes = new InputModeSwitch(initial);
+        Modes.DeviceChanged += device =>
+        {
+            if (device == InputDevice.Touch)
+                ReleaseControllers();
+            _mouseTap = _mouseHeld = null;
+        };
     }
 
     public GamepadInput Gamepad { get; } = new();
@@ -57,13 +63,10 @@ public sealed unsafe class SdlInput : IDisposable
     public bool TouchMode => Modes.TouchMode;
 
     /// <param name="toCanvas">Maps a normalised (0..1) window position to canvas pixels.</param>
-    /// <param name="interactButton">The touch Interact button while it is on screen, else null.</param>
-    /// <param name="autoFireButton">The touch AUTO FIRE button while it is on screen, else null.</param>
+    /// <param name="interactButton">The Interact target when available in flight, even before touch takes over.</param>
+    /// <param name="autoFireButton">The AUTO FIRE target when available in flight, even before touch takes over.</param>
     public void ProcessEvent(in SdlEvent ev, Func<Vector2, Vector2> toCanvas, UiRect? interactButton, int canvasWidth, UiRect? autoFireButton = null, UiRect? brakeButton = null)
     {
-        if (ev.type == SdlEventType.GamepadAxisMotion
-            && (SdlGamepadAxis)ev.gaxis.axis is SdlGamepadAxis.LeftTrigger or SdlGamepadAxis.RightTrigger)
-            TriggerMotion((SdlGamepadAxis)ev.gaxis.axis, ev.gaxis.value);
         switch (ev.type)
         {
             case SdlEventType.Quit:
@@ -79,25 +82,25 @@ public sealed unsafe class SdlInput : IDisposable
                     if (LogButtons)
                         HostLog.Write("[Key] Back");
                     EscapePressed = true;
-                    _latch.Press(new InputState { Pause = true });
+                    _system.Press(new InputState { Pause = true });
                 }
                 break;
-            case SdlEventType.KeyDown:
+            case SdlEventType.KeyDown when ev.key.repeat == 0:
                 Modes.ControllerInput(InputDevice.Keyboard);
-                if (LogButtons && ev.key.repeat == 0)
+                if (LogButtons)
                     HostLog.Write($"[Key] {ev.key.scancode}");
-                if (ev.key.repeat == 0)
-                    KeyPressed(ev.key.scancode);
+                KeyPressed(ev.key.scancode);
                 break;
-            case SdlEventType.GamepadButtonDown:
+            case SdlEventType.GamepadButtonDown when Gamepad.IsDriving(ev.gbutton.which):
                 Modes.ControllerInput(InputDevice.Gamepad);
-                _latch.Press(Gamepad.Pressed((SdlGamepadButton)ev.gbutton.button));
+                Gamepad.Press((SdlGamepadButton)ev.gbutton.button);
                 if (LogButtons)
                     HostLog.Write($"[Gamepad] {(SdlGamepadButton)ev.gbutton.button}");
                 if ((SdlGamepadButton)ev.gbutton.button == SdlGamepadButton.Back)
                     EscapePressed = true; // the built-in controls' Back key: quits from the title like Android Back
                 break;
-            case SdlEventType.GamepadAxisMotion when IsDeliberate((SdlGamepadAxis)ev.gaxis.axis, ev.gaxis.value):
+            case SdlEventType.GamepadAxisMotion when Gamepad.IsDriving(ev.gaxis.which)
+                && Gamepad.AxisMotion((SdlGamepadAxis)ev.gaxis.axis, ev.gaxis.value):
                 if (LogButtons && ActiveDevice != InputDevice.Gamepad)
                     HostLog.Write($"[Gamepad] axis {(SdlGamepadAxis)ev.gaxis.axis} {ev.gaxis.value}");
                 Modes.ControllerInput(InputDevice.Gamepad);
@@ -106,7 +109,8 @@ public sealed unsafe class SdlInput : IDisposable
                 Gamepad.Open(ev.gdevice.which);
                 break;
             case SdlEventType.GamepadRemoved:
-                if (Modes.PadRemoved(drivingPad: Gamepad.Close(ev.gdevice.which)))
+                var driving = Gamepad.Close(ev.gdevice.which);
+                if (Modes.PadRemoved(driving, Gamepad.Connected, _mobile))
                     PadLost = true;
                 break;
             case SdlEventType.FingerDown when IsTouchScreen(ev.tfinger.touchID):
@@ -124,7 +128,6 @@ public sealed unsafe class SdlInput : IDisposable
         }
     }
 
-    private bool _leftTriggerDown, _rightTriggerDown;
     private System.Numerics.Vector2? _mouseTap;
     private System.Numerics.Vector2? _mouseHeld;
 
@@ -159,27 +162,14 @@ public sealed unsafe class SdlInput : IDisposable
             case SecondScreenTouchKind.Move:
                 Modes.UiFingerMove(finger, uiPos);
                 break;
-            default:
+            case SecondScreenTouchKind.Cancel:
+                Touch.UiFingerCancel(finger);
+                break;
+            case SecondScreenTouchKind.Up:
                 Modes.UiFingerUp(finger);
                 break;
         }
     }
-
-    // A trigger crossing the press threshold latches like a button, so a quick pull is still seen
-    private void TriggerMotion(SdlGamepadAxis axis, short value)
-    {
-        var down = value > GamepadInput.TriggerThreshold * 32767f;
-        ref var was = ref axis == SdlGamepadAxis.LeftTrigger ? ref _leftTriggerDown : ref _rightTriggerDown;
-        if (down && !was)
-            _latch.Press(Gamepad.TriggerPressed(axis == SdlGamepadAxis.LeftTrigger));
-        was = down;
-    }
-
-    // A stick pushed well past its rest, or a trigger pulled (triggers rest at 0), switches to controller mode
-    private static bool IsDeliberate(SdlGamepadAxis axis, short value) =>
-        axis is SdlGamepadAxis.LeftTrigger or SdlGamepadAxis.RightTrigger
-            ? value > AxisSwitchThreshold
-            : Math.Abs((int)value) > AxisSwitchThreshold;
 
     // Only a touch screen counts as touch: a mouse, pen or macOS trackpad (indirect) never switches to touch mode
     private static bool IsTouchScreen(ulong touchId) =>
@@ -207,20 +197,10 @@ public sealed unsafe class SdlInput : IDisposable
                 ToggleMusicRequested = true;
                 break;
         }
-        _latch.Press(
-            key switch
-            {
-                SdlScancode.Space => new InputState { Fire = true },
-                SdlScancode.Return or SdlScancode.KpEnter => new InputState { Confirm = true },
-                SdlScancode.R => new InputState { Interact = true },
-                SdlScancode.Escape or SdlScancode.P => new InputState { Pause = true },
-                SdlScancode.Backspace => new InputState { Back = true },
-                _ => default,
-            }
-        );
+        _keyboard.Press(key);
     }
 
-    public InputState Read()
+    private InputState ReadKeyboard()
     {
         var keyboard = new InputState
         {
@@ -239,7 +219,12 @@ public sealed unsafe class SdlInput : IDisposable
             Back = Down(SdlScancode.Backspace),
         };
         keyboard.Move = InputState.ClampLength(new System.Numerics.Vector2(keyboard.Turn, keyboard.Vertical)); // 8 directions
-        var polled = InputState.Combine(InputState.Combine(keyboard, Gamepad.Read()), Modes.ReadTouch());
+        return keyboard;
+    }
+
+    public InputState Read()
+    {
+        var polled = TouchMode ? Modes.ReadTouch() : InputState.Combine(ReadKeyboard(), Gamepad.Read());
         if (_mouseTap != null || _mouseHeld != null)
             polled = InputState.Combine(polled, new InputState
             {
@@ -248,7 +233,7 @@ public sealed unsafe class SdlInput : IDisposable
                 Pointer = _mouseHeld.HasValue,
                 PointerPosition = _mouseHeld ?? default,
             });
-        return _latch.Apply(polled);
+        return _system.Apply(polled);
     }
 
     /// <summary>A simulation step has seen this frame's one-shot input (taps and latched presses).</summary>
@@ -256,7 +241,9 @@ public sealed unsafe class SdlInput : IDisposable
     {
         Touch.ConsumeTap();
         _mouseTap = null;
-        _latch.Consume();
+        _keyboard.Consume();
+        Gamepad.ConsumeOneShots();
+        _system.Consume();
     }
 
     /// <summary>
@@ -268,10 +255,17 @@ public sealed unsafe class SdlInput : IDisposable
         Touch.ReleaseAll();
         _mouseTap = null;
         _mouseHeld = null;
-        _latch.Consume();
+        _system.Consume();
+        ReleaseControllers();
     }
 
-    private bool Down(SdlScancode key) => (int)key < _keyCount && _keys[(int)key] != 0;
+    private void ReleaseControllers()
+    {
+        _keyboard.ReleaseAll();
+        Gamepad.ReleaseAll();
+    }
+
+    private bool Down(SdlScancode key) => _keyboard.Down(key, (int)key < _keyCount && _keys[(int)key] != 0);
 
     public void Dispose() => Gamepad.Dispose();
 }

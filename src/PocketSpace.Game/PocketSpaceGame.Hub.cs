@@ -150,12 +150,12 @@ public sealed partial class PocketSpaceGame
         ? new(AutoFireButton.X - 30, InteractButton.Y, 26, 26)
         : new(Width - 48 - Safe.Right, Height - 48 - Safe.Bottom, 40, 40);
 
-    public bool BrakeButtonVisible => InteractButtonVisible && (Phase == GamePhase.Home || !Config.Ship.Anchored);
+    public bool BrakeButtonAvailable => FlightButtonsAvailable && (Phase == GamePhase.Home || !Config.Ship.Anchored);
+    public bool BrakeButtonVisible => TouchUi && BrakeButtonAvailable;
 
-    /// <summary>The touch Interact button is on screen (hub flight and rounds; the cards have their own REROLL button).</summary>
-    public bool InteractButtonVisible =>
-        TouchUi && !Paused && Panel == HubPanel.None && !Departing
-        && (Phase == GamePhase.Home || (Phase == GamePhase.Playing && _cards == null));
+    /// <summary>Keep the hit areas known even before the first finger reveals the flight buttons.</summary>
+    public bool FlightButtonsAvailable => FlightControls && Phase != GamePhase.Countdown;
+    public bool InteractButtonVisible => TouchUi && FlightButtonsAvailable;
 
     /// <summary>
     /// The ship is under the player's control: the hub with no panel open, the countdown and the round, with no
@@ -253,7 +253,7 @@ public sealed partial class PocketSpaceGame
             _previousBack = input.Back;
             return;
         }
-        if (Panel is HubPanel.Trader or HubPanel.Modules)
+        if (Panel is HubPanel.Trader or HubPanel.Modules or HubPanel.Facility)
         {
             StepDock(input, dt, pausePressed, interactPressed);
             return;

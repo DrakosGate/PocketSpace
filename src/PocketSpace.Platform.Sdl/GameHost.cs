@@ -82,6 +82,9 @@ public sealed class GameHostOptions
     /// </summary>
     public Func<SdlWindow, float, bool>? SetSurfaceScale { get; init; }
 
+    /// <summary>Reconcile native view bounds before measuring the window. True if the drawable was resized.</summary>
+    public Func<SdlWindow, bool>? SyncWindowLayout { get; init; }
+
     /// <summary>
     /// The radius of the screen's rounded corners in window coordinates (iOS points), or 0. The OS safe area leaves
     /// the corners out, so the insets grow until a box tucked into any corner clears the curve. Null = square corners.
@@ -140,8 +143,10 @@ public static class GameHost
         // Internal canvas size from the window's pixel size (GDD 14.4) less the PLAY AREA margins; re-chosen whenever
         // the window resizes or the setting changes
         var playArea = PlayArea.Full;
-        Resolution CurrentResolution()
+        Resolution CurrentResolution(VulkanPresenter? activePresenter = null)
         {
+            if (options.SyncWindowLayout?.Invoke(window) == true)
+                activePresenter?.InvalidateSwapchain();
             Sdl.Video.GetWindowSizeInPixels(window, out var pw, out var ph);
             return Resolution.Choose(pw, ph, PlayMargins.For(playArea, pw, ph));
         }
@@ -229,7 +234,7 @@ public static class GameHost
         // The saved PLAY AREA from the start, so the canvas (and the pre-warm on it) is the size it will be
         playArea = game.PlayArea;
         presenter.PlayArea = playArea;
-        if (CurrentResolution() is { Width: > 0, Height: > 0 } sized && sized != resolution)
+        if (CurrentResolution(presenter) is { Width: > 0, Height: > 0 } sized && sized != resolution)
         {
             resolution = sized;
             presenter.ResizeCanvas(resolution.Width, resolution.Height);
@@ -240,13 +245,20 @@ public static class GameHost
         HostLog.Write($"[Display] canvas {canvas.Width}x{canvas.Height} (x{resolution.Scale})");
         PrewarmGpu(game, canvas, presenter); // black frames: the screen is black until the splash fades in anyway
 
-        // Android starts in touch mode unless a gamepad (e.g. built-in controls) is attached; desktop in keyboard mode
-        var input = new SdlInput(options.Mobile && !HasGamepad() ? InputDevice.Touch : InputDevice.Keyboard) { LogButtons = options.Mobile };
+        var initialDevice = HasGamepad() ? InputDevice.Gamepad : options.Mobile ? InputDevice.Touch : InputDevice.Keyboard;
+        var input = new SdlInput(initialDevice, options.Mobile) { LogButtons = options.Mobile };
         hapticInput = input;
         input.Gamepad.IsBuiltIn = options.IsBuiltInGamepad;
         input.Gamepad.Bindings = game.PadBindings; // the settings' own object: rebinding in Settings applies at once
-        var lastMode = input.ActiveDevice;
-        HostLog.Write($"[Input] start in {(input.TouchMode ? "touch" : "controller")} mode");
+        void UseDevice(InputDevice active)
+        {
+            game.ActiveDevice = active;
+            if (options.ForceTouchUi)
+                game.TouchUi = true;
+            HostLog.Write($"[Input] {active} ({(input.TouchMode ? "touch" : "controller")} mode)");
+        }
+        input.Modes.DeviceChanged += UseDevice;
+        UseDevice(initialDevice);
 
         // Split mode's second screen (HUD and menus); shown while the SECOND SCREEN setting is on
         var second = options.SecondScreen is { } makeSecond ? new SecondScreenOutput(makeSecond(window), presenter) : null;
@@ -373,6 +385,9 @@ public static class GameHost
 
             // Touch steers and fires only while the ship is flying; in menus it taps and drags
             input.Touch.Flight = game.FlightControls;
+            input.Touch.PauseButton = game.PauseButtonAvailable ? game.PauseButton : default;
+            input.Touch.StickRadius = TouchInput.RadiusFor(game.StickSize);
+            input.Touch.AutoFire = game.AutoFire;
 
             // On Android SDL blocks in here while the activity is paused, so the background / foreground events
             // arrive around the gap
@@ -392,19 +407,14 @@ public static class GameHost
                         Lifecycle(ev.type); // in case a build of SDL queues them as well
                         break;
                 }
-                input.ProcessEvent(ev, ToCanvas, game.InteractButtonVisible ? game.InteractButton : null, canvas.Width,
-                    game.InteractButtonVisible ? game.AutoFireButton : null, game.BrakeButtonVisible ? game.BrakeButton : null);
-            }
-            if (input.ActiveDevice != lastMode)
-            {
-                HostLog.Write($"[Input] {input.ActiveDevice} ({(input.TouchMode ? "touch" : "controller")} mode)");
-                lastMode = input.ActiveDevice;
+                input.ProcessEvent(ev, ToCanvas, game.FlightButtonsAvailable ? game.InteractButton : null, canvas.Width,
+                    game.FlightButtonsAvailable ? game.AutoFireButton : null, game.BrakeButtonAvailable ? game.BrakeButton : null);
             }
 
             // Window resized or rotated, or PLAY AREA changed: pick the canvas size again and rebuild the canvas-sized GPU resources
             playArea = game.PlayArea;
             presenter.PlayArea = playArea;
-            var wanted = CurrentResolution();
+            var wanted = CurrentResolution(presenter);
             if (wanted.Width > 0 && wanted.Height > 0 && (wanted.Width != canvas.Width || wanted.Height != canvas.Height))
             {
                 canvas = new Canvas(wanted.Width, wanted.Height);
@@ -498,10 +508,6 @@ public static class GameHost
                 second.Update(game, input, now);
                 second.ProcessTouches(input);
             }
-            game.TouchUi = input.TouchMode || options.ForceTouchUi;
-            input.Touch.StickRadius = TouchInput.RadiusFor(game.StickSize);
-            input.Touch.AutoFire = game.AutoFire; // the stick can start anywhere
-            game.ActiveDevice = input.ActiveDevice;
             // HAPTICS is listed with the device's haptics or a gamepad's rumble; a pulse stops on pausing or leaving the pad
             game.HapticsAvailable = options.Haptics != null || input.Gamepad.Connected;
             if (!RumbleOn())
@@ -523,6 +529,7 @@ public static class GameHost
                 state.Tap = false;
                 state.DragY = 0f;
                 input.ConsumeOneShots();
+                input.Touch.Flight = game.FlightControls;
                 state = options.Demo == null ? input.Read() : state;
             }
             if (steps > maxStepsPerFrame)

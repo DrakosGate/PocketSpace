@@ -539,6 +539,30 @@ public class MetaTests : IDisposable
     }
 
     [Fact]
+    public void FirstWorkshopTouchHitsTheDisplayedTileAndPurchaseTimeDoesNotTransfer()
+    {
+        var game = AtWorkshop();
+        Give(game, "iron", 1000);
+        var node = game.Config.Upgrades.Find("ionThrusters")!;
+        var tile = game.WorkshopLayout.Node(node.BranchIndex, node.Row);
+        var finger = new InputState { Pointer = true, PointerPosition = new(tile.X + 2, tile.Y + 1) };
+        game.ActiveDevice = InputDevice.Touch;
+        Assert.Equal(tile, game.WorkshopLayout.Node(node.BranchIndex, node.Row));
+        Assert.False(game.ShowWorkshopButton);
+        for (var i = 0; i < 20; i++)
+            game.Step(finger, Dt);
+        Assert.Equal(node, game.WorkshopSelected);
+        Assert.True(game.BuyProgress > 0.4f);
+        game.ActiveDevice = InputDevice.Gamepad;
+        Assert.True(game.ShowWorkshopButton);
+        Assert.Equal(0, game.BuyProgress);
+        for (var i = 0; i < 20; i++)
+            game.Step(new InputState { Confirm = true }, Dt);
+        Assert.Equal(0, game.Upgrades[node.Id]);
+        Assert.True(game.BuyProgress > 0.4f);
+    }
+
+    [Fact]
     public void WorkshopNavigatesAndBuysWithHoldToBuy()
     {
         var game = AtWorkshop();

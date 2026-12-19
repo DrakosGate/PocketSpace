@@ -66,6 +66,38 @@ public sealed class UpgradeValueTests
     }
 
     [Fact]
+    public void HooksShowOnlyDistantOreReelingInAcrossTheScreenEdge()
+    {
+        var g = Game("pocket");
+        Take(g, "hooks");
+        for (var i = 0; i < 60; i++)
+            g.Step(default, Dt); // past the arrival fade
+
+        g.Ship.Position = new Vector2(10, 120);
+        Drop(g, g.Width - 30); // 30 px to the left, across the seam
+        Drop(g, 5);
+        Drop(g, 5, PickupKind.Xp);
+        g.Step(default, Dt);
+        Assert.Equal(2, g.Cargo[0]);
+        var hook = Assert.Single(g.Effects, e => e.Kind == EffectKind.CargoHook);
+
+        var canvas = new Canvas((int)g.Width, (int)g.Height);
+        uint Pixel(int x) => canvas.Pixels[120 * canvas.Width + x];
+        GameRenderer.Draw(g, canvas);
+        Assert.Equal(GameRenderer.FlashColor, Pixel(canvas.Width - 15));
+        Assert.Equal(GameRenderer.FlashColor, Pixel(0));
+        Assert.NotEqual(GameRenderer.FlashColor, Pixel(canvas.Width / 2));
+
+        g.Settings.ReduceFlashes = true;
+        GameRenderer.Draw(g, canvas);
+        Assert.Equal(GameRenderer.HitFlash(hook.Color, true), Pixel(0));
+
+        for (var i = 0; i < 12; i++)
+            g.Step(default, Dt);
+        Assert.DoesNotContain(g.Effects, e => e.Kind == EffectKind.CargoHook);
+    }
+
+    [Fact]
     public void FullyUpgradedHaulerStillHasToFlyForDistantOre()
     {
         var g = Game("hauler", ("hlTractor", 5), ("hlmCargo", 15), ("flTugs", 5));

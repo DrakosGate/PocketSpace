@@ -515,6 +515,14 @@ public enum Stat
     TraderStock,
     HubRareChance,
     EmergencyWarp,
+    BlackBox,
+    Broadside,
+    Kinetic,
+    Gravity,
+    LastStand,
+    SalvageArmour,
+    Horizon,
+    ShotSpeed,
 }
 
 /// <summary>Something that feeds {stat, op, value} effects into the stat pipeline (passives and Workshop upgrades).</summary>

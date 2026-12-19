@@ -77,7 +77,8 @@ public sealed class ShipStats
             Stat.OreYield or Stat.HullRegen or Stat.LifeSteal or Stat.RefitDiscount or Stat.WarpReduction or Stat.Rerolls
                 or Stat.WeaponSlots or Stat.StartingCache or Stat.Dodge or Stat.CollisionReduction
                 or Stat.IronRange or Stat.IronDrones or Stat.TraderChance or Stat.TraderStock
-                or Stat.HubRareChance or Stat.EmergencyWarp => 0f,
+                or Stat.HubRareChance or Stat.EmergencyWarp or Stat.BlackBox or Stat.Broadside or Stat.Kinetic
+                or Stat.Gravity or Stat.LastStand or Stat.SalvageArmour or Stat.Horizon => 0f,
             _ => 1f, // multipliers
         };
 
@@ -121,6 +122,8 @@ public sealed class ShipStats
         for (var i = 0; i < StatCount; i++)
             stats._values[i] = (Base(ship, (Stat)i) + add[i]) * MathF.Max(0f, 1f + pct[i]) * mul[i];
         stats._values[(int)Stat.FireRate] *= stats[Stat.RapidCycle];
+        if (stats[Stat.Broadside] > 0)
+            stats._values[(int)Stat.FireRate] *= 0.7f;
         return stats;
     }
 

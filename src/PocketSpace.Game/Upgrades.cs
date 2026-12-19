@@ -6,6 +6,9 @@ internal static class Facilities
 {
     internal const string Exchange = "holdExchange", Hangar = "holdHangar", Lab = "holdLab", Academy = "holdAcademy";
     internal const string Livery = "holdLivery";
+    internal const string Yard = "holdYard", Office = "holdOffice", Recovery = "holdRecovery",
+        Reactor = "holdReactor", Museum = "holdMuseum";
+    internal static bool Interactive(string id) => id is Yard or Office or Recovery or Reactor or Museum;
     internal static readonly string[] All = [Exchange, Hangar, Lab, Academy, Livery];
     internal static int Slots(UpgradeLevels levels) => 1 + All.Count(id => levels[id] > 0);
 }

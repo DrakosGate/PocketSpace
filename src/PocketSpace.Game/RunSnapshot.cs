@@ -13,8 +13,8 @@ public static class RunSnapshot
 {
     public const string FileName = "run.snapshot";
 
-    /// <summary>v12 keeps Iron Drones with their pickups and active emergency warps. v11 added rolled salvage.</summary>
-    public const int Version = 12;
+    /// <summary>v13 adds expeditions, occupied orbits, corrupted rolls and wreck recovery.</summary>
+    public const int Version = 13;
 
     private const string Magic = "POCKETSPACE-RUN";
 

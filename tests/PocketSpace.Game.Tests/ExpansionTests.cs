@@ -185,6 +185,176 @@ public sealed class ExpansionTests
         Assert.Equal(2, g.Pickups.Count);
     }
 
+    private static Bullet Fire(PocketSpaceGame game)
+    {
+        game.Step(default, Dt);
+        game.Step(new InputState { Fire = true }, Dt);
+        return game.Bullets[0];
+    }
+
+    [Fact]
+    public void BroadsideRotatesBulletsAndBeamAndReducesCadence()
+    {
+        var g = Game(new ModuleRoll("broadside", ModuleRarity.Rare, 80));
+        var beam = new WeaponInstance(g.Config.FindWeapon("beam")!);
+        g.Loadout.Weapons.Add(beam);
+        var main = Fire(g);
+        Assert.Equal(3, g.Bullets.Count);
+        Assert.Equal(1 / 0.7f, g.Stats.Cooldown, 4);
+        Assert.Equal(-g.Bullets[1].Velocity, g.Bullets[2].Velocity);
+        for (int lane = 1; lane <= 2; lane++)
+        {
+            var side = g.Bullets[lane];
+            Assert.Equal(main.Damage * 0.8f, side.Damage, 4);
+            Assert.Equal(0, Vector2.Dot(main.Velocity, side.Velocity), 3);
+            var segment = g.BeamSegment(beam, lane);
+            Assert.True(Vector2.Dot(segment.End - segment.Start, side.Velocity) > 0);
+        }
+    }
+
+    [Fact]
+    public void GlassAndKineticTradeSurvivalOrStationaryDamageForPower()
+    {
+        var basic = Fire(Game()).Damage;
+        var g = Game(new ModuleRoll("glass", ModuleRarity.Legendary, 250));
+        Assert.Equal(50, g.HullHp);
+        Assert.Equal(3.5f * basic, Fire(g).Damage, 4);
+        var battery = new ModuleRoll("kinetic", ModuleRarity.Rare, 150);
+        Assert.Equal(0.65f * basic, Fire(Game(battery)).Damage, 4);
+        g = Game(battery);
+        g.Ship.Velocity = new(0, g.Stats.MaxSpeed);
+        Assert.InRange(Fire(g).Damage, basic * 2.3f, basic * 2.501f);
+    }
+
+    [Fact]
+    public void EventHorizonFrontLoadsDamageAndSlowsShotsOverTime()
+    {
+        var g = Game(new ModuleRoll("horizon", ModuleRarity.Rare, 175));
+        var initial = Fire(g);
+        var regular = Fire(Game());
+        Assert.True(initial.Damage > 2 * regular.Damage);
+        for (int i = 0; i < 12; i++)
+            g.Step(default, Dt);
+        Assert.True(g.Bullets[0].Velocity.Length() < initial.Velocity.Length());
+        Assert.True(g.Bullets[0].Damage < initial.Damage);
+        Assert.True(g.RestoreRun(g.CaptureRun()));
+        Assert.Equal(initial.Damage * MathF.Exp(-3 * Dt * 12), g.Bullets[0].Damage, 3);
+    }
+
+    [Theory]
+    [InlineData(75, 0)]
+    [InlineData(76, 1)]
+    public void LastStandRequiresLessThanQuarterHull(int damage, float bonus)
+    {
+        var g = Game(new ModuleRoll("stand", ModuleRarity.Rare, 100));
+        g.Config.Difficulty.Combat.EliteDamage = damage;
+        g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position });
+        g.Step(default, Dt);
+        Assert.Equal(bonus, g.StandBonus);
+        Assert.True(g.HullDamaged);
+        Assert.Equal(Fire(Game()).Damage * (1 + bonus), Fire(g).Damage, 3);
+        var weapon = g.Loadout.Weapons[0];
+        Assert.Equal(weapon.Stats.Cooldown / (1 + bonus), weapon.Cooldown, 4);
+    }
+
+    [Fact]
+    public void SalvageArmourWaitsForSafetyAndOnlySpendsRunIron()
+    {
+        var g = Game(new ModuleRoll("salvage", ModuleRarity.Rare, 50));
+        g.Bank.Amounts[0] = 80;
+        g.Cargo[0] = 9;
+        Assert.Equal(1, g.ArmorPlates);
+        Rock(g, Vector2.Zero);
+        g.Step(default, Dt);
+        Assert.Equal(0, g.ArmorPlates);
+        Assert.False(g.HullDamaged);
+        g.Cargo[0] = 10;
+        for (int i = 0; i < 300; i++)
+            g.Step(default, Dt);
+        Assert.Equal(0, g.ArmorPlates);
+        g.Cargo[0] = 9;
+        for (int i = 0; i < 90; i++)
+            g.Step(default, Dt);
+        Assert.Equal(0, g.ArmorPlates);
+        g.Cargo[0]++;
+        g.Step(default, Dt);
+        Assert.Equal(1, g.ArmorPlates);
+        Assert.Equal(0, g.Cargo[0]);
+        Assert.Equal(80, g.Bank.Amounts[0]);
+    }
+
+    [Fact]
+    public void GravitonCoreProtectsCapturedRockUntilItStrikesAnother()
+    {
+        var g = Game(new ModuleRoll("gravity", ModuleRarity.Epic, 270));
+        Rock(g, Vector2.Zero);
+        g.Step(default, Dt);
+        Assert.Equal(100, g.HullHp);
+        Assert.Equal(1, Assert.Single(g.Asteroids).Orbit);
+        Assert.True(g.RestoreRun(g.CaptureRun()));
+        g.Resume();
+        var captive = Assert.Single(g.Asteroids);
+        Assert.Equal(1, captive.Orbit);
+        Assert.False(g.Hittable(captive));
+        var target = Rock(g, captive.Position - g.Ship.Position, AsteroidSize.Medium);
+        target.Hp = 100;
+        g.Step(default, Dt);
+        Assert.DoesNotContain(captive, g.Asteroids);
+        Assert.Equal(81.5f, target.Hp, 3);
+    }
+
+    [Fact]
+    public void CorruptionChangesBenefitAndPenaltyTogether()
+    {
+        var g = Game(new ModuleRoll("bore", ModuleRarity.Epic, 200, true));
+        Assert.Equal(4, g.Stats[Stat.ProjectileSize]);
+        Assert.Equal(Fire(Game()).Velocity.Length() * 0.6f, Fire(g).Velocity.Length(), 3);
+        var corrupted = Game(new ModuleRoll("focus", ModuleRarity.Rare, 130, true));
+        Assert.Equal(70, corrupted.HullHp);
+        Assert.Equal(3.6f, corrupted.Stats.Damage, 3);
+    }
+
+    [Fact]
+    public void ReactorChangesThreatOrSpeedAndCopperRushSurvivesResume()
+    {
+        var g = Game();
+        g.Config.Difficulty.BudgetBase = 10;
+        float target = g.ThreatTarget;
+        g.Upgrades["holdReactor"] = g.Upgrades["holdOffice"] = 1;
+        g.Bank.Hold.Experiment = Experiment.Overrun;
+        g.StartRound(17, false, "calm");
+        Assert.Equal(target * 1.8f, g.ThreatTarget, 3);
+
+        g.Config.Difficulty.BudgetBase = 0;
+        g.Bank.Hold.Experiment = Experiment.Velocity;
+        g.Bank.Hold.Contract = Contract.Copper;
+        g.StartRound(18, false, "calm");
+        var moving = Rock(g, new(80, 0));
+        moving.BaseVelocity = new(10, 0);
+        g.Step(default, Dt);
+        g.Step(default, Dt);
+        Assert.Equal(16, moving.Velocity.Length(), 3);
+        g.Asteroids.Clear();
+        var copper = g.Config.Asteroids.Types.First(t => t.Id == "copper");
+        for (int i = 0; i < 100; i++)
+        {
+            var rock = Rock(g, new(55, 0));
+            rock.Type = copper;
+            g.Bullets.Add(new Bullet { Life = 1, Position = rock.Position, Damage = 15 });
+            g.Step(default, Dt);
+            g.Pickups.Clear();
+            if (i == 49)
+            {
+                Assert.True(g.RestoreRun(g.CaptureRun()));
+                g.Resume();
+                Assert.Equal(50, g.CopperBroken);
+            }
+        }
+        Assert.Equal("COPPER 100/100", g.ContractStatus);
+        g.ReturnEarly();
+        Assert.Equal(1, g.Bank.Hold.ContractsWon);
+    }
+
     [Fact]
     public void OldSaveKeepsPurchasedFeaturesAndFittedSlots()
     {

@@ -19,13 +19,17 @@ public sealed record ModuleDef(string Id, string Name, ModuleRarity Rarity, int 
 
     public ModuleRoll Legacy => new(Id, Rarity, OriginalAmount);
     public ModuleRarity Lowest => Rarity == ModuleRarity.Legendary ? Rarity : ModuleRarity.Common;
-    public ModuleRarity Highest => Rarity == ModuleRarity.Legendary ? Rarity : ModuleRarity.Epic;
+    public ModuleRarity Highest => ModuleRarity.Legendary; // Above Epic requires fusion for ordinary types.
 
     public (int Min, int Max) Range(ModuleRarity tier)
     {
         if (tier < Lowest || tier > Highest)
             throw new ArgumentOutOfRangeException(nameof(tier));
         int min = Minimum + (tier - Lowest) * BandSize;
+        if (tier == ModuleRarity.Legendary && Id is "trade" or "box")
+            return (100, 100);
+        if (tier == ModuleRarity.Legendary && Id == "glass")
+            return (250, 250);
         return (min, min + BandSize - 1);
     }
 
@@ -59,6 +63,14 @@ public sealed record ModuleDef(string Id, string Name, ModuleRarity Rarity, int 
             "supply" => $"+{amount} Trader Ore stock",
             "prospector" => $"{amount} Rare Rocks around The Hold",
             "escape" => $"Auto Warp at 25% Hull  -{amount} Time",
+            "box" => $"Save 1 fitting  {amount} to save 2",
+            "glass" => $"+{amount} Damage  -50% Hull",
+            "broadside" => $"Side guns at {amount}  -30% Fire Rate",
+            "kinetic" => $"-35% at rest to +{amount} at speed",
+            "gravity" => $"Orbit small rocks  +{amount} impact",
+            "stand" => $"+{amount} Damage, Rate and Speed",
+            "salvage" => $"Repair Plates  -{amount} Iron cost",
+            "horizon" => $"+{amount} initial shot damage",
             "diadem" => "+1 Weapon or Support" + Bonus("Damage"),
             "locker" => $"+{amount} storage per Ore",
             "freight" => $"+{amount} Stow per Ore",
@@ -88,7 +100,7 @@ public sealed record ModuleDef(string Id, string Name, ModuleRarity Rarity, int 
     }
 }
 
-public sealed record ModuleRoll(string Id, ModuleRarity Rarity, int Amount)
+public sealed record ModuleRoll(string Id, ModuleRarity Rarity, int Amount, bool Corrupted = false)
 {
     public override string ToString() => $"{Rarity} {Id} ({Amount})";
 
@@ -101,14 +113,19 @@ public sealed record ModuleRoll(string Id, ModuleRarity Rarity, int Amount)
 
     internal bool Valid()
     {
-        if (Modules.Find(Id) is not { } def || Rarity < def.Lowest || Rarity > def.Highest)
+        if (Modules.Find(Id) is not { } def || Rarity < def.Lowest || Rarity > def.Highest ||
+            Corrupted && !CanCorrupt)
             return false;
         var (min, max) = def.Range(Rarity);
         return Amount >= min && Amount <= max || this == def.Legacy;
     }
 
     [JsonIgnore]
-    public string Benefit => Definition.Describe(Amount == 0 ? "" : Definition.Number(Amount));
+    public string Benefit => Definition.Describe(Power == 0 ? "" : Definition.Number(Power))
+        + (Corrupted ? Id == "bore" ? "  -40% shot speed" : "  -30% Hull" : "");
+
+    internal bool CanCorrupt => Id is "bore" or "jaw" or "focus" or "kinetic";
+    internal int Power => !Corrupted ? Amount : Id == "bore" ? Amount + 100 : Amount * 2;
 
     internal int FocusPenalty => Id == "focus" ? 60 - 5 * (int)Rarity : 0;
     internal int IronDrones => Id == "drones" ? 2 + (int)Rarity : 0;
@@ -121,14 +138,20 @@ public sealed record ModuleRoll(string Id, ModuleRarity Rarity, int Amount)
             result.Effects.Add(new EffectDef { ParsedStat = fixedStat, ParsedOp = StatOp.Add, Value = 1 });
         if (Id == "rapid")
             result.Effects.Add(new EffectDef { ParsedStat = Stat.RapidCycle, ParsedOp = StatOp.Mul, Value = 2 });
+        if (Id == "glass")
+            result.Effects.Add(new EffectDef { ParsedStat = Stat.Hull, ParsedOp = StatOp.Mul, Value = 0.5f });
+        if (Corrupted)
+            result.Effects.Add(new EffectDef { ParsedStat = Id == "bore" ? Stat.ShotSpeed : Stat.Hull,
+                ParsedOp = StatOp.Mul, Value = Id == "bore" ? 0.6f : 0.7f });
         if (IronDrones > 0)
             result.Effects.Add(new EffectDef { ParsedStat = Stat.IronDrones, ParsedOp = StatOp.Add, Value = IronDrones });
         var percent = def.Stat is Stat.TurnSpeed or Stat.RareWeight or Stat.FireRate or Stat.Damage or Stat.XpGain
             or Stat.ProjectileSize;
         var scale = percent || def.Stat is Stat.OreYield or Stat.WarpReduction or Stat.Dodge or Stat.CollisionReduction
-            or Stat.HubRareChance or Stat.EmergencyWarp;
+            or Stat.HubRareChance or Stat.EmergencyWarp or Stat.BlackBox or Stat.Broadside or Stat.Kinetic
+            or Stat.Gravity or Stat.LastStand or Stat.SalvageArmour or Stat.Horizon;
         result.Effects.Add(new EffectDef { ParsedStat = def.Stat, ParsedOp = percent ? StatOp.Pct : StatOp.Add,
-            Value = scale ? Amount / 100f : Amount, LossPerExtraWeapon = FocusPenalty });
+            Value = scale ? Power / 100f : Power, LossPerExtraWeapon = FocusPenalty });
         return result;
     }
 }
@@ -137,6 +160,7 @@ public sealed record ModuleRoll(string Id, ModuleRarity Rarity, int Amount)
 public static class Modules
 {
     public const string Hold = "hold";
+    public static int PlateCost(float discount) => Math.Max(1, (int)MathF.Round(20 * (1 - discount)));
     public static int HoldSlots => 1 + Facilities.All.Length;
     public const string Beacon = "distress";
     public static readonly IReadOnlyList<ModuleDef> All = Array.AsReadOnly<ModuleDef>(
@@ -152,6 +176,14 @@ public static class Modules
         new("evasion", "Evasion", ModuleRarity.Epic, 1, false, true, "The Crown", Stat.Dodge, 8, 8, 36),
         new("plating", "Impact Plating", ModuleRarity.Rare, 1, false, true, "Motherlode", Stat.CollisionReduction, 20, 15, 60),
         new("escape", "Emergency Warp", ModuleRarity.Rare, 1, false, true, "Splitjaw", Stat.EmergencyWarp, 20, 15, 60),
+        new("box", "Black Box", ModuleRarity.Rare, 1, false, true, "Motherlode", Stat.BlackBox, 20, 20, 70),
+        new("glass", "Glass Reactor", ModuleRarity.Epic, 2, false, true, "The Crown", Stat.Damage, 100, 37, 235),
+        new("broadside", "Broadside", ModuleRarity.Rare, 1, false, true, "Splitjaw", Stat.Broadside, 40, 15, 80),
+        new("kinetic", "Kinetic Battery", ModuleRarity.Rare, 1, false, true, "Motherlode", Stat.Kinetic, 60, 35, 150),
+        new("gravity", "Graviton Core", ModuleRarity.Epic, 1, false, true, "The Crown", Stat.Gravity, 60, 60, 270),
+        new("stand", "Last Stand", ModuleRarity.Rare, 1, false, true, "Splitjaw", Stat.LastStand, 40, 25, 105),
+        new("salvage", "Salvage Armour", ModuleRarity.Rare, 1, false, true, "Motherlode", Stat.SalvageArmour, 10, 16, 50, Stat.Armor),
+        new("horizon", "Event Horizon", ModuleRarity.Rare, 1, false, true, "Splitjaw", Stat.Horizon, 75, 40, 175),
         new("diadem", "Diadem", ModuleRarity.Legendary, 2, false, true, "The Crown", Stat.Damage, 8, 8, 0, Stat.WeaponSlots),
         new("locker", "Ore Locker", ModuleRarity.Common, 1, true, false, "Rivet", Stat.BaseCapacity, 120, 61, 150),
         new("freight", "Freight Rig", ModuleRarity.Uncommon, 1, true, false, "Kite", Stat.HoldCapacity, 8, 5, 15),
@@ -174,6 +206,23 @@ public static class Modules
         _ => 2
     };
 
+    public static string Specialty(string ship) => ship switch
+    {
+        "hauler" => "Industry", "destroyer" => "Weapons", "carrier" => "Drones",
+        "interceptor" => "Flight", "swordfish" => "Impact", "turret" => "Gunnery", _ => "Utility"
+    };
+
+    public static bool SpecialtyFits(string ship, string id) => ship switch
+    {
+        "hauler" => id is "salvage" or "bulkhead" or "plating",
+        "destroyer" => id is "broadside" or "bore" or "glass" or "jaw" or "rapid" or "focus",
+        "carrier" => id is "drones" or "salvage" or "gravity",
+        "interceptor" => id is "vanes" or "kinetic" or "evasion",
+        "swordfish" => id is "plating" or "shell" or "kinetic" or "stand",
+        "turret" => id is "jaw" or "focus" or "bore" or "horizon" or "broadside",
+        _ => id is "escape" or "box" or Beacon
+    };
+
     public static ModuleRoll? Drop(int seed, int stage, bool beaconCleared = false)
     {
         var random = new Random(unchecked(seed ^ (stage + 1) * 0x1f123bb5));
@@ -185,7 +234,8 @@ public static class Modules
             if (extra?.Rarity != ModuleRarity.Legendary)
                 drop = extra;
         }
-        return drop?.Roll(random);
+        var item = drop?.Roll(random);
+        return item is { CanCorrupt: true } && random.Next(6) == 0 ? item with { Corrupted = true } : item;
 
         ModuleDef? Reward(int roll) => stage switch
         {
@@ -194,17 +244,25 @@ public static class Modules
             0 when roll < 500 => Find("focus"),
             0 when roll < 600 => Find("plating"),
             0 when roll < 700 => Find("drones"),
+            0 when roll < 770 => Find("box"),
+            0 when roll < 840 => Find("kinetic"),
+            0 when roll < 910 => Find("salvage"),
             1 when roll < 180 => Find("jaw"),
             1 when roll < 330 => Find("relay"),
             1 when roll < 430 => Find("rapid"),
             1 when roll < 530 => Find("bore"),
             1 when roll < 630 => Find("supply"),
             1 when roll < 730 => Find("escape"),
+            1 when roll < 790 => Find("broadside"),
+            1 when roll < 850 => Find("stand"),
+            1 when roll < 910 => Find("horizon"),
             2 when roll < 5 => Find("diadem"),
             2 when roll < 305 => Find("court"),
             2 when roll < 455 => Find("evasion"),
             2 when roll < 605 => Find("trade"),
             2 when roll < 705 => Find("prospector"),
+            2 when roll < 805 => Find("glass"),
+            2 when roll < 905 => Find("gravity"),
             _ => null
         };
     }
@@ -236,6 +294,7 @@ public sealed class TraderVisit
         {
             0 => ("Rivet", Canvas.ParseHex("#f9a55f"), new[] { 96, 25, 12, 6, 3, 1 }, roll < 650 ? "bulkhead" : "locker"),
             1 => ("Kite", Canvas.ParseHex("#58e3d1"), new[] { 64, 42, 24, 10, 5, 2 }, roll < 500 ? "vanes" : "freight"),
+            3 => ("Nomad", Canvas.ParseHex("#ffc65e"), new[] { 28, 20, 32, 28, 18, 16 }, roll < 500 ? "vanes" : "distress"),
             _ => ("Vesper", Canvas.ParseHex("#cc9bff"), new[] { 36, 22, 14, 12, 10, 8 }, roll < 2 ? "foundry" : "distress")
         };
         _item = Modules.Find(Offer)!.Roll(new Random(seed ^ 0x639fa273));
@@ -243,6 +302,8 @@ public sealed class TraderVisit
             Stock[i] += (Stock[i] * stockBonus + 99) / 100;
         InitialStock = (int[])Stock.Clone();
     }
+
+    internal static TraderVisit Nomad(int seed, int stockBonus) => new(seed, 3, new Random(seed).Next(1000), 0, stockBonus);
 
     public static TraderVisit? Roll(int seed, int chance = 0, int stockBonus = 0)
     {
@@ -298,6 +359,7 @@ public sealed class TraderVisit
         foreach (int n in Paid) paid.Add((JsonNode)JsonValue.Create(n)!);
         return new JsonObject { ["seed"] = VisitSeed, ["stock"] = stock, ["paid"] = paid,
             ["chance"] = _chance, ["stockBonus"] = _stockBonus,
+            ["nomad"] = Name == "Nomad",
             ["opened"] = Opened, ["sold"] = Sold };
     }
 
@@ -306,8 +368,10 @@ public sealed class TraderVisit
         int chance = 0, stockBonus = 0;
         if (obj?["seed"] is not JsonValue s || !s.TryGetValue<int>(out var seed)
             || obj["chance"] is JsonValue c && (!c.TryGetValue(out chance) || chance is < 0 or > 100)
-            || obj["stockBonus"] is JsonValue b && (!b.TryGetValue(out stockBonus) || stockBonus is < 0 or > 200)
-            || Roll(seed, chance, stockBonus) is not { } visit
+            || obj["stockBonus"] is JsonValue b && (!b.TryGetValue(out stockBonus) || stockBonus < 0 ||
+                stockBonus > Modules.Find("supply")!.Range(ModuleRarity.Legendary).Max)
+            || (obj["nomad"] is JsonValue flag && flag.TryGetValue<bool>(out bool special) && special
+                ? Nomad(seed, stockBonus) : Roll(seed, chance, stockBonus)) is not { } visit
             || obj["stock"] is not JsonArray { Count: 6 } stock || obj["paid"] is not JsonArray { Count: 6 } paid
             || obj["sold"] is not JsonValue sold || !sold.TryGetValue<bool>(out var bought))
             return null;

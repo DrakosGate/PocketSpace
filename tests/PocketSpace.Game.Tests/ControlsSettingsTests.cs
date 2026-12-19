@@ -282,6 +282,7 @@ public class ControlsSettingsTests : IDisposable
     public void HintListsTheCurrentGamepadBindings()
     {
         var game = NewGame(new MemorySaveStorage());
+        game.Settings.ControllerType = ControllerType.Xbox;
         game.ActiveDevice = InputDevice.Gamepad;
         game.Settings.Pad.Assign(PadAction.Shoot, PadButton.RT);
         game.Settings.Pad.Assign(PadAction.Leave, PadButton.LB);
@@ -291,8 +292,84 @@ public class ControlsSettingsTests : IDisposable
         Assert.Contains(("HOLD LB", "Return to The Hold"), lines);
         Assert.Contains(("STICK UP OR RB", "THRUST"), lines);
         Assert.Contains("LB", game.ControlsHintFooter);
+        game.ActiveDevice = InputDevice.Touch;
+        Assert.Contains(("HOLD RIGHT SIDE", "SHOOT"), game.ControlsHintLines());
+        game.ActiveDevice = InputDevice.Gamepad;
+        Assert.Equal(lines, game.ControlsHintLines());
         game.ActiveDevice = InputDevice.Keyboard;
         Assert.Contains(("SPACE", "SHOOT"), game.ControlsHintLines());
+    }
+
+    [Theory]
+    [InlineData(ControllerType.Nintendo, "B A Y X L R ZL ZR", "+", "-")]
+    [InlineData(ControllerType.Psx, "× ○ □ △ L1 R1 L2 R2", "START", "SELECT")]
+    [InlineData(ControllerType.Xbox, "A B X Y LB RB LT RT", "MENU", "VIEW")]
+    public void ControllerLabelsFollowButtonPositions(ControllerType type, string buttons, string start, string select)
+    {
+        var game = NewGame(new MemorySaveStorage());
+        game.ActiveDevice = InputDevice.Gamepad;
+        game.Settings.ControllerType = type;
+        var labels = game.PadLabels;
+        Assert.Equal(buttons, string.Join(" ", PadBindings.Assignable.Select(b => labels[b])));
+        Assert.Equal(start, labels.Start);
+        Assert.Equal(select, labels.Select);
+        Assert.Equal(labels[PadButton.A], labels.Confirm);
+        Assert.Equal(labels[PadButton.B], labels.Back);
+        Assert.Contains((labels.Confirm, "SHOOT"), game.ControlsHintLines());
+        Assert.Contains(($"HOLD {labels[PadButton.LT]}", "TURN WITHOUT THRUST"), game.ControlsHintLines());
+        Assert.Equal($"{labels.Confirm}  OK      {labels[PadButton.Y]}  NEVER SHOW AGAIN", game.ControlsHintFooter);
+        Assert.Equal($"{labels.Confirm}/{labels[PadButton.RT]}", labels.Fire(game.PadBindings));
+
+        game.PadBindings.Assign(PadAction.Leave, PadButton.RT);
+        Assert.Equal(labels.Confirm, labels.Fire(game.PadBindings));
+        game.PadBindings.Assign(PadAction.Leave, PadButton.A);
+        Assert.Equal($"{labels.Confirm}  OK", game.ControlsHintFooter);
+    }
+
+    [Fact]
+    public void ControllerTypeChangesPromptsAndPersistsWithoutRemapping()
+    {
+        var storage = new MemorySaveStorage();
+        storage.WriteAtomic(SaveSystem.FileName, """{ "version": 1, "settings": { "padBindings": { "shoot": "x" } } }""");
+        var game = NewGame(storage);
+        game.ActiveDevice = InputDevice.Gamepad;
+        ToHub(game);
+        OpenSettings(game);
+        SelectSettingsRow(game, SettingsRow.ControllerType);
+        Assert.Equal(ControllerType.Nintendo, game.ControllerType);
+        Assert.Contains(("Y", "SHOOT"), game.ControlsHintLines());
+
+        game.Step(new InputState { Turn = -1f }, Dt);
+        Assert.Equal(ControllerType.Xbox, game.ControllerType);
+        Assert.Contains(("X", "SHOOT"), game.ControlsHintLines());
+        game.Step(default, Dt);
+        game.Step(new InputState { Turn = 1f }, Dt);
+        Assert.Equal(ControllerType.Nintendo, game.ControllerType);
+        game.Step(default, Dt);
+        game.Step(new InputState { Confirm = true }, Dt);
+        Assert.Equal(ControllerType.Psx, game.ControllerType);
+        Assert.Contains(("□", "SHOOT"), game.ControlsHintLines());
+        game.Step(new InputState { Back = true }, Dt);
+
+        var reloaded = NewGame(storage);
+        Assert.Equal(ControllerType.Psx, reloaded.ControllerType);
+        Assert.Equal(PadButton.X, reloaded.PadBindings.Shoot);
+        Assert.Equal(PadButton.Y, reloaded.PadBindings.Leave);
+    }
+
+    [Fact]
+    public void PsxSymbolsRenderAtTheirMeasuredWidth()
+    {
+        var shapes = new HashSet<string>();
+        foreach (var symbol in new[] { "×", "○", "□", "△" })
+        {
+            var canvas = new Canvas(5, 5);
+            canvas.TextFixed(symbol, 0, 0, GameRenderer.TextColor);
+            Assert.Contains(GameRenderer.TextColor, canvas.Pixels);
+            Assert.True(shapes.Add(string.Join(",", canvas.Pixels)));
+            Assert.Equal(5, PixelFont.MeasurePixels(symbol, 1));
+        }
+        Assert.Equal(30, PixelFont.MeasurePixels("×/○", 2)); // 5 + 3 + 5 columns and two gaps, doubled
     }
 
     // ---------------------------------------------------------------- bindings
@@ -367,9 +444,10 @@ public class ControlsSettingsTests : IDisposable
     {
         var storage = new MemorySaveStorage();
         storage.WriteAtomic(SaveSystem.FileName,
-            """{ "version": 1, "settings": { "padBindings": { "shoot": "y", "leave": "y" }, "textSize": "huge", "stickSize": "huge", "playArea": "tiny" } }""");
+            """{ "version": 1, "settings": { "padBindings": { "shoot": "y", "leave": "y" }, "textSize": "huge", "stickSize": "huge", "playArea": "tiny", "controllerType": "99" } }""");
         var game = NewGame(storage);
         Assert.True(game.PadBindings.IsDefault);
+        Assert.Equal(ControllerType.Nintendo, game.ControllerType);
         Assert.Equal(TextSize.Normal, game.TextSize);
         Assert.Equal(StickSize.Normal, game.StickSize);
         Assert.Equal(PlayArea.Full, game.PlayArea);

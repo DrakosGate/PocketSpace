@@ -93,9 +93,9 @@ public sealed partial class PocketSpaceGame
                     Kind = ProjectileKind.Shrapnel,
                     LaunchKey = key,
                     Position = Wrap(at),
-                    Velocity = reach > 0f ? carry + dir * (reach / ringLife) : dir * Rand(150f, 210f),
+                    Velocity = (reach > 0f ? carry + dir * (reach / ringLife) : dir * Rand(150f, 210f)) * Stats[Stat.ShotSpeed],
                     Life = reach > 0f ? ringLife : Rand(0.2f, 0.32f),
-                    Damage = damage,
+                    Damage = reach > 0 ? damage : damage * (1 + Stats[Stat.Horizon]),
                     LastHit = from, // flies out of the rock it came from
                     Tint = color,
                 }
@@ -144,7 +144,7 @@ public sealed partial class PocketSpaceGame
     /// <summary>A rock that can be hit / targeted: everything except a comet (or part of the entering Motherlode)
     /// still outside the screen.</summary>
     public bool Hittable(Asteroid a) =>
-        (!a.Type.Comet && (a.BossPart == BossPart.None || Boss is not { Entering: true })) || OnScreen(a.Position, 0f);
+        a.Orbit == 0 && ((!a.Type.Comet && (a.BossPart == BossPart.None || Boss is not { Entering: true })) || OnScreen(a.Position, 0f));
 
     private bool OnScreen(Vector2 p, float margin) =>
         p.X >= -margin && p.Y >= -margin && p.X <= Width + margin && p.Y <= Height + margin;

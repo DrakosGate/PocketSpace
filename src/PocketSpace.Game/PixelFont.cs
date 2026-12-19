@@ -25,9 +25,14 @@ public static class PixelFont
     public const int GlyphHeight = 5;
     public const int Advance = GlyphWidth + 1;
 
-    // Each glyph is 5 rows of 3 bits, top row first
+    // Each glyph is 5 rows of 3 bits, top row first. PSX symbols use 5 columns to keep the shapes distinct.
+    private const string WideGlyphs = "×○□△";
     private static readonly Dictionary<char, string> Glyphs = new()
     {
+        ['×'] = "10001" + "01010" + "00100" + "01010" + "10001",
+        ['○'] = "01110" + "10001" + "10001" + "10001" + "01110",
+        ['□'] = "11111" + "10001" + "10001" + "10001" + "11111",
+        ['△'] = "00100" + "01010" + "01010" + "10001" + "11111",
         ['0'] = "111101101101111",
         ['1'] = "010110010010111",
         ['2'] = "111001111100111",
@@ -128,7 +133,7 @@ public static class PixelFont
 
     /// <summary>Width at an exact pixel scale (no text-size setting).</summary>
     public static int MeasurePixels(string text, int pixelScale) =>
-        text.Length == 0 ? 0 : (text.Length * Advance - 1) * pixelScale;
+        text.Length == 0 ? 0 : (text.Length * Advance + 2 * text.AsSpan().CountAny(WideGlyphs) - 1) * pixelScale;
 
     /// <summary>Glyph height at logical size <paramref name="scale"/>.</summary>
     public static int Height(int scale = 1) => GlyphHeight * Scaled(scale);
@@ -180,12 +185,16 @@ public static class PixelFont
     {
         foreach (var raw in text)
         {
+            var width = GlyphWidth;
             if (Glyphs.TryGetValue(raw, out var bits))
+            {
+                width = bits.Length / GlyphHeight;
                 for (var row = 0; row < GlyphHeight; row++)
-                for (var col = 0; col < GlyphWidth; col++)
-                    if (bits[row * GlyphWidth + col] == '1')
+                for (var col = 0; col < width; col++)
+                    if (bits[row * width + col] == '1')
                         canvas.FillRect(x + col * scale, y + row * scale, scale, scale, color);
-            x += Advance * scale;
+            }
+            x += (width + 1) * scale;
         }
     }
 }

@@ -28,7 +28,7 @@ internal static class MatchedRound
         var view = config.FindShip(profile.Ship).View;
         // Older logs recorded the contents of a four-slot Hold without the facilities.
         int slots = profile.FittedModules is { Length: > 0 } rolls
-            ? rolls.Sum(m => Modules.Find(m.Id) is { ForHold: true } def ? def.Slots : 0)
+            ? rolls.Skip(profile.ShipModuleCount ?? 0).Sum(m => Modules.Find(m.Id) is { ForHold: true } def ? def.Slots : 0)
             : profile.Permanent.Where(p => p.Key.StartsWith("module/", StringComparison.Ordinal))
                 .Sum(p => Modules.Find(p.Key["module/".Length..]) is { ForHold: true } def ? def.Slots * p.Value : 0);
         if (slots is > 1 and <= 4 && !view.Hold.Upgrades.Any(u => profile.Permanent.ContainsKey(u.Id)))
@@ -42,6 +42,8 @@ internal static class MatchedRound
                 game.SetPlayfieldSize(profile.Width, profile.Height);
                 game.Settings.Controls = Enum.Parse<ControlScheme>(profile.Controls);
                 game.Settings.AutoFire = profile.AutoFire;
+                game.Bank.Hold.Contract = profile.Contract;
+                game.Bank.Hold.Experiment = profile.Experiment;
                 foreach (var (id, rank) in profile.Permanent)
                     if (!id.StartsWith("module/", StringComparison.Ordinal))
                         game.Upgrades[id] = rank;
@@ -57,10 +59,12 @@ internal static class MatchedRound
                         if (!game.Bank.Modules.RestoreFitted(m.ForHold ? Modules.Hold : profile.Ship, m.Id))
                             throw new InvalidDataException($"Invalid {id} count for {profile.Ship}");
                 }
+                int index = 0;
                 foreach (var item in profile.FittedModules ?? [])
                 {
                     var def = Modules.Find(item.Id) ?? throw new InvalidDataException($"Unknown {item.Id}");
-                    if (!game.Bank.Modules.RestoreFitted(def.ForHold ? Modules.Hold : profile.Ship, item))
+                    bool onShip = profile.ShipModuleCount is { } countOnShip ? index++ < countOnShip : !def.ForHold;
+                    if (!game.Bank.Modules.RestoreFitted(onShip ? profile.Ship : Modules.Hold, item))
                         throw new InvalidDataException($"Invalid {item.Id} roll for {profile.Ship}");
                 }
                 BalanceLog? result = null;
@@ -162,5 +166,6 @@ internal static class MatchedRound
 
     private sealed record Profile(string Source, Settings Round);
     private sealed record Settings(int Schema, string Ship, string Sector, int Width, int Height,
-        string Controls, bool AutoFire, float Start, float Limit, Dictionary<string, int> Permanent, ModuleRoll[]? FittedModules);
+        string Controls, bool AutoFire, float Start, float Limit, Dictionary<string, int> Permanent, ModuleRoll[]? FittedModules,
+        int? ShipModuleCount, Contract Contract, Experiment Experiment);
 }

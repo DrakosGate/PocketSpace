@@ -140,12 +140,14 @@ public sealed partial class PocketSpaceGame
     {
         var layout = Dock;
         bool parts = Panel == HubPanel.Modules;
+        bool facility = Panel == HubPanel.Facility;
         bool back = input.Back && !_previousBack;
         _previousBack = input.Back;
-        if (back || pausePressed || interactPressed || (input.Tap && (parts ? ModuleLayout.Close : layout.Close).Contains(input.TapPosition)))
+        if (back || pausePressed || (interactPressed && !input.Confirm) ||
+            (input.Tap && (parts || facility ? ModuleLayout.Close : layout.Close).Contains(input.TapPosition)))
         {
             ClosePanel();
-            if (parts)
+            if (parts || facility)
                 OpenWorkshop();
             return;
         }
@@ -157,6 +159,11 @@ public sealed partial class PocketSpaceGame
             _dockContact = -1;
         }
         int dy = _navY.Step(input.Vertical, dt), dx = _navX.Step(input.Turn, dt);
+        if (facility)
+        {
+            StepFacility(input, dx, dy, press, dt);
+            return;
+        }
         if (parts)
         {
             StepModules(input, dx, dy, press && !_tradeLatched);

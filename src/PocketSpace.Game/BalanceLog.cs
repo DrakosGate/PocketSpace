@@ -42,6 +42,9 @@ public sealed class BalanceLog
     public float Limit { get; init; }
     public Dictionary<string, int> Permanent { get; init; } = [];
     public ModuleRoll[] FittedModules { get; init; } = [];
+    public int ShipModuleCount { get; init; }
+    public Experiment Experiment { get; init; }
+    public Contract Contract { get; init; }
     public List<Decision> Decisions { get; init; } = [];
     public List<Impact> Impacts { get; init; } = [];
     public Dictionary<string, Output> Sources { get; init; } = [];
@@ -130,6 +133,9 @@ public sealed class BalanceLog
         Start = game.RoundTime;
         Limit = game.RoundDuration;
         FittedModules = [.. game.Bank.Modules.Active(Ship)];
+        ShipModuleCount = game.Bank.Modules.Fitted(Ship).Count;
+        Experiment = game.ActiveExperiment;
+        Contract = game.ActiveContract;
         Permanent = game.OwnedPermanent().GroupBy(u => u.Def.Id).ToDictionary(g => g.Key, g => g.Sum(u => u.Level));
     }
 

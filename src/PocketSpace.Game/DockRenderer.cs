@@ -23,7 +23,7 @@ internal static partial class DockRenderer
     {
         int x = (int)g.TraderPosition.X, y = (int)g.TraderPosition.Y;
         var tint = visitor.Color;
-        var width = visitor.Name switch { "Rivet" => 9, "Kite" => 13, _ => 7 };
+        var width = visitor.Name switch { "Rivet" => 9, "Kite" => 13, "Nomad" => 11, _ => 7 };
         var glow = Scale(tint, 0.7f + 0.25f * MathF.Sin(g.Time * 4));
         c.FillRect(x - width, y - 1, width * 2 + 1, 4, DimColor);
         for (var side = -1; side <= 1; side += 2)
@@ -37,6 +37,8 @@ internal static partial class DockRenderer
             c.FillRect(sx - 2, sy + 3, 5, 1, tint);
             if (visitor.Name == "Vesper")
                 c.FillRect(sx, sy - 5, 1, 6, glow);
+            if (visitor.Name == "Nomad")
+                c.Line(sx, sy, x, y - 9, glow);
         }
         c.FillRect(x - 4, y - 5, 9, 11, PanelColor);
         c.Rect(x - 4, y - 5, 9, 11, tint);
@@ -60,10 +62,24 @@ internal static partial class DockRenderer
             c.Rect(r.X, r.Y, r.W, r.H, tint);
     }
 
+    private static void DrawClose(PocketSpaceGame g, Canvas c, UiRect close)
+    {
+        Tile(c, close, false, DimColor);
+        Label(c, close, g.TouchUi ? "X" : g.ActiveDevice == InputDevice.Gamepad ? g.PadLabels.Back : "ESC", TextColor, 2);
+    }
+
+    private static string HoldPrompt(PocketSpaceGame g) =>
+        g.TouchUi ? "Hold" : g.ActiveDevice == InputDevice.Gamepad ? $"Hold {g.PadLabels.Confirm}" : "Hold Space";
+
     internal static void Draw(PocketSpaceGame g, Canvas c)
     {
         var l = g.Dock;
         c.Clear(Background);
+        if (g.Panel == HubPanel.Facility)
+        {
+            DrawFacility(g, c);
+            return;
+        }
         if (g.Panel == HubPanel.Modules)
         {
             DrawModules(g, c, g.ModuleLayout);
@@ -72,8 +88,7 @@ internal static partial class DockRenderer
         var visitor = g.Bank.Visitor!;
         var tint = visitor.Color;
         Label(c, new(l.X, l.Y, l.Width - 24, 22), visitor.Name + " / Barter", tint, 2);
-        Tile(c, l.Close, false, tint);
-        Label(c, l.Close, "X", TextColor, 2);
+        DrawClose(g, c, l.Close);
         DrawBarter(g, c, l, visitor);
     }
 
@@ -127,7 +142,7 @@ internal static partial class DockRenderer
         Tile(c, action, valid, over ? HighlightColor : Green);
         if (valid && g.TradeProgress > 0)
             c.FillRect(action.X, action.Y, (int)(action.W * g.TradeProgress), action.H, Scale(Green, 0.4f));
-        string hold = g.TouchUi ? "Hold" : "Hold Fire";
+        string hold = HoldPrompt(g);
         Label(c, action, over ? $"{hold} to overpay by {given - price}" : $"{hold} to Trade",
             valid ? TextColor : DimColor, 2);
     }

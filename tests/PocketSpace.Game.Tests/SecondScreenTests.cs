@@ -224,18 +224,34 @@ public class SecondScreenTests : IDisposable
     }
 
     [Fact]
-    public void SecondScreenTouchSwitchesToTouchModeWithoutTapping()
+    public void FirstSecondScreenTouchPointsAndTapsOnRelease()
     {
         var modes = new InputModeSwitch(InputDevice.Gamepad);
         modes.Touch.SplitUi = true;
         modes.UiFingerDown(1, new Vector2(10, 10));
         Assert.True(modes.TouchMode);
-        Assert.False(modes.ReadTouch().Tap); // the switching touch is inert
-        modes.UiFingerUp(1);
+        Assert.True(modes.ReadTouch().Pointer);
         Assert.False(modes.ReadTouch().Tap);
-        modes.UiFingerDown(2, new Vector2(10, 10));
-        modes.UiFingerUp(2);
+        modes.UiFingerUp(1);
         Assert.True(modes.ReadTouch().Tap);
+        Assert.Equal(new Vector2(10, 10), modes.ReadTouch().TapPosition);
+        modes.Touch.ConsumeTap();
+        Assert.False(modes.ReadTouch().Tap);
+    }
+
+    [Fact]
+    public void CancelledSecondScreenTapAndInterruptedDragNeverSelect()
+    {
+        var modes = new InputModeSwitch(InputDevice.Gamepad);
+        modes.Touch.SplitUi = true;
+        modes.UiFingerDown(1, new(10, 10));
+        modes.Touch.UiFingerCancel(1);
+        Assert.Equal(default, modes.ReadTouch());
+        modes.UiFingerDown(2, new(20, 20));
+        modes.UiFingerMove(2, new(20, 60));
+        modes.ControllerInput(InputDevice.Gamepad);
+        modes.UiFingerUp(2);
+        Assert.Equal(default, modes.Touch.Read());
     }
 
     [Fact]

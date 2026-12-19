@@ -66,6 +66,8 @@ public class HubTests
     [InlineData(1920, 1080, 4, 480, 270)]
     [InlineData(2400, 1080, 4, 600, 270)]
     [InlineData(2560, 1440, 5, 512, 288)]
+    [InlineData(3200, 2400, 8, 400, 300)] // iPad landscape with More Space
+    [InlineData(2400, 3200, 8, 300, 400)] // same display in portrait
     [InlineData(1440, 810, 3, 480, 270)]
     [InlineData(2880, 1620, 6, 480, 270)]
     [InlineData(1080, 1920, 4, 270, 480)] // portrait
@@ -84,6 +86,8 @@ public class HubTests
 
     [Theory]
     [InlineData(2752, 2064)] // iPad Pro 13" (x7)
+    [InlineData(3200, 2400)]
+    [InlineData(2400, 3200)]
     [InlineData(2064, 2752)] // portrait
     [InlineData(3840, 2160)] // x8
     [InlineData(2560, 1440)] // x5

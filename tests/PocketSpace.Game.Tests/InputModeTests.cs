@@ -32,8 +32,13 @@ public class InputModeTests : IDisposable
     public void LosingThePadInUsePausesButAnIdlePadDroppingDoesNot()
     {
         var modes = new InputModeSwitch(InputDevice.Gamepad);
-        Assert.True(modes.PadRemoved(drivingPad: true)); // Bluetooth dropout or flat battery mid-play
         Assert.False(modes.PadRemoved(drivingPad: false)); // a second pad that wasn't driving the ship
+        Assert.Equal(InputDevice.Gamepad, modes.Device);
+        Assert.True(modes.PadRemoved(drivingPad: true, mobile: true)); // Bluetooth dropout or flat battery mid-play
+        Assert.True(modes.TouchMode);
+        modes.ControllerInput(InputDevice.Gamepad);
+        Assert.True(modes.PadRemoved(drivingPad: true));
+        Assert.Equal(InputDevice.Keyboard, modes.Device);
 
         // Playing on touch or keyboard: a connected but idle pad dropping changes nothing
         modes.FingerDown(1, Right, Width, interactButton: null);
@@ -54,25 +59,128 @@ public class InputModeTests : IDisposable
     }
 
     [Fact]
-    public void ATouchSwitchesToTouchModeWithoutFiringOrTapping()
+    public void FirstFireTouchWorksImmediatelyAndSurvivesAQuickLift()
     {
         var modes = new InputModeSwitch(InputDevice.Gamepad);
         modes.FingerDown(1, Right, Width, interactButton: null);
         Assert.True(modes.TouchMode);
         Assert.Equal(1, modes.Switches);
         var state = modes.ReadTouch();
-        Assert.False(state.Fire); // no fire-on-switch
-        Assert.False(state.Tap); // nor a tap that could pick a card or a menu item
-        Assert.False(state.Pointer);
-
-        // The next touch is a normal one: fires immediately (in flight it's a fire press, never a UI tap)
-        modes.FingerDown(2, Right + new Vector2(10, 0), Width, interactButton: null);
-        state = modes.ReadTouch();
         Assert.True(state.Fire);
         Assert.False(state.Tap);
-        modes.FingerUp(2);
+        Assert.False(state.Pointer);
+        modes.FingerUp(1);
+        Assert.True(modes.ReadTouch().Fire);
         modes.Touch.ConsumeTap(); // a step saw the press
         Assert.False(modes.ReadTouch().Fire);
+    }
+
+    [Fact]
+    public void SwitchingTapCanStartTheGameAndFirstPadPressCanPause()
+    {
+        const float dt = 1 / 60f;
+        var game = new PocketSpaceGame(GameConfig.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "data")), 1)
+            { ActiveDevice = InputDevice.Gamepad };
+        var modes = new InputModeSwitch(game.ActiveDevice);
+        modes.DeviceChanged += device => game.ActiveDevice = device;
+        modes.Touch.Flight = game.FlightControls;
+        for (int i = 0; i < 30; ++i)
+            game.Step(default, dt);
+
+        modes.FingerDown(1, Right, Width, null);
+        Assert.True(game.TouchUi && modes.ReadTouch().Pointer);
+        Assert.False(modes.ReadTouch().Tap);
+        modes.FingerUp(1);
+        game.Step(modes.ReadTouch(), dt);
+        Assert.Equal(GamePhase.Home, game.Phase);
+        Assert.True(game.InteractButtonVisible);
+        modes.ControllerInput(InputDevice.Gamepad);
+        Assert.False(game.TouchUi || game.InteractButtonVisible || modes.Touch.Read().Tap);
+        game.Step(new InputState { Pause = true }, dt);
+        Assert.True(game.Paused);
+    }
+
+    [Fact]
+    public void FirstDragScrollsAndNeverTapsOnRelease()
+    {
+        var modes = new InputModeSwitch(InputDevice.Keyboard);
+        modes.Touch.Flight = false;
+        modes.FingerDown(1, Right, Width, null);
+        modes.FingerMove(1, Right - new Vector2(0, 22));
+        modes.FingerUp(1);
+        Assert.Equal(-22f, modes.ReadTouch().DragY);
+        Assert.False(modes.ReadTouch().Tap);
+    }
+
+    [Fact]
+    public void ShortPressAndHeldButtonAreBothDiscardedOnTouch()
+    {
+        var buttons = new ButtonLatch<PadButton>();
+        buttons.Press(PadButton.Y);
+        Assert.True(buttons.Down(PadButton.Y, held: false));
+        buttons.Consume();
+        Assert.False(buttons.Down(PadButton.Y, held: false));
+        buttons.Press(PadButton.A);
+        buttons.Consume();
+        Assert.True(buttons.Down(PadButton.A, held: true));
+        buttons.Press(PadButton.X);
+        buttons.ReleaseAll();
+        buttons.Press(PadButton.B);
+        Assert.False(buttons.Down(PadButton.X, held: false));
+        Assert.False(buttons.Down(PadButton.A, held: true));
+        Assert.True(buttons.Down(PadButton.B, held: false));
+    }
+
+    [Fact]
+    public void TiltSwitchesAtTheRadialDeadZoneAndAHeldStickCannotStealTouch()
+    {
+        var axes = new GamepadAxes();
+        Assert.False(axes.MoveStick(new(.1f, -.1f)));
+        Assert.Equal(Vector2.Zero, axes.Stick);
+        Assert.True(axes.MoveStick(new(.2f, -.2f))); // diagonal tilt, both components below .25
+        Assert.True(axes.Stick.X > 0 && axes.Stick.Y < 0);
+        Assert.False(axes.MoveStick(Vector2.UnitX));
+        Assert.Equal(Vector2.UnitX, axes.Stick);
+        axes.ReleaseAll();
+        Assert.False(axes.MoveStick(new(.96f, .02f)));
+        Assert.False(axes.MoveStick(new(.24f, 0)));
+        Assert.False(axes.MoveStick(new(.26f, 0)));
+        Assert.Equal(Vector2.Zero, axes.Stick);
+        Assert.False(axes.MoveStick(Vector2.Zero));
+        Assert.True(axes.MoveStick(-Vector2.UnitY));
+        Assert.Equal(-Vector2.UnitY, axes.Stick);
+    }
+
+    [Fact]
+    public void AReversalCanTakeOverWithoutACentreSampleAndAFlickLastsOneTick()
+    {
+        var axes = new GamepadAxes();
+        axes.MoveStick(Vector2.UnitY);
+        axes.ReleaseAll();
+        Assert.True(axes.MoveStick(-Vector2.UnitY));
+        axes.MoveStick(Vector2.Zero);
+        Assert.Equal(-Vector2.UnitY, axes.Stick);
+        axes.Consume();
+        Assert.Equal(Vector2.Zero, axes.Stick);
+    }
+
+    [Fact]
+    public void TriggersSwitchAtThePressThresholdAndRearmIndependently()
+    {
+        var axes = new GamepadAxes();
+        Assert.False(axes.MoveTrigger(PadButton.RT, .34f));
+        Assert.True(axes.MoveTrigger(PadButton.RT, .36f));
+        axes.Consume();
+        Assert.Equal(PadBindings.Bit(PadButton.RT), axes.Triggers);
+        axes.ReleaseAll();
+        Assert.False(axes.MoveTrigger(PadButton.RT, .8f));
+        Assert.True(axes.MoveTrigger(PadButton.LT, .4f));
+        Assert.False(axes.MoveTrigger(PadButton.LT, 0));
+        Assert.Equal(PadBindings.Bit(PadButton.LT), axes.Triggers);
+        axes.Consume();
+        Assert.Equal(0u, axes.Triggers);
+        Assert.False(axes.MoveTrigger(PadButton.RT, 0));
+        Assert.True(axes.MoveTrigger(PadButton.RT, 1));
     }
 
     [Fact]
@@ -94,8 +202,33 @@ public class InputModeTests : IDisposable
         var button = new UiRect(330, 240, 26, 26);
         modes.FingerDown(1, new Vector2(340, 250), Width, button);
         Assert.False(modes.ReadTouch().Interact);
+        Assert.False(modes.ReadTouch().Fire);
         modes.FingerDown(2, new Vector2(342, 252), Width, button);
         Assert.True(modes.ReadTouch().Interact);
+    }
+
+    [Fact]
+    public void HiddenButtonsAreInertButTheNextFingerInTheSameFrameCanPressThem()
+    {
+        var modes = new InputModeSwitch(InputDevice.Gamepad);
+        var pause = new UiRect(330, 2, 18, 16);
+        var brake = new UiRect(310, 214, 40, 40);
+        var toggle = new UiRect(270, 214, 28, 28);
+        modes.Touch.PauseButton = pause;
+        foreach (var target in new[] { pause, brake, toggle })
+        {
+            modes.ControllerInput(InputDevice.Gamepad);
+            var point = new Vector2(target.X + 4, target.Y + 4);
+            modes.FingerDown(1, point, Width, null, toggle, brake);
+            Assert.Equal(default, modes.ReadTouch());
+            modes.FingerDown(2, point, Width, null, toggle, brake);
+            modes.FingerUp(2);
+            var state = modes.ReadTouch();
+            Assert.Equal(target == pause, state.FieldTap);
+            Assert.Equal(target == toggle, state.AutoFireToggle);
+            Assert.Equal(target == brake, state.Brake);
+            Assert.False(state.Fire);
+        }
     }
 
     [Fact]

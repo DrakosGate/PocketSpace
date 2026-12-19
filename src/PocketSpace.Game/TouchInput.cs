@@ -41,6 +41,9 @@ public sealed class TouchInput
     /// </summary>
     public bool AutoFire { get; set; }
 
+    /// <summary>The main-screen pause target, including over cards in split mode. Empty when unavailable.</summary>
+    public UiRect PauseButton { get; set; }
+
     /// <summary>A UI finger that moves further than this (canvas pixels) is a drag, and lifting it taps nothing.</summary>
     public const float TapSlop = 6f;
 
@@ -57,7 +60,7 @@ public sealed class TouchInput
         /// <summary>A pointer on the UI (taps on release, drags).</summary>
         Ui,
 
-        /// <summary>Ignored until lifted: the controls it belonged to went away, or it switched modes.</summary>
+        /// <summary>Ignored until lifted: the controls it belonged to went away.</summary>
         Inert,
     }
 
@@ -80,6 +83,7 @@ public sealed class TouchInput
     private Vector2? _pendingFieldTap;
     private float _dragY;
     private bool _pendingFire; // a press that lifts within the frame still counts once (no lost inputs)
+    private bool _pendingBrake;
     private bool _pendingInteract;
     private bool _interactCanceled;
     private bool _pendingToggle;
@@ -108,10 +112,7 @@ public sealed class TouchInput
                 finger.Role = Role.Inert;
             _pointers.Clear();
             _stickFinger = null;
-            _pendingTap = null;
-            _pendingFieldTap = null;
-            _dragY = 0f;
-            _pendingFire = _pendingInteract = _pendingToggle = _interactCanceled = false;
+            ConsumeTap();
         }
     }
 
@@ -121,18 +122,16 @@ public sealed class TouchInput
         _pendingTap = null;
         _pendingFieldTap = null;
         _dragY = 0f;
-        _pendingFire = _pendingInteract = _pendingToggle = _interactCanceled = false;
+        _pendingFire = _pendingBrake = _pendingInteract = _pendingToggle = _interactCanceled = false;
     }
 
     /// <summary>A finger on the second screen (split mode), in its canvas pixels: a UI pointer, never fire or the stick.</summary>
-    public void UiFingerDown(ulong finger, Vector2 uiPos, bool modeSwitch = false)
+    public void UiFingerDown(ulong finger, Vector2 uiPos)
     {
         Used = true;
-        // Like the main screen: the touch that switches to touch mode never taps
-        var f = new Finger(modeSwitch ? Role.Inert : Role.Ui, uiPos, secondScreen: true);
+        var f = new Finger(Role.Ui, uiPos, secondScreen: true);
         _uiFingers[finger] = f;
-        if (f.Role == Role.Ui)
-            _pointers.Add(f);
+        _pointers.Add(f);
     }
 
     public void UiFingerMove(ulong finger, Vector2 uiPos)
@@ -147,51 +146,56 @@ public sealed class TouchInput
             LiftPointer(f);
     }
 
+    public void UiFingerCancel(ulong finger)
+    {
+        if (_uiFingers.Remove(finger, out var f))
+            _pointers.Remove(f);
+    }
+
     /// <param name="canvasPos">The finger in canvas pixels.</param>
-    /// <param name="interactButton">The on-screen Interact button while it is shown, else null.</param>
-    /// <param name="autoFireButton">The on-screen AUTO FIRE button while it is shown, else null.</param>
+    /// <param name="interactButton">The Interact target when available in flight, else null.</param>
+    /// <param name="autoFireButton">The AUTO FIRE target when available in flight, else null.</param>
     /// <param name="modeSwitch">
-    /// This touch switched from controller mode to touch mode: it may grab the stick, but never fires, taps or
-    /// presses Interact (the buttons weren't on screen yet), so a switch can't shoot or pick a card by accident.
+    /// The first finger can steer, fire or use visible UI. Don't activate a flight button that was hidden
+    /// when it landed, or turn a touch in that button's footprint into a shot.
     /// </param>
     public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton, bool modeSwitch = false, UiRect? autoFireButton = null, UiRect? brakeButton = null)
     {
         Used = true;
+        if (PauseButton.Contains(canvasPos))
+        {
+            if (!modeSwitch)
+                _pendingFieldTap = canvasPos;
+            return;
+        }
         var role = Role.Inert;
         if (_flight)
         {
-            var onButton = !modeSwitch
-                && (interactButton is { } i && i.Contains(canvasPos) || autoFireButton is { } a && a.Contains(canvasPos)
-                    || brakeButton is { } brake && brake.Contains(canvasPos));
-            if (_stickFinger == null && !onButton && (AutoFire || canvasPos.X < canvasWidth / 2f))
+            if (brakeButton is { } stop && stop.Contains(canvasPos))
+                role = Role.Brake;
+            else if (interactButton is { } button && button.Contains(canvasPos))
+                role = Role.Interact;
+            else if (autoFireButton is { } toggle && toggle.Contains(canvasPos))
+                role = Role.Toggle;
+            else if (_stickFinger == null && (AutoFire || canvasPos.X < canvasWidth / 2f))
             {
                 role = Role.Stick;
                 _stickFinger = finger;
                 _stickOrigin = _stickPosition = canvasPos;
             }
-            else if (modeSwitch)
-                role = Role.Inert;
-            else if (brakeButton is { } stop && stop.Contains(canvasPos))
-                role = Role.Brake;
-            else if (interactButton is { } button && button.Contains(canvasPos))
-            {
-                role = Role.Interact; // not a fire press, not a tap
-                _pendingInteract = true;
-            }
-            else if (autoFireButton is { } toggle && toggle.Contains(canvasPos))
-            {
-                role = Role.Toggle; // switches once per press; not a fire press, not a tap
-                _pendingToggle = true;
-            }
             else
-            {
                 role = Role.Fire;
-                _pendingFire = true;
-            }
-            if (!modeSwitch && role is not (Role.Interact or Role.Toggle or Role.Brake))
-                _pendingFieldTap = canvasPos; // the pause button hit-tests this
+
+            if (modeSwitch && role is Role.Interact or Role.Toggle or Role.Brake)
+                return;
+            _pendingBrake |= role == Role.Brake;
+            _pendingInteract |= role == Role.Interact;
+            _pendingToggle |= role == Role.Toggle;
+            _pendingFire |= role == Role.Fire;
+            if (role is Role.Stick or Role.Fire)
+                _pendingFieldTap = canvasPos; // the visible wormhole seed prompt also accepts the first touch
         }
-        else if (!modeSwitch && !SplitUi)
+        else if (!SplitUi)
             role = Role.Ui; // menus are on this screen
         var f = new Finger(role, canvasPos, secondScreen: false);
         _fingers[finger] = f;
@@ -233,6 +237,8 @@ public sealed class TouchInput
             _pendingInteract = false;
             _interactCanceled = true;
         }
+        if (f.Role == Role.Brake)
+            _pendingBrake = false;
         if (_stickFinger == finger)
             _stickFinger = null;
         _pointers.Remove(f);
@@ -268,10 +274,7 @@ public sealed class TouchInput
         _uiFingers.Clear();
         _pointers.Clear();
         _stickFinger = null;
-        _pendingTap = null;
-        _pendingFieldTap = null;
-        _dragY = 0f;
-        _pendingFire = _pendingInteract = _pendingToggle = _interactCanceled = false;
+        ConsumeTap();
     }
 
     /// <summary>A finger is driving the virtual stick (the overlay circle is drawn).</summary>
@@ -290,7 +293,7 @@ public sealed class TouchInput
         }
         var state = new InputState
         {
-            Brake = braking,
+            Brake = braking || _pendingBrake,
             Fire = firing || _pendingFire,
             Interact = interacting || _pendingInteract,
             InteractCanceled = _interactCanceled,

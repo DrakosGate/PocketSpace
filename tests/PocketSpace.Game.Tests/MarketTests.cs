@@ -317,7 +317,7 @@ public sealed class MarketTests
         Tap(g, g.WorkshopLayout.Tab(g.WorkshopPages.IndexOf(WorkshopPage.Hold)));
         Assert.Equal(WorkshopPage.Hold, g.WorkshopPageShown);
         int slots = 1;
-        foreach (var def in g.Config.Hold.Upgrades.Reverse<UpgradeDef>())
+        foreach (var def in g.Config.Hold.Upgrades.Where(u => u.Row == 0).Reverse())
         {
             int iron = g.Bank.Amounts[0];
             Hold(g, g.WorkshopLayout.Node(def.BranchIndex, 0), 65);
@@ -339,6 +339,226 @@ public sealed class MarketTests
         var saved = Game(storage);
         Assert.Equal(6, saved.Bank.Modules.Used(Modules.Hold));
         Assert.Equal(1899, saved.Stats.BaseCapacity);
+    }
+
+    private static void Service(PocketSpaceGame game, string id)
+    {
+        Home(game);
+        Workshop(game);
+        Tap(game, game.ModuleLayout.Close);
+        Tap(game, game.WorkshopLayout.Tab(game.WorkshopPages.IndexOf(WorkshopPage.Hold)));
+        var service = game.Config.Hold.Find(id)!;
+        int slots = game.ModuleLayout.HoldSlots;
+        var node = game.WorkshopLayout.Node(service.BranchIndex, 1);
+        Array.Fill(game.Bank.Amounts, 500);
+        Hold(game, node, 65);
+        Assert.Equal(1, game.Upgrades[id]);
+        Assert.Equal(slots, game.ModuleLayout.HoldSlots);
+        Assert.Equal(500 - service.BaseCost[0], game.Bank.Amounts[0]);
+        Tap(game, node);
+        Assert.Equal(HubPanel.Facility, game.Panel);
+        Assert.Equal(id, game.FacilityId);
+        GameRenderer.Draw(game, new Canvas(game.Width, game.Height));
+    }
+
+    [Fact]
+    public void SalvageYardFusesMatchingSparesAndNeverUsesFittings()
+    {
+        var storage = Inventory(new[]
+        {
+            new { id = "bore", rarity = 3, amount = 210, corrupted = true },
+            new { id = "bore", rarity = 3, amount = 220, corrupted = true },
+            new { id = "bore", rarity = 3, amount = 230, corrupted = true },
+            new { id = "bore", rarity = 3, amount = 200, corrupted = false }
+        }, new { pocket = new[] { "bore" } });
+        var g = Game(storage);
+        Service(g, "holdYard");
+        var l = g.FacilityLayout;
+        Tap(g, l.Tab(1, 2));
+        Hold(g, l.Action, 15);
+        Assert.Equal(4, g.Bank.Modules.Spares.Count);
+        Hold(g, l.Action, 100);
+        var fused = new ModuleRoll("bore", ModuleRarity.Legendary, 270, true);
+        Assert.Equal(fused, g.Bank.Modules.Spares[0]);
+        Assert.Equal(2, g.Bank.Modules.Spares.Count);
+        Hold(g, l.Action);
+        Assert.Equal(2, g.Bank.Modules.Spares.Count);
+        Assert.Equal(fused, Game(storage).Bank.Modules.Spares[0]);
+        Tap(g, l.Tab(0, 2));
+        var before = g.Bank.Amounts.ToArray();
+        Hold(g, l.Action, 100);
+        var loaded = Game(storage);
+        Assert.False(Assert.Single(loaded.Bank.Modules.Spares).Corrupted);
+        Assert.Equal(1, loaded.Bank.Modules.Used("pocket"));
+        Assert.Equal(before[0] + 60, loaded.Bank.Amounts[0]);
+        Assert.Equal(before[5] + 15, loaded.Bank.Amounts[5]);
+    }
+
+    [Fact]
+    public void MuseumRemembersDismantledGearAndDoesNotListUnknownTypes()
+    {
+        var storage = Inventory(new { vanes = 1 }, new { });
+        var g = Game(storage);
+        Service(g, "holdYard");
+        Hold(g, g.FacilityLayout.Action);
+        g = Game(storage);
+        Assert.Empty(g.Bank.Modules.Spares);
+        Service(g, "holdMuseum");
+        var exhibits = g.FacilityEntries;
+        Assert.Equal("Vector Vanes", Assert.Single(exhibits).Label);
+        Tap(g, g.FacilityLayout.Tab(1, 3));
+        Assert.Empty(exhibits);
+        Tap(g, g.FacilityLayout.Tab(2, 3));
+        Assert.Empty(exhibits);
+    }
+
+    [Fact]
+    public void SpecialtySocketsRespectTheirHullAndPersistLinkedMasks()
+    {
+        var storage = new MemorySaveStorage();
+        var g = Game(storage);
+        var inv = g.Bank.Modules;
+        Assert.True(inv.RestoreFitted("pocket", "vanes"));
+        Assert.True(inv.RestoreFitted("pocket", "bulkhead"));
+        Assert.False(inv.RestoreFitted("pocket", "bore"));
+        Assert.True(inv.RestoreFitted("pocket", "box"));
+        Assert.True(inv.RestoreFitted("carrier", "drones"));
+        Assert.False(inv.RestoreFitted(Modules.Hold, "drones"));
+        Assert.True(inv.RestoreFitted("destroyer", "glass"));
+        g.Save();
+        inv = Game(storage).Bank.Modules;
+        Assert.Equal("box", inv.At("pocket", 2)!.Item.Id);
+        Assert.Equal("drones", inv.At("carrier", 4)!.Item.Id);
+        Assert.Same(inv.At("destroyer", 0), inv.At("destroyer", 3));
+        Assert.Equal("glass", inv.At("destroyer", 3)!.Item.Id);
+    }
+
+    private static void QuietRound(PocketSpaceGame g, int seed = 42)
+    {
+        var d = g.Config.Difficulty;
+        d.BudgetBase = d.BudgetPerLevel = d.BudgetPerMinute = 0;
+        d.Swarms.Clear();
+        g.StartRound(seed, false, "calm");
+        g.Step(default, Dt);
+    }
+
+    [Fact]
+    public void RecoveryUsesWarpAndKeepsExactRollsOnlyOnceAfterReturning()
+    {
+        var storage = new MemorySaveStorage();
+        var g = Game(storage);
+        var item = new ModuleRoll("bore", ModuleRarity.Epic, 208, true);
+        Assert.True(g.Bank.Modules.RestoreFitted("pocket", item));
+        Assert.True(g.Bank.Modules.RestoreFitted("pocket", "vanes"));
+        Assert.True(g.Bank.Modules.RestoreFitted("pocket", new ModuleRoll("box", ModuleRarity.Common, 20)));
+        QuietRound(g);
+        g.Ship.Invulnerable = 0;
+        g.Asteroids.Add(new Asteroid { Position = g.Ship.Position, Size = AsteroidSize.Large, Radius = 18,
+            Hp = 50, Type = g.Config.Asteroids.Types[0] });
+        g.Step(default, Dt);
+        Assert.Equal(RoundOutcome.Died, g.LastResult!.Outcome);
+        Assert.Equal(1, g.LastResult.BlackBoxSaved);
+        g = Game(storage);
+        Assert.Equal(item, Assert.Single(g.Bank.Modules.Spares));
+        Assert.Equal("vanes", Assert.Single(g.Bank.Hold.Wreck).Id);
+        Assert.Equal(1, g.Bank.Hold.Retired["pocket"]);
+        Service(g, "holdRecovery");
+        g = Game(storage);
+        QuietRound(g);
+        Assert.True(g.WreckVisible);
+        g.Ship.Position = g.WreckPosition;
+        void Warp(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+                g.Step(new InputState { Interact = true }, Dt);
+        }
+        Warp(45);
+        Assert.InRange(g.RecoveryProgress, 0.49f, 0.51f);
+        g.Step(default, Dt);
+        Assert.Equal(0, g.RecoveryProgress);
+        Warp(115);
+        Assert.True(g.WreckRecovered);
+        Assert.False(g.FleeCharging);
+        Assert.True(g.RestoreRun(g.CaptureRun()));
+        g.Resume();
+        Assert.True(g.WreckRecovered);
+        Assert.Single(g.ModuleCargo);
+        g.ReturnEarly();
+        g = Game(storage);
+        Assert.Empty(g.Bank.Hold.Wreck);
+        Assert.Equal(2, g.Bank.Modules.Spares.Count);
+        Assert.Equal(1, g.Bank.Modules.Spare("vanes"));
+        Assert.Equal(0, g.Bank.Modules.Spare("box"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ContractsAndExperimentsLastOneRunAcrossRelaunchAndResume(bool complete)
+    {
+        var storage = new MemorySaveStorage();
+        var g = Game(storage);
+        Service(g, "holdOffice");
+        Tap(g, g.FacilityLayout.Row(1));
+        Hold(g, g.FacilityLayout.Action);
+        g = Game(storage);
+        Assert.Equal(Contract.Untouched, g.Bank.Hold.Contract);
+        Service(g, "holdReactor");
+        Hold(g, g.FacilityLayout.Action);
+        g = Game(storage);
+        g.Config.Difficulty.RoundSeconds = 0.5f;
+        QuietRound(g);
+        g.Cargo[0] = 10;
+        Assert.True(g.RestoreRun(g.CaptureRun()));
+        g.Resume();
+        Assert.Equal(Contract.Untouched, g.ActiveContract);
+        Assert.Equal(Experiment.Overrun, g.ActiveExperiment);
+        if (!complete)
+            g.ReturnEarly();
+        for (int i = 0; i < 60 && g.Phase == GamePhase.Playing; i++)
+            g.Step(default, Dt);
+        var result = g.LastResult!;
+        Assert.Equal(complete ? RoundOutcome.Survived : RoundOutcome.ReturnedEarly, result.Outcome);
+        Assert.True(result.Banked[0] >= 20);
+        Assert.Equal(!complete, result.ContractReward == "Bounty incomplete");
+        var hold = Game(storage).Bank.Hold;
+        Assert.Equal(Contract.None, hold.Contract);
+        Assert.Equal(Experiment.Off, hold.Experiment);
+        Assert.Equal(complete ? 1 : 0, hold.ContractsWon);
+    }
+
+    [Theory]
+    [InlineData(1, "Bounty hull")]
+    [InlineData(8, "Bounty / Nomad")]
+    [InlineData(20, "Bounty / Rare")]
+    [InlineData(70, "Bounty / +120 Iron")]
+    public void BountyRewardsSurviveRelaunchWithLegendaryStockBonus(int roll, string reward)
+    {
+        var storage = new MemorySaveStorage();
+        var g = Game(storage);
+        g.Upgrades["holdOffice"] = g.Upgrades["holdExchange"] = 1;
+        g.Bank.Hold.Contract = Contract.Untouched;
+        Assert.True(g.Bank.Modules.RestoreFitted(Modules.Hold, new ModuleRoll("supply", ModuleRarity.Legendary, 239)));
+        g.Config.Difficulty.RoundSeconds = 0.5f;
+        var seed = Enumerable.Range(0, 10000).First(s => new Random(s ^ 397 ^ (int)Contract.Untouched * 0x26a71).Next(100) == roll);
+        QuietRound(g, seed);
+        for (int i = 0; i < 60 && g.Phase == GamePhase.Playing; i++)
+            g.Step(default, Dt);
+        Assert.StartsWith(reward, g.LastResult!.ContractReward);
+        var loaded = Game(storage);
+        Assert.Equal(1, loaded.Bank.Hold.ContractsWon);
+        if (roll == 1)
+            Assert.Equal(2, loaded.ShipsUnlocked);
+        else if (roll == 8)
+        {
+            Assert.Equal("Nomad", loaded.Bank.Visitor!.Name);
+            Assert.Equal(55, loaded.Bank.Visitor.Stock[5]);
+            Assert.Equal(g.Bank.Visitor!.ForSale, loaded.Bank.Visitor.ForSale);
+        }
+        else if (roll == 20)
+            Assert.Equal(ModuleRarity.Rare, Assert.Single(loaded.Bank.Modules.Spares).Rarity);
+        else
+            Assert.Equal(120, loaded.Bank.Amounts[0]);
     }
 
     [Fact]
@@ -578,7 +798,8 @@ public sealed class MarketTests
         }
         Assert.True(names.SetEquals([null, "Rivet", "Kite", "Vesper"]));
         Assert.True(drops.SetEquals(["shell", "vein", "focus", "plating", "drones",
-            "jaw", "relay", "rapid", "bore", "supply", "escape", "diadem", "court", "evasion", "trade", "prospector"]));
+            "jaw", "relay", "rapid", "bore", "supply", "escape", "diadem", "court", "evasion", "trade", "prospector",
+            "box", "glass", "broadside", "kinetic", "gravity", "stand", "salvage", "horizon"]));
         Assert.InRange(forge, 1, 20);
         Assert.InRange(crown, 50, 150);
     }

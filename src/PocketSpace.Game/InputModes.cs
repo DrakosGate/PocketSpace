@@ -3,10 +3,7 @@ using System.Numerics;
 namespace PocketSpace.Game;
 
 /// <summary>
-/// Last input wins: any key or gamepad input puts the game in controller mode (touch overlay hidden, controller
-/// prompts), any touch puts it in touch mode (stick circle, pause and Interact buttons, touch prompts). The input
-/// that switches still counts, except that a switching touch can't fire, tap or press Interact (see
-/// <see cref="TouchInput.FingerDown"/>), and switching to controller mode lets go of every finger.
+/// The last deliberate input owns the controls and prompts. The event that changes mode still counts.
 /// </summary>
 public sealed class InputModeSwitch(InputDevice initial)
 {
@@ -14,6 +11,9 @@ public sealed class InputModeSwitch(InputDevice initial)
 
     /// <summary>The device used most recently (prompt glyphs).</summary>
     public InputDevice Device { get; private set; } = initial;
+
+    /// <summary>Raised before the next event, even when two devices are used in the same frame.</summary>
+    public event Action<InputDevice>? DeviceChanged;
 
     /// <summary>Touch mode: draw the touch overlay and use touch prompts.</summary>
     public bool TouchMode => Device == InputDevice.Touch;
@@ -26,12 +26,7 @@ public sealed class InputModeSwitch(InputDevice initial)
     {
         if (device == InputDevice.Touch)
             throw new ArgumentException("Touch input goes through FingerDown.", nameof(device));
-        if (TouchMode)
-        {
-            Touch.ReleaseAll();
-            Switches++;
-        }
-        Device = device;
+        SetDevice(device);
     }
 
     /// <summary>
@@ -39,25 +34,39 @@ public sealed class InputModeSwitch(InputDevice initial)
     /// mode with the gamepad last used), so the game should pause; an idle pad dropping while on touch or keyboard
     /// changes nothing.
     /// </summary>
-    public bool PadRemoved(bool drivingPad) => drivingPad && Device == InputDevice.Gamepad;
+    public bool PadRemoved(bool drivingPad, bool anotherPad = false, bool mobile = false)
+    {
+        if (!drivingPad || Device != InputDevice.Gamepad)
+            return false;
+        if (!anotherPad)
+            SetDevice(mobile ? InputDevice.Touch : InputDevice.Keyboard);
+        return true;
+    }
+
+    private void SetDevice(InputDevice device)
+    {
+        if (device == Device)
+            return;
+        if (TouchMode)
+            Touch.ReleaseAll();
+        if (TouchMode != (device == InputDevice.Touch))
+            Switches++;
+        Device = device;
+        DeviceChanged?.Invoke(device);
+    }
 
     public void FingerDown(ulong finger, Vector2 canvasPos, int canvasWidth, UiRect? interactButton, UiRect? autoFireButton = null, UiRect? brakeButton = null)
     {
         var switching = !TouchMode;
-        if (switching)
-            Switches++;
-        Device = InputDevice.Touch;
+        SetDevice(InputDevice.Touch);
         Touch.FingerDown(finger, canvasPos, canvasWidth, interactButton, modeSwitch: switching, autoFireButton: autoFireButton, brakeButton: brakeButton);
     }
 
     /// <summary>A finger on the second screen (split mode), in its canvas pixels.</summary>
     public void UiFingerDown(ulong finger, Vector2 uiPos)
     {
-        var switching = !TouchMode;
-        if (switching)
-            Switches++;
-        Device = InputDevice.Touch;
-        Touch.UiFingerDown(finger, uiPos, modeSwitch: switching);
+        SetDevice(InputDevice.Touch);
+        Touch.UiFingerDown(finger, uiPos);
     }
 
     public void UiFingerMove(ulong finger, Vector2 uiPos) => Touch.UiFingerMove(finger, uiPos);
@@ -75,9 +84,32 @@ public sealed class InputModeSwitch(InputDevice initial)
 }
 
 /// <summary>
-/// Remembers button presses that arrive as events, so a press and release inside one frame (a quick tap of a
-/// button, or adb's instant key events) is still seen by one simulation step. Polled state covers held buttons.
+/// Latch physical buttons before mapping them to actions. A quick press lasts one step, a held press
+/// lasts until release, and a button held across a handoff needs a fresh down event. Polling and the
+/// press event count only once, including for directional input.
 /// </summary>
+public sealed class ButtonLatch<T> where T : struct, Enum
+{
+    private readonly HashSet<T> _pressed = new();
+    private readonly HashSet<T> _enabled = new();
+
+    public void Press(T button)
+    {
+        _enabled.Add(button);
+        _pressed.Add(button);
+    }
+
+    public bool Down(T button, bool held) => _pressed.Contains(button) || (held && _enabled.Contains(button));
+    public void Consume() => _pressed.Clear();
+
+    public void ReleaseAll()
+    {
+        _enabled.Clear();
+        Consume();
+    }
+}
+
+/// <summary>Remembers one-shot actions that arrive as events, such as Android's system Back gesture.</summary>
 public sealed class PressLatch
 {
     private InputState _pressed;
