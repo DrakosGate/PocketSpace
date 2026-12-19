@@ -542,7 +542,7 @@ The Support pool depends on the Ship. Targeting CPU and Fire Control belong to I
 - Core Drill replaces Magnetised. Resumed runs retain the Mod rank. Even a fully equipped Hauler with five Magnet Coil ranks and Cargo Hooks has to fly within 130 px to scoop ordinary Ore.
 - Ore Yield above 100% carries through. At 120%, a normal unit earns one guaranteed extra unit and a 20% chance of another.
 
-**Upgrade checks.** The [balance runner](tools/Balance/README.md) ran 207 draft scenarios across seeds 6210–6229 on both `b4903f3` and the revised upgrades. The baseline dealt Carrier 717 incompatible Piercing or Ricochet cards and Turret 567 braking-only ranks. Both totals fell to zero. Of 60 fully upgraded runs per Ship, 30 Carriers finished with a fifth Support and 52 Interceptors with a fifth Mod.
+**Upgrade checks.** The [balance runner](tools/Balance/README.md) ran 207 draft scenarios across seeds 6210–6229 before the Flak Cannon integration, comparing `b4903f3` with the revised upgrades (`ade2484`). The baseline dealt Carrier 717 incompatible Piercing or Ricochet cards and Turret 567 braking-only ranks. Both totals fell to zero. Of 60 fully upgraded runs per Ship, 30 Carriers finished with a fifth Support and 52 Interceptors with a fifth Mod.
 
 The automated pilots survived 408 of 4,140 runs before the changes and 398 after. The same scenarios averaged 84.3 Ore per minute immediately before the Magnet and Core Drill changes and 79.1 after. Check collection income with human pilots, particularly on Hauler and Destroyer. Swordfish survived zero of 580 runs in either build. The pilot skips evasive steering on ram Ships. Check Swordfish with a human pilot before drawing conclusions about its difficulty.
 
@@ -753,7 +753,7 @@ data/
 
 Write atomically and keep a backup. Save at settlement before the transition, after purchases, trades and fitting changes, and on the normal menu and lifecycle save points. Preserve balances above a reduced cap. Preserve unknown keys and migrate v0 saves. A corrupt main save falls back to its backup.
 
-**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 9 includes unbanked Module IDs, the Beacon hunter’s stage and whether it was defeated. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–9. Transient particles and camera effects need no replay.
+**Interrupted runs.** Backgrounding mid-run writes a separate `run.snapshot`. Version 10 preserves the burst settings of each Flak shell in flight alongside unbanked Module IDs, the Beacon hunter’s stage and whether it was defeated. It preserves the field and card random streams, current Ship, damage and recovery, stage, active enemies, hand, queue, XP and Cargo. The reader accepts versions 3–10, including both version 7 layouts. Transient particles and camera effects need no replay.
 
 At launch, offer **Resume Run** with elapsed time or **Abandon Run**. Resume restores the saved simulation paused. Abandon discards the run without depositing anything. Consume the offer once. A damaged or unsupported snapshot is discarded with a warning. Playtest checkpoints described in 14.5 are separate from the playable snapshot.
 

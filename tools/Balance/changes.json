@@ -2,7 +2,7 @@
   "10": {
     "date": "2026-12-17",
     "title": "Add the remaining weapon evolutions",
-    "commit": "1488733, a474ff9, a6890cb",
+    "commit": "1488733, a474ff9, 9585b9f",
     "weapons": "Seeker Missiles, Beam Laser, Mine Layer, Chain Arc, Nova Pulse, Spread Cannon",
     "supports": "Overcharge, Cargo Hooks, Magnet Coil, Engine Tuning, Phase Shield, Damper Field",
     "reason": "Give five more weapons a level five payoff.",
@@ -65,7 +65,7 @@
   "12": {
     "date": "2026-12-19",
     "title": "Challenge dominant builds with pursuing elites, layered defences and longer runs in The Belt",
-    "commit": "8a9e190, 7623e13, 4db042b, 123c701, 3e68d48, 6688aef",
+    "commit": "8a9e190, 7623e13, 4db042b, 123c701, 5d00778, c3fa5c9",
     "weapons": "Torpedo, Siege Torpedo, guns, pellets, beams, Chain Arc, Nova and every evolution. See Encounters for round rules.",
     "supports": "All evolution partners, Piercing, Cryo, Incendiary, Damper Field, Turn Servos, Phase Shield, Spare Plate, Repair, hull upgrades, mastery, Fleet research and six Trader Modules",
     "reason": "Make heavy hits, piercing and sustained pressure useful at different times. Measure elite kills and survival by Workshop progress.",
@@ -157,7 +157,7 @@
   "13": {
     "date": "2026-12-19",
     "title": "Cut thrust while aiming and preview incoming rocks",
-    "commit": "68ac927, e1e2529, 8195898, 1dbb30e, 3e68d48",
+    "commit": "e0b0ffd, 0d3a2bf, c5cdc00, 1dfd77c, 5d00778",
     "weapons": "Aimed guns, pellets and forward beams can track targets while coasting.",
     "supports": "Damper Field still applies its normal off-thrust drag.",
     "reason": "Let pilots aim without thrust or sudden stops and plan around lethal edge spawns on a phone.",
@@ -176,7 +176,7 @@
   "14": {
     "date": "2026-12-19",
     "title": "Ship Risk unlocks and Hauler deliveries",
-    "commit": "68ac927, 8195898, 3e68d48",
+    "commit": "e0b0ffd, c5cdc00, 5d00778",
     "weapons": "Charged, Choke, Lance, Hunters, Swarm, Cluster Mines, Torpedo, Fork, Nova, Wide Fan, Ring, forward guns, Sweep, Mine Layer and Orbit Drones.",
     "supports": "Removed the Hauler requirement for Magnet Coil, Ore Yield or Cargo Hooks. Stats unchanged.",
     "reason": "Make Hauler attainable through mining. Keep two different tactics for later Feats and retain the High Risk route.",
@@ -191,7 +191,7 @@
   "15": {
     "date": "2026-12-19",
     "title": "Splitjaw and the Crown",
-    "commit": "5bd81e3, 6688aef",
+    "commit": "540ecc6, c3fa5c9",
     "weapons": "Hostile volleys. Twin Feed adds Fire Rate to all weapons. Diadem adds a Weapon Slot.",
     "supports": "Six Boss Modules, Distress Beacon and its Elite.",
     "reason": "Change how the pilot aims and dodges after each five-minute stage.",
@@ -227,7 +227,7 @@
   "16": {
     "date": "2026-12-19",
     "title": "Scale full-return rewards by risk",
-    "commit": "5bd81e3, 3e68d48",
+    "commit": "540ecc6, 5d00778",
     "weapons": "All builds earn the same risk bonus.",
     "supports": "No support retuned.",
     "reason": "Longer successful flights previously banked the same maximum Cargo.",
@@ -241,7 +241,7 @@
   "17": {
     "date": "2026-12-19",
     "title": "Charge shields from empty and repair hulls",
-    "commit": "e1e2529, 8195898, 014503c",
+    "commit": "0d3a2bf, c5cdc00, 7994853",
     "weapons": "All direct weapon hits, with one shared healing limit.",
     "supports": "Life Steal, Repair Bots, Phase Shield, Phase Shield Core and Carrier shield systems.",
     "reason": "Keep damaged layers readable and allow slow recovery without rewarding raw hit count.",

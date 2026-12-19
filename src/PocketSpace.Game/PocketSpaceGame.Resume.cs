@@ -16,7 +16,7 @@ public sealed partial class PocketSpaceGame
 {
     private readonly Menu _resumeMenu = new(150, 160, "RESUME RUN", "ABANDON RUN");
     private const string PlaytestFile = "run.playtest";
-    private readonly record struct SavedRun(byte[] Payload, int Version, int Seconds, BalanceLog? History = null);
+    private readonly record struct SavedRun(byte[] Payload, int Version, int Seconds, bool LegacyFlak, BalanceLog? History = null);
     private SavedRun? _offeredRun;
 
     /// <summary>A run interrupted by the OS is waiting: the title shows <see cref="ResumeMenu"/> instead of its prompt.</summary>
@@ -177,11 +177,20 @@ public sealed partial class PocketSpaceGame
     {
         if (RunSnapshot.Decode(text, out error, out var version) is not { } payload)
             return null;
+        // Two builds wrote v7. Flight added approaches, while the Flak release used v6 plus shell
+        // fields. Only accept a layout that reads the entire payload into a fresh scratch game.
+        var run = ValidatePayload(payload, version, false, out error);
+        return run == null && version == 7 ? ValidatePayload(payload, 6, true, out error) : run;
+    }
+
+    private SavedRun? ValidatePayload(byte[] payload, int version, bool legacyFlak, out string error)
+    {
+        error = "";
         try
         {
             var trial = new PocketSpaceGame(Ships[0].View, 1) { Width = Width, Height = Height };
-            SnapshotStream.Read(payload, s => trial.SyncRun(s, version));
-            return new SavedRun(payload, version, (int)trial.RoundTime);
+            SnapshotStream.Read(payload, s => trial.SyncRun(s, version, legacyFlak));
+            return new SavedRun(payload, version, (int)trial.RoundTime, legacyFlak);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or FormatException or OverflowException)
         {
@@ -192,7 +201,7 @@ public sealed partial class PocketSpaceGame
 
     private void Restore(SavedRun run)
     {
-        SnapshotStream.Read(run.Payload, s => SyncRun(s, run.Version));
+        SnapshotStream.Read(run.Payload, s => SyncRun(s, run.Version, run.LegacyFlak));
         RefreshSavedHand();
         // Older builds could be closed between death and respawn. Finish that pending spawn once.
         if (!Ship.Alive)
@@ -254,7 +263,7 @@ public sealed partial class PocketSpaceGame
 
     // ---------------------------------------------------------------- the snapshot layout (one routine, both ways)
 
-    private void SyncRun(SnapshotStream s, int version)
+    private void SyncRun(SnapshotStream s, int version, bool legacyFlak = false)
     {
         // The ship flown: its view names the weapons, passives and tree the rest refers to
         var shipId = s.String(CurrentShip.Id);
@@ -351,7 +360,7 @@ public sealed partial class PocketSpaceGame
         SyncLoadout(s);
         var rocks = SyncRocks(s);
         SyncWeaponState(s, rocks);
-        SyncProjectiles(s, rocks, version);
+        SyncProjectiles(s, rocks, version, legacyFlak || version >= 10);
         if (version >= 5)
         {
             CoilCharge = s.Count(CoilCharge, CoilCapacity);
@@ -604,7 +613,7 @@ public sealed partial class PocketSpaceGame
         }
     }
 
-    private void SyncProjectiles(SnapshotStream s, RockTable rocks, int version)
+    private void SyncProjectiles(SnapshotStream s, RockTable rocks, int version, bool hasFlak)
     {
         Sync(s, Bullets, (ref Bullet b) =>
         {
@@ -631,7 +640,7 @@ public sealed partial class PocketSpaceGame
                 b.Warhead = s.Enum(b.Warhead);
                 b.Target = rocks.Ref(s, b.Target);
             }
-            if (version >= 7)
+            if (hasFlak)
             {
                 b.Shards = s.Int(b.Shards);
                 b.ShardDamage = s.Float(b.ShardDamage);
@@ -677,6 +686,9 @@ public sealed partial class PocketSpaceGame
         Sync(s, Effects, (ref Effect e) =>
         {
             e.Kind = s.Enum(e.Kind);
+            // The pre-Flak flight builds assigned this enum value to broken defence layers.
+            if (version is 8 or 9 && e.Kind == EffectKind.Airburst)
+                e.Kind = EffectKind.Shatter;
             e.A = s.Vector(e.A);
             e.B = s.Vector(e.B);
             e.Radius = s.Float(e.Radius);

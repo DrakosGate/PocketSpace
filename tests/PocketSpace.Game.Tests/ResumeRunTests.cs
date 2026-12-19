@@ -108,6 +108,35 @@ public sealed class ResumeRunTests : IDisposable
         AssertContinueIdentically(live, restored, 60 * 15);
     }
 
+    // Real payloads from the two v7 writers and the later flight builds. Each fired one volley
+    // from a fresh Pocket. The Flak and v9 saves also exercise the old shared effect ordinal.
+    [Theory]
+    [InlineData("v7-flak", "flakcannon", 4, 12, EffectKind.Airburst)]
+    [InlineData("v7-flight", "spread", 3, 0, null)]
+    [InlineData("v8", "spread", 3, 0, null)]
+    [InlineData("v9", "spread", 3, 0, EffectKind.Shatter)]
+    public void EarlierBuildsResumeAndResaveShots(string build, string weapon, int shots, int shards, EffectKind? effect)
+    {
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", $"run-{build}.snapshot"));
+        var game = new PocketSpaceGame(Config());
+        Assert.True(game.RestoreRun(text));
+        void Check()
+        {
+            Assert.Equal(weapon, Assert.Single(game.Loadout.Weapons).Def.Id);
+            Assert.Equal(shots, game.Bullets.Count);
+            Assert.All(game.Bullets, b => Assert.Equal(shards, b.Shards));
+            if (effect.HasValue)
+                Assert.Contains(game.Effects, e => e.Kind == effect.Value);
+            if (build != "v9")
+                Assert.Equal(2, game.Loadout.ModLevel("coreDrill"));
+        }
+        Check();
+        var updated = game.CaptureRun();
+        game = new PocketSpaceGame(Config());
+        Assert.True(game.RestoreRun(updated));
+        Check();
+    }
+
     [Fact]
     public void FlakShellsInFlightSurviveTheSnapshotAndStillBurst()
     {
