@@ -78,6 +78,8 @@ public sealed class MainActivity : SDLActivity
                     PerfLogSeconds = 5,
                     SecondScreen = _ => secondScreen,
                     SecondScreenOn = scratch && Extra("second"),
+                    Haptics = AndroidHaptics.Create(this),
+                    IsBuiltInGamepad = AndroidHaptics.IsBuiltInGamepad,
                 }
             );
         }

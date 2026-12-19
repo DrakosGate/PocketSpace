@@ -88,8 +88,14 @@ public sealed class GameHostOptions
     /// </summary>
     public Func<SdlWindow, float>? DisplayCornerRadius { get; init; }
 
-    /// <summary>The device's haptics (iOS); null = none, and Settings lists HAPTICS only while a gamepad (rumble) is connected.</summary>
+    /// <summary>The device's haptics (iOS, Android); null = none, and Settings lists HAPTICS only while a gamepad (rumble) is connected.</summary>
     public IHaptics? Haptics { get; init; }
+
+    /// <summary>
+    /// Whether a gamepad (by SDL name) is the device's own controls (Android handhelds): its moments are felt on
+    /// <see cref="Haptics"/>, not SDL rumble (see <see cref="HapticRouting"/>). Null = none are.
+    /// </summary>
+    public Func<string, bool>? IsBuiltInGamepad { get; init; }
 
     /// <summary>
     /// Blocks while the app is in the background until the OS has something for it or the time (s) is up, so the
@@ -192,20 +198,25 @@ public static class GameHost
         var audioOutput = SdlAudioOutput.Open(audio);
         game.Audio = audio;
         var inBackground = false;
-        SdlInput? hapticInput = null; // created below; haptics follow touch play only, and not the pause on backgrounding
+        SdlInput? hapticInput = null; // created below
         var hapticClock = Stopwatch.StartNew();
+        // One motor per moment (HapticRouting): touch play and built-in controls on the device's haptics, an external
+        // pad on its rumble (or the device's haptics when it has none)
+        HapticRoute Route() =>
+            hapticInput is { } i
+                ? HapticRouting.For(i.ActiveDevice, options.Haptics != null, i.Gamepad.ActiveBuiltIn, i.Gamepad.ActiveRumbles)
+                : HapticRoute.None;
+        // The device's haptics (iOS, Android): not on backgrounding's pause
+        bool DeviceOn() => game.Haptics && !inBackground && Route() == HapticRoute.Device;
         if (options.Haptics is { } device)
         {
-            var haptics = new HapticFeedback(
-                device,
-                () => game.Haptics && hapticInput?.TouchMode == true && !inBackground,
-                () => hapticClock.Elapsed.TotalSeconds);
+            var haptics = new HapticFeedback(device, DeviceOn, () => hapticClock.Elapsed.TotalSeconds);
             game.Audio = new HapticGameAudio(game.Audio, haptics);
             game.Event += (e, _) => haptics.Event(e);
         }
         // Gamepad rumble (every platform): the same moments while a gamepad is the device in use, never while paused
         var rumble = new GamepadRumble((low, high, ms) => hapticInput?.Gamepad.Rumble(low, high, ms), () => hapticClock.Elapsed.TotalSeconds);
-        bool RumbleOn() => game.Haptics && hapticInput?.ActiveDevice == InputDevice.Gamepad && !game.Paused && !inBackground;
+        bool RumbleOn() => game.Haptics && !game.Paused && !inBackground && Route() == HapticRoute.Gamepad;
         var rumbleFeedback = new HapticFeedback(rumble, RumbleOn, () => hapticClock.Elapsed.TotalSeconds);
         game.Audio = new HapticGameAudio(game.Audio, rumbleFeedback);
         game.Event += (e, _) => rumbleFeedback.Event(e);
@@ -232,6 +243,7 @@ public static class GameHost
         // Android starts in touch mode unless a gamepad (e.g. built-in controls) is attached; desktop in keyboard mode
         var input = new SdlInput(options.Mobile && !HasGamepad() ? InputDevice.Touch : InputDevice.Keyboard) { LogButtons = options.Mobile };
         hapticInput = input;
+        input.Gamepad.IsBuiltIn = options.IsBuiltInGamepad;
         input.Gamepad.Bindings = game.PadBindings; // the settings' own object: rebinding in Settings applies at once
         var lastMode = input.ActiveDevice;
         HostLog.Write($"[Input] start in {(input.TouchMode ? "touch" : "controller")} mode");
@@ -274,6 +286,7 @@ public static class GameHost
             {
                 inBackground = true;
                 rumble.Stop();
+                options.Haptics?.Stop();
                 game.Pause();
                 input.ReleaseAll();
                 game.SaveOnExit(); // also checkpoints an active playtest without banking cargo
@@ -493,6 +506,8 @@ public static class GameHost
             game.HapticsAvailable = options.Haptics != null || input.Gamepad.Connected;
             if (!RumbleOn())
                 rumble.Stop();
+            if (!DeviceOn())
+                options.Haptics?.Stop(); // a pulse playing stops when play moves to another motor
             var state = input.Read();
             var steps = 0;
             var simFrom = clock.Elapsed.TotalSeconds;

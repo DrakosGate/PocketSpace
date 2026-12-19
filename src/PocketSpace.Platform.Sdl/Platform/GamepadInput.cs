@@ -14,12 +14,21 @@ public sealed unsafe class GamepadInput : IDisposable
     /// <summary>A trigger counts as pressed past this (0..1).</summary>
     public const float TriggerThreshold = 0.35f;
 
-    private readonly List<(uint Id, SdlGamepad Pad)> _open = new();
+    private readonly List<(uint Id, SdlGamepad Pad, bool BuiltIn, bool Rumbles)> _open = new();
 
     /// <summary>The player's controller bindings (hub Settings).</summary>
     public PadBindings Bindings { get; set; } = new();
 
+    /// <summary>Whether a gamepad (by SDL name) is the device's own controls (the platform decides; null = none are).</summary>
+    public Func<string, bool>? IsBuiltIn { get; set; }
+
     public bool Connected => _open.Count > 0;
+
+    /// <summary>The pad driving the ship is the device's built-in controls.</summary>
+    public bool ActiveBuiltIn => _open.Count > 0 && _open[0].BuiltIn;
+
+    /// <summary>SDL reports rumble for the pad driving the ship.</summary>
+    public bool ActiveRumbles => _open.Count > 0 && _open[0].Rumbles;
 
     public void Open(uint id)
     {
@@ -28,8 +37,11 @@ public sealed unsafe class GamepadInput : IDisposable
         try
         {
             var pad = Sdl.Gamepad.OpenGamepad(id);
-            _open.Add((id, pad));
-            HostLog.Write($"[Gamepad] Connected: {Sdl.Gamepad.GetGamepadName(pad)}");
+            var name = Sdl.Gamepad.GetGamepadName(pad) ?? "";
+            var builtIn = IsBuiltIn?.Invoke(name) == true;
+            var rumbles = Sdl.PInvoke.GetBooleanProperty(Sdl.Gamepad.GetGamepadProperties(pad), Sdl.Constants.PropJoystickCapRumbleBoolean, 0) != 0;
+            _open.Add((id, pad, builtIn, rumbles));
+            HostLog.Write($"[Gamepad] Connected: {name}{(builtIn ? " (built-in)" : "")}{(rumbles ? ", rumble" : ", no rumble")}");
             var mapping = Sdl.PInvoke.GetGamepadMapping(pad);
             if (mapping != null)
             {
@@ -196,8 +208,8 @@ public sealed unsafe class GamepadInput : IDisposable
 
     public void Dispose()
     {
-        foreach (var (_, pad) in _open)
-            pad.Dispose();
+        foreach (var open in _open)
+            open.Pad.Dispose();
         _open.Clear();
     }
 }

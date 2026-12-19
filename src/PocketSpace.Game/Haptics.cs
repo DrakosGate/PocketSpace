@@ -12,10 +12,47 @@ public enum HapticStrength
     Strong,
 }
 
-/// <summary>The device's haptics (iOS: the Taptic Engine; a gamepad's rumble). The platform implements it; null where there are none.</summary>
+/// <summary>The device's haptics (iOS: the Taptic Engine; Android: the vibrator; a gamepad's rumble). The platform implements it; null where there are none.</summary>
 public interface IHaptics
 {
     void Play(HapticStrength strength);
+
+    /// <summary>Stops a pulse still playing (backgrounding, switching to another motor); nothing for one-shot taps.</summary>
+    void Stop() { }
+}
+
+/// <summary>Which motor a haptic moment is felt on.</summary>
+public enum HapticRoute
+{
+    None,
+
+    /// <summary>The device's own haptics (<see cref="IHaptics"/> from the platform: Taptic Engine, Android vibrator).</summary>
+    Device,
+
+    /// <summary>The rumble of the gamepad driving the ship (SDL).</summary>
+    Gamepad,
+}
+
+/// <summary>
+/// Picks the one motor a moment is felt on, so it never fires twice. Touch play uses the device's haptics. With a
+/// gamepad: a built-in one (a handheld's own controls, e.g. Android's <c>retrogame_joypad</c>) uses the device's
+/// haptics, since SDL's rumble for it would drive the same motor (or none); an external pad uses its rumble, or the
+/// device's haptics when it has none (a phone clipped into a pad). Keyboard play is felt nowhere.
+/// </summary>
+public static class HapticRouting
+{
+    /// <param name="active">The input device in use.</param>
+    /// <param name="deviceHaptics">The device has haptics of its own.</param>
+    /// <param name="padBuiltIn">The gamepad driving the ship is the device's built-in controls.</param>
+    /// <param name="padRumbles">SDL reports rumble for the gamepad driving the ship.</param>
+    public static HapticRoute For(InputDevice active, bool deviceHaptics, bool padBuiltIn, bool padRumbles) =>
+        active switch
+        {
+            InputDevice.Touch => deviceHaptics ? HapticRoute.Device : HapticRoute.None,
+            InputDevice.Gamepad when deviceHaptics && (padBuiltIn || !padRumbles) => HapticRoute.Device,
+            InputDevice.Gamepad when padRumbles => HapticRoute.Gamepad,
+            _ => HapticRoute.None,
+        };
 }
 
 /// <summary>
@@ -121,6 +158,64 @@ public sealed class GamepadRumble(Action<ushort, ushort, uint> rumble, Func<doub
         if (clock() >= _until)
             return;
         rumble(0, 0, 0);
+        _until = double.NegativeInfinity;
+    }
+}
+
+/// <summary>A predefined vibration (Android's <c>VibrationEffect.EFFECT_*</c>, API 29+), tuned by the device's maker.</summary>
+public enum VibratorEffect
+{
+    None,
+    Tick,
+    Click,
+    HeavyClick,
+}
+
+/// <summary>
+/// One pulse of a device vibrator: the predefined effect that fits (if any), else a one-shot of this length (ms) and
+/// amplitude (1..255, where the vibrator controls amplitude; otherwise it runs at its default strength).
+/// </summary>
+public readonly record struct VibratorPulse(VibratorEffect Effect, long Ms, int Amplitude);
+
+/// <summary>
+/// A device vibrator (Android) as <see cref="IHaptics"/>. The iOS feedback styles map here, in one place: selection
+/// (Tick) = EFFECT_TICK, light impact = EFFECT_CLICK, medium impact = EFFECT_HEAVY_CLICK, heavy impact (Strong) = a
+/// full-strength one-shot. Like <see cref="GamepadRumble"/>, a new vibration cancels the one playing, so a weaker
+/// pulse is dropped while a stronger one is still going.
+/// </summary>
+/// <param name="vibrate">Starts a pulse on the vibrator.</param>
+/// <param name="cancel">Stops the vibrator.</param>
+public sealed class DeviceVibrator(Action<VibratorPulse> vibrate, Action cancel, Func<double> clock) : IHaptics
+{
+    private double _until = double.NegativeInfinity;
+    private HapticStrength _playing;
+
+    /// <summary>The pulse a strength plays as; the one-shot also stands in where the effect is missing (API 24-28, or unsupported).</summary>
+    public static VibratorPulse Pulse(HapticStrength strength) =>
+        strength switch
+        {
+            HapticStrength.Tick => new(VibratorEffect.Tick, 12, 70),
+            HapticStrength.Light => new(VibratorEffect.Click, 20, 120),
+            HapticStrength.Medium => new(VibratorEffect.HeavyClick, 40, 190),
+            _ => new(VibratorEffect.None, 120, 255),
+        };
+
+    public void Play(HapticStrength strength)
+    {
+        var now = clock();
+        if (now < _until && strength < _playing)
+            return;
+        var pulse = Pulse(strength);
+        vibrate(pulse);
+        _until = now + pulse.Ms / 1000.0;
+        _playing = strength;
+    }
+
+    public void Stop()
+    {
+        if (clock() >= _until)
+            return;
+        cancel();
         _until = double.NegativeInfinity;
     }
 }

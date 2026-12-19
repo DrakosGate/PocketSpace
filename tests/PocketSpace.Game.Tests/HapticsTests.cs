@@ -166,6 +166,81 @@ public class HapticsTests
         Assert.Equal(GamepadRumble.Pulse(HapticStrength.Tick), played[^1]);
     }
 
+    // active device, device haptics, pad built in, pad rumbles -> the one motor
+    [Theory]
+    [InlineData(InputDevice.Touch, true, false, false, HapticRoute.Device)]
+    [InlineData(InputDevice.Touch, false, false, false, HapticRoute.None)]
+    [InlineData(InputDevice.Touch, true, false, true, HapticRoute.Device)] // a rumble pad lying idle: the touchscreen in hand
+    [InlineData(InputDevice.Keyboard, true, false, true, HapticRoute.None)]
+    [InlineData(InputDevice.Gamepad, true, true, false, HapticRoute.Device)] // Android handheld: retrogame_joypad
+    [InlineData(InputDevice.Gamepad, true, true, true, HapticRoute.Device)] // built-in pad's rumble would be the same motor
+    [InlineData(InputDevice.Gamepad, true, false, true, HapticRoute.Gamepad)] // external rumble pad
+    [InlineData(InputDevice.Gamepad, true, false, false, HapticRoute.Device)] // external pad without rumble
+    [InlineData(InputDevice.Gamepad, false, false, true, HapticRoute.Gamepad)] // desktop
+    [InlineData(InputDevice.Gamepad, false, true, true, HapticRoute.Gamepad)] // a desktop handheld's own pad (no device haptics)
+    [InlineData(InputDevice.Gamepad, false, false, false, HapticRoute.None)]
+    public void EachMomentIsFeltOnOneMotor(InputDevice active, bool deviceHaptics, bool padBuiltIn, bool padRumbles, HapticRoute route) =>
+        Assert.Equal(route, HapticRouting.For(active, deviceHaptics, padBuiltIn, padRumbles));
+
+    [Fact]
+    public void DeviceAndRumbleNeverBothFireForAMoment()
+    {
+        // Two feedback paths gated on the route, as the host wires them: every moment reaches exactly one motor
+        foreach (var active in Enum.GetValues<InputDevice>())
+        foreach (var builtIn in new[] { false, true })
+        foreach (var rumbles in new[] { false, true })
+        {
+            var device = new Recorder();
+            var pad = new Recorder();
+            var route = HapticRouting.For(active, true, builtIn, rumbles);
+            var audio = new HapticGameAudio(
+                new HapticGameAudio(NullGameAudio.Instance, new HapticFeedback(device, () => route == HapticRoute.Device, () => 0.0)),
+                new HapticFeedback(pad, () => route == HapticRoute.Gamepad, () => 0.0));
+            audio.Play(Sfx.ShipExplode);
+            Assert.Equal(route == HapticRoute.None ? 0 : 1, device.Played.Count + pad.Played.Count);
+        }
+    }
+
+    [Fact]
+    public void VibratorPulsesFollowTheIosStyles()
+    {
+        // selection, light / medium impact = Android's tick, click, heavy click; heavy impact = a full one-shot
+        Assert.Equal(VibratorEffect.Tick, DeviceVibrator.Pulse(HapticStrength.Tick).Effect);
+        Assert.Equal(VibratorEffect.Click, DeviceVibrator.Pulse(HapticStrength.Light).Effect);
+        Assert.Equal(VibratorEffect.HeavyClick, DeviceVibrator.Pulse(HapticStrength.Medium).Effect);
+        Assert.Equal(new VibratorPulse(VibratorEffect.None, 120, 255), DeviceVibrator.Pulse(HapticStrength.Strong));
+        // the one-shot stand-ins (API 24-28, unsupported effects) grow with strength and stay short
+        var pulses = Enum.GetValues<HapticStrength>().Select(DeviceVibrator.Pulse).ToList();
+        for (var i = 1; i < pulses.Count; i++)
+            Assert.True(pulses[i].Ms > pulses[i - 1].Ms && pulses[i].Amplitude > pulses[i - 1].Amplitude);
+        Assert.All(pulses, p => Assert.InRange(p.Amplitude, 1, 255));
+        Assert.All(pulses, p => Assert.InRange(p.Ms, 1L, GamepadRumble.Pulse(HapticStrength.Strong).Ms));
+    }
+
+    [Fact]
+    public void VibratorDoesNotCutAStrongerPulseShortAndStopsOnlyOneInProgress()
+    {
+        var played = new List<VibratorPulse>();
+        var cancels = 0;
+        var now = 0.0;
+        var vibrator = new DeviceVibrator(played.Add, () => cancels++, () => now);
+        IHaptics haptics = vibrator;
+        haptics.Stop(); // nothing playing
+        Assert.Equal(0, cancels);
+        haptics.Play(HapticStrength.Strong);
+        now += 0.05;
+        haptics.Play(HapticStrength.Tick); // the explosion is still going: dropped
+        Assert.Equal([DeviceVibrator.Pulse(HapticStrength.Strong)], played);
+        haptics.Stop(); // backgrounding mid-pulse: cancelled once
+        haptics.Stop();
+        Assert.Equal(1, cancels);
+        haptics.Play(HapticStrength.Tick); // after a stop any pulse plays
+        now += 1;
+        haptics.Stop(); // over already: no cancel
+        Assert.Equal(1, cancels);
+        Assert.Equal(DeviceVibrator.Pulse(HapticStrength.Tick), played[^1]);
+    }
+
     [Fact]
     public void TheSettingIsListedOnlyWithHapticsAndIsSaved()
     {
