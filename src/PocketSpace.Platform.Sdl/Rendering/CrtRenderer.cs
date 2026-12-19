@@ -272,8 +272,13 @@ public sealed unsafe class CrtRenderer : IDisposable
         p[9] = s.CornerRadius;
         p[10] = s.ChromaticAberration;
         p[11] = s.Brightness;
-        p[12] = MathF.Max(1f, box.Width / (float)_canvasWidth);
-        p[13] = s.MaskScale;
+        // The look is tuned at about CrtPixelsPerCanvasPixel output pixels per canvas pixel. Denser screens (Retina
+        // Macs at x7..x10) group output pixels into larger dots, so the pixel edges stay soft and the aperture grille
+        // stays visible, instead of razor-edged blocks with a mask too fine to see.
+        var pixelsPerCanvas = MathF.Max(1f, box.Width / (float)_canvasWidth);
+        var dot = MathF.Max(1f, MathF.Round(pixelsPerCanvas / Resolution.CrtPixelsPerCanvasPixel));
+        p[12] = pixelsPerCanvas / dot;
+        p[13] = s.MaskScale * dot;
         p[14] = shake.X / _canvasWidth; // screen shake in canvas UV: the image moves inside the fixed tube
         p[15] = shake.Y / _canvasHeight;
         Draw(cb, waveCount > 0 ? _composite : _compositeNoWaves, _setComposite, p);
