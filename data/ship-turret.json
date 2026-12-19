@@ -3,7 +3,7 @@
   // player has to keep swinging it round to meet the rocks. A big magnet brings the ore in.
   // Bunker Plates help it survive collisions. At The Hold it can still reach the hangar and the wormholes.
   "name": "TURRET",
-  "desc": "ANCHORED IN THE BELT. TURN TO AIM",
+  "desc": "Anchored in The Belt",
   "ship": {
     "cargoMultiplier": 1, "replacementIron": 100,
     "color": "#b0a0ff",
@@ -32,32 +32,32 @@
   "weapons": [
     {
       "id": "autocannon", "name": "AUTOCANNON", "kind": "blaster", "color": "#d8d0ff", "weight": 1,
-      "desc": "LONG RANGE RAPID FIRE",
+      "desc": "Rapid long-range fire",
       "evolution": { "requiresPassive": "overcharge", "result": "citadel" },
       "icon": [[7,0,7,8],[9,0,9,8],[5,8,11,8],[5,8,5,14],[11,8,11,14],[5,14,11,14]],
       "levels": [
         { "cooldown": 0.15, "damage": 1, "count": 1, "speed": 420, "life": 1.1, "maxActive": 8 },
-        { "damage": 2, "desc": "HEAVIER ROUNDS" },
-        { "cooldown": 0.13, "maxActive": 9, "desc": "FASTER FIRE" }
+        { "damage": 2, "desc": "Heavier rounds" },
+        { "cooldown": 0.13, "maxActive": 9, "desc": "Faster fire" }
       ],
       "branches": [
-        { "id": "quad", "name": "QUAD", "desc": "FOUR BARRELS",
+        { "id": "quad", "name": "QUAD", "desc": "Four barrels",
           "icon": [[4,0,4,8],[7,0,7,8],[9,0,9,8],[12,0,12,8],[3,8,13,8],[3,8,3,14],[13,8,13,14],[3,14,13,14]],
           "levels": [
-            { "count": 2, "cooldown": 0.12, "maxActive": 18, "desc": "TWIN ROUNDS" },
+            { "count": 2, "cooldown": 0.12, "maxActive": 18, "desc": "Twin rounds" },
             { "count": 3, "maxActive": 24 }
           ] },
-        { "id": "rail", "name": "RAILGUN", "desc": "HEAVY SLUGS PIERCE 4 TARGETS",
+        { "id": "rail", "name": "RAILGUN", "desc": "Heavy slugs Pierce 4 targets",
           "icon": [[8,0,8,12],[6,2,10,2],[6,6,10,6],[6,10,10,10],[5,14,11,14]],
           "levels": [
-            { "cooldown": 0.5, "damage": 8, "speed": 600, "life": 0.9, "pierce": 4, "size": 2, "maxActive": 3, "desc": "RAIL SLUGS" },
+            { "cooldown": 0.5, "damage": 8, "speed": 600, "life": 0.9, "pierce": 4, "size": 2, "maxActive": 3, "desc": "Rail slugs" },
             { "damage": 11, "pierce": 6 }
           ] }
       ]
     },
     {
       "id": "citadel", "name": "CITADEL GUNS", "kind": "blaster", "color": "#ffffff", "evolutionOnly": true,
-      "desc": "TRIPLE BURSTS THAT PIERCE",
+      "desc": "Triple bursts Pierce",
       "icon": [[4,0,4,8],[8,0,8,8],[12,0,12,8],[2,8,14,8],[2,8,2,14],[14,8,14,14],[2,14,14,14]],
       "levels": [
         { "cooldown": 0.18, "damage": 3, "count": 3, "speed": 460, "life": 1.1, "pierce": 1, "maxActive": 36, "burst": 2, "burstGap": 0.05 }
@@ -65,7 +65,7 @@
     },
     {
       "id": "lighthouse", "name": "LIGHTHOUSE", "kind": "beam", "color": "#fff0a0", "evolutionOnly": true,
-      "desc": "A LONG BEAM THAT SWEEPS ROUND AND ROUND",
+      "desc": "Sweeping beam",
       "icon": [[8,8,15,1],[8,8,1,15],[6,6,10,6],[10,6,10,10],[10,10,6,10],[6,10,6,6]],
       "levels": [
         { "cooldown": 0.5, "duration": 2.2, "tick": 0.1, "damage": 8, "width": 6, "length": 220, "sweep": 4.0 }
@@ -74,7 +74,7 @@
   ],
   "passives": [
     {
-      "id": "bunker", "name": "BUNKER PLATES", "desc": "+1 PLATE VS SMALL AND MID ROCKS", "color": "#b0a0ff", "maxLevel": 2,
+      "id": "bunker", "name": "BUNKER PLATES", "desc": "+1 Armour Plate", "color": "#b0a0ff", "maxLevel": 2,
       "effects": [ { "stat": "armor", "op": "add", "value": 1 } ],
       "icon": [[2,4,14,4],[14,4,14,12],[14,12,2,12],[2,12,2,4],[2,8,14,8],[8,4,8,12]]
     }
@@ -91,16 +91,16 @@
     "masteryGrowth": 1.32,
     "masteries": [
       { "id": "tumGuns", "branch": "guns", "name": "GUNS MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1% Weapon Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
       { "id": "tumMount", "branch": "mount", "name": "MOUNT MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1.5% ROTATION SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1.5% Rotation Speed per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.015 } ] },
       { "id": "tumRadar", "branch": "radar", "name": "RADAR MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1% XP GAIN PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1% XP gain per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.01 } ] },
       { "id": "tumSupply", "branch": "supply", "name": "SUPPLY MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+0.05 S LAUNCH SHIELD PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] }
     ],
     "branches": [
@@ -111,38 +111,38 @@
     ],
     "upgrades": [
       { "id": "tuBarrels", "branch": "guns", "name": "BARRELS", "maxLevel": 5,
-        "desc": "+7% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+7% Weapon Damage", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.07 } ] },
       { "id": "tuBreech", "branch": "guns", "name": "QUICK BREECH", "short": "BREECH", "maxLevel": 5,
-        "desc": "+5% FIRE RATE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+5% Fire Rate", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 } ] },
       { "id": "tuHardpoint", "branch": "guns", "name": "HARDPOINT", "maxLevel": 1,
-        "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "tuBarrels", "prereqLevel": 3,
+        "desc": "+1 Weapon slot", "cost": { "gold": 45, "crystal": 25 }, "prereq": "tuBarrels", "prereqLevel": 3,
         "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
       { "id": "tuTraverse", "branch": "mount", "name": "TRAVERSE GEARS", "short": "TRAVERSE", "maxLevel": 5,
-        "desc": "+8% ROTATION SPEED", "cost": { "iron": 30 },
+        "desc": "+8% Rotation Speed", "cost": { "iron": 30 },
         "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.08 } ] },
       { "id": "tuBunker", "branch": "mount", "name": "CONCRETE", "maxLevel": 1,
-        "desc": "+1 PLATE VS SMALL AND MID ROCKS", "cost": { "gold": 50, "crystal": 30 }, "prereq": "tuTraverse", "prereqLevel": 2,
+        "desc": "+1 Armour Plate", "cost": { "gold": 50, "crystal": 30 }, "prereq": "tuTraverse", "prereqLevel": 2,
         "effects": [ { "stat": "armor", "op": "add", "value": 1 } ] },
       { "id": "tuMedic", "branch": "mount", "name": "REPAIR CREW", "short": "REPAIRS", "maxLevel": 3,
-        "desc": "+0.4 S LAUNCH SHIELD", "cost": { "iron": 40, "copper": 20 },
+        "desc": "+0.4s Launch Shield", "cost": { "iron": 40, "copper": 20 },
         "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.4 } ] },
       { "id": "tuDish", "branch": "radar", "name": "TRACTOR DISH", "short": "DISH", "maxLevel": 5,
-        "desc": "+10% PICKUP RADIUS", "cost": { "iron": 20 },
+        "desc": "+10% Pickup Radius", "cost": { "iron": 20 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.1 } ] },
       { "id": "tuPlotter", "branch": "radar", "name": "PLOTTER", "maxLevel": 5,
-        "desc": "+6% XP GAIN", "cost": { "iron": 35 },
+        "desc": "+6% XP gain", "cost": { "iron": 35 },
         "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.06 } ] },
       { "id": "tuArmoury", "branch": "radar", "name": "ARMOURY", "maxLevel": 3,
-        "desc": "START WITH A RANDOM WEAPON. LV2: AT LEVEL 2. LV3: CHOOSE 1 OF 2",
+        "desc": "Start with a random Weapon. Rank 2 starts it at level 2. Rank 3 offers a choice",
         "cost": { "silver": 30, "crystal": 30 }, "prereq": "tuPlotter", "prereqLevel": 2,
         "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ] },
       { "id": "tuSpares", "branch": "supply", "name": "BULKHEADS", "maxLevel": 2,
-        "desc": "+20 HULL HP", "cost": { "iron": 50, "copper": 15 },
+        "desc": "+20 Hull HP", "cost": { "iron": 50, "copper": 15 },
         "effects": [ { "stat": "hull", "op": "add", "value": 20 } ] },
       { "id": "tuVault", "branch": "supply", "name": "WARP RELAY", "maxLevel": 3,
-        "desc": "-0.5 S WARP TIME", "cost": { "gold": 30, "copper": 50 },
+        "desc": "-0.5s Warp Time", "cost": { "gold": 30, "copper": 50 },
         "effects": [ { "stat": "warpReduction", "op": "add", "value": 0.5 } ] }
     ]
   }

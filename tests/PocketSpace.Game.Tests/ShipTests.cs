@@ -846,8 +846,8 @@ public sealed class ShipTests
         Assert.True(g.CanLaunch(0));
         Assert.False(g.CanLaunch(1));
         Assert.Equal("", g.RiskRequirement(0));
-        Assert.Equal("LOCKED: BEAT LOW RISK WITH POCKET", g.RiskRequirement(1));
-        Assert.Equal("LOCKED: BEAT MID RISK WITH POCKET", g.RiskRequirement(2));
+        Assert.Equal("Locked: Beat Low Risk with Pocket", g.RiskRequirement(1));
+        Assert.Equal("Locked: Beat Mid Risk with Pocket", g.RiskRequirement(2));
         PlayRound(g, "calm", crack: false);
         PlayRound(g, "calm", outcome: RoundOutcome.ReturnedEarly);
         Assert.False(g.CanLaunch(1));
@@ -855,13 +855,13 @@ public sealed class ShipTests
         Assert.True(g.CanLaunch(1));
         Assert.False(g.CanLaunch(2));
         Assert.Equal("", g.RiskRequirement(1));
-        Assert.Equal("LOCKED: BEAT MID RISK WITH POCKET", g.RiskRequirement(2));
+        Assert.Equal("Locked: Beat Mid Risk with Pocket", g.RiskRequirement(2));
         PlayRound(g, "standard");
         Assert.True(g.CanLaunch(2));
         g.Bank.ShipsUnlocked = 2;
         Assert.True(g.SelectShip("hauler"));
         Assert.False(g.CanLaunch(1));
-        Assert.Equal("LOCKED: BEAT MID RISK WITH HAULER", g.RiskRequirement(2));
+        Assert.Equal("Locked: Beat Mid Risk with Hauler", g.RiskRequirement(2));
         Assert.True(g.SelectShip("pocket"));
         Assert.True(g.CanLaunch(2));
         g.Bank.ClearedRisk.Clear();
@@ -874,8 +874,8 @@ public sealed class ShipTests
     {
         var storage = new MemorySaveStorage();
         var g = new PocketSpaceGame(Config(), 7) { Saves = new SaveSystem(storage) };
-        Assert.Equal("[NEXT UNLOCK] HAULER: DELIVER 200 ORE BACK TO THE HOLD", g.FeatHint);
-        Assert.DoesNotContain("TWO RETURNS", MetaRenderer.UnlockText(g));
+        Assert.Equal("[Next Unlock] Hauler: Deliver 200 Ore back to The Hold", g.FeatHint);
+        Assert.DoesNotContain("Two returns", MetaRenderer.UnlockText(g));
         g.StartRound(48, false, "calm");
         g.Cargo[0] = 99;
         g.ReturnEarly();

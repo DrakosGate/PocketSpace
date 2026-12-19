@@ -288,7 +288,7 @@ public class ControlsSettingsTests : IDisposable
         game.Settings.Pad.Assign(PadAction.Thrust, PadButton.RB);
         var lines = game.ControlsHintLines();
         Assert.Contains(("RT", "SHOOT"), lines);
-        Assert.Contains(("HOLD LB", "RETURN TO THE HOLD"), lines);
+        Assert.Contains(("HOLD LB", "Return to The Hold"), lines);
         Assert.Contains(("STICK UP OR RB", "THRUST"), lines);
         Assert.Contains("LB", game.ControlsHintFooter);
         game.ActiveDevice = InputDevice.Keyboard;
@@ -453,6 +453,22 @@ public class ControlsSettingsTests : IDisposable
         Assert.NotEmpty(game.Bullets);
         game.StartRound(43, false, "calm");
         Assert.True(game.AutoFire);
+    }
+
+    [Fact]
+    public void EveryLowercaseLetterHasItsOwnGlyphWithTheSameAdvance()
+    {
+        var upper = new Canvas(PixelFont.Advance, PixelFont.GlyphHeight);
+        var lower = new Canvas(PixelFont.Advance, PixelFont.GlyphHeight);
+        for (char c = 'a'; c <= 'z'; c++)
+        {
+            upper.Clear(0);
+            lower.Clear(0);
+            upper.TextFixed(c.ToString().ToUpperInvariant(), 0, 0, GameRenderer.TextColor);
+            lower.TextFixed(c.ToString(), 0, 0, GameRenderer.TextColor);
+            Assert.Contains(GameRenderer.TextColor, lower.Pixels);
+            Assert.False(upper.Pixels.SequenceEqual(lower.Pixels), c.ToString());
+        }
     }
 
     [Fact]

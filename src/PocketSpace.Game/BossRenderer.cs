@@ -143,12 +143,10 @@ public static class BossRenderer
         }
 
         // Core: dim and locked while shielded, hot once exposed
-        var coreFill = (int)MathF.Ceiling(rowW * Math.Clamp(boss.Core.Hp / MathF.Max(1f, boss.CoreHpMax), 0f, 1f));
-        canvas.FillRect(bx, CoreY(y), rowW, 3, GameRenderer.PanelColor);
         var coreColor = boss.CoreExposed
             ? (boss.Core.Flash > 0f ? GameRenderer.HitFlash(cfg.ExposedColorValue, game.ReduceFlashes) : cfg.ExposedColorValue)
             : GameRenderer.Scale(boss.Core.Type.ColorValue, 0.5f);
-        canvas.FillRect(bx, CoreY(y), coreFill, 3, coreColor);
+        EncounterRenderer.Meter(canvas, bx, CoreY(y), rowW, boss.Core.Hp, boss.CoreHpMax, coreColor, game.EnemyLayers, 3);
 
         if (game.SwarmMarkers.Count > 0)
             return; // the swarm banner sits just below

@@ -782,6 +782,9 @@ public sealed partial class PocketSpaceGame
             return 0f; // already broken this tick
         if (BossBlocksDamage(asteroid, at))
             return 0f; // the Motherlode's core is armoured until enough segments are gone
+        var hullBefore = asteroid.Hp;
+        var shieldBefore = asteroid.Elite?.Shield ?? 0;
+        var armorBefore = asteroid.Elite?.Armor ?? 0;
         if (asteroid.Elite is { } elite)
             damage = DefendElite(elite, damage, kind);
         var armor = asteroid.Type.Armor;
@@ -789,6 +792,8 @@ public sealed partial class PocketSpaceGame
             damage = MathF.Max(damage - armor, damage * asteroid.Type.ArmorMin); // Dense: weak hits only chip
         _balance?.Damage(RoundTime, key, asteroid, damage);
         asteroid.Hp -= damage;
+        if (asteroid.Elite != null || asteroid.BossPart != BossPart.None)
+            EnemyBreaks(asteroid, hullBefore, shieldBefore, armorBefore);
         if (asteroid.Hp <= 0f)
         {
             var excess = -asteroid.Hp;

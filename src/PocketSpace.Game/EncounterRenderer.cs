@@ -5,40 +5,59 @@ namespace PocketSpace.Game;
 
 internal static class EncounterRenderer
 {
-    private static readonly uint Hull = Canvas.ParseHex("#80edb3");
-    private static readonly uint Bolt = Canvas.ParseHex("#ff7565");
+    internal static readonly uint Hull = Canvas.ParseHex("#80edb3");
+    internal static readonly uint Bolt = Canvas.ParseHex("#ff7565");
     private static readonly uint Wing = Canvas.ParseHex("#bb5066");
     private static readonly uint Rail = Canvas.ParseHex("#182438");
 
-    private static void Meter(Canvas canvas, int x, int y, int width, float hp, float max, uint color)
+    internal static Vector2 EliteBarOrigin(PocketSpaceGame game, Vector2 p) =>
+        new(Math.Clamp((int)p.X - 12, 1, game.Width - 25), (int)p.Y < 24 ? (int)p.Y + 14 : (int)p.Y - 16);
+
+    // Split the original pool into bars without changing the damage or the total.
+    internal static void Meter(Canvas canvas, int x, int y, int width, float hp, float max, uint color,
+        int layers, int height = 2)
     {
-        canvas.FillRect(x, y, width, 2, Rail);
-        if (hp > 0 && max > 0)
-            canvas.FillRect(x, y, Math.Clamp((int)MathF.Ceiling(width * hp / max), 1, width), 2, color);
+        var filled = max > 0 ? Math.Clamp(hp / max, 0, 1) * layers : 0;
+        for (int i = 0; i < layers; i++)
+        {
+            var start = i * (width + 1) / layers;
+            var w = (i + 1) * (width + 1) / layers - start - 1;
+            canvas.FillRect(x + start, y, w, height, height == 2 ? Rail : PanelColor);
+            var pixels = (int)MathF.Ceiling(w * Math.Clamp(filled - i, 0f, 1f));
+            canvas.FillRect(x + start, y, pixels, height, color);
+        }
     }
 
-    // Screen-aligned arcs stay legible while the ship spins. Leave the nose, trail
-    // and coil pips clear, and wrap each pixel when the hull crosses an edge.
+    // Only the damaged layer needs an arc. Full layers sit under the Ship in a stable order.
     public static void ShipVitals(PocketSpaceGame game, Canvas canvas)
     {
         var p = game.Ship.Position;
-        var radius = MathF.Max(11f, game.Config.Ship.Extent + 4f);
-        Arc(-1, radius, game.HullHp, game.Stats.Hull, game.HullCritical ? WarningColor : Hull);
-        Arc(1, radius, game.ShieldHp, game.MaxShieldHp, PocketSpaceGame.ShieldColor);
-        Arc(-1, radius + 3, game.ArmorHp, game.MaxArmorHp, HighlightColor);
+        var radius = game.VitalsRadius;
+        var hull = game.HullLayers.Filled(game.HullHp);
+        var shield = game.ShieldLayers.Filled(game.ShieldHp);
+        var armor = game.ArmorLayers.Filled(game.ArmorHp);
+        var count = (int)hull + (int)shield + (int)armor;
+        var dotX = (int)MathF.Round(p.X - (count - 1) * 1.5f);
+        var dotY = (int)MathF.Round(p.Y + radius);
+        Layer(-1, radius, hull, game.HullHp < game.Stats.Hull, game.HullCritical ? WarningColor : Hull);
+        Layer(1, radius, shield, game.ShieldHp < game.MaxShieldHp, PocketSpaceGame.ShieldColor);
+        Layer(-1, radius + 3, armor, game.ArmorHp < game.MaxArmorHp, HighlightColor);
 
-        void Arc(int side, float r, float hp, float max, uint color)
+        void Layer(int side, float r, float layers, bool damaged, uint color)
         {
-            if (max <= 0)
-                return;
-            if (hp >= max)
+            for (int i = 0; i < (int)layers; i++)
             {
-                canvas.PlotWrapped((int)MathF.Round(p.X + side * r), (int)MathF.Round(p.Y), Scale(color, 0.78f));
-                return;
+                canvas.PlotWrapped(dotX, dotY, color);
+                canvas.PlotWrapped(dotX + 1, dotY, color);
+                canvas.PlotWrapped(dotX, dotY + 1, color);
+                canvas.PlotWrapped(dotX + 1, dotY + 1, color);
+                dotX += 3;
             }
+            if (!damaged)
+                return;
             var opacity = 0.8f + 0.2f * MathF.Min(1f, game.DamageDisplay / 0.55f);
             var steps = (int)MathF.Ceiling(r * 2);
-            var fill = (int)MathF.Ceiling(steps * hp / max);
+            var fill = (int)MathF.Ceiling((steps + 1) * (layers - (int)layers));
             for (var i = 0; i <= steps; i++)
             {
                 var angle = 0.79f - i * 1.58f / steps;
@@ -46,6 +65,27 @@ internal static class EncounterRenderer
                 var y = (int)MathF.Round(p.Y + r * MathF.Sin(angle));
                 canvas.PlotWrapped(x, y, Scale(i < fill ? color : DimColor, opacity));
             }
+        }
+    }
+
+    public static void Shatter(Canvas canvas, Effect e)
+    {
+        if (e.Life > PocketSpaceGame.ShatterSeconds)
+            return;
+        var t = 1f - e.Life / PocketSpaceGame.ShatterSeconds;
+        var ink = Scale(e.Color, 1f - t * t);
+        var vertical = e.Radius != 0;
+        var normal = vertical ? new Vector2(MathF.Sign(e.Radius), 0) : -Vector2.UnitY;
+        var tangent = vertical ? Vector2.UnitY : Vector2.UnitX;
+        for (int i = 0; i < 6; i++)
+        {
+            float u = (i + 0.5f) / 6, offset = 2 * u - 1;
+            var origin = Vector2.Lerp(e.A, e.B, u) + normal * (MathF.Abs(e.Radius) * (1 - offset * offset));
+            var speed = 5 + (i * 5 % 7);
+            var p = origin + normal * (speed * t) + tangent * (offset * 7 * t) + Vector2.UnitY * (5 * t * t);
+            var angle = (i % 2 == 0 ? 1 : -1) * t * (i + 2);
+            var shard = (tangent * MathF.Cos(angle) + normal * MathF.Sin(angle)) * (1.6f - t);
+            canvas.Line(p.X - shard.X, p.Y - shard.Y, p.X + shard.X, p.Y + shard.Y, ink, wrap: true);
         }
     }
 
@@ -76,13 +116,13 @@ internal static class EncounterRenderer
             DrawSegment(canvas, p, angle, new(0, -3), new(0, 0), edge);
             if (e.Shield > 0)
                 WrappedCircle(canvas, p, 12, Scale(PocketSpaceGame.ShieldColor, 0.78f), 14);
-            var x = Math.Clamp((int)p.X - 12, 1, canvas.Width - 25);
-            var y = (int)p.Y < 24 ? (int)p.Y + 14 : (int)p.Y - 16;
+            var origin = EliteBarOrigin(game, p);
+            int x = (int)origin.X, y = (int)origin.Y;
             if (e.Shield > 0)
-                Meter(canvas, x, y - (e.Armor > 0 ? 6 : 3), 24, e.Shield, e.MaxShield, PocketSpaceGame.ShieldColor);
+                Meter(canvas, x, y - (e.Armor > 0 ? 6 : 3), 24, e.Shield, e.MaxShield, PocketSpaceGame.ShieldColor, game.EnemyLayers);
             if (e.Armor > 0)
-                Meter(canvas, x, y - 3, 24, e.Armor, game.Config.Difficulty.Combat.EliteArmor, HighlightColor);
-            Meter(canvas, x, y, 24, a.Hp, e.MaxHull, edge);
+                Meter(canvas, x, y - 3, 24, e.Armor, game.Config.Difficulty.Combat.EliteArmor, HighlightColor, game.EnemyLayers);
+            Meter(canvas, x, y, 24, a.Hp, e.MaxHull, edge, game.EnemyLayers);
             Tell(canvas, p, e.Gun);
         }
         if (game.Boss is { } boss)

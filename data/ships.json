@@ -20,7 +20,7 @@
   //   "upgrades":       its Workshop tree, like upgrades.json (node ids unique across every tree)
   // Weapon mods are shared by every ship.
   "ships": [
-    { "id": "pocket", "name": "POCKET", "desc": "THE ALL-ROUNDER. EVERY WEAPON AND SYSTEM FITS ITS HULL" },
+    { "id": "pocket", "name": "POCKET", "desc": "All Weapons and systems fit" },
     { "id": "hauler", "file": "ship-hauler.json" },
     { "id": "interceptor", "file": "ship-interceptor.json" },
     { "id": "carrier", "file": "ship-carrier.json" },

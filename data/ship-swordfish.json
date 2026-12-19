@@ -3,7 +3,7 @@
   // and a rock it meets head on (within ramArc of the nose) takes ramDamage instead of killing it. Only a rock that
   // survives the ram, or one that hits it side on, can destroy the hull.
   "name": "SWORDFISH",
-  "desc": "LONG AND SHARP. NEVER STOPS MOVING, AND SLICES SMALL AND MID ROCKS HEAD ON",
+  "desc": "Always moving. Ram small and medium rocks head-on",
   "ship": {
     "cargoMultiplier": 1, "replacementIron": 90,
     "color": "#ff8a3a",
@@ -33,32 +33,32 @@
   "weapons": [
     {
       "id": "harpoon", "name": "HARPOON", "kind": "blaster", "color": "#ffc08a", "weight": 1,
-      "desc": "FAST SPEARS THAT PIERCE",
+      "desc": "Fast spears Pierce",
       "evolution": { "requiresPassive": "engine", "result": "trident" },
       "icon": [[8,0,8,14],[6,3,8,0],[10,3,8,0],[6,14,10,14]],
       "levels": [
         { "cooldown": 0.42, "damage": 3, "count": 1, "speed": 420, "life": 0.7, "pierce": 2, "maxActive": 4 },
-        { "cooldown": 0.36, "desc": "FASTER THROWS" },
+        { "cooldown": 0.36, "desc": "Faster throws" },
         { "damage": 4, "pierce": 3 }
       ],
       "branches": [
-        { "id": "volley", "name": "VOLLEY", "desc": "TWO SPEARS AT A TIME",
+        { "id": "volley", "name": "VOLLEY", "desc": "Two spears per throw",
           "icon": [[6,0,6,14],[10,0,10,14],[4,3,6,0],[8,3,6,0],[8,3,10,0],[12,3,10,0]],
           "levels": [
-            { "count": 2, "cooldown": 0.34, "maxActive": 8, "desc": "TWIN SPEARS" },
+            { "count": 2, "cooldown": 0.34, "maxActive": 8, "desc": "Twin spears" },
             { "cooldown": 0.28 }
           ] },
-        { "id": "barb", "name": "BARBED", "desc": "HEAVY SPEARS PIERCE MORE TARGETS",
+        { "id": "barb", "name": "BARBED", "desc": "Spears Pierce more targets",
           "icon": [[8,0,8,14],[5,4,8,0],[11,4,8,0],[5,4,8,6],[11,4,8,6]],
           "levels": [
-            { "damage": 7, "pierce": 4, "size": 2, "cooldown": 0.5, "desc": "BARBED SPEARS" },
+            { "damage": 7, "pierce": 4, "size": 2, "cooldown": 0.5, "desc": "Barbed spears" },
             { "damage": 9, "pierce": 5 }
           ] }
       ]
     },
     {
       "id": "trident", "name": "TRIDENT", "kind": "blaster", "color": "#ffe0c0", "evolutionOnly": true,
-      "desc": "THREE SPEARS PIERCE 6 TARGETS EACH",
+      "desc": "3 spears Pierce 6 targets each",
       "icon": [[8,0,8,14],[4,1,4,7],[12,1,12,7],[4,7,12,7],[6,14,10,14]],
       "levels": [
         { "cooldown": 0.26, "damage": 6, "count": 3, "speed": 480, "life": 0.75, "pierce": 6, "maxActive": 15 }
@@ -67,7 +67,7 @@
   ],
   "passives": [
     {
-      "id": "serrated", "name": "SERRATED BILL", "desc": "+30% RAM DAMAGE", "color": "#ff8a3a",
+      "id": "serrated", "name": "SERRATED BILL", "desc": "+30% Ram Damage", "color": "#ff8a3a",
       "effects": [ { "stat": "ram", "op": "pct", "value": 0.3 } ],
       "icon": [[8,0,6,14],[8,0,10,14],[6,4,4,5],[6,8,4,9],[10,4,12,5],[10,8,12,9]]
     }
@@ -80,16 +80,16 @@
     "masteryGrowth": 1.32,
     "masteries": [
       { "id": "sfmSpeed", "branch": "speed", "name": "SPEED MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1% THRUST AND MAX SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1% Thrust and Max Speed per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "thrust", "op": "pct", "value": 0.01 }, { "stat": "maxSpeed", "op": "pct", "value": 0.01 } ] },
       { "id": "sfmBill", "branch": "bill", "name": "BILL MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+3% RAM DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+3% Ram Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "ram", "op": "pct", "value": 0.03 } ] },
       { "id": "sfmSpears", "branch": "spears", "name": "SPEARS MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1% Weapon Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
       { "id": "sfmSurvival", "branch": "survival", "name": "SURVIVAL MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+0.05 S LAUNCH SHIELD PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] }
     ],
     "branches": [
@@ -100,37 +100,37 @@
     ],
     "upgrades": [
       { "id": "sfFins", "branch": "speed", "name": "FINS", "maxLevel": 5,
-        "desc": "+6% ROTATION SPEED", "cost": { "iron": 30 },
+        "desc": "+6% Rotation Speed", "cost": { "iron": 30 },
         "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.06 } ] },
       { "id": "sfStreamline", "branch": "speed", "name": "STREAMLINING", "short": "STREAMLINE", "maxLevel": 5,
-        "desc": "+6% THRUST AND MAX SPEED", "cost": { "iron": 30 },
+        "desc": "+6% Thrust and Max Speed", "cost": { "iron": 30 },
         "effects": [ { "stat": "thrust", "op": "pct", "value": 0.06 }, { "stat": "maxSpeed", "op": "pct", "value": 0.06 } ] },
       { "id": "sfLateral", "branch": "speed", "name": "LATERAL LINE", "short": "LATERAL", "maxLevel": 5,
-        "desc": "+12% PICKUP RADIUS", "cost": { "iron": 20 },
+        "desc": "+12% Pickup Radius", "cost": { "iron": 20 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.12 } ] },
       { "id": "sfHoned", "branch": "bill", "name": "HONED BILL", "short": "HONED", "maxLevel": 5,
-        "desc": "+12% RAM DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+12% Ram Damage", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "ram", "op": "pct", "value": 0.12 } ] },
       { "id": "sfTempered", "branch": "bill", "name": "TEMPERED BILL", "short": "TEMPERED", "maxLevel": 2,
-        "desc": "+25% RAM DAMAGE", "cost": { "gold": 40, "crystal": 20 }, "prereq": "sfHoned", "prereqLevel": 3,
+        "desc": "+25% Ram Damage", "cost": { "gold": 40, "crystal": 20 }, "prereq": "sfHoned", "prereqLevel": 3,
         "effects": [ { "stat": "ram", "op": "pct", "value": 0.25 } ] },
       { "id": "sfBarbs", "branch": "spears", "name": "BARBS", "maxLevel": 5,
-        "desc": "+7% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+7% Weapon Damage", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.07 } ] },
       { "id": "sfQuiver", "branch": "spears", "name": "QUIVER", "maxLevel": 5,
-        "desc": "+5% FIRE RATE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+5% Fire Rate", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 } ] },
       { "id": "sfSpareSpear", "branch": "spears", "name": "SPARE SPEAR", "short": "SPARE SPEAR", "maxLevel": 1,
-        "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "sfBarbs", "prereqLevel": 3,
+        "desc": "+1 Weapon slot", "cost": { "gold": 45, "crystal": 25 }, "prereq": "sfBarbs", "prereqLevel": 3,
         "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
       { "id": "sfScales", "branch": "survival", "name": "SCALES", "maxLevel": 3,
-        "desc": "+0.4 S LAUNCH SHIELD", "cost": { "iron": 40, "copper": 20 },
+        "desc": "+0.4s Launch Shield", "cost": { "iron": 40, "copper": 20 },
         "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.4 } ] },
       { "id": "sfRoe", "branch": "survival", "name": "BULKHEADS", "maxLevel": 2,
-        "desc": "+20 HULL HP", "cost": { "iron": 50, "copper": 15 },
+        "desc": "+20 Hull HP", "cost": { "iron": 50, "copper": 15 },
         "effects": [ { "stat": "hull", "op": "add", "value": 20 } ] },
       { "id": "sfShoal", "branch": "survival", "name": "WARP RELAY", "maxLevel": 3,
-        "desc": "-0.5 S WARP TIME", "cost": { "gold": 30, "copper": 50 }, "prereq": "sfScales", "prereqLevel": 2,
+        "desc": "-0.5s Warp Time", "cost": { "gold": 30, "copper": 50 }, "prereq": "sfScales", "prereqLevel": 2,
         "effects": [ { "stat": "warpReduction", "op": "add", "value": 0.5 } ] }
     ]
   }

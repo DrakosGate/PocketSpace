@@ -286,6 +286,47 @@ public class EncounterTests
     }
 
     [Fact]
+    public void FullHullLayersSitUnderTheShipAndShatterOnlyOnBreak()
+    {
+        var g = Arena();
+        g.Upgrades["spareParts"] = 2;
+        g.StartRound(42, false, "calm");
+        g.Ship.Invulnerable = 0;
+        for (int i = 0; i < 90; i++)
+            g.Step(default, Dt); // arrival white-out
+        var canvas = new Canvas(g.Width, g.Height);
+        GameRenderer.Draw(g, canvas);
+        int x = (int)g.Ship.Position.X;
+        int y = (int)MathF.Round(g.Ship.Position.Y + Math.Max(11f, g.Config.Ship.Extent + 4));
+        Assert.Equal(6, canvas.Pixels.Skip(y * g.Width + x - 8).Take(16).Count(p => p == Canvas.ParseHex("#80edb3")));
+        g.EnemyShots.Add(new EnemyShot { Position = g.Ship.Position });
+        g.Step(default, Dt);
+        Assert.Equal(116, g.HullHp);
+        Assert.Single(g.Effects, e => e.Kind == EffectKind.Shatter);
+        var copy = Arena();
+        copy.Upgrades["spareParts"] = 2;
+        Assert.True(copy.RestoreRun(g.CaptureRun()));
+        copy.Resume();
+        Assert.Single(copy.Effects, e => e.Kind == EffectKind.Shatter);
+        for (int i = 0; i < 40; i++)
+            copy.Step(default, Dt);
+        Assert.DoesNotContain(copy.Effects, e => e.Kind == EffectKind.Shatter);
+    }
+
+    [Fact]
+    public void ThirdStageEliteShattersAllThreeLayersOfEachDefenceOnOverkill()
+    {
+        var g = Arena(720);
+        g.Step(default, Dt);
+        var elite = Assert.Single(g.Asteroids);
+        Fire(g, elite, 1000);
+        var breaks = g.Effects.Where(e => e.Kind == EffectKind.Shatter).ToArray();
+        Assert.Equal(9, breaks.Length);
+        Assert.Equal(3, breaks.Count(e => e.Color == PocketSpaceGame.ShieldColor));
+        Assert.Equal(3, breaks.Count(e => e.Color == GameRenderer.HighlightColor));
+    }
+
+    [Fact]
     public void GunsWearDownShieldThenPlatingThenHullAndOnlyTheShieldRegenerates()
     {
         var g = Arena();

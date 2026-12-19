@@ -20,9 +20,9 @@ public enum HubTarget
 // is banked straight into the inventory. No lives, XP or level-ups here.
 public sealed partial class PocketSpaceGame
 {
-    internal const string HoldName = "THE HOLD";
-    internal const string BeltName = "THE ASTEROID BELT";
-    internal const string BeltShortName = "THE BELT";
+    internal const string HoldName = "The Hold";
+    internal const string BeltName = "The Asteroid Belt";
+    internal const string BeltShortName = "The Belt";
 
     /// <summary>Radius of the hangar bay's Interact zone (the Interact range is measured from its edge).</summary>
     public const float BaseRadius = HubLayout.HangarRadius;

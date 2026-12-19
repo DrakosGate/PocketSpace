@@ -277,6 +277,7 @@ public sealed partial class PocketSpaceGame
         _gunGrace = 0.45f; // a bolt can never grant immunity to an asteroid
         _screenDelay = Config.Ship.ShieldDelay;
         _repairDelay = 6f;
+        var before = (HullHp, ShieldHp, ArmorHp);
         var shield = MathF.Min(ShieldHp, damage);
         ShieldHp -= shield;
         damage -= shield;
@@ -286,6 +287,7 @@ public sealed partial class PocketSpaceGame
             ArmorPlates = (int)MathF.Ceiling(ArmorHp / Config.Ship.ArmorHp);
         damage -= plate;
         HullHp = MathF.Max(0, HullHp - damage);
+        ShipBreaks(before.HullHp, before.ShieldHp, before.ArmorHp);
         _balance?.Hit(this, cause, HullHp <= 0 ? "life" : damage > 0 ? "hull" : plate > 0 ? "armour" : "shield");
         if (HullHp <= 0)
             KillShip();

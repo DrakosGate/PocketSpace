@@ -207,23 +207,23 @@ public static class CardRoller
     private static string SupportEffect(PassiveDef def, int level, Loadout loadout, List<string> delta)
     {
         if (level > 0 && def.Id == "shield")
-            return "SHORTER SHIELD RECHARGE";
+            return "Faster Shield Recharge";
         if (def.Id == "magnet" && loadout.Weapons.Any(w => w.Warhead != Warhead.Standard))
         {
             var pull = PocketSpaceGame.CoilPull(level + 1);
             delta.Add(level == 0 ? $"PULL {pull}" : $"PULL {PocketSpaceGame.CoilPull(level)}>{pull}");
             return level == 0
-                ? $"{def.Desc}. WITH {PocketSpaceGame.CoilCapacity} ORE SPARKS, WARHEADS PULL ROCKS IN"
-                : $"{def.Desc}. STRONGER WARHEAD PULL";
+                ? $"{def.Desc}. {PocketSpaceGame.CoilCapacity} Ore Sparks prime Warhead Pull"
+                : $"{def.Desc}. Stronger Warhead Pull";
         }
         if (level > 0)
             return def.Desc;
         return def.Id switch
         {
             "heavy" when loadout.Weapons.Any(w => w.Warhead != Warhead.Standard)
-                => $"{def.Desc}. WARHEADS PASS THROUGH {PocketSpaceGame.WarheadPasses} SMALL ROCKS",
-            "servos" => $"{def.Desc}. AIMED HITS MARK TARGETS FOR {WeaponStats.Format(PocketSpaceGame.MarkSeconds)}S",
-            "damper" => $"{def.Desc}. AIMED HITS ECHO AFTER {WeaponStats.Format(PocketSpaceGame.DamperDelay)}S",
+                => $"{def.Desc}. Warheads Pierce {PocketSpaceGame.WarheadPasses} small rocks",
+            "servos" => $"{def.Desc}. Aimed hits Mark for {WeaponStats.Format(PocketSpaceGame.MarkSeconds)}s",
+            "damper" => $"{def.Desc}. Aimed hits Echo after {WeaponStats.Format(PocketSpaceGame.DamperDelay)}s",
             _ => def.Desc,
         };
     }

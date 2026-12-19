@@ -2,7 +2,7 @@
   // The Carrier (ships.json): a slow drone mothership with a rechargeable shield upgrade. It barely shoots forward and
   // fights with its escort wing, missiles, mines and pulses. No engine, turning or braking passives.
   "name": "CARRIER",
-  "desc": "SLOW DRONE MOTHERSHIP. ITS WING DOES THE FIGHTING",
+  "desc": "Slow mothership with a Drone wing",
   "ship": {
     "cargoMultiplier": 1.5, "replacementIron": 140,
     "color": "#8ab4ff",
@@ -28,32 +28,32 @@
   "weapons": [
     {
       "id": "escort", "name": "ESCORT WING", "kind": "drones", "color": "#8ab4ff", "weight": 1,
-      "desc": "TWO DRONES FLY OUT TO RAM NEARBY ROCKS",
+      "desc": "Two Drones ram nearby rocks",
       "evolution": { "requiresPassive": "dronebay", "result": "carrierwing" },
       "icon": [[7,6,9,6],[9,6,9,10],[9,10,7,10],[7,10,7,6],[2,3,4,1],[4,1,6,3],[10,3,12,1],[12,1,14,3],[2,14,4,12],[4,12,6,14],[10,14,12,12],[12,12,14,14]],
       "levels": [
         { "cooldown": 0.3, "damage": 1, "count": 2, "radius": 22, "speed": 2.6, "hunt": 130, "length": 80 },
-        { "count": 3, "desc": "3 DRONES" },
+        { "count": 3, "desc": "3 Drones" },
         { "damage": 2, "length": 100, "hunt": 150 }
       ],
     "branches": [
-        { "id": "picket", "name": "PICKET", "desc": "MANY DRONES GUARDING CLOSE IN",
+        { "id": "picket", "name": "PICKET", "desc": "Close-range Drone swarm",
           "icon": [[8,1,14,5],[14,5,14,11],[14,11,8,15],[8,15,2,11],[2,11,2,5],[2,5,8,1],[7,7,9,7],[7,9,9,9]],
           "levels": [
-            { "count": 6, "radius": 30, "speed": 3.2, "length": 70, "desc": "6 DRONES, CLOSE GUARD" },
+            { "count": 6, "radius": 30, "speed": 3.2, "length": 70, "desc": "6 Drones in close formation" },
             { "count": 7, "cooldown": 0.25 }
           ] },
-        { "id": "strike", "name": "STRIKE WING", "desc": "FEWER DRONES THAT FLY FAR AND HIT HARD",
+        { "id": "strike", "name": "STRIKE WING", "desc": "Fewer Drones with more range and Damage",
           "icon": [[2,14,7,9],[7,9,5,9],[7,9,7,11],[9,7,14,2],[12,2,14,2],[14,2,14,4],[2,4,5,1],[5,1,8,4]],
           "levels": [
-            { "count": 3, "hunt": 200, "length": 150, "damage": 3, "desc": "3 STRIKE DRONES" },
+            { "count": 3, "hunt": 200, "length": 150, "damage": 3, "desc": "3 Strike Drones" },
             { "count": 4, "hunt": 230, "length": 180 }
           ] }
       ]
     },
     {
       "id": "carrierwing", "name": "CARRIER WING", "kind": "drones", "color": "#c0d8ff", "evolutionOnly": true,
-      "desc": "6 STRIKE DRONES. ORE FROM THEIR KILLS FLIES TO YOU",
+      "desc": "6 Strike Drones. Kills collect Ore",
       "icon": [[7,7,9,7],[9,7,9,9],[9,9,7,9],[7,9,7,7],[1,4,4,1],[4,1,7,4],[9,4,12,1],[12,1,15,4],[1,12,4,9],[4,9,7,12],[9,12,12,9],[12,9,15,12],[6,15,8,13],[8,13,10,15]],
       "levels": [
         { "cooldown": 0.22, "damage": 4, "count": 6, "radius": 30, "speed": 3.0, "hunt": 240, "length": 180, "collect": 300 }
@@ -62,7 +62,7 @@
   ],
   "passives": [
     {
-      "id": "dronebay", "name": "DRONE BAY", "desc": "+1 DRONE PER DRONE WEAPON", "color": "#8ab4ff", "maxLevel": 2,
+      "id": "dronebay", "name": "DRONE BAY", "desc": "+1 Drone per Drone Weapon", "color": "#8ab4ff", "maxLevel": 2,
       "effects": [ { "stat": "drones", "op": "add", "value": 1 } ],
       "icon": [[2,4,14,4],[14,4,14,13],[2,13,14,13],[2,4,2,13],[5,8,7,8],[9,8,11,8],[6,13,6,10],[10,13,10,10]]
     }
@@ -75,16 +75,16 @@
     "masteryGrowth": 1.32,
     "masteries": [
       { "id": "cvmHangar", "branch": "hangar", "name": "HANGAR MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1% Weapon Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
       { "id": "cvmShields", "branch": "shields", "name": "SHIELDS MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "SHIELD RECHARGES 1.5% FASTER PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "-1.5% Shield Recharge Time per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.015 } ] },
       { "id": "cvmLogistics", "branch": "logistics", "name": "LOGISTICS MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1% XP GAIN PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1% XP gain per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.01 } ] },
       { "id": "cvmEngines", "branch": "engines", "name": "ENGINES MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1.5% ROTATION SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1.5% Rotation Speed per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.015 } ] }
     ],
     "branches": [
@@ -95,45 +95,45 @@
     ],
     "upgrades": [
       { "id": "cvLaunchBay", "branch": "hangar", "name": "LAUNCH BAY", "maxLevel": 2,
-        "desc": "+1 DRONE IN EVERY DRONE WEAPON", "cost": { "gold": 40, "crystal": 20 },
+        "desc": "+1 Drone in every Drone Weapon", "cost": { "gold": 40, "crystal": 20 },
         "effects": [ { "stat": "drones", "op": "add", "value": 1 } ] },
       { "id": "cvArmament", "branch": "hangar", "name": "DRONE ARMAMENT", "short": "ARMAMENT", "maxLevel": 5,
-        "desc": "+6% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+6% Weapon Damage", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.06 } ] },
       { "id": "cvDeckCrew", "branch": "hangar", "name": "DECK CREW", "maxLevel": 5,
-        "desc": "+5% FIRE RATE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+5% Fire Rate", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 } ] },
       { "id": "cvMagazine", "branch": "hangar", "name": "MAGAZINE", "maxLevel": 1,
-        "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "cvArmament", "prereqLevel": 3,
+        "desc": "+1 Weapon slot", "cost": { "gold": 45, "crystal": 25 }, "prereq": "cvArmament", "prereqLevel": 3,
         "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
       { "id": "cvCapacitor", "branch": "shields", "name": "SHIELD CAPACITOR", "short": "CAPACITOR", "maxLevel": 2,
-        "desc": "+1 SHIELD CHARGE", "cost": { "silver": 40, "crystal": 25 },
+        "desc": "+1 Shield Charge", "cost": { "silver": 40, "crystal": 25 },
         "effects": [ { "stat": "shield", "op": "add", "value": 1 } ] },
       { "id": "cvEmitters", "branch": "shields", "name": "FAST EMITTERS", "short": "EMITTERS", "maxLevel": 4,
-        "desc": "SHIELD RECHARGES 10% FASTER", "cost": { "silver": 25, "copper": 30 },
+        "desc": "-10% Shield Recharge Time", "cost": { "silver": 25, "copper": 30 },
         "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.10 } ] },
       { "id": "cvLifeboats", "branch": "shields", "name": "BULKHEADS", "maxLevel": 2,
-        "desc": "+20 HULL HP", "cost": { "iron": 50, "copper": 15 },
+        "desc": "+20 Hull HP", "cost": { "iron": 50, "copper": 15 },
         "effects": [ { "stat": "hull", "op": "add", "value": 20 } ] },
       { "id": "cvTractor", "branch": "logistics", "name": "TRACTOR NET", "short": "TRACTOR", "maxLevel": 5,
-        "desc": "+12% PICKUP RADIUS", "cost": { "iron": 20 },
+        "desc": "+12% Pickup Radius", "cost": { "iron": 20 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.12 } ] },
       { "id": "cvAnalysts", "branch": "logistics", "name": "ANALYSTS", "maxLevel": 5,
-        "desc": "+6% XP GAIN", "cost": { "iron": 35 },
+        "desc": "+6% XP gain", "cost": { "iron": 35 },
         "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.06 } ] },
       { "id": "cvQuartermaster", "branch": "logistics", "name": "QUARTERMASTER", "short": "QM", "maxLevel": 3,
-        "desc": "START WITH A RANDOM WEAPON. LV2: AT LEVEL 2. LV3: CHOOSE 1 OF 2",
+        "desc": "Start with a random Weapon. Rank 2 starts it at level 2. Rank 3 offers a choice",
         "cost": { "silver": 30, "crystal": 30 }, "prereq": "cvAnalysts", "prereqLevel": 2,
         "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ] },
       { "id": "cvScanner", "branch": "logistics", "name": "LONG RANGE SCAN", "short": "SCANNER", "maxLevel": 3,
-        "desc": "+8% WEIGHT FOR ROCKS RICHER THAN IRON", "cost": { "gold": 45, "crystal": 25 },
+        "desc": "+8% weight for rocks richer than Iron", "cost": { "gold": 45, "crystal": 25 },
         "prereq": "cvTractor", "prereqLevel": 2,
         "effects": [ { "stat": "rareWeight", "op": "pct", "value": 0.08 } ] },
       { "id": "cvBurners", "branch": "engines", "name": "MAIN BURNERS", "short": "BURNERS", "maxLevel": 5,
-        "desc": "+6% THRUST AND MAX SPEED", "cost": { "iron": 30 },
+        "desc": "+6% Thrust and Max Speed", "cost": { "iron": 30 },
         "effects": [ { "stat": "thrust", "op": "pct", "value": 0.06 }, { "stat": "maxSpeed", "op": "pct", "value": 0.06 } ] },
       { "id": "cvBowThrusters", "branch": "engines", "name": "BOW THRUSTERS", "short": "BOW THRUST", "maxLevel": 5,
-        "desc": "+7% ROTATION SPEED", "cost": { "iron": 30 },
+        "desc": "+7% Rotation Speed", "cost": { "iron": 30 },
         "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.07 } ] }
     ]
   }

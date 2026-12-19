@@ -83,7 +83,7 @@ public sealed partial class PocketSpaceGame
                 if (pad.ActionOn(PadButton.LT) == null && !Config.Ship.Anchored)
                     lines.Add(("HOLD LT", "TURN WITHOUT THRUST"));
                 lines.Add((PadBindings.Label(pad.Shoot), "SHOOT"));
-                lines.Add(($"HOLD {PadBindings.Label(pad.Leave)}", "RETURN TO THE HOLD"));
+                lines.Add(($"HOLD {PadBindings.Label(pad.Leave)}", "Return to The Hold"));
                 break;
             case InputDevice.Touch:
                 lines.Add(directional ? ("LEFT STICK", "STEER AND THRUST") : ("STICK LEFT-RIGHT", "STEER"));
@@ -92,7 +92,7 @@ public sealed partial class PocketSpaceGame
                 if (!Config.Ship.Anchored)
                     lines.Add(("HOLD SQUARE", "TURN WITHOUT THRUST"));
                 lines.Add(("HOLD RIGHT SIDE", "SHOOT"));
-                lines.Add(("HOLD DIAMOND", "RETURN TO THE HOLD"));
+                lines.Add(("HOLD DIAMOND", "Return to The Hold"));
                 break;
             default:
                 if (directional)
@@ -105,7 +105,7 @@ public sealed partial class PocketSpaceGame
                 if (!Config.Ship.Anchored)
                     lines.Add(("HOLD B", "TURN WITHOUT THRUST"));
                 lines.Add(("SPACE", "SHOOT"));
-                lines.Add(("HOLD R", "RETURN TO THE HOLD"));
+                lines.Add(("HOLD R", "Return to The Hold"));
                 break;
         }
         return lines;

@@ -9,11 +9,11 @@ public sealed partial class PocketSpaceGame
     private sealed record Feat(string Goal, string[] Routes, int Target);
     private static readonly Dictionary<string, Feat> Feats = new()
     {
-        ["interceptor"] = new("10 KILLS", ["CHARGED", "CHOKE", "LANCE"], 10),
-        ["carrier"] = new("10 KILLS", ["HUNTERS", "SWARM", "CLUSTER MINES"], 10),
-        ["destroyer"] = new("3 TARGETS IN ONE HIT", ["TORPEDO", "FORK", "NOVA"], 3),
-        ["swordfish"] = new("5 KILLS WITHIN 45 PX", ["WIDE FAN", "RING", "FORWARD GUN"], 5),
-        ["turret"] = new("10 KILLS INSIDE THE CIRCLE", ["SWEEP", "MINE LAYER", "ORBIT DRONES"], 10),
+        ["interceptor"] = new("10 kills", ["CHARGED", "CHOKE", "LANCE"], 10),
+        ["carrier"] = new("10 kills", ["HUNTERS", "SWARM", "CLUSTER MINES"], 10),
+        ["destroyer"] = new("3 targets in one hit", ["TORPEDO", "FORK", "NOVA"], 3),
+        ["swordfish"] = new("5 kills within 45 px", ["WIDE FAN", "RING", "FORWARD GUN"], 5),
+        ["turret"] = new("10 kills inside the circle", ["SWEEP", "MINE LAYER", "ORBIT DRONES"], 10),
     };
 
     private readonly double[] _featCounts = new double[3];
@@ -27,17 +27,17 @@ public sealed partial class PocketSpaceGame
         {
             if (NextLockedShip is not { } next)
                 return "EVERY SHIP UNLOCKED";
-            var label = $"[NEXT UNLOCK] {next.Name}:";
+            var label = $"[Next Unlock] {DisplayName(next.Name)}:";
             if (next.Id == "hauler")
             {
                 var progress = Bank.HaulerDelivered > 0 ? $" ({Bank.HaulerDelivered}/{HaulerGoal})" : "";
-                return $"{label} DELIVER {HaulerGoal} ORE BACK TO {HoldName}{progress}";
+                return $"{label} Deliver {HaulerGoal} Ore back to {HoldName}{progress}";
             }
             if (!Feats.TryGetValue(next.Id, out var feat))
                 return label;
             var prior = Bank.FeatMethods.GetValueOrDefault(next.Id);
             var routes = feat.Routes.Where((_, i) => prior != (1 << i));
-            return $"{label} {feat.Goal} ({(prior == 0 ? 0 : 1)}/2)\n{string.Join(" / ", routes)}";
+            return $"{label} {feat.Goal} ({(prior == 0 ? 0 : 1)}/2)\n{string.Join(" / ", routes.Select(DisplayName))}";
         }
     }
 

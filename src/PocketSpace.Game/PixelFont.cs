@@ -15,7 +15,7 @@ public enum TextSize
 }
 
 /// <summary>
-/// Tiny built-in 3x5 pixel font: digits, A-Z and a little punctuation. A "scale" passed to <see cref="Measure"/>
+/// Tiny built-in 3x5 pixel font: digits, A-Z, a-z and punctuation. A "scale" passed to <see cref="Measure"/>
 /// and <see cref="Draw"/> is a logical size that <see cref="Size"/> turns into the pixel scale actually drawn
 /// (<see cref="Scaled(int)"/>), so every UI string follows the player's text-size setting.
 /// </summary>
@@ -64,6 +64,32 @@ public static class PixelFont
         ['X'] = "101101010101101",
         ['Y'] = "101101010010010",
         ['Z'] = "111001010100111",
+        ['a'] = "000110011101111",
+        ['b'] = "100100110101110",
+        ['c'] = "000011100100011",
+        ['d'] = "001001011101011",
+        ['e'] = "000010101110011",
+        ['f'] = "001010111010010",
+        ['g'] = "000011101011110",
+        ['h'] = "100100110101101",
+        ['i'] = "010000010010010",
+        ['j'] = "001000001001110",
+        ['k'] = "100101110101101",
+        ['l'] = "110010010010011",
+        ['m'] = "000000111111101",
+        ['n'] = "000000110101101",
+        ['o'] = "000010101101010",
+        ['p'] = "000110101110100",
+        ['q'] = "000011101011001",
+        ['r'] = "000000101110100",
+        ['s'] = "000011110001110",
+        ['t'] = "010111010010011",
+        ['u'] = "000000101101011",
+        ['v'] = "000000101101010",
+        ['w'] = "000000101111111",
+        ['x'] = "000000101010101",
+        ['y'] = "000101101011110",
+        ['z'] = "000111001010111",
         ['-'] = "000000111000000",
         [':'] = "000010000010000",
         ['.'] = "000000000000010",
@@ -154,7 +180,7 @@ public static class PixelFont
     {
         foreach (var raw in text)
         {
-            if (Glyphs.TryGetValue(char.ToUpperInvariant(raw), out var bits))
+            if (Glyphs.TryGetValue(raw, out var bits))
                 for (var row = 0; row < GlyphHeight; row++)
                 for (var col = 0; col < GlyphWidth; col++)
                     if (bits[row * GlyphWidth + col] == '1')

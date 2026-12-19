@@ -177,7 +177,7 @@ public static class GameRenderer
             for (var i = 0; i < PocketSpaceGame.CoilCapacity; i++)
             {
                 var x = (int)pos.X + 3 * i - 8;
-                var y = (int)pos.Y + 13;
+                var y = (int)(pos.Y + game.VitalsRadius) + 4;
                 var color = i < game.CoilCharge ? PocketSpaceGame.CoilColor : PanelColor;
                 canvas.PlotWrapped(x, y, color);
                 canvas.PlotWrapped(x + 1, y, color);
@@ -331,7 +331,7 @@ public static class GameRenderer
                 break;
             }
         }
-        if (a.Chill > 0f && (int)(time * 8f + seed) % 3 == 0)
+        if (shape.Length > 0 && a.Chill > 0f && (int)(time * 8f + seed) % 3 == 0)
         {
             // Frost glints on the rim
             var v = PocketSpaceGame.Rotate(a.Shape[seed % a.Shape.Length], a.Angle);
@@ -339,7 +339,7 @@ public static class GameRenderer
         }
 
         // Glinting types (gold): a brief sparkle cross hops between vertices
-        if (a.Type.Glint && fade >= 1f)
+        if (shape.Length > 0 && a.Type.Glint && fade >= 1f)
         {
             var t = time * 1.5f + seed * 0.37f;
             if (t - MathF.Floor(t) < 0.25f)
@@ -717,6 +717,9 @@ public static class GameRenderer
                     }
                     break;
                 }
+                case EffectKind.Shatter:
+                    EncounterRenderer.Shatter(canvas, e);
+                    break;
                 case EffectKind.Crit:
                 {
                     // Critical: a white four-point star with a tinted cross that grows and fades

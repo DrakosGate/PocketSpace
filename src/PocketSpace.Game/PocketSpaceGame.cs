@@ -1030,6 +1030,7 @@ public sealed partial class PocketSpaceGame
         // A small rock destroys an unmodified Pocket. A full Hauler survives on hull alone.
         var impact = size == AsteroidSize.Small ? 110f : 220f;
         _repairDelay = 6f;
+        var before = (HullHp, ShieldHp, ArmorHp);
         var shielded = ShieldCharges > 0;
         _balance?.Hit(this, cause, shielded ? "shield" : ArmorPlates > 0 ? "armour" : HullHp > impact ? "hull" : "life", size);
         if (shielded)
@@ -1073,14 +1074,20 @@ public sealed partial class PocketSpaceGame
             Audio.Play(Sfx.ShieldHit, Pan(ship.Position));
         }
         else
+        {
             KillShip();
+            return;
+        }
+        ShipBreaks(before.HullHp, before.ShieldHp, before.ArmorHp);
     }
 
     private void KillShip()
     {
         var ship = Ship;
         ship.Alive = false;
+        var before = (HullHp, ShieldHp, ArmorHp);
         HullHp = ShieldHp = ArmorHp = 0;
+        ShipBreaks(before.HullHp, before.ShieldHp, before.ArmorHp);
         ship.Thrusting = false;
         _fleeTimer = 0f; // destruction ends the warp attempt
         _fleeLatched = true;

@@ -114,15 +114,15 @@ public static class MetaRenderer
                 var tree = game.Config.Upgrades;
                 var done = tree.Upgrades.Count(u => game.Upgrades[u.Id] >= u.MaxLevel);
                 return tree.Complete(game.Upgrades)
-                    ? "A LITTLE STRONGER EVERY LEVEL, UP TO 15. EACH LEVEL COSTS MORE THAN THE LAST"
-                    : $"OPENS WHEN EVERY {ship} UPGRADE IS MAXED ({done}/{tree.Upgrades.Count} DONE)";
+                    ? "Up to 15 ranks per Mastery"
+                    : $"Max all {PocketSpaceGame.DisplayName(ship)} Upgrades ({done}/{tree.Upgrades.Count})";
             }
             case WorkshopPage.Fleet:
-                return $"FLEET RESEARCH IS PERMANENT. {PocketSpaceGame.HoldName} STORES {game.Stats.BaseCapacity} PER ORE PER SHIP";
+                return $"{PocketSpaceGame.HoldName} stores {game.Stats.BaseCapacity} per Ore per Ship";
             case WorkshopPage.Paint:
-                return "LOOKS ONLY. EACH SHIP BUYS ITS OWN PAINT. PRESS ONE IT OWNS TO WEAR IT OR TAKE IT OFF";
+                return "Cosmetic. Each Ship owns its Paint";
             default:
-                return $"THE {ship} LOSES ITS UPGRADES AND PAINT ON DESTRUCTION";
+                return $"{PocketSpaceGame.DisplayName(ship)} loses Upgrades and Paint on destruction";
         }
     }
 
@@ -278,8 +278,8 @@ public static class MetaRenderer
         if (game.NextLockedShip is not { } next)
             return game.FeatHint;
         var goal = game.FeatHint.Replace('\n', ' ');
-        var methods = next.Id == "hauler" ? "" : ". TWO RETURNS, DIFFERENT METHODS";
-        return $"{goal}{methods}. OR WIN HIGH RISK WITH {game.NewestShip.Name}";
+        var methods = next.Id == "hauler" ? "" : ". Two returns, different methods";
+        return $"{goal}{methods}. Or win High Risk with {PocketSpaceGame.DisplayName(game.NewestShip.Name)}";
     }
 
     private static void DrawNode(PocketSpaceGame game, Canvas canvas, UiRect r, BranchDef branch, UpgradeDef def, bool selected)

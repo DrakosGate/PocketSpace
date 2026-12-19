@@ -3,7 +3,7 @@
   // extra small hit and it pulls ore in from further away. Heavy guns and mining tools; no engine, turning,
   // cooldown or shield passives.
   "name": "HAULER",
-  "desc": "HEAVY ORE FREIGHTER. A FULL HULL SURVIVES ONE SMALL ROCK",
+  "desc": "Heavy freighter. Full Hull survives a small rock",
   "ship": {
     "cargoMultiplier": 2, "replacementIron": 80,
     "color": "#f2c94c",
@@ -29,32 +29,32 @@
   "weapons": [
     {
       "id": "breaker", "name": "BREAKER CANNON", "kind": "blaster", "color": "#f2c94c", "weight": 1,
-      "desc": "SLOW HEAVY SLUGS THAT CRACK ROCKS",
+      "desc": "Slow, heavy slugs",
       "evolution": { "requiresPassive": "yield", "result": "orecrusher" },
       "icon": [[6,2,10,2],[10,2,10,9],[10,9,6,9],[6,9,6,2],[8,9,8,13],[5,14,11,14]],
       "levels": [
         { "cooldown": 0.38, "damage": 2, "count": 1, "speed": 250, "life": 0.95, "size": 2, "maxActive": 4 },
-        { "cooldown": 0.33, "desc": "FASTER FIRE" },
+        { "cooldown": 0.33, "desc": "Faster fire" },
         { "damage": 3, "maxActive": 5 }
       ],
     "branches": [
-        { "id": "rivet", "name": "RIVET GUN", "desc": "TWO LIGHTER SLUGS, MUCH FASTER FIRE",
+        { "id": "rivet", "name": "RIVET GUN", "desc": "Twin light slugs. Faster fire",
           "icon": [[5,2,5,10],[11,2,11,10],[4,2,6,2],[10,2,12,2],[5,14,11,14],[8,10,8,14]],
           "levels": [
-            { "cooldown": 0.2, "damage": 2, "count": 2, "size": 1, "speed": 300, "maxActive": 10, "desc": "TWIN RIVETS" },
+            { "cooldown": 0.2, "damage": 2, "count": 2, "size": 1, "speed": 300, "maxActive": 10, "desc": "Twin Rivets" },
             { "cooldown": 0.17, "maxActive": 12 }
           ] },
-        { "id": "wrecker", "name": "WRECKER", "desc": "HUGE SLUGS THAT PIERCE",
+        { "id": "wrecker", "name": "WRECKER", "desc": "Heavy slugs Pierce",
           "icon": [[4,2,12,2],[12,2,12,10],[12,10,4,10],[4,10,4,2],[8,10,8,14],[5,14,11,14],[8,0,8,2]],
           "levels": [
-            { "cooldown": 0.42, "damage": 5, "speed": 220, "pierce": 2, "size": 3, "desc": "PIERCING SLUGS" },
+            { "cooldown": 0.42, "damage": 5, "speed": 220, "pierce": 2, "size": 3, "desc": "Piercing slugs" },
             { "damage": 6, "pierce": 3 }
           ] }
       ]
     },
     {
       "id": "orecrusher", "name": "ORE CRUSHER", "kind": "blaster", "color": "#ffb347", "evolutionOnly": true,
-      "desc": "PIERCING SLUGS. ORE FROM THEIR BREAKS FLIES TO YOU",
+      "desc": "Piercing slugs. Kills collect Ore",
       "icon": [[4,2,12,2],[12,2,12,9],[12,9,4,9],[4,9,4,2],[2,12,5,11],[5,11,7,14],[7,14,3,15],[3,15,2,12],[11,12,14,12],[14,12,13,15],[13,15,10,15]],
       "levels": [
         { "cooldown": 0.3, "damage": 6, "count": 1, "speed": 260, "life": 1.0, "size": 3, "pierce": 3, "maxActive": 6, "collect": 420 }
@@ -62,7 +62,7 @@
     },
     {
       "id": "quake", "name": "QUAKE", "kind": "nova", "color": "#e0a050", "evolutionOnly": true,
-      "desc": "PUSH ROCKS AWAY. HITS ECHO",
+      "desc": "Push rocks back. Hits Echo",
       "icon": [[8,2,12,4],[12,4,14,8],[14,8,12,12],[12,12,8,14],[8,14,4,12],[4,12,2,8],[2,8,4,4],[4,4,8,2],[8,5,7,8],[7,8,9,9],[9,9,8,12]],
       "levels": [
         { "cooldown": 2.6, "damage": 6, "radius": 95, "push": 140, "echo": 26, "echoDamage": 3, "echoDepth": 1, "delay": 0.35 }
@@ -71,7 +71,7 @@
   ],
   "passives": [
     {
-      "id": "plating", "name": "HULL PLATING", "desc": "+1 PLATE VS SMALL AND MID ROCKS", "color": "#c8a05a", "maxLevel": 2,
+      "id": "plating", "name": "HULL PLATING", "desc": "+1 Armour Plate", "color": "#c8a05a", "maxLevel": 2,
       "effects": [ { "stat": "armor", "op": "add", "value": 1 } ],
       "icon": [[3,3,13,3],[13,3,13,13],[13,13,3,13],[3,13,3,3],[3,8,13,8],[8,3,8,13]]
     }
@@ -88,16 +88,16 @@
     "masteryGrowth": 1.32,
     "masteries": [
       { "id": "hlmHull", "branch": "hull", "name": "HULL MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+0.05 S LAUNCH SHIELD PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] },
       { "id": "hlmCargo", "branch": "cargo", "name": "CARGO MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+2% PICKUP RADIUS PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+2% Pickup Radius per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.02 } ] },
       { "id": "hlmDrive", "branch": "drive", "name": "DRIVE MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1% THRUST AND MAX SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1% Thrust and Max Speed per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "thrust", "op": "pct", "value": 0.01 }, { "stat": "maxSpeed", "op": "pct", "value": 0.01 } ] },
       { "id": "hlmTools", "branch": "tools", "name": "TOOLS MASTERY", "short": "MASTERY", "maxLevel": 15,
-        "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+        "desc": "+1% Weapon Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] }
     ],
     "branches": [
@@ -108,47 +108,47 @@
     ],
     "upgrades": [
       { "id": "hlPlates", "branch": "hull", "name": "ARMOUR PLATES", "short": "PLATES", "maxLevel": 2,
-        "desc": "+1 PLATE VS SMALL AND MID ROCKS", "cost": { "gold": 40, "crystal": 20 },
+        "desc": "+1 Armour Plate", "cost": { "gold": 40, "crystal": 20 },
         "effects": [ { "stat": "armor", "op": "add", "value": 1 } ] },
       { "id": "hlSpareHulls", "branch": "hull", "name": "BULKHEADS", "maxLevel": 2,
-        "desc": "+20 HULL HP", "cost": { "iron": 45, "copper": 10 },
+        "desc": "+20 Hull HP", "cost": { "iron": 45, "copper": 10 },
         "effects": [ { "stat": "hull", "op": "add", "value": 20 } ] },
       { "id": "hlBlastDoors", "branch": "hull", "name": "BLAST DOORS", "short": "BLAST DOOR", "maxLevel": 3,
-        "desc": "+0.5 S LAUNCH SHIELD", "cost": { "iron": 40, "copper": 20 }, "prereq": "hlSpareHulls",
+        "desc": "+0.5s Launch Shield", "cost": { "iron": 40, "copper": 20 }, "prereq": "hlSpareHulls",
         "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.5 } ] },
       { "id": "hlVault", "branch": "cargo", "name": "WARP RELAY", "maxLevel": 4,
-        "desc": "-0.5 S WARP TIME", "cost": { "gold": 25, "copper": 40 },
+        "desc": "-0.5s Warp Time", "cost": { "gold": 25, "copper": 40 },
         "effects": [ { "stat": "warpReduction", "op": "add", "value": 0.5 } ] },
       { "id": "hlTractor", "branch": "cargo", "name": "TRACTOR FIELD", "short": "TRACTOR", "maxLevel": 5,
-        "desc": "+12% PICKUP RADIUS", "cost": { "iron": 25 },
+        "desc": "+12% Pickup Radius", "cost": { "iron": 25 },
         "effects": [ { "stat": "magnet", "op": "pct", "value": 0.12 } ] },
       { "id": "hlSmelter", "branch": "cargo", "name": "SMELTER", "maxLevel": 5,
-        "desc": "+6% CHANCE OF EXTRA ORE", "cost": { "iron": 45, "copper": 15 }, "prereq": "hlTractor",
+        "desc": "+6% chance of extra Ore", "cost": { "iron": 45, "copper": 15 }, "prereq": "hlTractor",
         "effects": [ { "stat": "oreYield", "op": "add", "value": 0.06 } ] },
       { "id": "hlSurvey", "branch": "cargo", "name": "SURVEY ARRAY", "short": "SURVEY", "maxLevel": 3,
-        "desc": "+10% WEIGHT FOR ROCKS RICHER THAN IRON", "cost": { "gold": 45, "crystal": 25 },
+        "desc": "+10% weight for rocks richer than Iron", "cost": { "gold": 45, "crystal": 25 },
         "prereq": "hlSmelter", "prereqLevel": 2,
         "effects": [ { "stat": "rareWeight", "op": "pct", "value": 0.10 } ] },
       { "id": "hlThrusters", "branch": "drive", "name": "HEAVY THRUSTERS", "short": "THRUSTERS", "maxLevel": 5,
-        "desc": "+7% THRUST, +5% MAX SPEED", "cost": { "iron": 30 },
+        "desc": "+7% Thrust, +5% Max Speed", "cost": { "iron": 30 },
         "effects": [ { "stat": "thrust", "op": "pct", "value": 0.07 }, { "stat": "maxSpeed", "op": "pct", "value": 0.05 } ] },
       { "id": "hlRudders", "branch": "drive", "name": "RCS RUDDERS", "short": "RUDDERS", "maxLevel": 5,
-        "desc": "+7% ROTATION SPEED", "cost": { "iron": 30 },
+        "desc": "+7% Rotation Speed", "cost": { "iron": 30 },
         "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.07 } ] },
       { "id": "hlAnchor", "branch": "drive", "name": "GRAV ANCHOR", "short": "ANCHOR", "maxLevel": 3,
-        "desc": "+20% BRAKING DRAG OFF THRUST", "cost": { "copper": 35 }, "prereq": "hlThrusters", "prereqLevel": 2,
+        "desc": "+20% braking while coasting", "cost": { "copper": 35 }, "prereq": "hlThrusters", "prereqLevel": 2,
         "effects": [ { "stat": "brakeDrag", "op": "pct", "value": 0.20 } ] },
       { "id": "hlDrillBits", "branch": "tools", "name": "DRILL BITS", "short": "DRILL BITS", "maxLevel": 5,
-        "desc": "+6% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+6% Weapon Damage", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "damage", "op": "pct", "value": 0.06 } ] },
       { "id": "hlAutoFeed", "branch": "tools", "name": "AUTO FEED", "maxLevel": 5,
-        "desc": "+4% FIRE RATE", "cost": { "iron": 30, "copper": 10 },
+        "desc": "+4% Fire Rate", "cost": { "iron": 30, "copper": 10 },
         "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.04 } ] },
       { "id": "hlLocker", "branch": "tools", "name": "TOOL LOCKER", "short": "LOCKER", "maxLevel": 1,
-        "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 45, "crystal": 25 }, "prereq": "hlDrillBits", "prereqLevel": 3,
+        "desc": "+1 Weapon slot", "cost": { "gold": 45, "crystal": 25 }, "prereq": "hlDrillBits", "prereqLevel": 3,
         "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ] },
       { "id": "hlSpareKit", "branch": "tools", "name": "SPARE KIT", "short": "KIT", "maxLevel": 3,
-        "desc": "START WITH A RANDOM WEAPON. LV2: AT LEVEL 2. LV3: CHOOSE 1 OF 2",
+        "desc": "Start with a random Weapon. Rank 2 starts it at level 2. Rank 3 offers a choice",
         "cost": { "silver": 35, "crystal": 30 }, "prereq": "hlAutoFeed", "prereqLevel": 2,
         "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ] }
     ]

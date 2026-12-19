@@ -12,16 +12,16 @@
   "masteryGrowth": 1.32,
   "masteries": [
     { "id": "msSurvival", "branch": "survival", "name": "SURVIVAL MASTERY", "short": "MASTERY", "maxLevel": 15,
-      "desc": "+0.05 S LAUNCH SHIELD PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+      "desc": "+0.05s Launch Shield per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
       "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.05 } ] },
     { "id": "msEngines", "branch": "engines", "name": "ENGINES MASTERY", "short": "MASTERY", "maxLevel": 15,
-      "desc": "+1% THRUST AND MAX SPEED PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+      "desc": "+1% Thrust and Max Speed per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
       "effects": [ { "stat": "thrust", "op": "pct", "value": 0.01 }, { "stat": "maxSpeed", "op": "pct", "value": 0.01 } ] },
     { "id": "msWeapons", "branch": "weapons", "name": "WEAPONS MASTERY", "short": "MASTERY", "maxLevel": 15,
-      "desc": "+1% WEAPON DAMAGE PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+      "desc": "+1% Weapon Damage per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
       "effects": [ { "stat": "damage", "op": "pct", "value": 0.01 } ] },
     { "id": "msMining", "branch": "mining", "name": "MINING MASTERY", "short": "MASTERY", "maxLevel": 15,
-      "desc": "+2% PICKUP RADIUS PER LEVEL", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
+      "desc": "+2% Pickup Radius per level", "cost": { "iron": 80, "gold": 10, "plasma": 2 },
       "effects": [ { "stat": "magnet", "op": "pct", "value": 0.02 } ] }
   ],
   "branches": [
@@ -33,88 +33,88 @@
   "upgrades": [
     {
       "id": "spareParts", "branch": "survival", "name": "BULKHEADS", "maxLevel": 3,
-      "desc": "+20 HULL HP", "cost": { "iron": 35 },
+      "desc": "+20 Hull HP", "cost": { "iron": 35 },
       "effects": [ { "stat": "hull", "op": "add", "value": 20 } ]
     },
     {
       "id": "respawnShielding", "branch": "survival", "name": "LAUNCH SHIELD", "short": "LAUNCH", "maxLevel": 3,
-      "desc": "+0.5 S LAUNCH SHIELD", "cost": { "iron": 60, "copper": 20 }, "prereq": "spareParts",
+      "desc": "+0.5s Launch Shield", "cost": { "iron": 60, "copper": 20 }, "prereq": "spareParts",
       "effects": [ { "stat": "invulnerability", "op": "add", "value": 0.5 } ]
     },
     {
       "id": "phaseShieldCore", "branch": "survival", "name": "PHASE SHIELD CORE", "short": "SHIELD CORE", "maxLevel": 3,
-      "desc": "ADD A SHIELD THAT CHARGES FROM EMPTY. EACH LEVEL CHARGES FASTER", "cost": { "silver": 40, "copper": 30 },
+      "desc": "Shield at rank 1. -15% Recharge Time per rank", "cost": { "silver": 40, "copper": 30 },
       "prereq": "respawnShielding",
       "firstLevel": [ { "stat": "shield", "op": "add", "value": 1 } ],
       "effects": [ { "stat": "shieldRecharge", "op": "pct", "value": -0.15 } ]
     },
     {
       "id": "emergencyBeacon", "branch": "survival", "name": "WARP RELAY", "maxLevel": 3,
-      "desc": "-0.5 S WARP TIME", "cost": { "gold": 30, "copper": 50 },
+      "desc": "-0.5s Warp Time", "cost": { "gold": 30, "copper": 50 },
       "prereq": "spareParts", "prereqLevel": 2,
       "effects": [ { "stat": "warpReduction", "op": "add", "value": 0.5 } ]
     },
     {
       "id": "ionThrusters", "branch": "engines", "name": "ION THRUSTERS", "short": "ION THRUST", "maxLevel": 5,
-      "desc": "+5% THRUST AND MAX SPEED", "cost": { "iron": 25 },
+      "desc": "+5% Thrust and Max Speed", "cost": { "iron": 25 },
       "effects": [ { "stat": "thrust", "op": "pct", "value": 0.05 }, { "stat": "maxSpeed", "op": "pct", "value": 0.05 } ]
     },
     {
       "id": "gyroStabilisers", "branch": "engines", "name": "GYRO STABILISERS", "short": "GYRO", "maxLevel": 5,
-      "desc": "+5% ROTATION SPEED", "cost": { "iron": 25 },
+      "desc": "+5% Rotation Speed", "cost": { "iron": 25 },
       "effects": [ { "stat": "turnSpeed", "op": "pct", "value": 0.05 } ]
     },
     {
       "id": "inertialDampers", "branch": "engines", "name": "INERTIAL DAMPERS", "short": "DAMPERS", "maxLevel": 3,
-      "desc": "+15% BRAKING DRAG OFF THRUST", "cost": { "copper": 40 }, "prereq": "ionThrusters", "prereqLevel": 2,
+      "desc": "+15% braking while coasting", "cost": { "copper": 40 }, "prereq": "ionThrusters", "prereqLevel": 2,
       "effects": [ { "stat": "brakeDrag", "op": "pct", "value": 0.15 } ]
     },
     {
       "id": "calibratedOptics", "branch": "weapons", "name": "CALIBRATED OPTICS", "short": "OPTICS", "maxLevel": 5,
-      "desc": "+5% WEAPON DAMAGE", "cost": { "iron": 30, "copper": 8 },
+      "desc": "+5% Weapon Damage", "cost": { "iron": 30, "copper": 8 },
       "effects": [ { "stat": "damage", "op": "pct", "value": 0.05 } ]
     },
     {
       "id": "fastLoader", "branch": "weapons", "name": "FAST LOADER", "maxLevel": 5,
-      "desc": "+5% FIRE RATE", "cost": { "iron": 30, "copper": 8 },
+      "desc": "+5% Fire Rate", "cost": { "iron": 30, "copper": 8 },
       "effects": [ { "stat": "fireRate", "op": "pct", "value": 0.05 } ]
     },
     {
       "id": "armourySlot", "branch": "weapons", "name": "ARMOURY SLOT", "short": "ARMOURY", "maxLevel": 1,
-      "desc": "+1 WEAPON SLOT (4 TO 5)", "cost": { "gold": 40, "crystal": 20 },
+      "desc": "+1 Weapon slot", "cost": { "gold": 40, "crystal": 20 },
       "prereq": "calibratedOptics", "prereqLevel": 3,
       "effects": [ { "stat": "weaponSlots", "op": "add", "value": 1 } ]
     },
     {
       "id": "startingCache", "branch": "weapons", "name": "STARTING CACHE", "short": "CACHE", "maxLevel": 3,
-      "desc": "START WITH A RANDOM WEAPON. LV2: AT LEVEL 2. LV3: CHOOSE 1 OF 2",
+      "desc": "Start with a random Weapon. Rank 2 starts it at level 2. Rank 3 offers a choice",
       "cost": { "silver": 30, "crystal": 30 }, "prereq": "fastLoader", "prereqLevel": 2,
       "effects": [ { "stat": "startingCache", "op": "add", "value": 1 } ]
     },
     {
       "id": "magnetCoil", "branch": "mining", "name": "MAGNET COIL MK2", "short": "MAGNET MK2", "maxLevel": 5,
-      "desc": "+10% PICKUP RADIUS", "cost": { "iron": 20 },
+      "desc": "+10% Pickup Radius", "cost": { "iron": 20 },
       "effects": [ { "stat": "magnet", "op": "pct", "value": 0.10 } ]
     },
     {
       "id": "oreRefinery", "branch": "mining", "name": "ORE REFINERY", "short": "REFINERY", "maxLevel": 5,
-      "desc": "+5% CHANCE OF EXTRA ORE", "cost": { "iron": 50, "copper": 15 }, "prereq": "magnetCoil",
+      "desc": "+5% chance of extra Ore", "cost": { "iron": 50, "copper": 15 }, "prereq": "magnetCoil",
       "effects": [ { "stat": "oreYield", "op": "add", "value": 0.05 } ]
     },
     {
       "id": "prospectorLens", "branch": "mining", "name": "PROSPECTOR LENS", "short": "LENS", "maxLevel": 5,
-      "desc": "+5% XP GAIN", "cost": { "iron": 35 },
+      "desc": "+5% XP gain", "cost": { "iron": 35 },
       "effects": [ { "stat": "xpGain", "op": "pct", "value": 0.05 } ]
     },
     {
       "id": "levelUpReroll", "branch": "mining", "name": "LEVEL-UP REROLL", "short": "REROLL", "maxLevel": 3,
-      "desc": "+1 LEVEL-UP REROLL PER ROUND (ON THE LEVEL-UP CARDS)", "cost": { "silver": 30, "gold": 10 },
+      "desc": "+1 Reroll per run", "cost": { "silver": 30, "gold": 10 },
       "prereq": "prospectorLens", "prereqLevel": 2,
       "effects": [ { "stat": "rerolls", "op": "add", "value": 1 } ]
     },
     {
       "id": "cargoScanner", "branch": "mining", "name": "CARGO SCANNER", "short": "SCANNER", "maxLevel": 3,
-      "desc": "+8% WEIGHT FOR ROCKS RICHER THAN IRON", "cost": { "gold": 50, "crystal": 30 },
+      "desc": "+8% weight for rocks richer than Iron", "cost": { "gold": 50, "crystal": 30 },
       "prereq": "oreRefinery", "prereqLevel": 2,
       "effects": [ { "stat": "rareWeight", "op": "pct", "value": 0.08 } ]
     }

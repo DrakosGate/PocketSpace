@@ -118,6 +118,8 @@ public enum EffectKind
 
     /// <summary>Flak Cannon airburst: a ring snapping out to the shrapnel's reach around a brief bright core.</summary>
     Airburst,
+    /// <summary>A broken layer. A and B are the ends of the bar, Radius its signed bend.</summary>
+    Shatter,
 }
 
 public enum EchoKind { Nova, Damper, Siege }

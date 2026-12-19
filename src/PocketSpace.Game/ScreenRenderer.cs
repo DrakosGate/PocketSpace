@@ -9,7 +9,7 @@ public static class ScreenRenderer
     private static readonly uint StarDim = Canvas.ParseHex("#2a2f45");
     private static readonly uint StarBright = Canvas.ParseHex("#8a93b8");
     private static readonly uint Panel = Canvas.ParseHex("#1a1d2e");
-    private const string ShipLost = "SHIP AND CARGO LOST";
+    private const string ShipLost = "Ship and Cargo lost";
 
     // ---------------------------------------------------------------- shared
 
@@ -496,11 +496,11 @@ public static class ScreenRenderer
         var (title, color, note) = r.Outcome switch
         {
             RoundOutcome.Survived => ("ROUND COMPLETE", HighlightColor, $"COMPLETION +{r.CompletionBonus * 100:F0}%"),
-            RoundOutcome.ReturnedEarly => ($"RETURNED TO {PocketSpaceGame.HoldName}", TextColor, ""),
+            RoundOutcome.ReturnedEarly => ($"Returned to {PocketSpaceGame.HoldName}", TextColor, ""),
             _ => (ShipLost, WarningColor, ""),
         };
         if (r.Overflow > 0)
-            note = $"{PocketSpaceGame.HoldName} IS FULL  {r.Overflow} ORE LEFT BEHIND";
+            note = $"{PocketSpaceGame.HoldName} full. {r.Overflow} Ore left behind";
         if (PocketSpaceGame.IsWin(r))
         {
             title = "HIGH RISK BEATEN";
@@ -596,7 +596,7 @@ public static class ScreenRenderer
         {
             y += 4;
             var res = resources[r.ChestResource];
-            canvas.TextCentered($"BONUS INCLUDES +{r.ChestAmount} {res.Name} FROM CHEST", y, res.ColorValue);
+            canvas.TextCentered($"Bonus includes +{r.ChestAmount} {PocketSpaceGame.DisplayName(res.Name)} from Chest", y, res.ColorValue);
             y += line + 2;
         }
         y += 6;
@@ -634,7 +634,7 @@ public static class ScreenRenderer
                 var (text, color) = r.Outcome switch
                 {
                     RoundOutcome.Survived => ("ROUND COMPLETE", HighlightColor),
-                    RoundOutcome.ReturnedEarly => ($"RETURNING TO {PocketSpaceGame.HoldName}", TextColor),
+                    RoundOutcome.ReturnedEarly => ($"Returning to {PocketSpaceGame.HoldName}", TextColor),
                     _ => (ShipLost, WarningColor),
                 };
                 canvas.TextCentered(text, oy + 100, color, 3);
@@ -815,7 +815,7 @@ public static class ScreenRenderer
                 InputDevice.Touch => "DIAMOND",
                 _ => "R",
             };
-            note = $"HOLD {hold} FOR {game.WarpSeconds:0.#} S TO RETURN TO {PocketSpaceGame.HoldName}";
+            note = $"Hold {hold} for {game.WarpSeconds:0.#}s to return to {PocketSpaceGame.HoldName}";
         }
         DrawMenu(canvas, menu);
         canvas.TextCentered(note, bottom + 8, HighlightColor);
