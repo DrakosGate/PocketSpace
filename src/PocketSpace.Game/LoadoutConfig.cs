@@ -67,6 +67,11 @@ public sealed class WeaponLevelDef
     /// <summary>Mining Beam: ore from rocks the beam breaks flies to the ship at this pull (px/s^2), from anywhere.</summary>
     public float? Collect { get; set; }
 
+    /// <summary>Flak Cannon: a shell airbursts where it stops into a ring of this many shrapnel shards that fly
+    /// `radius` px, each dealing `shardDamage`.</summary>
+    public float? Shards { get; set; }
+    public float? ShardDamage { get; set; }
+
     /// <summary>Optional card text for reaching this level (otherwise the stat delta is shown).</summary>
     public string? Desc { get; set; }
 }
@@ -102,6 +107,8 @@ public sealed record WeaponStats
     public float Delay { get; init; }
     public float Size { get; init; }
     public float Collect { get; init; }
+    public float Shards { get; init; }
+    public float ShardDamage { get; init; }
     public string Desc { get; init; } = "";
 
     internal static WeaponStats Apply(WeaponStats p, WeaponLevelDef l) =>
@@ -135,6 +142,8 @@ public sealed record WeaponStats
             Delay = l.Delay ?? p.Delay,
             Size = l.Size ?? p.Size,
             Collect = l.Collect ?? p.Collect,
+            Shards = l.Shards ?? p.Shards,
+            ShardDamage = l.ShardDamage ?? p.ShardDamage,
             Desc = l.Desc ?? "",
         };
 
@@ -163,6 +172,8 @@ public sealed record WeaponStats
         ("ECHO DMG", s => s.EchoDamage),
         ("CHAIN", s => s.EchoDepth),
         ("SIZE", s => s.Size),
+        ("SHARDS", s => s.Shards),
+        ("SHARD DMG", s => s.ShardDamage),
     ];
 
     /// <summary>Card delta lines such as "DAMAGE 1>2" for the stats that differ.</summary>
@@ -178,6 +189,7 @@ public sealed record WeaponStats
                     (WeaponKind.Chain, "COUNT") => "CHAINS",
                     (WeaponKind.Chain, "LENGTH") => "CHAIN RANGE",
                     (_, "ECHO") => "ECHO RADIUS",
+                    (WeaponKind.Spread, "RADIUS") => "BURST RADIUS",
                     _ => label
                 };
                 if (label == "RAMP")

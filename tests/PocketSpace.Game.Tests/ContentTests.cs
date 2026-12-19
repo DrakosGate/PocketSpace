@@ -370,6 +370,7 @@ public class ContentTests
     [InlineData("mines", "magnet", "clustermines")]
     [InlineData("chain", "engine", "stormcoil")]
     [InlineData("nova", "shield", "supernova")]
+    [InlineData("spread", "damper", "flakcannon")]
     public void EachEvolutionIsOfferedOnEitherPathAndReplacesTheWeapon(string weapon, string passive, string result)
     {
         var config = Config();
@@ -415,6 +416,7 @@ public class ContentTests
     [InlineData("mines", "clustermines")]
     [InlineData("chain", "stormcoil")]
     [InlineData("nova", "supernova")]
+    [InlineData("spread", "flakcannon")]
     [InlineData("breaker", "orecrusher", "hauler")]
     [InlineData("nova", "quake", "hauler")]
     [InlineData("needler", "raildriver", "interceptor")]
@@ -455,6 +457,100 @@ public class ContentTests
             .Select(b => (b.Id, Damage: Damage(weapon, b.Id, 5))).ToList();
         Assert.NotEmpty(maxed);
         Assert.True(maxed.All(m => evolved > m.Damage * 1.2f), $"{result} {evolved} vs {weapon} L5 {string.Join(", ", maxed)}");
+    }
+
+    // Flak Cannon: fewer, heavier shells in a tighter cone than Spread; each airbursts at the end of its range into a
+    // ring of shrapnel, so a rock just off the shells' path at long range still takes damage
+    [Fact]
+    public void FlakShellsAirburstIntoShrapnelAtTheEndOfTheirRange()
+    {
+        var game = Started();
+        var flak = Arm(game, "flakcannon", null, 1);
+        var s = flak.Stats;
+        var range = s.Speed * s.Life;
+        Hold(game, 2);
+        var shells = game.Bullets.Where(b => b.Kind == ProjectileKind.Pellet).ToList();
+        Assert.Equal((int)s.Count, shells.Count);
+        Assert.True(s.Count < game.Config.FindWeapon("spread")!.Branches[0].Stats[^1].Count, "fewer shells than the Wide Fan");
+        Assert.True(s.Spread < game.Config.FindWeapon("spread")!.Stats[^1].Spread, "a tighter cone than Spread");
+        Assert.All(shells, b => Assert.True(b.Size >= 2f));
+
+        // Past the cone's edge at the end of the range: only the airburst can reach it
+        var off = Rock(game, game.Ship.Position + new Vector2(range * MathF.Tan(s.Spread * MathF.PI / 360f) + 22f, -range), radius: 4f);
+        var flashed = false;
+        Hold(game, (int)(s.Life * 60) + 20, fire: false, each: () =>
+        {
+            off.Velocity = off.BaseVelocity = Vector2.Zero;
+            flashed |= game.Effects.Any(e => e.Kind == EffectKind.Airburst) && game.Shockwaves.ActiveCount > 0;
+        });
+        Assert.True(off.Hp < 1000f, "airburst shrapnel hit the rock beside the shells' path");
+        Assert.True(flashed, "each airburst flashes and ripples");
+
+        // Point blank the plain Spread out-damages it on its own pellets alone; at range only the flak connects
+        float Damage(string id, string? branch, int level, float distance)
+        {
+            var g = Started();
+            Arm(g, id, branch, level);
+            var rock = Rock(g, g.Ship.Position + new Vector2(28f, -distance), hp: 1e5f, radius: 8f);
+            Hold(g, 60 * 4, each: () =>
+            {
+                rock.Position = g.Ship.Position + new Vector2(28f, -distance);
+                rock.Velocity = rock.BaseVelocity = Vector2.Zero;
+                g.Ship.Velocity = Vector2.Zero;
+                g.Ship.Angle = 0f;
+            });
+            return 1e5f - rock.Hp;
+        }
+        Assert.Equal(0f, Damage("spread", "choke", 5, range));
+        Assert.True(Damage("flakcannon", null, 1, range) > 0f);
+    }
+
+    [Fact]
+    public void FlakAirburstsTriggerNoModsAndPiercingCarriesTheShellOn()
+    {
+        // Critical on every hit: only the shell's own hit crits, never its shrapnel
+        var game = Started();
+        Arm(game, "flakcannon", null, 1);
+        game.Loadout.Mods.Add(new ModInstance(CloneMod(game, "critical", chance: 1f)));
+        var rock = Rock(game, game.Ship.Position + new Vector2(0, -40), radius: 10f);
+        Hold(game, 1);
+        var shells = game.Bullets.Count;
+        var shrapnel = 0;
+        Hold(game, 40, fire: false, each: () =>
+        {
+            rock.Velocity = rock.BaseVelocity = Vector2.Zero;
+            shrapnel = Math.Max(shrapnel, game.Bullets.Count(b => b.Kind == ProjectileKind.Shrapnel));
+        });
+        Assert.Equal(shells, game.CriticalHits);
+        Assert.True(shrapnel > 0, "the shells burst on the rock");
+
+        // Piercing: a shell passes a small rock and airbursts further on, clear of it
+        game = Started();
+        Arm(game, "flakcannon", null, 1);
+        GiveMod(game, "piercing");
+        var small = Rock(game, game.Ship.Position + new Vector2(0, -30), AsteroidSize.Small, radius: 4f);
+        Hold(game, 1);
+        Hold(game, 6, fire: false, each: () => small.Velocity = small.BaseVelocity = Vector2.Zero);
+        Assert.True(small.Hp < 1000f);
+        Assert.Contains(game.Bullets, b => b.Kind == ProjectileKind.Pellet); // still flying
+        Assert.DoesNotContain(game.Bullets, b => b.Kind == ProjectileKind.Shrapnel);
+    }
+
+    [Fact]
+    public void FlakAirburstFlashesWhiteOnlyWithoutReduceFlashes()
+    {
+        foreach (var reduce in new[] { false, true })
+        {
+            var game = Started();
+            game.Settings.ReduceFlashes = reduce;
+            Hold(game, 60, fire: false); // past the arrival fade
+            var at = game.Ship.Position + new Vector2(60, -60);
+            var color = game.Config.FindWeapon("flakcannon")!.ColorValue;
+            game.Effects.Add(new Effect { Kind = EffectKind.Airburst, A = at, B = at, Radius = 44f, Life = 0.3f, Duration = 0.3f, Color = color });
+            var canvas = new Canvas((int)game.Width, (int)game.Height);
+            GameRenderer.Draw(game, canvas);
+            Assert.Equal(reduce ? GameRenderer.HitFlash(color, true) : GameRenderer.FlashColor, canvas.Pixels[(int)at.Y * canvas.Width + (int)at.X]);
+        }
     }
 
     [Fact]

@@ -73,7 +73,7 @@
     }
   ],
   "evolutions": {
-    // The Spread Cannon has no evolution of its own: here it becomes Flak Storm with the Targeting CPU
+    // The Spread Cannon becomes Flak Storm with the Targeting CPU here (in place of the Pocket's Flak Cannon)
     "spread": { "requiresPassive": "targeting", "result": "flakstorm" }
   },
   "upgrades": {

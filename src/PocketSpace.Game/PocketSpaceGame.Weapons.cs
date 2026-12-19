@@ -563,9 +563,11 @@ public sealed partial class PocketSpaceGame
             b.Life -= dt;
             if (b.Life <= 0f)
             {
-                if (_balance != null && b.LaunchKey != null && b.LastHit == null)
+                if (_balance != null && b.LaunchKey != null && b.LastHit == null && b.Kind != ProjectileKind.Shrapnel)
                     _balance.Source(b.LaunchKey).ExpiredUnhit++;
                 Bullets.RemoveAt(i);
+                if (IsFlakShell(b))
+                    Airburst(b, b.LastHit); // end of range (clear of a rock it pierced or bounced off)
                 continue;
             }
             switch (b.Kind)
@@ -622,12 +624,13 @@ public sealed partial class PocketSpaceGame
                 var reach = asteroid.Radius + hitRadius;
                 if (WrappedDistanceSq(b.Position, asteroid.Position) > reach * reach)
                     continue;
-                if (_balance != null && b.LaunchKey != null && b.LastHit == null)
+                if (_balance != null && b.LaunchKey != null && b.LastHit == null && b.Kind != ProjectileKind.Shrapnel)
                     _balance.Source(b.LaunchKey).Connected++;
                 if (b.Kind == ProjectileKind.Shrapnel)
                 {
                     Bullets.RemoveAt(bi);
-                    DamageAsteroid(asteroid, b.Damage, b.Velocity, b.Position, "fragmenting"); // shards never trigger mods
+                    // Shards never trigger mods; a flak airburst's are credited to its cannon
+                    DamageAsteroid(asteroid, b.Damage, b.Velocity, b.Position, b.LaunchKey ?? "fragmenting");
                     break;
                 }
                 if (b.Blast > 0f)
@@ -650,6 +653,7 @@ public sealed partial class PocketSpaceGame
                     break;
                 }
                 var direct = !b.Bounced && b.Kind is ProjectileKind.Bullet or ProjectileKind.Pellet;
+                var airburst = false;
                 var hitKind = b.Pierce > 0 || b.SmallPierce > 0 ? HitKind.Piercing : HitKind.Kinetic;
                 var impact = b.Velocity;
                 if (asteroid.Size == AsteroidSize.Small && b.SmallPierce > 0)
@@ -680,16 +684,39 @@ public sealed partial class PocketSpaceGame
                     AddEffect(EffectKind.Ring, b.Position, b.Position, 4f, 0.15f, ricochet.Def.ColorValue);
                 }
                 else
+                {
                     Bullets.RemoveAt(bi);
+                    airburst = IsFlakShell(b);
+                }
                 _orePull = b.Source?.Stats.Collect ?? 0f; // collect (Ore Crusher): its breaks send their ore to the ship
                 if (direct)
                     AimedHit(asteroid, b.Damage, impact, b.Position, b.LaunchKey, hitKind);
                 else
                     WeaponHit(asteroid, b.Damage, impact, b.Position, b.LaunchKey, hitKind);
                 _orePull = 0f;
+                if (airburst)
+                    Airburst(b, asteroid); // round the rock that stopped the shell (its own hit already landed)
                 break;
             }
         }
+    }
+
+    // Flak Cannon: a shell with shards (spread kind) airbursts wherever it stops. Piercing and Ricochet carry it on
+    // to burst further out; the shell's own hit applies the mods, the shrapnel never does.
+    private static bool IsFlakShell(in Bullet b) => b.Kind == ProjectileKind.Pellet && b.Source?.Stats is { Shards: >= 1f };
+
+    private void Airburst(in Bullet b, Asteroid? from)
+    {
+        var s = b.Source!.Stats;
+        var color = b.Source.Def.ColorValue;
+        var at = b.Position;
+        var reach = MathF.Max(8f, s.Radius);
+        var carry = b.Velocity * 0.2f;
+        SpawnShrapnel(from, at, (int)s.Shards, s.ShardDamage * Stats.Damage, color, b.LaunchKey, reach, carry);
+        AddEffect(EffectKind.Airburst, at, at, reach, 0.3f, color);
+        RaiseShockwave(at, ShockwaveSize.Small, color, reach * 0.75f);
+        Burst(at, carry, 3);
+        Audio.Play(Sfx.Airburst, Pan(at), 0.1f);
     }
 
     private void Explode(in Bullet b, Asteroid contact)

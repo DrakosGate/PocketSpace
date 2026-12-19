@@ -57,6 +57,9 @@ public enum Sfx
 
     /// <summary>The ship flies on its last life: a soft, low two-beat heartbeat, once (after the respawn shimmer).</summary>
     LastLife,
+
+    /// <summary>A Flak Cannon shell airbursts: a sharp crack over a short shrapnel hiss.</summary>
+    Airburst,
 }
 
 public enum MusicMode

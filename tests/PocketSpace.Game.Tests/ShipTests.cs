@@ -120,6 +120,8 @@ public sealed class ShipTests
     [InlineData("hauler", "breaker", "yield", "orecrusher")]
     [InlineData("hauler", "beam", "hooks", "miningbeam")]
     [InlineData("interceptor", "spread", "targeting", "flakstorm")]
+    [InlineData("hauler", "spread", "damper", "flakcannon")]
+    [InlineData("swordfish", "spread", "damper", "flakcannon")]
     [InlineData("interceptor", "needler", "servos", "raildriver")]
     [InlineData("interceptor", "chain", "engine", "stormcoil")]
     [InlineData("carrier", "escort", "dronebay", "carrierwing")]

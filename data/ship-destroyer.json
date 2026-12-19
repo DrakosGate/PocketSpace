@@ -80,7 +80,7 @@
     }
   ],
   "evolutions": {
-    // The Spread Cannon becomes the Broadside with Fire Control (the Pocket's Spread has no evolution)
+    // The Spread Cannon becomes the Broadside with Fire Control (in place of the Pocket's Flak Cannon)
     "spread": { "requiresPassive": "firecontrol", "result": "broadside" }
   },
   "upgrades": {

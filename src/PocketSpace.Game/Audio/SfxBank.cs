@@ -56,6 +56,14 @@ public static class SfxBank
             new Tone { Wave = Wave.Noise, Freq = 3000, FreqEnd = 400, Attack = 0.01f, Sustain = 0.05f, Decay = 0.5f, LowPass = 2500, LowPassEnd = 150, Volume = 0.6f },
             new Tone { Wave = Wave.Saw, Freq = 600, FreqEnd = 1800, Attack = 0.05f, Sustain = 0.05f, Decay = 0.3f, LowPass = 1500, Resonance = 0.8f, Volume = 0.2f }
         );
+        // Flak airburst: a sharp, bright crack with a low punch and a short shrapnel hiss (lighter than a nova: it
+        // repeats with every shell)
+        Set(
+            Sfx.Airburst, 0.3f, 3,
+            new Tone { Wave = Wave.Noise, Freq = 6000, FreqEnd = 1500, Attack = 0.001f, Sustain = 0.01f, Decay = 0.12f, LowPass = 7000, LowPassEnd = 1800, HighPass = 300 },
+            new Tone { Wave = Wave.Sine, Freq = 260, FreqEnd = 70, Attack = 0.001f, Sustain = 0.01f, Decay = 0.1f, Punch = 0.4f, Volume = 0.7f },
+            new Tone { Wave = Wave.Noise, Delay = 0.02f, Freq = 9000, Attack = 0.002f, Sustain = 0.02f, Decay = 0.08f, HighPass = 3500, Volume = 0.3f }
+        );
         // Beam laser: charging hum with an opening resonant filter
         Set(
             Sfx.Beam, 0.4f, 2,

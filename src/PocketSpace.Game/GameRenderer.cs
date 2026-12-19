@@ -644,6 +644,20 @@ public static class GameRenderer
                 case EffectKind.Ring:
                     WrappedCircle(canvas, e.A, MathF.Max(1f, e.Radius * (0.4f + 0.6f * t)), e.Color, 24);
                     break;
+                case EffectKind.Airburst:
+                {
+                    // Flak airburst: a ring easing out to the shrapnel's reach as it fades, around a bright core that
+                    // only goes part way to white with Reduce Flashes
+                    var ease = 1f - (1f - t) * (1f - t);
+                    WrappedCircle(canvas, e.A, MathF.Max(1f, e.Radius * ease), Scale(e.Color, 1f - t * 0.7f), 24);
+                    if (t < 0.4f)
+                    {
+                        var core = Scale(HitFlash(e.Color, game.ReduceFlashes), 1f - t / 0.4f);
+                        WrappedCircle(canvas, e.A, 1.5f + t * 10f, core, 12);
+                        canvas.PlotWrapped((int)e.A.X, (int)e.A.Y, core);
+                    }
+                    break;
+                }
                 case EffectKind.Crit:
                 {
                     // Critical: a white four-point star with a tinted cross that grows and fades

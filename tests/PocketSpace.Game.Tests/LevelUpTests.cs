@@ -502,6 +502,7 @@ public class LevelUpTests
     [InlineData("clustermines")]
     [InlineData("stormcoil")]
     [InlineData("supernova")]
+    [InlineData("flakcannon")]
     public void EachWeaponDamagesOnlyWhileFireIsHeld(string id)
     {
         foreach (var level in new[] { 1, 5 })

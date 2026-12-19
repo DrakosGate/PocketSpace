@@ -53,21 +53,37 @@ public sealed partial class PocketSpaceGame
         return DealDamage(asteroid, damage, impactVelocity, at, key, sparks: true, kind);
     }
 
-    private void SpawnShrapnel(Asteroid from, Vector2 at, int count, float damage, uint color)
+    /// <summary>
+    /// Shrapnel shards out of <paramref name="at"/>: the Fragmenting mod throws them at random; a Flak Cannon airburst
+    /// (<paramref name="reach"/> &gt; 0) fans them evenly round a ring that flies that far, carrying some of the shell's
+    /// momentum. Shards never trigger mods. <paramref name="key"/> credits the damage (fragmenting by default).
+    /// </summary>
+    private void SpawnShrapnel(Asteroid? from, Vector2 at, int count, float damage, uint color, string? key = null,
+        float reach = 0f, Vector2 carry = default)
     {
+        const float ringLife = 0.2f;
+        var phase = reach > 0f ? Rand(0f, MathF.Tau) : 0f;
         for (var i = 0; i < count && Bullets.Count < 256; i++)
         {
-            var dir = RandomDirection();
+            Vector2 dir;
+            if (reach > 0f)
+            {
+                var (sin, cos) = MathF.SinCos(phase + i * MathF.Tau / count);
+                dir = new Vector2(cos, sin);
+            }
+            else
+                dir = RandomDirection();
             Bullets.Add(
                 new Bullet
                 {
                     Kind = ProjectileKind.Shrapnel,
                     Position = Wrap(at),
-                    Velocity = dir * Rand(150f, 210f),
-                    Life = Rand(0.2f, 0.32f),
+                    Velocity = reach > 0f ? carry + dir * (reach / ringLife) : dir * Rand(150f, 210f),
+                    Life = reach > 0f ? ringLife : Rand(0.2f, 0.32f),
                     Damage = damage,
                     LastHit = from, // flies out of the rock it came from
                     Tint = color,
+                    LaunchKey = key,
                 }
             );
         }

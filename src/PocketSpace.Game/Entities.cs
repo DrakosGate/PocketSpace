@@ -68,7 +68,7 @@ public enum ProjectileKind
     Missile,
     Mine,
 
-    /// <summary>Fragmenting mod shards: tiny, short-lived, never trigger mods.</summary>
+    /// <summary>Fragmenting mod and Flak Cannon airburst shards: tiny, short-lived, never trigger mods.</summary>
     Shrapnel,
 }
 
@@ -107,6 +107,9 @@ public enum EffectKind
 
     /// <summary>Critical hit: a four-point star flash.</summary>
     Crit,
+
+    /// <summary>Flak Cannon airburst: a ring snapping out to the shrapnel's reach around a brief bright core.</summary>
+    Airburst,
 }
 
 public enum EchoKind { Nova, Damper, Siege }

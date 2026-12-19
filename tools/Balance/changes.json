@@ -3,22 +3,24 @@
     "date": "2026-12-17",
     "title": "Add the remaining weapon evolutions",
     "commit": "1488733, a474ff9",
-    "weapons": "Seeker Missiles, Beam Laser, Mine Layer, Chain Arc, Nova Pulse",
-    "supports": "Overcharge, Cargo Hooks, Magnet Coil, Engine Tuning, Phase Shield",
+    "weapons": "Seeker Missiles, Beam Laser, Mine Layer, Chain Arc, Nova Pulse, Spread Cannon",
+    "supports": "Overcharge, Cargo Hooks, Magnet Coil, Engine Tuning, Phase Shield, Damper Field",
     "reason": "Give five more weapons a level five payoff.",
     "partners": {
       "passive/overcharge": "Seeker Missiles, Swarm Rack",
       "passive/hooks": "Beam Laser, Mining Beam",
       "passive/magnet": "Mine Layer, Cluster Mines",
       "passive/engine": "Chain Arc, Storm Coil",
-      "passive/shield": "Nova Pulse, Supernova"
+      "passive/shield": "Nova Pulse, Supernova",
+      "passive/damper": "Spread Cannon, Flak Cannon"
     },
     "changes": [
       [["seeker", "swarmrack", "passive/overcharge"], "No Seeker evolution", "Overcharge unlocks Swarm Rack from either path."],
       [["beam", "miningbeam", "passive/hooks"], "No Beam evolution", "Cargo Hooks unlocks Mining Beam. Ore from its breaks flies to the ship."],
       [["mines", "clustermines", "passive/magnet"], "No Mine evolution", "Magnet Coil unlocks Cluster Mines that hunt nearby rocks."],
       [["chain", "stormcoil", "passive/engine"], "No Chain evolution", "Engine Tuning unlocks Storm Coil with branching strikes."],
-      [["nova", "supernova", "passive/shield"], "No Nova evolution", "Phase Shield unlocks Supernova with delayed bursts."]
+      [["nova", "supernova", "passive/shield"], "No Nova evolution", "Phase Shield unlocks Supernova with delayed bursts."],
+      [["spread", "flakcannon", "passive/damper"], "No Spread evolution on the Pocket, Hauler or Swordfish", "Damper Field unlocks Flak Cannon from either path. 4 shells of 6 damage every 0.6 s airburst at range into 12 shards of 3 damage."]
     ]
   },
   "11": {

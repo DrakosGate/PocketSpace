@@ -38,13 +38,15 @@ Mid Risk numbers below are isolated, balanced steering, fresh hull, 64 seeds per
 | Pocket weapon | Paths A / B | L3 HP/s | L4 A / B | L5 A / B | Evolved HP/s | Boss A / B |
 |---|---|---:|---:|---:|---:|---:|
 | Blaster | Twin / Charged | 5.89 | 8.90 / 7.04 | 9.95 / 8.63 | 15.13 | 64 / 64 |
-| Spread | Wide / Choke | 0.92 | 1.41 / 2.76 | 1.79 / 3.55 | — | 2 / 64 |
+| Spread | Wide / Choke | 0.92 | 1.41 / 2.76 | 1.79 / 3.55 | 11.97* | 2 / 64 |
 | Drones | Ring / Hunters | 0.62 | 0.63 / 2.65 | 1.04 / 5.00 | — | 0 / 5 |
 | Seeker | Swarm / Torpedo | 2.00 | 3.34 / 1.98 | 4.49 / 2.40 | 13.77 | 0 / 41 |
 | Beam | Sweep / Lance | 3.20 | 1.97 / 9.84 | 4.80 / 16.41 | 24.18 | 7 / 64 |
 | Mines | Field / Charge | 0.59 | 1.36 / 1.03 | 1.60 / 1.22 | 7.66 | 0 / 1 |
 | Chain | Fork / Overload | 3.02 | 5.27 / 4.89 | 6.92 / 5.29 | 21.37 | 39 / 22 |
 | Nova | Repulsor / Chain Nova | 0.72 | 0.76 / 1.75 | 0.97 / 2.96 | 5.57 | 0 / 57 |
+
+\* Flak Cannon was added after this review. Measured later with the same arsenal and boss trials (Pocket, 32 seeds from 101): 11.97 ± 0.16 HP/s balanced, between Siege Torpedo (11.01) and Gatling Pulse (14.94) on that run, with 12.73 tracking, 9.60 slow, 8.75 collecting and 5.48 evading (Gatling 4.98). It cracked the boss in 32/32 invulnerable High Risk trials at 21.46 HP/s (Gatling 20.32, Choke 8.20).
 
 Evolutions were equipped directly without their gate passive to isolate the weapon. All six cracked the boss in at least 62/64 trials. Mining Beam averaged 1,162 ore in 90 seconds against Lance's 227. Storm Coil and Swarm Rack combine high damage with independent targeting. Test those three as potential outliers when making builds easier to assemble. Ring, Repulsor and Charge need defensive measures as well as damage. Even Torpedo + Charge survived 22/64 balanced Mid Risk build tests despite dealing only 10.22 HP/s.
 

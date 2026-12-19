@@ -314,12 +314,12 @@ Implementation notes: the HUD's icon row shows owned weapons then slotted passiv
 
 ### 8.1 Weapons (starting blaster plus 7)
 
-Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each level lists only what changes). Damage is relative to the basic bullet (1). All weapons obey the firing rule in section 3: they fire only while Fire is held, each as soon as it is off cooldown. The blaster keeps the Phase 1 feel (0.16 s, 5-bullet cap at L1) rather than the 0.28 s in the table below. Six evolutions are implemented (table below and "Evolutions" after it); Spread Cannon and Orbit Drones have none yet.
+Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each level lists only what changes). Damage is relative to the basic bullet (1). All weapons obey the firing rule in section 3: they fire only while Fire is held, each as soon as it is off cooldown. The blaster keeps the Phase 1 feel (0.16 s, 5-bullet cap at L1) rather than the 0.28 s in the table below. Eight evolutions are implemented (table below and "Evolutions" after it); Orbit Drones has none yet.
 
 | # | Weapon | Behaviour | L1 | Progression (per level) | Evolution idea (L5 + paired passive) |
 |---|---|---|---|---|---|
 | 1 | **Pulse Blaster** (start) | Fires forward on Fire button (auto-fire optional) | 1 dmg, 0.28 s | +cadence (-10%/lvl), L3 +1 dmg, L5 +1 projectile (twin shot) | with Turn Servos -> **Gatling Pulse** |
-| 2 | **Spread Cannon** | Shotgun cone of short-range pellets, auto | 3 pellets, 1 dmg, 1.1 s | +pellets, +range, L4 pellets pierce 1 | with Magnet -> **Scatter Storm** |
+| 2 | **Spread Cannon** | Shotgun cone of short-range pellets, auto | 3 pellets, 1 dmg, 1.1 s | +pellets, +range, L4 pellets pierce 1 | with Damper Field -> **Flak Cannon** |
 | 3 | **Orbiting Drones** | 1+ drones circle the ship, contact damage | 1 drone, 1 dmg tick | +drones (to 4), +radius, +speed | with Phase Shield -> **Shield Halo** (blocks bullets/blasts) |
 | 4 | **Seeker Missiles** | Auto-targets nearest asteroid, homing, small AoE | 1 missile, 2 dmg, 2.0 s | +missiles, +AoE radius, +turn rate | Swarm with Overcharge -> **Swarm Rack** or Torpedo with Heavy Rounds -> **Siege Torpedo** |
 | 5 | **Beam Laser** | Short continuous beam forward in a fixed arc; pierces everything in line | 0.5 s on / 1.2 s off; swept hit test, full hit on contact then every 0.12 s | +duration, +width, +damage tick | with Cargo Hooks -> **Mining Beam**: killed rocks auto-collect ore |
@@ -327,7 +327,7 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 | 7 | **Chain Arc** | Lightning jumps between nearby asteroids from the target | 1 jump x 2 dmg, 1.5 s | +jumps, +range, +dmg | with Engine Tuning -> **Storm Coil** |
 | 8 | **Nova Pulse** | Periodic radial shockwave; pushes asteroids and damages | 0 push, 2 dmg, 4 s | +radius, +dmg, -cooldown | with Phase Shield -> **Supernova** |
 
-**Evolutions (implemented).** `weapons.json` `"evolution": {"requiresPassive", "result", "branches"?}`; the result is an `evolutionOnly` weapon of the same kind with one level, its own colour and icon. Seeker uses an additional `alternateEvolution` with a separate path and passive. Each other recipe accepts both paths. Passive names map to `passives.json`: Magnet = Magnet Coil (`magnet`), Cargo Hooks = `hooks`, Engine Tuning = `engine`, Phase Shield = `shield`.
+**Evolutions (implemented).** `weapons.json` `"evolution": {"requiresPassive", "result", "branches"?}`; the result is an `evolutionOnly` weapon of the same kind with one level, its own colour and icon. Seeker uses an additional `alternateEvolution` with a separate path and passive. Each other recipe accepts both paths. Passive names map to `passives.json`: Magnet = Magnet Coil (`magnet`), Cargo Hooks = `hooks`, Engine Tuning = `engine`, Phase Shield = `shield`, Damper Field = `damper`.
 
 | Weapon + passive | Evolution | Stats (vs level 5) |
 |---|---|---|
@@ -338,6 +338,7 @@ Each weapon has levels 1–5. Stats are in `weapons.json` (authoritative; each l
 | Mine Layer + Magnet Coil | **Cluster Mines** | 5 mines a drop (max 15), 5 damage, 22 px, 1.8 s; armed mines drift at 60 px/s onto the nearest rock within 70 px (`hunt` / `length`) |
 | Chain Arc + Engine Tuning | **Storm Coil** | 4 jumps, each forking to 2 rocks, 4 damage +25% per jump, 150 px reach, 0.9 s |
 | Nova Pulse + Phase Shield | **Supernova** | 100 px, 5 damage, push 110 (double ring), 2.8 s; rocks hit burst 0.4 s later (30 px, 3 damage, 2 deep) |
+| Spread Cannon + Damper Field | **Flak Cannon** | 4 heavy shells (size 2) in a 20 degree cone, 6 damage, 0.6 s, 161 px reach (Choke: 3 slugs, 10 degrees, 134 px). Each shell airbursts where it stops, at the end of its range or on the rock it hits, into an even ring of 12 shrapnel shards (`shards`, the Fragmenting mod's shards) of 3 damage (`shardDamage`) that fly 44 px (`radius`), so it rewards holding rocks at range rather than Spread's point-blank play. The shell's own hit applies mods and Damper bursts; shards never trigger mods. Piercing and Ricochet carry a shell on before it bursts. Each burst flashes (only part way to white with Reduce Flashes), raises a small shockwave and cracks (`Sfx.Airburst`, a haptic tick). |
 
 **Level-4 branches (implemented).** Every weapon has base levels 1-3 and two `branches` in `weapons.json`; the level-4 card is the choice (above) and level 5 improves the chosen path (branch levels inherit from level 3). Evolutions take `"branches": [...]` to accept only some paths (default either; Gatling Pulse accepts both).
 
@@ -471,12 +472,12 @@ Beating HIGH RISK unlocks new ships, one at a time, each with its own feel and b
 
 | Ship | Feel | Starts with | Weapons | Themed evolutions | Workshop |
 |------|------|-------------|---------|-------------------|----------|
-| POCKET | the original, unchanged | Blaster | all 8 | the six in 8.1 | `upgrades.json` |
-| HAULER (gold) | big boxy freighter, slow, heavy turning, 1 armour plate, big magnet | Breaker (slow hard slugs; RIVET / WRECKER) | Breaker, Spread, Beam, Mines, Nova | Breaker + Ore Yield = Ore Crusher (ore flies to you); Nova + Armour Plating = Quake; Beam + Hooks = Mining Beam | HULL / CARGO / DRIVE / TOOLS, `hl*` nodes |
+| POCKET | the original, unchanged | Blaster | all 8 | the eight in 8.1 | `upgrades.json` |
+| HAULER (gold) | big boxy freighter, slow, heavy turning, 1 armour plate, big magnet | Breaker (slow hard slugs; RIVET / WRECKER) | Breaker, Spread, Beam, Mines, Nova | Breaker + Ore Yield = Ore Crusher (ore flies to you); Nova + Armour Plating = Quake; Beam + Hooks = Mining Beam; Spread + Damper = Flak Cannon | HULL / CARGO / DRIVE / TOOLS, `hl*` nodes |
 | INTERCEPTOR (pink) | tiny dart, very fast, twitchy, long drift, 2 lives | Needler (rapid short-range needles; STREAM / RAIL) | Needler, Spread, Chain, Seeker | Needler + Servos = Rail Driver; Spread + Targeting CPU = Flak Storm; Chain + Engine = Storm Coil | AFTERBURN / GUNS / PILOT / SALVAGE, `ib*` nodes |
 | CARRIER (blue) | slow hexagonal mothership, built-in Phase Shield charge, fights with drones | Escort Wing (drones that fly out to ram rocks; PICKET / STRIKE WING) | Escort Wing, Seeker, Mines, Nova | Escort Wing + Drone Bay = Carrier Wing (ore flies to you); Nova + Shield = Supernova | HANGAR / SHIELDS / LOGISTICS / ENGINES, `cv*` nodes |
 | DESTROYER (teal) | long gunship, very hard to fly: turn inertia (`turnAccel`), long drift, a long narrow hull (4 collision circles), 1 armour plate | Twin Battery (blasters fire from the bow AND the stern; SALVO / HEAVY SHELL) | Twin Battery, Spread (also fires both ways), Seeker, Mines, Chain | Twin Battery + Heavy Rounds = Dreadnought Guns; Spread + Fire Control = Broadside | HELM / GUNNERY / HULL / SALVAGE, `dd*` nodes |
-| SWORDFISH (orange) | long and sharp: never stops in rounds (`minSpeed` 110), rams rocks met within 45 degrees of its nose (`ramArc`, `ramDamage` 16), 1 armour plate | Harpoon (fast piercing spears; VOLLEY / BARBED) | Harpoon, Spread, Chain, Seeker, Nova | Harpoon + Engine Tuning = Trident; Chain + Engine = Storm Coil | SPEED / BILL / SPEARS / SURVIVAL, `sf*` nodes (Honed and Tempered Bill raise ram damage) |
+| SWORDFISH (orange) | long and sharp: never stops in rounds (`minSpeed` 110), rams rocks met within 45 degrees of its nose (`ramArc`, `ramDamage` 16), 1 armour plate | Harpoon (fast piercing spears; VOLLEY / BARBED) | Harpoon, Spread, Chain, Seeker, Nova | Harpoon + Engine Tuning = Trident; Chain + Engine = Storm Coil; Spread + Damper = Flak Cannon | SPEED / BILL / SPEARS / SURVIVAL, `sf*` nodes (Honed and Tempered Bill raise ram damage) |
 | TURRET (lilac) | anchored in the middle in rounds (`anchored`): it can only turn, so the player keeps swinging it round; big magnet, 1 armour plate; it still flies (slowly) in the hub | Autocannon (long-range rapid fire; QUAD / RAILGUN) | Autocannon, Orbit Drones, Beam, Chain, Nova, Seeker | Autocannon + Overcharge = Citadel Guns; Beam + Turn Servos = Lighthouse | GUNS / MOUNT / RADAR / SUPPLY, `tu*` nodes |
 
 Each ship leaves some passives out (the Hauler has no Engine Tuning, Servos or Overcharge; the Interceptor no Magnet, Hooks or Shield; the Carrier no Engine or Servos), so its level-up cards differ. New passives: Armour Plating (`armor` +1, Hauler), Targeting CPU (Interceptor), Drone Bay (`drones` +1 in every drone weapon, Carrier), Fire Control (Destroyer), Serrated Bill (`ram` +30%, Swordfish), Bunker Plates (`armor` +1, Turret).
